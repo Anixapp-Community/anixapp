@@ -9,9 +9,24 @@ const { RutubeParser, VKVideoParser, OKParser } = require('anixapi');
 const { getDirectVideoLink: getKodikDirectVideoLink } = require('../kodik-direct');
 const { skipFromLibriaEpisode } = require('./skip-marks');
 const { rememberCookies } = require('./playback-cookies');
-
-const BROWSER_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+const {
+  BROWSER_UA,
+  getSourceConfig,
+  getSourceHeaders,
+  matchesSourceHost,
+  getDynamicMediaOrigin,
+  getDynamicMediaHeaders,
+} = require('./source-domains.mjs');
+const { resolveAniboomStream } = require('./providers/animego.mjs');
+const { resolveDreamCastStream } = require('./providers/dreamcast.mjs');
+const { resolveSameBandStream } = require('./providers/sameband.mjs');
+const { resolveShizaStream } = require('./providers/shiza.mjs');
+const { resolveAniMauntStream } = require('./providers/animaunt.mjs');
+const { resolveAniStarStream } = require('./providers/anistar.mjs');
+const { resolveAniDubStream } = require('./providers/anidub.mjs');
+const { resolveAnimeJoyStream } = require('./providers/animejoy.mjs');
+const { resolveTelegramStream } = require('./providers/telegram.mjs');
+const { resolveTorrServerStream } = require('./providers/torrserver.mjs');
 
 const EMPTY = Object.freeze({
   directUrl: null,
@@ -90,7 +105,7 @@ function isHtmlPlayerPage(url) {
   if (!url) return true;
   if (isSibnetHtmlEmbed(url)) return true;
   if (isLibriaHtmlEmbed(url)) return true;
-  if (/\/(seria|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url)
+  if (/\/(seria|serial|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url)
     && /kodikplayer\.com|kodik\.info|aniqit\.com|anixis\.com|aniqart\.com/i.test(url)) {
     return true;
   }
@@ -102,7 +117,20 @@ function isHtmlPlayerPage(url) {
   if (/myvi\.(tv|top)\/embed/i.test(url)) return true;
   if (/(?:secvideo1|csst|sstrge)\.online\/embed/i.test(url)) return true;
   if (/studiomir\.club/i.test(url) && /tsmplayer|\/embed/i.test(url)) return true;
-  if (/sovetromantica\.com\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'sovetromantica') && /\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'aniboom') && /\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'sameband') && /\/(?:pl\/a|v\/play)\//i.test(url)) return true;
+  if (matchesSourceHost(url, 'dreamcast') && /\/home\/release\//i.test(url)) return true;
+  if (matchesSourceHost(url, 'shiza') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'animaunt') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'anistar') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'anidub') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'animejoy') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (
+    matchesSourceHost(url, 'telegram')
+    && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)
+    && !/cdn-telegram\.org\/file\//i.test(url)
+  ) return true;
   return false;
 }
 
@@ -575,16 +603,108 @@ async function getAllvideoDirectLink(url) {
   });
 }
 
+function registerExtraMediaHost(url) {
+  try {
+    const { addExtraVideoHosts, hostsFromUrl } = require('./extra-video-hosts');
+    const hosts = hostsFromUrl(url);
+    if (hosts.length) addExtraVideoHosts(hosts);
+  } catch { /* ignore outside Electron main */ }
+}
+
+async function getAniboomDirectLink(url) {
+  const result = await resolveAniboomStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getDreamCastDirectLink(url) {
+  const result = await resolveDreamCastStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getSameBandDirectLink(url) {
+  const result = await resolveSameBandStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getShizaDirectLink(url) {
+  const result = await resolveShizaStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getAniMauntDirectLink(url) {
+  const result = await resolveAniMauntStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getAniStarDirectLink(url) {
+  const result = await resolveAniStarStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getAniDubDirectLink(url) {
+  const result = await resolveAniDubStream(url, {
+    registerDynamicHost: registerExtraMediaHost,
+    resolveExternalEmbed: (targetUrl) => (targetUrl && targetUrl !== url ? getDirectVideoLink(targetUrl) : empty()),
+  });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getAnimeJoyDirectLink(url) {
+  const result = await resolveAnimeJoyStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getTelegramDirectLink(url) {
+  const result = await resolveTelegramStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
+async function getTorrServerDirectLink(url) {
+  const result = await resolveTorrServerStream(url, { registerDynamicHost: registerExtraMediaHost });
+  if (!result?.directUrl) {
+    return empty(result?.error ? { error: result.error } : {});
+  }
+  return resultFromMap(result.qualityMap, result.downloadHeaders, { error: null });
+}
+
 async function getSovetRomanticaDirectLink(url) {
-  const html = await fetchHtml(url, { Referer: 'https://sovetromantica.com/' });
+  const config = getSourceConfig('sovetromantica');
+  if (!config?.enabled) {
+    return empty({ error: 'SOURCE_DISABLED' });
+  }
+  const headers = getSourceHeaders('sovetromantica', { Referer: config.headers?.Referer || config.baseUrl });
+  const html = await fetchHtml(url, { Referer: headers.Referer });
   const file = html.match(/"file"\s*:\s*"(.*?)"/i)?.[1]?.replace(/\\"/g, '"');
   if (!file) return empty();
   const master = absFromEmbed(file, url);
   if (!master) return empty();
-  const headers = {
-    Referer: 'https://sovetromantica.com/',
-    'User-Agent': BROWSER_UA,
-  };
   let playlist = '';
   try {
     const res = await fetch(master, {
@@ -634,7 +754,15 @@ async function getOkDirectLink(url) {
 
 async function getDirectVideoLink(embedUrl) {
   if (!embedUrl || typeof embedUrl !== 'string') return empty();
-  const url = embedUrl.startsWith('http') ? embedUrl : `https:${embedUrl}`;
+  if (/^magnet:/i.test(embedUrl.trim())) {
+    try {
+      return await getTorrServerDirectLink(embedUrl.trim());
+    } catch (e) {
+      console.error('getDirectVideoLink magnet error:', e?.message || e);
+      return empty();
+    }
+  }
+  const url = /^https?:\/\//i.test(embedUrl) ? embedUrl : `https:${embedUrl}`;
   const host = hostOf(url);
 
   try {
@@ -683,10 +811,56 @@ async function getDirectVideoLink(embedUrl) {
     }
 
     if (host.includes('secvideo1.online') || host.includes('csst.online') || host.includes('sstrge.online')) {
+      const anistarRes = await getAniStarDirectLink(url);
+      if (anistarRes?.directUrl || anistarRes?.error !== 'ANISTAR_STREAM_MISSING') return anistarRes;
       return await getAllvideoDirectLink(url);
     }
 
-    if (host.includes('sovetromantica')) {
+    if (matchesSourceHost(host, 'aniboom') && /\/embed/i.test(url)) {
+      return await getAniboomDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'dreamcast')) {
+      return await getDreamCastDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'sameband')) {
+      return await getSameBandDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'shiza')) {
+      return await getShizaDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'animaunt')) {
+      return await getAniMauntDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'anistar')) {
+      return await getAniStarDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'anidub')) {
+      return await getAniDubDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'animejoy')) {
+      return await getAnimeJoyDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'telegram')) {
+      return await getTelegramDirectLink(url);
+    }
+
+    if (matchesSourceHost(url, 'torrserver')) {
+      return await getTorrServerDirectLink(url);
+    }
+
+    if (getDynamicMediaOrigin(host) && !isHtmlPlayerPage(url)) {
+      return resultFromMap({ '1080': url }, getDynamicMediaHeaders(host) || getSourceHeaders('aniboom'));
+    }
+
+    if (matchesSourceHost(host, 'sovetromantica')) {
       return await getSovetRomanticaDirectLink(url);
     }
   } catch (e) {
@@ -699,6 +873,17 @@ async function getDirectVideoLink(embedUrl) {
 module.exports = {
   getDirectVideoLink,
   getSibnetDirectLink,
+  getAniboomDirectLink,
+  getDreamCastDirectLink,
+  getSameBandDirectLink,
+  getShizaDirectLink,
+  getAniMauntDirectLink,
+  getAniStarDirectLink,
+  getAniDubDirectLink,
+  getAnimeJoyDirectLink,
+  getTelegramDirectLink,
+  getTorrServerDirectLink,
+  getSovetRomanticaDirectLink,
   isHtmlPlayerPage,
   isSibnetHtmlEmbed,
   isLibriaHtmlEmbed,

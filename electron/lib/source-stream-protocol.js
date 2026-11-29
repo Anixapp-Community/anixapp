@@ -1,6 +1,11 @@
 'use strict';
 
 const { protocol } = require('electron');
+const {
+  getSourceOrigin: getConfiguredSourceOrigin,
+  getDynamicMediaOrigin,
+  matchesSourceHost,
+} = require('./source-domains.mjs');
 
 const SCHEME = 'anix-stream';
 
@@ -13,13 +18,24 @@ function isAnimeLibMediaHost(host) {
 }
 
 function getSourceOrigin(host) {
-  if (host === 'sameband.studio' || host === 'sb.sameband.studio') return 'https://' + host;
+  if (matchesSourceHost(host, 'sameband')) return getConfiguredSourceOrigin('sameband');
   if (host === 'video.animetop.info' || host === 'animevost.org' || host.endsWith('.animevost.org')) return 'https://animevost.org';
   if (host === 'tut-video.net' || host.endsWith('.tut-video.net')) return 'https://player.aksor.tv';
   if (host.endsWith('.userplay.live')) return 'https://alloha.yani.tv';
   if ((host === 'okcdn.ru' || host.endsWith('.okcdn.ru'))) return 'https://player.cdnvideohub.com';
-  if (host === 'dreamerscast.com' || host.endsWith('.dreamerscast.com')) return 'https://dreamerscast.com';
+  if (matchesSourceHost(host, 'dreamcast')) return getConfiguredSourceOrigin('dreamcast');
   if (isAnimeLibMediaHost(host)) return 'https://animelib.org';
+  if (matchesSourceHost(host, 'aniboom')) return getConfiguredSourceOrigin('aniboom');
+  if (matchesSourceHost(host, 'shiza')) return getConfiguredSourceOrigin('shiza');
+  if (matchesSourceHost(host, 'animaunt')) return getConfiguredSourceOrigin('animaunt');
+  if (/(?:^|\.)(?:secvideo1|csst|sstrge)\.online$/i.test(host)) return `https://${host}`;
+  if (matchesSourceHost(host, 'anistar')) return getConfiguredSourceOrigin('anistar');
+  if (matchesSourceHost(host, 'anidub')) return getConfiguredSourceOrigin('anidub');
+  if (matchesSourceHost(host, 'animejoy')) return getConfiguredSourceOrigin('animejoy');
+  if (matchesSourceHost(host, 'telegram')) return getConfiguredSourceOrigin('telegram');
+  if (matchesSourceHost(host, 'torrserver')) return getConfiguredSourceOrigin('torrserver');
+  const dynamicOrigin = getDynamicMediaOrigin(host);
+  if (dynamicOrigin) return dynamicOrigin;
   return null;
 }
 
@@ -51,12 +67,25 @@ function fetchSourceStream(raw, options = {}) {
     : {
         Origin: origin,
         Referer: origin + '/',
-        ...((origin === 'https://player.cdnvideohub.com' || origin === 'https://dreamerscast.com') ? { 'User-Agent': BROWSER_UA } : {}),
+        ...((origin === 'https://player.cdnvideohub.com'
+          || origin === getConfiguredSourceOrigin('dreamcast')
+          || origin === getConfiguredSourceOrigin('sameband')
+          || origin === getConfiguredSourceOrigin('aniboom')
+          || origin === getConfiguredSourceOrigin('shiza')
+          || origin === getConfiguredSourceOrigin('animaunt')
+          || origin === getConfiguredSourceOrigin('anistar')
+          || /secvideo1|csst\.online|sstrge/i.test(origin)
+          || origin === getConfiguredSourceOrigin('anidub')
+          || origin === getConfiguredSourceOrigin('animejoy')
+          || origin === getConfiguredSourceOrigin('telegram')
+          || origin === getConfiguredSourceOrigin('torrserver'))
+          ? { 'User-Agent': BROWSER_UA }
+          : {}),
       };
   return fetch(url, {
     ...options,
     headers: { ...extraHeaders, ...options.headers },
-    redirect: isAnimeLibMediaHost(url.hostname) ? 'follow' : 'error',
+    redirect: isAnimeLibMediaHost(url.hostname) || matchesSourceHost(url.hostname, 'telegram') ? 'follow' : 'error',
   });
 }
 

@@ -2,10 +2,11 @@ import { setEmbedMediaContext, getEmbedCookie } from './core/hls-media-context';
 import { normalizeSkipMarks, type SkipMarks } from './_skipMarks';
 import { isTvBuild } from '../../platform/tv';
 import { tvBridgeMediaUrl } from '../../constants/tv-bridge';
+import { matchesSourceHost, getSourceHeaders } from '../../../electron/lib/source-domains.mjs';
 
 export function isVideoEmbedPageUrl(url: string): boolean {
   return /kodikplayer\.com|kodik\.info|aniqit\.com|anixis\.com|aniqart\.com/i.test(url)
-    && /\/(seria|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url);
+    && /\/(seria|serial|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url);
 }
 
 export function isSocialEmbedUrl(url: string): boolean {
@@ -17,7 +18,15 @@ export function isSocialEmbedUrl(url: string): boolean {
     || /myvi\.(tv|top)\/embed/i.test(url)
     || /(?:secvideo1|csst|sstrge)\.online\/embed/i.test(url)
     || (/studiomir\.club/i.test(url) && /tsmplayer|\/embed/i.test(url))
-    || /sovetromantica\.com\/embed/i.test(url);
+    || (matchesSourceHost(url, 'sovetromantica') && /\/embed/i.test(url))
+    || (matchesSourceHost(url, 'aniboom') && /\/embed/i.test(url))
+    || (matchesSourceHost(url, 'sameband') && /\/(?:pl\/a|v\/play)\//i.test(url))
+    || (matchesSourceHost(url, 'shiza') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url))
+    || (matchesSourceHost(url, 'animaunt') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url))
+    || (matchesSourceHost(url, 'anistar') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url))
+    || (matchesSourceHost(url, 'anidub') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url))
+    || (matchesSourceHost(url, 'animejoy') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url))
+    || (matchesSourceHost(url, 'telegram') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url) && !/cdn-telegram\.org\/file\//i.test(url));
 }
 
 export function isSibnetHtmlEmbed(url: string): boolean {
@@ -59,6 +68,7 @@ export function userPlaybackError(url: string, code?: string | null): string {
 /** HTML-страница плеера — нельзя ставить в <video src>. */
 export function isUnplayableVideoSrc(url: string): boolean {
   if (!url) return true;
+  if (/^magnet:/i.test(url)) return true;
   if (url.startsWith('/') || url.startsWith('anix-local:')) return false;
   return isVideoEmbedPageUrl(url)
     || isSocialEmbedUrl(url)
@@ -90,7 +100,21 @@ function canUseViteMediaProxy(): boolean {
 
 function hostNeedsMediaProxy(host: string): boolean {
   const h = host.replace(/^www\./, '').toLowerCase();
-  return /okcdn|vkvd|vkuservideo|mycdn|userapi|sibnet|solodcdn|kodik|rutube|libria|anilib|collaps|studiomir|animedia|zerocdn|imgsmail|mail\.ru|myvi|secvideo1|csst\.online|sstrge|sovetromantica|cdnlibs|imglib|tut-video/i.test(h);
+  if (
+    matchesSourceHost(h, 'aniboom')
+    || matchesSourceHost(h, 'animego')
+    || matchesSourceHost(h, 'dreamcast')
+    || matchesSourceHost(h, 'sameband')
+    || matchesSourceHost(h, 'shiza')
+    || matchesSourceHost(h, 'animaunt')
+    || matchesSourceHost(h, 'anistar')
+    || matchesSourceHost(h, 'anidub')
+    || matchesSourceHost(h, 'animejoy')
+    || matchesSourceHost(h, 'telegram')
+    || matchesSourceHost(h, 'torrserver')
+    || matchesSourceHost(h, 'sovetromantica')
+  ) return true;
+  return /okcdn|vkvd|vkuservideo|mycdn|userapi|sibnet|solodcdn|kodik|rutube|libria|anilib|collaps|studiomir|animedia|zerocdn|imgsmail|mail\.ru|myvi|secvideo1|csst\.online|sstrge|cdnlibs|imglib|tut-video/i.test(h);
 }
 
 function shouldUseTvMediaProxy(): boolean {
@@ -121,10 +145,33 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
   try {
     const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
-    if (!hostNeedsMediaProxy(parsed.hostname)) return url;
+    if (
+      !hostNeedsMediaProxy(parsed.hostname)
+      && !(referer && (
+        matchesSourceHost(referer, 'aniboom')
+        || matchesSourceHost(referer, 'dreamcast')
+        || matchesSourceHost(referer, 'sameband')
+        || matchesSourceHost(referer, 'shiza')
+        || matchesSourceHost(referer, 'animaunt')
+        || matchesSourceHost(referer, 'anistar')
+        || matchesSourceHost(referer, 'anidub')
+        || matchesSourceHost(referer, 'animejoy')
+        || matchesSourceHost(referer, 'telegram')
+        || matchesSourceHost(referer, 'torrserver')
+      ))
+    ) return url;
+    const directSourceId = [
+      'aniboom', 'dreamcast', 'sameband', 'shiza',
+      'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'torrserver', 'sovetromantica',
+    ].find((id) => matchesSourceHost(parsed.href, id));
+    const inferredRef = directSourceId
+      ? (/(?:secvideo1|csst|sstrge)\.online/i.test(parsed.hostname)
+          ? `https://${parsed.hostname.replace(/^www\./, '')}/`
+          : getSourceHeaders(directSourceId)?.Referer)
+      : undefined;
     const ref = /(^|\.)okcdn\.ru$/i.test(parsed.hostname) && referer === url
       ? undefined
-      : referer?.trim();
+      : (referer?.trim() || inferredRef);
     const cookie = getEmbedCookie();
     if (import.meta.env.PROD && isTvBuild()) {
       return tvBridgeMediaUrl(parsed.href, ref, cookie || undefined);
@@ -241,11 +288,22 @@ export async function resolveEpisodeUrl(
   const isMailRu   = /my\.mail\.ru/i.test(host);
   const isMyvi     = /myvi\.(tv|top)/i.test(host);
   const isAllvideo = /(?:secvideo1|csst|sstrge)\.online/i.test(host);
-  const isSovetRomantica = /sovetromantica\.com/i.test(host);
+  const isAniboom  = matchesSourceHost(host, 'aniboom');
+  const isDreamCast = matchesSourceHost(host, 'dreamcast') && !/\.m3u8(?:[?#]|$)/i.test(url) && !/\.mpd(?:[?#]|$)/i.test(url);
+  const isSameBand  = matchesSourceHost(host, 'sameband') && !/\.m3u8(?:[?#]|$)/i.test(url);
+  const isShiza     = matchesSourceHost(host, 'shiza') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
+  const isAniMaunt  = matchesSourceHost(host, 'animaunt') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
+  const isAniStar   = matchesSourceHost(host, 'anistar') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
+  const isAniDub    = matchesSourceHost(host, 'anidub') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
+  const isAnimeJoy  = matchesSourceHost(host, 'animejoy') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
+  const isTelegram  = matchesSourceHost(host, 'telegram') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url) && !/cdn-telegram\.org\/file\//i.test(url);
+  const isTorrServer = /^magnet:/i.test(url) || (matchesSourceHost(url, 'torrserver') && !/\/(?:stream|play)\//i.test(url));
+  const isSovetRomantica = matchesSourceHost(host, 'sovetromantica');
   const isYoutube  = /youtube\.com|youtu\.be/i.test(host);
   const isEmbedPage = isAniqit || isKodik;
   const needsDirectFetch = isSibnet || isLibria || isKodik || isAniqit || isVk || isRutube || isOk || isStudioMir
-    || isMailRu || isMyvi || isAllvideo || isSovetRomantica;
+    || isMailRu || isMyvi || isAllvideo || isAniboom || isDreamCast || isSameBand || isShiza
+    || isAniMaunt || isAniStar || isAniDub || isAnimeJoy || isTelegram || isTorrServer || isSovetRomantica;
 
   let playUrl       = url;
   let useVideo      = !iframe && !isYoutube && !isSocialEmbedUrl(url) && !isSibnetHtmlEmbed(url);
@@ -255,7 +313,19 @@ export async function resolveEpisodeUrl(
   let skip: SkipMarks | null = null;
   let resolveError: string | null = null;
 
-  setEmbedMediaContext(url);
+  const directSourceId = [
+    'aniboom', 'dreamcast', 'sameband', 'shiza',
+    'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'torrserver', 'sovetromantica',
+  ].find((id) => matchesSourceHost(url, id));
+  const directSourceHeaders = directSourceId ? getSourceHeaders(directSourceId) : undefined;
+  if (directSourceHeaders?.Referer) {
+    embedReferer = /(?:secvideo1|csst|sstrge)\.online/i.test(host)
+      ? `https://${host.replace(/^www\./, '')}/`
+      : directSourceHeaders.Referer;
+    setEmbedMediaContext(url, { ...directSourceHeaders, Referer: embedReferer });
+  } else {
+    setEmbedMediaContext(url);
+  }
 
   if (needsDirectFetch && (window as any).anixApi?.release?.getDirectVideoLink) {
     try {
@@ -333,7 +403,7 @@ export async function resolveEpisodeUrlWithRetry(
   const abs = episodeUrl.startsWith('//') ? `https:${episodeUrl}` : episodeUrl;
   const iframeOnly = /youtube\.com|youtu\.be/i.test(abs);
   const sourceWebPlayer = typeof window !== 'undefined' && /[?&]webplayer=1/.test(window.location.search);
-  const retryableSocial = /vk\.com|vkvideo|rutube\.ru|ok\.ru|studiomir|mail\.ru|myvi\.|secvideo1|csst\.online|sstrge|sovetromantica/i.test(abs);
+  const retryableSocial = /vk\.com|vkvideo|rutube\.ru|ok\.ru|studiomir|mail\.ru|myvi\.|secvideo1|csst\.online|sstrge|aniboom|dreamerscast|sameband|shiza-project|animaunt|anistar|anidub|animejoy|t\.me|telegram\.me|sovetromantica/i.test(abs);
   const attempts = iframeOnly || sourceWebPlayer ? 1 : maxAttempts;
   let lastResult = {
     playUrl: abs,
