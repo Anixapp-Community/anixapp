@@ -9,6 +9,7 @@ type ReleaseEndpoints = {
 export function createCustomSources(options?: {
   fetcher?: typeof fetch;
   fetchMedia?: typeof fetch;
+  fetchProvider?: typeof fetch;
   aniLibToken?: string;
   animeLibVideoBaseUrl?: string;
   animeLibVideoPathPrefix?: string;
@@ -16,8 +17,8 @@ export function createCustomSources(options?: {
   resolveAnimeLibStream?: (url: string) => Promise<string | null>;
   prepareStream?: (url: string) => string | null;
 }): {
-  getDubbers(release: ReleaseEndpoints, releaseId: number): Promise<unknown>;
-  getDubberSources(release: ReleaseEndpoints, releaseId: number, dubberId: number): Promise<unknown>;
+  getDubbers(release: ReleaseEndpoints, releaseId: number, officialOnly?: boolean): Promise<unknown>;
+  getDubberSources(release: ReleaseEndpoints, releaseId: number, dubberId: number, officialOnly?: boolean): Promise<unknown>;
   getEpisodes(release: ReleaseEndpoints, releaseId: number, dubberId: number, sourceId: number, sort?: number): Promise<unknown>;
   getEpisode(release: ReleaseEndpoints, releaseId: number, sourceId: number, position: number, preferEmbed?: boolean): Promise<unknown>;
 };

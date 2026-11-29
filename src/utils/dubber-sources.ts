@@ -31,6 +31,7 @@ type ReleaseApi = {
   getDubberSources?: (
     releaseId: number,
     dubberId: number,
+    officialOnly?: boolean,
   ) => Promise<{ sources?: DubberSourceRef[] }>;
   getEpisodeUpdates?: (
     releaseId: number,
@@ -125,6 +126,7 @@ export async function listPlayableDubberSources(
   releaseId: number,
   dubberId: number,
   api?: ReleaseApi,
+  officialOnly = false,
 ): Promise<DubberSourceRef[]> {
   const release = releaseApi(api);
   if (!release?.getDubberSources) return [];
@@ -140,7 +142,7 @@ export async function listPlayableDubberSources(
 
   let official: DubberSourceRef[] = [];
   try {
-    const res = await release.getDubberSources(releaseId, dubberId);
+    const res = await release.getDubberSources(releaseId, dubberId, officialOnly);
     official = preferNonEmpty(
       (res?.sources ?? [])
         .map((s) => {
@@ -153,6 +155,7 @@ export async function listPlayableDubberSources(
   } catch {
     official = [];
   }
+  if (officialOnly) return official;
   if (official.length > 0) {
     sourcesCache.set(key, { at: Date.now(), sources: official });
     return official;
