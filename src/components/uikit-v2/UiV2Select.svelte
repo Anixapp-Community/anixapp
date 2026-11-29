@@ -117,32 +117,84 @@
     return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
   }
 
+  function dismissOutside(_node: HTMLElement) {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target || panelEl?.contains(target) || triggerEl?.contains(target)) return;
+      closePanel();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return {
+      destroy() {
+        document.removeEventListener('pointerdown', onPointerDown, true);
+      },
+    };
+  }
+
+  function getDocumentZoom(): number {
+    if (typeof document === 'undefined') return 1;
+    const raw = Number(getComputedStyle(document.documentElement).zoom);
+    return Number.isFinite(raw) && raw > 0 ? raw : 1;
+  }
+
   function positionOverlay(rect: DOMRect) {
-    const below = window.innerHeight - rect.bottom - GAP - EDGE;
-    const above = rect.top - GAP - EDGE;
+    const zoom = getDocumentZoom();
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    const tLeft = rect.left / zoom;
+    const tRight = rect.right / zoom;
+    const tTop = rect.top / zoom;
+    const tBottom = rect.bottom / zoom;
+    const tWidth = rect.width / zoom;
+    const below = vh - tBottom - GAP - EDGE;
+    const above = tTop - GAP - EDGE;
     openDown = below >= above;
     originY = openDown ? '0%' : '100%';
     panelMaxHeight = Math.max(0, openDown ? below : above);
-    panelWidth = Math.min(window.innerWidth - EDGE * 2, Math.max(rect.width, 240));
-    overlayFromRight = rect.left > window.innerWidth - rect.right;
-    const left = overlayFromRight ? rect.right - panelWidth : rect.left;
-    panelLeft = Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - panelWidth));
-    panelTop = openDown ? rect.bottom + GAP : window.innerHeight - rect.top + GAP;
+    panelWidth = Math.min(vw - EDGE * 2, Math.max(tWidth, 240));
+    overlayFromRight = tLeft > vw - tRight;
+    const left = overlayFromRight ? tRight - panelWidth : tLeft;
+    panelLeft = Math.max(EDGE, Math.min(left, vw - EDGE - panelWidth));
+    panelTop = openDown ? tBottom + GAP : vh - tTop + GAP;
   }
 
   async function updatePanelPosition() {
-    if (!triggerEl || !panelEl) return;
     await tick();
+    if (!triggerEl || !panelEl) return;
 
     const rect = triggerEl.getBoundingClientRect();
     if (listPlacement === 'overlay') {
       positionOverlay(rect);
       return;
     }
-    panelWidth = compact || isTitle ? 0 : rect.width;
 
-    const spaceBelow = window.innerHeight - rect.bottom - GAP;
-    const spaceAbove = rect.top - GAP;
+    const zoom = getDocumentZoom();
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    const tLeft = rect.left / zoom;
+    const tRight = rect.right / zoom;
+    const tTop = rect.top / zoom;
+    const tBottom = rect.bottom / zoom;
+    const tWidth = rect.width / zoom;
+
+    if (tBottom < 0 || tTop > vh) {
+      closePanel();
+      return;
+    }
+
+    if (compact || isTitle) {
+      panelWidth = 0;
+    } else {
+      const prevW = panelEl.style.width;
+      panelEl.style.width = 'max-content';
+      const naturalW = Math.ceil(panelEl.offsetWidth);
+      panelEl.style.width = prevW;
+      const maxW = Math.min(vw - EDGE * 2, Math.max(tWidth, 240));
+      panelWidth = Math.min(maxW, Math.max(tWidth, naturalW + 20));
+    }
+
+    const spaceBelow = vh - tBottom - GAP - EDGE;
+    const spaceAbove = tTop - GAP - EDGE;
     // Предпочитаем вниз, чтобы панель реже накрывала поля выше (поиск)
     const listEl = panelEl.querySelector<HTMLElement>('.uiv2-select__list');
     const need = Math.min(listEl?.scrollHeight || panelEl.scrollHeight || 180, 260);
@@ -150,26 +202,21 @@
     originY = openDown ? '0%' : '100%';
     panelMaxHeight = Math.max(120, openDown ? spaceBelow : spaceAbove);
 
-    panelLeft = rect.left;
-    panelTop = openDown ? rect.bottom + GAP : rect.top - GAP - Math.min(panelEl.offsetHeight, panelMaxHeight);
+    await tick();
+    if (!triggerEl || !panelEl) return;
 
-    const panelRect = panelEl.getBoundingClientRect();
-    if (panelRect.right > window.innerWidth - EDGE) {
-      panelLeft = Math.max(EDGE, window.innerWidth - EDGE - panelRect.width);
-    }
-    if (panelRect.left < EDGE) {
-      panelLeft = EDGE;
-    }
+    const w = panelEl.offsetWidth || panelWidth || tWidth;
+    const h = Math.min(panelEl.offsetHeight, panelMaxHeight);
+    const alignRight = compact || (w > tWidth + 1 && tLeft > vw - tRight);
+    let left = alignRight ? tRight - w : tLeft;
+    left = Math.max(EDGE, Math.min(left, vw - EDGE - w));
 
-    const nextRect = panelEl.getBoundingClientRect();
-    if (compact) {
-      panelLeft = Math.max(EDGE, rect.right - nextRect.width);
-    }
-    if (nextRect.top < EDGE) {
-      panelTop = EDGE;
-    } else if (nextRect.bottom > window.innerHeight - EDGE) {
-      panelTop = Math.max(EDGE, window.innerHeight - EDGE - nextRect.height);
-    }
+    let top = openDown ? tBottom + GAP : tTop - GAP - h;
+    if (top < EDGE) top = EDGE;
+    else if (top + h > vh - EDGE) top = Math.max(EDGE, vh - EDGE - h);
+
+    panelLeft = left;
+    panelTop = top;
   }
 
   async function openPanel() {
@@ -404,9 +451,10 @@
 {#if open && !isInline}
   <div
     class="uiv2-select__overlay"
-    style:pointer-events={listPlacement === 'overlay' ? 'none' : undefined}
+    style:pointer-events="none"
     data-uiv2-select-portal
-    use:portal
+    use:portal={{ lock: false }}
+    use:dismissOutside
     role="presentation"
     onclick={onOverlayClick}
   >

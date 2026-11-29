@@ -272,7 +272,11 @@ function createAnixBridgeCore(options = {}) {
   }
 
   const HANDLERS = {
-    'anix:getAuthStatus': async (c) => ({ hasToken: !!c.loadConfig().token }),
+    'anix:getAuthStatus': async (c) => {
+      const { token, profileId } = c.loadConfig();
+      const id = Number(profileId);
+      return { hasToken: !!token, profileId: token && Number.isSafeInteger(id) && id > 0 ? id : null };
+    },
     'anix:appPresence': async (c, [payload]) => {
       const cfg = c.loadConfig();
       return sendAnixappPresence(payload, cfg.token, cfg.profileId);
@@ -709,6 +713,11 @@ function createAnixBridgeCore(options = {}) {
       const cat = toPositiveInt(categoryId);
       if (id == null || cat == null) return { videos: [] };
       return c.getClient().endpoints.release.getVideoInCategory({ id, categoryId: cat, page });
+    }),
+    'anix:getDubbersOfficial': h(async (c, releaseId) => {
+      const id = toPositiveInt(releaseId);
+      if (id == null) return { types: [] };
+      return (await getCustomSources()).getDubbersOfficial(c.getClient().endpoints.release, id);
     }),
     'anix:getDubbers': h(async (c, releaseId) => {
       const id = toPositiveInt(releaseId);

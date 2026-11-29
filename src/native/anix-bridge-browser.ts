@@ -445,7 +445,10 @@ export function createBrowserAnixBridge() {
   });
 
   const HANDLERS: Record<string, Handler> = {
-    'anix:getAuthStatus': async (c) => ({ hasToken: !!c.loadConfig().token }),
+    'anix:getAuthStatus': async (c) => {
+      const { token, profileId } = c.loadConfig();
+      return { hasToken: !!token, profileId: token ? toPositiveInt(profileId) : null };
+    },
     'anix:checkConnection': async (c) => {
       if (!c.loadConfig().token) return { ok: true };
       await c.getClient().endpoints.feed.latest(1);
@@ -698,6 +701,11 @@ export function createBrowserAnixBridge() {
       const cat = toPositiveInt(categoryId);
       if (id == null || cat == null) return { videos: [] };
       return c.getClient().endpoints.release.getVideoInCategory({ id, categoryId: cat, page });
+    }),
+    'anix:getDubbersOfficial': h((c, releaseId) => {
+      const id = toPositiveInt(releaseId);
+      if (id == null) return { types: [] };
+      return customSources.getDubbersOfficial(c.getClient().endpoints.release, id);
     }),
     'anix:getDubbers': h((c, releaseId) => {
       const id = toPositiveInt(releaseId);

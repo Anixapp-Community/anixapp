@@ -1,5 +1,237 @@
 @use 'variables' as *;
 
+.profile-v2__watch-stats {
+  display: grid;
+  min-width: 0;
+  gap: 0.85rem;
+  padding-block: 0.75rem 0.35rem;
+  border-block-start: 1px solid var(--uiv2-border-subtle);
+
+  .uiv2-section-head {
+    margin-block: 0 0.35rem;
+  }
+}
+
+.profile-v2__watch-stats-card {
+  margin: 0 0.85rem 1.5rem;
+
+  .profile-v2__watch-stats {
+    padding-block: 0;
+    border-block-start: 0;
+  }
+}
+
+.pp-sections--themed .profile-v2__watch-stats {
+  color: var(--pp-on-themed-fg);
+
+  .uiv2-section-head__title,
+  .profile-v2__recent-title,
+  .profile-v2__stat-value,
+  .profile-v2__watch-day {
+    color: var(--pp-on-themed-fg);
+  }
+
+  .profile-v2__watch-day:hover,
+  .profile-v2__watch-day:focus-visible {
+    outline-color: var(--pp-on-themed-fg);
+  }
+
+  .uiv2-section-head__subtitle,
+  .profile-v2__watch-stats-note,
+  .profile-v2__watch-legend,
+  .profile-v2__watch-month-labels,
+  .profile-v2__watch-weekdays,
+  .profile-v2__recent-meta,
+  .profile-v2__stat-label {
+    color: var(--pp-on-themed-fg-soft);
+  }
+}
+
+.profile-v2__watch-stats-toolbar,
+.profile-v2__watch-stats-controls,
+.profile-v2__watch-genre-label,
+.profile-v2__watch-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.profile-v2__watch-stats-toolbar {
+  flex-wrap: wrap;
+
+  > .uiv2-section-head {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.profile-v2__watch-stats-controls {
+  flex-shrink: 0;
+  gap: 0.4rem;
+
+  .uiv2-select {
+    width: auto;
+    min-width: 5.5rem;
+    margin: 0;
+  }
+
+  .uiv2-select__trigger {
+    min-height: 2.25rem;
+    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+  }
+}
+
+.profile-v2__watch-stats-note {
+  margin: 0;
+  color: var(--uikit-v2-muted);
+  font-size: 0.8125rem;
+}
+
+.profile-v2__watch-genres,
+.profile-v2__watch-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-v2__watch-genre-track {
+  height: 0.25rem;
+  margin-block: 0.3rem;
+  border-radius: 1rem;
+  background: var(--pp-donut-track);
+  overflow: hidden;
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--pp-chart-bar-active);
+  }
+
+  > .profile-v2__watch-genre-muted {
+    background: var(--pp-chart-bar);
+  }
+}
+
+.profile-v2__watch-calendar {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.profile-v2__watch-month-labels,
+.profile-v2__watch-days,
+.profile-v2__watch-weekdays {
+  display: grid;
+  grid-template-columns: repeat(var(--watch-weeks, 7), minmax(0, 1fr));
+  gap: 0.15rem;
+}
+
+.profile-v2__watch-days {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+}
+
+.profile-v2__watch-days--monthly {
+  grid-auto-flow: row;
+  grid-template: none / repeat(7, minmax(0, 1fr));
+}
+
+.profile-v2__watch-month-labels,
+.profile-v2__watch-weekdays,
+.profile-v2__watch-legend {
+  color: var(--uikit-v2-muted);
+  font-size: 0.75rem;
+}
+
+.profile-v2__watch-weekdays {
+  text-align: center;
+}
+
+.profile-v2__watch-month strong {
+  text-transform: capitalize;
+}
+
+.profile-v2__watch-day,
+.profile-v2__watch-swatch {
+  background: var(--pp-donut-track);
+
+  &[data-level='1'] { background: color-mix(in srgb, var(--uikit-v2-accent) 26%, var(--uikit-v2-surface)); }
+  &[data-level='2'] { background: color-mix(in srgb, var(--uikit-v2-accent) 50%, var(--uikit-v2-surface)); }
+  &[data-level='3'] { background: var(--pp-chart-bar-active); }
+  &[data-level='4'] { background: var(--uikit-v2-accent); }
+}
+
+.profile-v2__watch-card-preview {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(54dvh, 32rem);
+  margin-inline: auto;
+  border-radius: var(--uikit-v2-radius);
+  object-fit: contain;
+}
+
+.profile-v2__watch-day {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--uikit-v2-text);
+  border: 0;
+  border-radius: 0.2rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    outline: 2px solid var(--uikit-v2-text);
+    outline-offset: -2px;
+  }
+
+  &[data-level='4'] {
+    color: var(--uiv2-chrome-on-accent-fg);
+  }
+
+  &--future { opacity: 0.5; }
+}
+
+.profile-v2__watch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+  margin-block-start: 0.3rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+}
+
+.profile-v2__watch-swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 0.15rem;
+}
+
+html.mobile-mode {
+  .profile-v2__watch-stats {
+    gap: var(--m-space-3);
+  }
+
+  .profile-v2__watch-month .uiv2-round-btn {
+    min-width: var(--m-touch);
+    min-height: var(--m-touch);
+  }
+
+  .profile-v2__watch-days--monthly .profile-v2__watch-day {
+    aspect-ratio: auto;
+    min-height: var(--m-touch);
+  }
+}
+
 // Android-style profile v2
 .view-profile.view-profile--v2 {
   max-width: none;

@@ -27,6 +27,8 @@
   } from '../native/anix-downloads';
   import { fetchDubEpisodes, queueEpisodes, getDownloadQuality } from '../utils/mobile-download-actions';
   import MobileDownloadFlow from '../components/MobileDownloadFlow.svelte';
+  import { activeProfileId } from '../stores/auth';
+  import { enrichWatchStatsRelease } from '../services/watch-stats';
 
   let open = $state<Record<string, boolean>>({});
   let paused = $state(false);
@@ -122,12 +124,17 @@
   async function watch(g: TitleGroup, from?: EpisodeEntry) {
     const done = g.episodes.filter((e) => e.state === 'completed');
     if (done.length === 0) { showToast('Нет скачанных серий'); return; }
+    const profileId = $activeProfileId;
     try {
       await playOffline(
         g.releaseTitle,
-        done.map((e) => ({ downloadId: e.downloadId, id: e.downloadId, name: e.name })),
+        done.map((e) => ({
+          downloadId: e.downloadId, id: e.downloadId, name: e.name,
+          releaseId: g.releaseId, episodePosition: e.position,
+        })),
         (from ?? done[0]).downloadId,
       );
+      if (profileId && $isOnline) void enrichWatchStatsRelease(profileId, g.releaseId, g.releaseTitle);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Не удалось открыть плеер');
     }

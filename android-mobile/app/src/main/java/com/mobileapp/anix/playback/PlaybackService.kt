@@ -60,7 +60,7 @@ class PlaybackService : MediaSessionService() {
         // Activity берёт плеер напрямую (без MediaController), поэтому onGetSession не вызывается:
         // регистрируем сессию явно, иначе Media3 не покажет уведомление и не поднимет foreground.
         addSession(s)
-        PlaybackCoordinator.attach(player)
+        PlaybackCoordinator.attach(player, WatchStatsStore.get(this))
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

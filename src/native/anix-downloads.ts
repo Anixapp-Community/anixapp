@@ -141,6 +141,8 @@ export interface OfflineEpisode {
   downloadId: string;
   id: string;
   name: string;
+  releaseId?: number;
+  episodePosition?: number;
 }
 
 /** Нативный плеер по скачанным сериям (без сети). */

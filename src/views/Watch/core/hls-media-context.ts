@@ -1,5 +1,6 @@
 import Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
+import { matchesSourceHost } from '../../../../electron/lib/source-domains.mjs';
 
 let embedReferer = '';
 let embedSourceUrl = '';
@@ -42,14 +43,35 @@ function hostNeedsEmbedReferer(host: string): boolean {
     || h.includes('imgsmail')
     || h.includes('myvi')
     || /secvideo1|csst\.online|sstrge/.test(h)
-    || h.includes('sovetromantica');
+    || matchesSourceHost(h, 'aniboom')
+    || matchesSourceHost(h, 'animego')
+    || matchesSourceHost(h, 'dreamcast')
+    || matchesSourceHost(h, 'sameband')
+    || matchesSourceHost(h, 'shiza')
+    || matchesSourceHost(h, 'animaunt')
+    || matchesSourceHost(h, 'anistar')
+    || matchesSourceHost(h, 'anidub')
+    || matchesSourceHost(h, 'animejoy')
+    || matchesSourceHost(h, 'telegram')
+    || matchesSourceHost(h, 'torrserver')
+    || matchesSourceHost(h, 'sovetromantica');
 }
 
 export function refererForMediaUrl(url: string): string | undefined {
   if (!embedReferer) return undefined;
   try {
     const host = new URL(url.startsWith('//') ? `https:${url}` : url).host;
-    if (hostNeedsEmbedReferer(host)) return embedReferer;
+    if (
+      hostNeedsEmbedReferer(host)
+      || matchesSourceHost(embedReferer, 'aniboom')
+      || matchesSourceHost(embedReferer, 'shiza')
+      || matchesSourceHost(embedReferer, 'animaunt')
+      || matchesSourceHost(embedReferer, 'anistar')
+      || matchesSourceHost(embedReferer, 'anidub')
+      || matchesSourceHost(embedReferer, 'animejoy')
+      || matchesSourceHost(embedReferer, 'telegram')
+      || matchesSourceHost(embedReferer, 'torrserver')
+    ) return embedReferer;
   } catch { /* ignore */ }
   return undefined;
 }
@@ -69,16 +91,13 @@ function unwrapInterceptorUrl(url: unknown): string | null {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const BaseLoader = (Hls as any).DefaultConfig.loader as new (config: unknown) => any;
 
 class CapacitorSafeLoader extends BaseLoader {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   load(context: any, config: any, callbacks: any): void {
     const onSuccess = callbacks.onSuccess;
     super.load(context, config, {
       ...callbacks,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onSuccess: (response: any, stats: any, ctx: any, details: any) => {
         const real = unwrapInterceptorUrl(response?.url);
         onSuccess(real ? { ...response, url: real } : response, stats, ctx, details);

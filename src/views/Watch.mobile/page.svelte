@@ -19,12 +19,15 @@
     clampSkipMarksToDuration,
     endingIsAtEpisodeEnd,
     normalizeSkipMarks,
+    resolveVerifiedSkipMarks,
     skipMarkActive,
     type SkipMarkKind,
     type SkipMarks,
   } from '../Watch/_skipMarks';
   import { setSkipAutoPref } from '../Watch/_skipPrefs';
   import { WatchResume } from '../Watch/_useWatchResume.svelte';
+  import { watchStats } from '../Watch/_watchStats';
+  import { activeProfileId } from '../../stores/auth';
   import ResumePrompt from '../Watch/components/ResumePrompt.svelte';
   import { episodeDisplayNumber } from '../../utils/episode-display';
   import { isFillerEpisode } from '../../utils/episode-filler';
@@ -125,7 +128,8 @@
   let controlsVisible = $state(true);
   let locked = $state(false);
   let sheet = $state<Sheet>(null);
-  let skipMarks = $state<SkipMarks | null>(null);
+  let skipMarksRaw = $state<SkipMarks | null>(null);
+  const skipMarks = $derived(clampSkipMarksToDuration(skipMarksRaw, duration) ?? skipMarksRaw);
   let skipDismissedKind = $state<SkipMarkKind | null>(null);
 
   // жесты
@@ -515,10 +519,6 @@
           break;
         }
       }
-      if (skipMarks) {
-        const clamped = clampSkipMarksToDuration(skipMarks, duration);
-        if (clamped !== skipMarks) skipMarks = clamped;
-      }
     }
   }
 
@@ -716,7 +716,24 @@
       const resolved = await core.resolve(episode.url, episode.iframe);
       if (myGen !== episodeLoadGen) return;
       skipDismissedKind = null;
-      skipMarks = normalizeSkipMarks(resolved.skip);
+      const epSkip = normalizeSkipMarks(resolved.skip ?? (episode as { skip?: unknown }).skip);
+      skipMarksRaw = epSkip;
+      if (resolved.useVideo && !/kodik|aniqit/i.test(sourceName || '')) {
+        void resolveVerifiedSkipMarks(epSkip, {
+          releaseId: rId,
+          currentSourceId: sId,
+          dubberId: positiveId(dubberId),
+          dubberName,
+          episodePosition: nextEpPos,
+          episodeName: episode?.name,
+          episodes,
+        }).then((verified) => {
+          if (!verified || myGen !== episodeLoadGen) return;
+          if (!epSkip || verified !== epSkip) {
+            skipMarksRaw = verified;
+          }
+        });
+      }
       qualityMap = episode.qualityMap
         ? Object.fromEntries(
             Object.entries(episode.qualityMap).map(([q, qUrl]) => [q, toCorsSafePlayUrl(qUrl)]),
@@ -1119,6 +1136,13 @@
     <!-- svelte-ignore a11y_media_has_caption -->
     <video
       bind:this={videoEl}
+      use:watchStats={{
+        ready: useVideo && loadState === 'ready' && !switching,
+        profileId: $activeProfileId,
+        releaseId: Number(releaseId),
+        episodePosition: ep,
+        title,
+      }}
       class="mw__video"
       playsinline
       crossorigin="anonymous"

@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { isAndroidWatchStats, setNativeWatchStatsProfile } from '../native/anix-watch-stats';
 
 export type AppScreen = 'offline' | 'login' | 'main';
 
@@ -7,6 +8,26 @@ export const appScreen = writable<AppScreen>('main');
 
 /** Есть сохранённый токен Anixart */
 export const isAuthenticated = writable(false);
+export const activeProfileId = writable<number | null>(null);
+let nativeProfileId: number | null | undefined;
+let profileUpdate = Promise.resolve();
+
+function updateActiveProfile(hasToken: boolean, profileId?: number | null): Promise<void> {
+  const id = hasToken && typeof profileId === 'number' && Number.isSafeInteger(profileId) && profileId > 0
+    ? profileId : null;
+  activeProfileId.set(id);
+  if (!isAndroidWatchStats()) return Promise.resolve();
+  profileUpdate = profileUpdate.then(async () => {
+    if (id === nativeProfileId) return;
+    try {
+      await setNativeWatchStatsProfile(id);
+      nativeProfileId = id;
+    } catch {
+      // Сборки без плагина статистики по-прежнему могут авторизоваться.
+    }
+  });
+  return profileUpdate;
+}
 
 /**
  * false, пока getStatus не завершился.
@@ -20,12 +41,14 @@ export const loginPromptOpen = writable(false);
 export async function syncAuthStatus(): Promise<boolean> {
   if (typeof window === 'undefined' || !window.anixApi?.auth?.getStatus) {
     isAuthenticated.set(false);
+    activeProfileId.set(null);
     return false;
   }
   try {
-    const { hasToken } = await window.anixApi.auth.getStatus();
+    const { hasToken, profileId } = await window.anixApi.auth.getStatus();
     const ok = !!hasToken;
     isAuthenticated.set(ok);
+    await updateActiveProfile(ok, profileId);
     return ok;
   } catch {
     // Плохое соединение / сбой IPC — не считаем «гость» и не триггерим окно входа
@@ -35,26 +58,22 @@ export async function syncAuthStatus(): Promise<boolean> {
 
 /** Первый boot: узнать токен и разрешить монтирование маршрутов. */
 export async function resolveAuth(): Promise<{ known: boolean; hasToken: boolean }> {
-  let known = false;
-  let hasToken = false;
   try {
     if (typeof window === 'undefined' || !window.anixApi?.auth?.getStatus) {
       isAuthenticated.set(false);
-      known = true;
-      hasToken = false;
-    } else {
-      const status = await window.anixApi.auth.getStatus();
-      hasToken = !!status?.hasToken;
-      isAuthenticated.set(hasToken);
-      known = true;
+      activeProfileId.set(null);
+      return { known: true, hasToken: false };
     }
+    const status = await window.anixApi.auth.getStatus();
+    const hasToken = !!status?.hasToken;
+    isAuthenticated.set(hasToken);
+    await updateActiveProfile(hasToken, status?.profileId);
+    return { known: true, hasToken };
   } catch {
-    known = false;
-    hasToken = get(isAuthenticated);
+    return { known: false, hasToken: get(isAuthenticated) };
   } finally {
     authReady.set(true);
   }
-  return { known, hasToken };
 }
 
 export function openLoginPrompt(): void {

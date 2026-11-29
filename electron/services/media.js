@@ -6,6 +6,11 @@ const { spawn } = require('child_process');
 const { session, net, dialog, shell, app, ipcMain } = require('electron');
 const { BROWSER_UA } = require('../cdn-proxy');
 const { ANIXART_UA } = require('../lib/constants');
+const {
+  getDynamicMediaHeaders,
+  getSourceHeaders,
+  matchesSourceHost,
+} = require('../lib/source-domains.mjs');
 const { getDirectVideoLink, isHtmlPlayerPage } = require('../lib/direct-video-link');
 const { resolveViaAnixback } = require('../lib/stream-resolve-remote');
 const config = require('../lib/config-store');
@@ -33,7 +38,7 @@ const media = {
 };
 
 function register(deps) {
-  const { appendLog, getAnixart } = deps;
+  const { getAnixart } = deps;
   try {
     downloadThrottle.setLimit(config.getDownloadSpeedLimitMBps() * 1024 * 1024);
   } catch (_) { /* без лимита */ }
@@ -134,7 +139,11 @@ function downloadHeadersForUrl(url, extra = {}) {
   let host = '';
   try { host = new URL(url).host; } catch { /* ignore */ }
   if (!headers.Referer) {
-    if (/sibnet/i.test(host)) headers.Referer = 'https://video.sibnet.ru/';
+    const dynHeaders = getDynamicMediaHeaders(host);
+    if (dynHeaders?.Referer) {
+      headers.Referer = dynHeaders.Referer;
+      if (!headers.Origin && dynHeaders.Origin) headers.Origin = dynHeaders.Origin;
+    } else if (/sibnet/i.test(host)) headers.Referer = 'https://video.sibnet.ru/';
     else if (/kodik|solodcdn|kodik-storage|zerocdn|animedia/i.test(host)) headers.Referer = 'https://kodikplayer.com/';
     else if (/libria|anilib/i.test(host)) headers.Referer = 'https://anilibria.top/';
     else if (/^vkvd/i.test(host) || /vkuservideo|userapi/i.test(host)) headers.Referer = 'https://vk.com/';
@@ -143,7 +152,49 @@ function downloadHeadersForUrl(url, extra = {}) {
     else if (/mail\.ru|imgsmail/i.test(host)) headers.Referer = 'https://my.mail.ru/';
     else if (/myvi/i.test(host)) headers.Referer = 'https://www.myvi.top/';
     else if (/secvideo1|csst\.online|sstrge/i.test(host)) headers.Referer = 'https://secvideo1.online/';
-    else if (/sovetromantica/i.test(host)) headers.Referer = 'https://sovetromantica.com/';
+    else if (matchesSourceHost(host, 'aniboom')) {
+      const aniboomHeaders = getSourceHeaders('aniboom');
+      headers.Referer = aniboomHeaders.Referer;
+      if (!headers.Origin && aniboomHeaders.Origin) headers.Origin = aniboomHeaders.Origin;
+    } else if (matchesSourceHost(host, 'dreamcast')) {
+      const h = getSourceHeaders('dreamcast');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'sameband')) {
+      const h = getSourceHeaders('sameband');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'shiza')) {
+      const h = getSourceHeaders('shiza');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'animaunt')) {
+      const h = getSourceHeaders('animaunt');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'anistar')) {
+      const h = getSourceHeaders('anistar');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'anidub')) {
+      const h = getSourceHeaders('anidub');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'animejoy')) {
+      const h = getSourceHeaders('animejoy');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'telegram')) {
+      const h = getSourceHeaders('telegram');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(url, 'torrserver')) {
+      const h = getSourceHeaders('torrserver');
+      if (h.Referer) headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'sovetromantica')) {
+      headers.Referer = getSourceHeaders('sovetromantica').Referer;
+    }
   }
   if (!headers['User-Agent']) headers['User-Agent'] = BROWSER_UA;
   return headers;
@@ -199,7 +250,6 @@ function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgress = nu
     for (const [k, v] of Object.entries(merged)) {
       if (v != null && v !== '') req.setHeader(k, String(v));
     }
-    const filename = path.basename(outputPath);
     const fail = (err) => {
       try { ws.destroy(); } catch (_) {}
       const base = extractRawMessage(err);
@@ -302,8 +352,8 @@ async function sessionFetchWithTimeout(url, headers, signal, timeoutMs) {
     if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
     return Buffer.from(await res.arrayBuffer());
   } catch (err) {
-    if (signal?.aborted) throw new Error('cancelled');
-    if (ctrl.signal.aborted) throw new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${url}`);
+    if (signal?.aborted) throw new Error('cancelled', { cause: err });
+    if (ctrl.signal.aborted) throw new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${url}`, { cause: err });
     throw err;
   } finally {
     clearTimeout(timer);
@@ -319,7 +369,7 @@ async function sessionFetchBufferForHls(url, headers = {}, signal = null, opts =
     return await nodeFetchBuffer(url, headers, signal, { ...opts, timeoutMs: HLS_SEGMENT_IDLE_TIMEOUT_MS });
   } catch (err) {
     const raw = extractRawMessage(err);
-    if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled');
+    if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled', { cause: err });
     if (opts.insecureTls) throw err;
     // SSL CDN: повтор с допуском просроченного сертификата (цепочка и хост проверяются)
     if (/CERT_|UNABLE_TO_VERIFY|certificate|SSL|TLS|ERR_CERT/i.test(raw)) {
@@ -550,6 +600,7 @@ function rootContaining(p) {
 
 function sanitizeDownloadDirName(name) {
   return String(name || 'downloads')
+    // eslint-disable-next-line no-control-regex
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -1466,6 +1517,7 @@ ipcMain.handle('downloads:playInApp', async (_, payload) => {
 
 function sanitizeDownloadName(name) {
   return String(name || 'episode')
+    // eslint-disable-next-line no-control-regex
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

@@ -3,6 +3,13 @@
 const { Readable } = require('stream');
 const { VIDEO_HOSTS } = require('./constants');
 const { cookieForUrl } = require('./playback-cookies');
+const {
+  getDynamicMediaHeaders,
+  getDynamicMediaOrigin,
+  getSourceHeaders,
+  getSourceHosts,
+  matchesSourceHost,
+} = require('./source-domains.mjs');
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
@@ -26,7 +33,18 @@ const EXTRA_MEDIA_HOSTS = [
   'secvideo1.online',
   'csst.online',
   'sstrge.online',
-  'sovetromantica.com',
+  ...getSourceHosts('sovetromantica'),
+  ...getSourceHosts('aniboom'),
+  ...getSourceHosts('animego'),
+  ...getSourceHosts('dreamcast'),
+  ...getSourceHosts('sameband'),
+  ...getSourceHosts('shiza'),
+  ...getSourceHosts('animaunt'),
+  ...getSourceHosts('anistar'),
+  ...getSourceHosts('anidub'),
+  ...getSourceHosts('animejoy'),
+  ...getSourceHosts('telegram'),
+  ...getSourceHosts('torrserver'),
 ];
 
 const ALLOW_HOSTS = [...VIDEO_HOSTS, ...EXTRA_MEDIA_HOSTS];
@@ -49,6 +67,20 @@ function hostAllowed(host) {
   const h = String(host || '').replace(/^www\./, '').toLowerCase();
   if (!h) return false;
   if (ALLOW_HOSTS.some((allowed) => h === allowed || h.endsWith('.' + allowed))) return true;
+  if (
+    matchesSourceHost(h, 'aniboom')
+    || matchesSourceHost(h, 'animego')
+    || matchesSourceHost(h, 'dreamcast')
+    || matchesSourceHost(h, 'sameband')
+    || matchesSourceHost(h, 'shiza')
+    || matchesSourceHost(h, 'animaunt')
+    || matchesSourceHost(h, 'anistar')
+    || matchesSourceHost(h, 'anidub')
+    || matchesSourceHost(h, 'animejoy')
+    || matchesSourceHost(h, 'telegram')
+    || matchesSourceHost(h, 'torrserver')
+    || getDynamicMediaOrigin(h)
+  ) return true;
   try {
     const { hostIsExtraVideoHost } = require('./extra-video-hosts');
     if (hostIsExtraVideoHost(h)) return true;
@@ -87,7 +119,20 @@ function refererFor(url, overrideRef) {
   if (host.includes('mail.ru') || host.includes('imgsmail')) return 'https://my.mail.ru/';
   if (host.includes('myvi')) return 'https://www.myvi.top/';
   if (/secvideo1|csst\.online|sstrge/.test(host)) return 'https://secvideo1.online/';
-  if (host.includes('sovetromantica')) return 'https://sovetromantica.com/';
+  const dynHeaders = getDynamicMediaHeaders(host);
+  if (dynHeaders?.Referer) return dynHeaders.Referer;
+  if (matchesSourceHost(host, 'aniboom')) return getSourceHeaders('aniboom').Referer;
+  if (matchesSourceHost(host, 'animego')) return getSourceHeaders('animego').Referer;
+  if (matchesSourceHost(host, 'dreamcast')) return getSourceHeaders('dreamcast').Referer;
+  if (matchesSourceHost(host, 'sameband')) return getSourceHeaders('sameband').Referer;
+  if (matchesSourceHost(host, 'shiza')) return getSourceHeaders('shiza').Referer;
+  if (matchesSourceHost(host, 'animaunt')) return getSourceHeaders('animaunt').Referer;
+  if (matchesSourceHost(host, 'anistar')) return getSourceHeaders('anistar').Referer;
+  if (matchesSourceHost(host, 'anidub')) return getSourceHeaders('anidub').Referer;
+  if (matchesSourceHost(host, 'animejoy')) return getSourceHeaders('animejoy').Referer;
+  if (matchesSourceHost(host, 'telegram')) return getSourceHeaders('telegram').Referer;
+  if (matchesSourceHost(url, 'torrserver')) return getSourceHeaders('torrserver').Referer;
+  if (matchesSourceHost(host, 'sovetromantica')) return getSourceHeaders('sovetromantica').Referer;
   if (host.includes('tut-video')) return 'https://player.aksor.tv/';
   return 'https://anixart.tv/';
 }
@@ -368,6 +413,17 @@ function isAnimeLibMediaHost(host) {
   return h === 'cdnlibs.org' || h.endsWith('.cdnlibs.org') || h === 'imglib.info' || h.endsWith('.imglib.info');
 }
 
+function originFor(url) {
+  let host;
+  try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+  const dynHeaders = getDynamicMediaHeaders(host);
+  if (dynHeaders?.Origin) return dynHeaders.Origin;
+  for (const id of ['aniboom', 'animego', 'dreamcast', 'sameband', 'shiza', 'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'torrserver']) {
+    if (matchesSourceHost(url, id)) return getSourceHeaders(id).Origin || '';
+  }
+  return '';
+}
+
 function mediaRequestHeaders(url, refOverride) {
   let host = '';
   try { host = new URL(url).host; } catch { /* ignore */ }
@@ -382,9 +438,11 @@ function mediaRequestHeaders(url, refOverride) {
       'Accept-Encoding': 'identity',
     };
   }
+  const origin = originFor(url);
   return {
     'User-Agent': BROWSER_UA,
     Referer: refererFor(url, refOverride),
+    ...(origin ? { Origin: origin } : {}),
     Accept: '*/*',
   };
 }
@@ -408,7 +466,7 @@ async function proxyMediaRequest(req, res, targetUrl, refOverride, cookieOverrid
     if (!res.writableFinished) clientAbort.abort();
   });
   let upstream;
-  let finalUrl = preferred;
+  let finalUrl;
   try {
     let got = await fetchMediaResilient(preferred, method, headers, clientAbort.signal);
     // If HLS rewrite failed with hard 4xx, try original non-HLS URL once.

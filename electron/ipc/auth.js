@@ -43,6 +43,8 @@ function register(deps) {
   const accountsStore = require('../lib/accounts-store');
 
   function applySessionFields(profile, profileToken) {
+    const previous = config.loadConfig();
+    if (Number(previous.profileId) !== Number(profile?.id) || !previous.token) deps.clearWatchStatsOwner?.();
     config.saveConfig({
       token: profileToken.token,
       profileId: profile?.id ?? null,
@@ -63,6 +65,7 @@ function register(deps) {
   }
 
   function activateSavedAccount(account, baseUrl) {
+    deps.clearWatchStatsOwner?.();
     config.saveConfig({
       token: account.token,
       profileId: account.id,
@@ -76,6 +79,7 @@ function register(deps) {
   }
 
   function clearActiveSession() {
+    deps.clearWatchStatsOwner?.();
     config.saveConfig({
       token: null,
       profileId: null,
@@ -296,7 +300,8 @@ function register(deps) {
 
 ipcMain.handle('anix:getAuthStatus', () => {
   const token = config.loadSavedToken();
-  return { hasToken: !!token };
+  const profileId = Number(config.loadConfig().profileId);
+  return { hasToken: !!token, profileId: token && Number.isSafeInteger(profileId) && profileId > 0 ? profileId : null };
 });
 
 // Пинг присутствия в anixback: токен добавляется здесь, в рендерер он не уходит.

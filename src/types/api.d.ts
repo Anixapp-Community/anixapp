@@ -140,7 +140,7 @@ export interface AnixApi {
         error?: string | null;
       } | null;
     }>;
-    getAuthStatus: () => Promise<{ hasToken: boolean }>;
+    getAuthStatus: () => Promise<{ hasToken: boolean; profileId?: number | null }>;
     checkConnection: () => Promise<boolean>;
     /** Presence ping to anixback; the bridge attaches the Anixart token. */
     appPresence?: (payload: {
@@ -227,7 +227,7 @@ export interface AnixApi {
     bindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;
     unbindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;
     logout: () => Promise<void | { switched?: boolean; profileId?: number }>;
-    getStatus: () => Promise<{ hasToken: boolean }>;
+    getStatus: () => Promise<{ hasToken: boolean; profileId?: number | null }>;
     listAccounts: () => Promise<{
       accounts: Array<{ id: number; login: string; avatar: string | null; active: boolean }>;
     }>;
@@ -309,6 +309,18 @@ export interface AnixApi {
     randomFavorite: (extended?: boolean) => Promise<{ release?: unknown }>;
     randomProfileList: (profileId: number, status: number, extended?: boolean) => Promise<{ release?: unknown }>;
     related: (relatedId: number, page?: number) => Promise<any>;
+    getDubbersOfficial?: (releaseId: number) => Promise<{
+      types?: Array<{
+        id: number;
+        name: string;
+        icon?: string;
+        episode_count?: number;
+        view_count?: number;
+        pinned?: boolean;
+        is_sub?: boolean;
+        quality?: number;
+      }>;
+    }>;
     getDubbers: (releaseId: number) => Promise<{
       types?: Array<{
         id: number;
