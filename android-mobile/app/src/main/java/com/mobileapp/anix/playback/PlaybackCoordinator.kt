@@ -27,6 +27,8 @@ data class EpisodeSpec(
     val name: String,
     val embedUrl: String,
     val thumb: String? = null,
+    val releaseId: Long? = null,
+    val episodePosition: Int? = null,
 )
 
 data class LaunchSpec(
@@ -43,6 +45,7 @@ data class LaunchSpec(
     /** Скачанные серии: URL из кэша Media3 по индексу серии (пусто — серию берём онлайн через AnixBack). */
     val offlineUrls: List<String?> = emptyList(),
     val backgroundPlayback: Boolean = true,
+    val statsProfileId: Long? = null,
 )
 
 enum class Phase { Idle, Resolving, Ready, Retrying, Failed, Ended }
@@ -86,6 +89,7 @@ object PlaybackCoordinator {
     private var resolveJob: Job? = null
     private var countdownJob: Job? = null
     private var pendingStart: LaunchSpec? = null
+    private var watchStats: Media3WatchStats? = null
 
     /** Прогресс для возврата в JS. */
     var lastPositionMs: Long = 0
@@ -97,6 +101,7 @@ object PlaybackCoordinator {
 
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
+            watchStats?.stop()
             Log.w(TAG, "player error: ${error.errorCodeName} ${error.message}")
             onWatchdog(error)
         }
@@ -116,15 +121,30 @@ object PlaybackCoordinator {
                 else -> Unit
             }
         }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _player.value?.let { watchStats?.playing(it) }
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            _player.value?.let { watchStats?.positionChanged(it) }
+        }
+
+        override fun onPlaybackParametersChanged(parameters: androidx.media3.common.PlaybackParameters) {
+            _player.value?.let { watchStats?.positionChanged(it) }
+        }
     }
 
-    fun attach(player: ExoPlayer) {
+    fun attach(player: ExoPlayer, store: WatchStatsStore) {
         _player.value = player
+        watchStats = Media3WatchStats(store, scope)
         player.addListener(listener)
         pendingStart?.let { pendingStart = null; start(it) }
     }
 
     fun detach() {
+        watchStats?.stop(_player.value)
+        watchStats = null
         _player.value?.removeListener(listener)
         _player.value = null
         resolveJob?.cancel()
@@ -183,6 +203,7 @@ object PlaybackCoordinator {
         resolveJob?.cancel()
         countdownJob?.cancel()
         _player.value?.let { p ->
+            watchStats?.stop(p)
             snapshot(p)
             p.stop()
             p.clearMediaItems()
@@ -202,6 +223,8 @@ object PlaybackCoordinator {
     private fun loadEpisode(index: Int, resumeMs: Long, preferred: String?) {
         val s = spec ?: return
         val ep = s.episodes.getOrNull(index) ?: return
+        watchStats?.stop(_player.value)
+        watchStats?.episode(s.statsProfileId, ep.releaseId, ep.episodePosition, s.title)
         resolveJob?.cancel()
         completed = false
         _ui.update {
@@ -266,6 +289,7 @@ object PlaybackCoordinator {
 
     private fun play(url: String, positionMs: Long, playWhenReady: Boolean) {
         val p = _player.value ?: return
+        watchStats?.stop(p)
         val item = MediaItem.Builder()
             .setUri(url)
             .setMimeType(if (url.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null)

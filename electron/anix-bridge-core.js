@@ -272,7 +272,11 @@ function createAnixBridgeCore(options = {}) {
   }
 
   const HANDLERS = {
-    'anix:getAuthStatus': async (c) => ({ hasToken: !!c.loadConfig().token }),
+    'anix:getAuthStatus': async (c) => {
+      const { token, profileId } = c.loadConfig();
+      const id = Number(profileId);
+      return { hasToken: !!token, profileId: token && Number.isSafeInteger(id) && id > 0 ? id : null };
+    },
     'anix:appPresence': async (c, [payload]) => {
       const cfg = c.loadConfig();
       return sendAnixappPresence(payload, cfg.token, cfg.profileId);

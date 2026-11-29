@@ -61,6 +61,8 @@
   import NextEpisodePreview from './components/NextEpisodePreview.svelte';
   import ResumePrompt from './components/ResumePrompt.svelte';
   import { WatchResume } from './_useWatchResume.svelte';
+  import { watchStats } from './_watchStats';
+  import { activeProfileId } from '../../stores/auth';
   import UiV2Button from '../../components/uikit-v2/UiV2Button.svelte';
   import { registerPlayerMuteToggle } from './core/player-mute';
   import type { PlayerChromeProps } from './shells/PlayerChrome.svelte';
@@ -4940,6 +4942,13 @@
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
+          use:watchStats={{
+            ready: player.useVideo && player.loadState === 'ready' && !player.switching,
+            profileId: $activeProfileId,
+            releaseId: Number(watchState.releaseId),
+            episodePosition: watchState.ep,
+            title: watchState.title,
+          }}
           class="watch-page__video {player.aspectRatio !== 'auto' ? `watch-page__video--ratio watch-page__video--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
           playsinline
           crossorigin="anonymous"

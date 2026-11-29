@@ -3824,6 +3824,10 @@
   }
 }
 
+.uiv2-select__panel[inert] {
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .uiv2-select__trigger,
   .uiv2-select__chevron,

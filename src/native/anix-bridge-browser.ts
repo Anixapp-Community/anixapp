@@ -445,7 +445,10 @@ export function createBrowserAnixBridge() {
   });
 
   const HANDLERS: Record<string, Handler> = {
-    'anix:getAuthStatus': async (c) => ({ hasToken: !!c.loadConfig().token }),
+    'anix:getAuthStatus': async (c) => {
+      const { token, profileId } = c.loadConfig();
+      return { hasToken: !!token, profileId: token ? toPositiveInt(profileId) : null };
+    },
     'anix:checkConnection': async (c) => {
       if (!c.loadConfig().token) return { ok: true };
       await c.getClient().endpoints.feed.latest(1);

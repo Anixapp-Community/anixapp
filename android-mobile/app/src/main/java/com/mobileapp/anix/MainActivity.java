@@ -20,6 +20,7 @@ import com.mobileapp.anix.plugin.AnixPlayerPlugin;
 import com.mobileapp.anix.plugin.AnixPushPlugin;
 import com.mobileapp.anix.plugin.AnixQrPlugin;
 import com.mobileapp.anix.plugin.AnixUpdaterPlugin;
+import com.mobileapp.anix.plugin.AnixWatchStatsPlugin;
 import java.util.Locale;
 
 @UnstableApi
@@ -40,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AnixQrPlugin.class);
         registerPlugin(AnixAccelerationPlugin.class);
         registerPlugin(AnixUpdaterPlugin.class);
+        registerPlugin(AnixWatchStatsPlugin.class);
         super.onCreate(savedInstanceState);
         drawUnderSystemBars();
     }

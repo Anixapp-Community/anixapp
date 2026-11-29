@@ -47,6 +47,7 @@
   import ProfilePanelLoginHistoryView from './ProfilePanelLoginHistoryView.svelte';
   import ProfilePanelBadgesView from './ProfilePanelBadgesView.svelte';
   import ProfileSectionsCard from './profile-sections/ProfileSectionsCard.svelte';
+  import ProfileWatchStats from '../views/Profile/v2/components/ProfileWatchStats.svelte';
   import ProfileBlogFeed from './profile-sections/ProfileBlogFeed.svelte';
   import ProfileWatchActivity from './profile-sections/ProfileWatchActivity.svelte';
   import ProfileSocialSheet from './ProfileSocialSheet.svelte';
@@ -57,7 +58,8 @@
   import { showToast } from '../stores/toast';
   import { accountBan, isAccountBanActive } from '../stores/account-ban';
   import type { FeedChannel } from '../types/feed';
-  import { requireAuth } from '../stores/auth';
+  import { activeProfileId, requireAuth } from '../stores/auth';
+  import { isTvMode } from '../platform/tv';
   import { fetchMyBadges, fetchUsersBadges, getCachedBadges, cacheBadges, visibleAppBadges, type AppBadge } from '../services/badges-api';
   import { resolveAnixbackUploadUrl } from '../services/anixback-endpoint';
   import {
@@ -745,6 +747,13 @@
           <p>{errorMsg || 'Не удалось загрузить'}</p>
           <button type="button" class="profile-panel__retry" onclick={() => void loadProfile()}>Повторить</button>
         </div>
+        {#if active && !isTvMode() && $activeProfileId === userId}
+          <div class="uiv2-card profile-v2__watch-stats-card">
+            {#key userId}
+              <ProfileWatchStats profileId={userId} />
+            {/key}
+          </div>
+        {/if}
       {/if}
     </Page>
   {:else if profile}

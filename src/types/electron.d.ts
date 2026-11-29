@@ -1,3 +1,5 @@
+import type { WatchStatsRequest, WatchStatsResponse } from '../../electron/lib/watch-stats-model.mjs';
+
 export interface ElectronWindowAPI {
   minimize: () => void;
   maximize: () => void;
@@ -79,6 +81,7 @@ declare global {
   interface Window {
     electron?: {
       platform?: string;
+      watchStats?: (request: WatchStatsRequest) => Promise<WatchStatsResponse>;
       consumePendingDeepLink?: () => { type?: string; id?: number; url?: string; title?: string; referer?: string; pageUrl?: string; cookies?: string } | null;
       /** macOS: разделы для меню «Переход» в строке меню. */
       setAppMenuNav?: (items: { id: string; label: string }[]) => void;

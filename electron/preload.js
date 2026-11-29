@@ -211,6 +211,7 @@ ipcRenderer.on('anix:deepLink', (_, payload) => {
 
 contextBridge.exposeInMainWorld('electron', {
   platform: process.platform,
+  watchStats: (request) => ipcRenderer.invoke('watchStats:request', request),
   consumePendingDeepLink: () => {
     const payload = pendingDeepLinkPayload;
     pendingDeepLinkPayload = null;

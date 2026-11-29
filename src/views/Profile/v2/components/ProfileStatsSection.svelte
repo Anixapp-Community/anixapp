@@ -3,13 +3,16 @@
   import { fmtWatchedHours, fmtWatchedTime } from '../../_utils';
   import { profileShowcaseBackground } from '../../../../utils/profile-showcase-theme';
   import { toCdnProxyUrl } from '../../../../utils/posterUrl';
+  import UiV2Button from '../../../../components/uikit-v2/UiV2Button.svelte';
+  import UiV2RoundButton from '../../../../components/uikit-v2/UiV2RoundButton.svelte';
 
   interface Props {
     profile: Record<string, unknown>;
     profileId: number;
     isMyProfile: boolean;
-    /** Показать ссылку «Узнать подробнее» (в панели профиля). */
-    showMoreLink?: boolean;
+    onToggleWatchStats?: () => void;
+    watchStatsOpen?: boolean;
+    onStatsHelp?: () => void;
     /** Число оценок (из preview API). Если не передано — подгрузится. */
     votesCount?: number;
     /** Без фонового showcase — нейтральная карточка панели */
@@ -20,7 +23,9 @@
     profile,
     profileId,
     isMyProfile,
-    showMoreLink = false,
+    onToggleWatchStats,
+    watchStatsOpen = false,
+    onStatsHelp,
     votesCount,
     plain = false,
   }: Props = $props();
@@ -139,9 +144,6 @@
     navigate(bookmarksPath(tab));
   }
 
-  function openFullStats() {
-    navigate(bookmarksPath('votes'));
-  }
 </script>
 
 <div
@@ -186,14 +188,19 @@
         <p><span class="profile-v2__stats-totals-label">Просмотрено серий:</span> <strong>{episodesLabel}</strong></p>
       {/if}
       {#if watchTimeLabel}
-        <p><span class="profile-v2__stats-totals-label">Время просмотра:</span> <strong class="profile-v2__stats-nowrap">~ {watchTimeLabel}</strong>{#if watchHoursLabel}{' '}<span class="profile-v2__stats-nowrap">или <strong>~ {watchHoursLabel}</strong></span>{/if}</p>
+        <p><span class="profile-v2__stats-totals-label">Время просмотра:</span> <strong class="profile-v2__stats-nowrap">~ {watchTimeLabel}</strong> {#if watchHoursLabel}<span class="profile-v2__stats-nowrap">или <strong>~ {watchHoursLabel}</strong></span>{/if}</p>
       {/if}
     </div>
   {/if}
 
-  {#if showMoreLink}
-    <button type="button" class="profile-v2__stats-more" onclick={openFullStats}>
-      Узнать подробнее
-    </button>
+  {#if isMyProfile && (onToggleWatchStats || onStatsHelp)}
+    <div class="profile-v2__watch-stats-toolbar">
+      {#if onToggleWatchStats}
+        <UiV2Button label="Статистика просмотра" variant="ghost" ariaExpanded={watchStatsOpen} onclick={onToggleWatchStats} />
+      {/if}
+      {#if onStatsHelp}
+        <UiV2RoundButton label="Как работает статистика профиля" ariaHaspopup="dialog" onclick={onStatsHelp}>?</UiV2RoundButton>
+      {/if}
+    </div>
   {/if}
 </div>

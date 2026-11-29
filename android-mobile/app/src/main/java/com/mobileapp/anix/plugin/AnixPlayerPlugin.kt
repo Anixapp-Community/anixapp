@@ -43,6 +43,7 @@ import com.mobileapp.anix.media.HeaderStore
 import com.mobileapp.anix.media.MediaEngine
 import com.mobileapp.anix.net.AnixBackClient
 import com.mobileapp.anix.playback.PlaybackCoordinator
+import com.mobileapp.anix.playback.WatchStatsStore
 import com.mobileapp.anix.ui.PlayerActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -216,7 +217,9 @@ class AnixPlayerPlugin : Plugin() {
 
     @PluginMethod
     fun play(call: PluginCall) {
-        val launch = call.data.toString()
+        val launch = org.json.JSONObject(call.data.toString())
+            .put("statsProfileId", WatchStatsStore.get(context).activeProfileId ?: org.json.JSONObject.NULL)
+            .toString()
         try {
             PlayerActivity.parseLaunch(launch)
         } catch (e: Exception) {
@@ -342,7 +345,11 @@ class AnixPlayerPlugin : Plugin() {
             val d = MediaEngine.downloadManager.downloadIndex.getDownload(did)
             if (d == null || d.state != Download.STATE_COMPLETED) continue
             if (wantedId != null && did == wantedId) startIndex = episodes.length()
-            episodes.put(org.json.JSONObject().put("id", o.optString("id", did)).put("name", o.optString("name")).put("embedUrl", ""))
+            val stored = runCatching { org.json.JSONObject(d.request.data.toString(Charsets.UTF_8)) }.getOrNull()
+            val releaseId = stored?.optLong("releaseId")?.takeIf { it > 0 } ?: o.optLong("releaseId")
+            val episodePosition = stored?.optInt("episodePosition", -1)?.takeIf { it >= 0 } ?: o.optInt("episodePosition", -1)
+            episodes.put(org.json.JSONObject().put("id", o.optString("id", did)).put("name", o.optString("name"))
+                .put("embedUrl", "").put("releaseId", releaseId).put("episodePosition", episodePosition))
             urls.put(d.request.uri.toString())
         }
         if (episodes.length() == 0) { call.reject("Нет скачанных серий"); return }
@@ -352,6 +359,7 @@ class AnixPlayerPlugin : Plugin() {
             .put("offlineUrls", urls)
             .put("index", startIndex.coerceIn(0, episodes.length() - 1))
             .put("startPositionMs", call.getLong("startPositionMs") ?: 0L)
+            .put("statsProfileId", WatchStatsStore.get(context).activeProfileId ?: org.json.JSONObject.NULL)
             .toString()
         val intent = Intent(context, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LAUNCH, launch)
         startActivityForResult(call, intent, "playerResult")

@@ -13,6 +13,7 @@ function registerAll(deps) {
   require('./window-controls').register();
   require('./app-settings').register(deps);
   registerDevBridge(deps.isDev, deps.devApiBridge);
+  deps.clearWatchStatsOwner = require('./watch-stats').register(deps);
   require('./auth').register(deps);
   require('./tv-lan-login').register();
   require('./anix-api').register(deps);

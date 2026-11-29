@@ -26,6 +26,8 @@
   } from '../Watch/_skipMarks';
   import { setSkipAutoPref } from '../Watch/_skipPrefs';
   import { WatchResume } from '../Watch/_useWatchResume.svelte';
+  import { watchStats } from '../Watch/_watchStats';
+  import { activeProfileId } from '../../stores/auth';
   import ResumePrompt from '../Watch/components/ResumePrompt.svelte';
   import { episodeDisplayNumber } from '../../utils/episode-display';
   import { isFillerEpisode } from '../../utils/episode-filler';
@@ -1134,6 +1136,13 @@
     <!-- svelte-ignore a11y_media_has_caption -->
     <video
       bind:this={videoEl}
+      use:watchStats={{
+        ready: useVideo && loadState === 'ready' && !switching,
+        profileId: $activeProfileId,
+        releaseId: Number(releaseId),
+        episodePosition: ep,
+        title,
+      }}
       class="mw__video"
       playsinline
       crossorigin="anonymous"

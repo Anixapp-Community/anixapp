@@ -140,7 +140,7 @@ export interface AnixApi {
         error?: string | null;
       } | null;
     }>;
-    getAuthStatus: () => Promise<{ hasToken: boolean }>;
+    getAuthStatus: () => Promise<{ hasToken: boolean; profileId?: number | null }>;
     checkConnection: () => Promise<boolean>;
     /** Presence ping to anixback; the bridge attaches the Anixart token. */
     appPresence?: (payload: {
@@ -227,7 +227,7 @@ export interface AnixApi {
     bindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;
     unbindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;
     logout: () => Promise<void | { switched?: boolean; profileId?: number }>;
-    getStatus: () => Promise<{ hasToken: boolean }>;
+    getStatus: () => Promise<{ hasToken: boolean; profileId?: number | null }>;
     listAccounts: () => Promise<{
       accounts: Array<{ id: number; login: string; avatar: string | null; active: boolean }>;
     }>;

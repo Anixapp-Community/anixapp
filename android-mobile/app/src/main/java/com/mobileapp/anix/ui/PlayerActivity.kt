@@ -463,9 +463,15 @@ class PlayerActivity : ComponentActivity() {
         fun parseLaunch(json: String): LaunchSpec {
             val o = JSONObject(json)
             val eps = o.optJSONArray("episodes")
+            val releaseId = o.optLong("releaseId").takeIf { it > 0 }
             val list = (0 until (eps?.length() ?: 0)).map { i ->
                 val e = eps!!.getJSONObject(i)
-                EpisodeSpec(e.optString("id", i.toString()), e.optString("name"), e.optString("embedUrl"), e.optString("thumb").ifBlank { null })
+                EpisodeSpec(
+                    e.optString("id", i.toString()), e.optString("name"), e.optString("embedUrl"),
+                    e.optString("thumb").ifBlank { null },
+                    e.optLong("releaseId", releaseId ?: 0).takeIf { it > 0 },
+                    e.optInt("episodePosition", -1).takeIf { it >= 0 },
+                )
             }
             return LaunchSpec(
                 title = o.optString("title"),
@@ -478,6 +484,7 @@ class PlayerActivity : ComponentActivity() {
                 offlineUrl = o.optString("offlineUrl").ifBlank { null },
                 offlineUrls = o.optJSONArray("offlineUrls")?.let { a -> (0 until a.length()).map { i -> a.optString(i).ifBlank { null } } } ?: emptyList(),
                 backgroundPlayback = o.optBoolean("backgroundPlayback", true),
+                statsProfileId = o.optLong("statsProfileId").takeIf { it > 0 },
             )
         }
     }

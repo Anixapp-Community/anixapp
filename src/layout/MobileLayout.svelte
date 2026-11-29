@@ -28,7 +28,7 @@
   import { supportInbox, supportInboxLabel, watchSupportInbox } from '../stores/support-inbox';
   import { bindNotificationTaps, requestNativeNotifyPermission } from '../native/anix-notify';
   import { syncNativePush } from '../native/anix-push';
-  import { isAuthenticated, requireAuth } from '../stores/auth';
+  import { activeProfileId, isAuthenticated, requireAuth } from '../stores/auth';
   import { ensureProfileId, loadSelfProfileGlobal } from '../utils/profile';
   import { iconHomeNav, iconDownload, iconPlus, iconShuffle, iconCircleUser, iconSearch, iconSettings, iconBell } from '../components/icons';
   import { SIDEBAR_NAV_ITEMS, type SidebarNavId } from '../constants/sidebar-nav';
@@ -275,7 +275,7 @@
 
   async function openProfile() {
     if (!(await requireAuth())) return;
-    const id = await ensureProfileId();
+    const id = $activeProfileId ?? await ensureProfileId();
     if (id == null) return;
     profileUserId = id;
     resetProfilePanelHistory();

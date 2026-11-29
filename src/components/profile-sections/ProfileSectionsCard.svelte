@@ -21,6 +21,9 @@
   import { mapOverviewCommentWeek, type OverviewCommentWeekItem } from '../../utils/overview';
   import { resolveJacksonEntity } from '../../utils/jackson-refs';
   import ProfileStatsSection from '../../views/Profile/v2/components/ProfileStatsSection.svelte';
+  import ProfileWatchStats from '../../views/Profile/v2/components/ProfileWatchStats.svelte';
+  import { activeProfileId } from '../../stores/auth';
+  import { isTvMode } from '../../platform/tv';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
   import UiV2ReleaseCarousel from '../uikit-v2/UiV2ReleaseCarousel.svelte';
@@ -179,6 +182,8 @@
 
   let chipsEl = $state<HTMLElement | null>(null);
   let statsHelpOpen = $state(false);
+  let watchStatsOpen = $state(false);
+  const mayOpenWatchStats = $derived(isMyProfile && $activeProfileId === profileId && !isTvMode());
   const STATS_HELP = "Здесь собираются данные о количестве релизов в ваших списках, времени просмотра и ваших жанровых предпочтениях.\n\nПросмотренные серии, время и жанры рассчитывается ежедневно на основе релизов из вашего списка «Просмотрено».\n\nВаши жанровые предпочтения рассчитываются, если в списке «Просмотрено» есть не менее 10 релизов. Система анализирует все жанры этих аниме, вычисляет их процентное соотношение и показывает до 3-х самых популярных основных жанров, а также по одному для аудитории и тематики.\n\nНапример, вы посмотрели аниме «Самурай чамплу» (26 серий по 24 мин.) и добавили его в «Просмотрено». Только на следующий день к вашей статистике прибавится 10,4 часа и 26 серий, а жанры этого аниме будут учтены в общем подсчете предпочтений.\n\nОбратите внимание, что ваши списки просмотра доступны в нижнем меню «Закладки».";
 
   function selectSection(id: SectionId) {
@@ -485,13 +490,19 @@
   }
 </script>
 
-{#snippet sectionBody(id: SectionId)}
+{#snippet sectionBody(id: SectionId, interactive: boolean)}
       {#if id === 0}
         <div class="profile-panel__stats">
-          <ProfileStatsSection {profile} {profileId} {isMyProfile} plain />
+          <ProfileStatsSection
+            {profile} {profileId} {isMyProfile} plain {watchStatsOpen}
+            onToggleWatchStats={interactive && mayOpenWatchStats ? () => (watchStatsOpen = !watchStatsOpen) : undefined}
+            onStatsHelp={interactive && isMyProfile ? () => (statsHelpOpen = true) : undefined}
+          />
         </div>
-        {#if isMyProfile}
-          <button type="button" class="pp-sections__details" onclick={() => (statsHelpOpen = true)}>Узнать подробнее</button>
+        {#if interactive && mayOpenWatchStats && watchStatsOpen}
+          {#key profileId}
+            <ProfileWatchStats {profileId} />
+          {/key}
         {/if}
       {:else if id === 1}
         {#if votes.length}
@@ -618,9 +629,9 @@
     </div>
 
     <div class="pp-sections__body" role="tabpanel" use:swipeTabs={{ onSwipe: swipeToSection, enabled: isMobileMode() && !reordering, activeId: String(current), followHeight: true, onSwipeProgress }}>
-      {@render sectionBody(current)}
-      {#if peekSections.prev != null && !reordering}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev)}</TabPeek>{/if}
-      {#if peekSections.next != null && !reordering}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
+      {@render sectionBody(current, true)}
+      {#if peekSections.prev != null && !reordering}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev, false)}</TabPeek>{/if}
+      {#if peekSections.next != null && !reordering}<TabPeek dir={1}>{@render sectionBody(peekSections.next, false)}</TabPeek>{/if}
     </div>
 
     <div class="pp-sections__foot" style={footStyle} inert={footVisible === 0 ? true : undefined}>
@@ -826,19 +837,6 @@
   .pp-sections__foot :global(.uiv2-btn:focus-visible) {
     border-color: color-mix(in srgb, var(--uikit-v2-text) 55%, transparent) !important;
     background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent) !important;
-  }
-
-  .pp-sections__details {
-    display: block;
-    margin: 0.25rem auto 0;
-    padding: 0.5rem 1rem;
-    border: 0;
-    background: none;
-    color: var(--uikit-v2-text);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
   }
 
   .pp-sections__empty {

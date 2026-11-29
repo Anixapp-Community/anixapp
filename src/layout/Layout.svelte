@@ -5,7 +5,7 @@
   import { navigate, goBack, goForward, navigateSidebarTab } from '../stores/navigation';
   import { openAdminArea, restoreAdminSession, checkTeamMembership, isTeamMember } from '../stores/admin';
   import { toggleNotificationsModal, openNotificationsModal, openSettingsModal, settingsModalOpen, settingsBossFightLock } from '../stores/modals';
-  import { isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
+  import { activeProfileId, isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
   import { showToast } from '../stores/toast';
   import { ensureProfileId } from '../utils/profile';
@@ -601,6 +601,7 @@
     event.stopPropagation();
     if (!requireAuth()) return;
     const selfId = Number((window as { __anixProfile?: { id?: number } }).__anixProfile?.id ?? 0)
+      || $activeProfileId
       || Number(await ensureProfileId() ?? 0);
     if (selfId) toggleProfilePanel(selfId);
   }
