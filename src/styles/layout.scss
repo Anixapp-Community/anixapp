@@ -9,18 +9,36 @@
 }
 
 .sidebar {
+  position: relative;
   width: 3.5rem;
   flex: 1;
   min-height: 0;
   flex-shrink: 0;
-  background: color-mix(in srgb, $color-surface 52%, $color-bg);
-  border-right: 1px solid color-mix(in srgb, $color-text 7%, transparent);
+  background: transparent;
+  border-right: 0;
   display: flex;
   flex-direction: column;
   padding: 0.55rem 0 0.55rem;
   align-items: center;
   -webkit-app-region: drag;
   user-select: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: color-mix(in srgb, $color-surface 52%, $color-bg);
+    border-right: 1px solid color-mix(in srgb, $color-text 7%, transparent);
+    opacity: 1;
+    transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 .sidebar__brand {
@@ -67,6 +85,7 @@
   display: block;
 }
 
+.sidebar__brand,
 .sidebar__nav,
 .uiv2-sidenav,
 .sidebar__bottom {
@@ -1743,7 +1762,10 @@
 }
 
 .sidebar-column {
-  position: relative;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -1759,10 +1781,31 @@
 }
 
 .layout__body {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+
+// Страница тайтла: левая панель прозрачна и без бордера — часть страницы;
+// фон и бордер плавно возвращаются при смене страницы или открытии левых панелей.
+.layout--release-immersive {
+  &:not(.layout--drawer-open) .sidebar::before {
+    opacity: 0;
+  }
+
+  .layout__main {
+    padding-left: 0;
+  }
+
+  .titlebar {
+    left: 3.5rem;
+  }
+
+  .content-panel__body .page {
+    --page-left-inset: 3.5rem;
+  }
 }
 
 $schedule-panel-width: 22rem;
@@ -2394,8 +2437,13 @@ $titlebar-h: 40px;
   flex: 1;
   min-height: 0;
   min-width: 0;
+  padding-left: 3.5rem;
   display: flex;
   flex-direction: column;
+
+  > .titlebar {
+    left: 3.5rem;
+  }
 }
 
 .content {

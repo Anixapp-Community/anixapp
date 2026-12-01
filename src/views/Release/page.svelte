@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { get } from 'svelte/store';
   import { navigate } from '../../stores/navigation';
   import { requireAuth, isAuthenticated } from '../../stores/auth';
@@ -329,6 +330,34 @@
   /** Фон шапки на телефоне и планшете: только наши кадры, у Anixart они слишком мелкие для всего экрана. */
   const backdropImages = $derived(mediaEnabled ? ($releaseMedia[id]?.screenshots ?? []) : []);
 
+  // Текущий скриншот из каталога AnixApp для верхнего атмосферного фона на ПК
+  let heroShotIndex = $state(0);
+  const currentHeroShot = $derived(
+    backdropImages.length > 0 ? backdropImages[heroShotIndex % backdropImages.length] : ''
+  );
+
+  $effect(() => {
+    const list = backdropImages;
+    heroShotIndex = 0;
+    if (list.length < 2 || typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    let alive = true;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      const next = (heroShotIndex + 1) % list.length;
+      const img = new Image();
+      img.onload = () => {
+        if (alive) heroShotIndex = next;
+      };
+      img.src = list[next];
+    }, 10000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  });
+
   const screenshots   = $derived.by(() => {
     // Our 8 frames from the first episode are sharper than Anixart's; theirs until ours are ready.
     const own = mediaEnabled ? $releaseMedia[id]?.screenshots : undefined;
@@ -592,20 +621,30 @@
 >
   <div
     class="release-poster-backdrop"
-    class:release-poster-backdrop--ready={!!posterTheme}
+    class:release-poster-backdrop--ready={loadState === 'ready' && (!!posterTheme || !!currentHeroShot)}
     aria-hidden="true"
   >
-    {#if posterDisplayUrl}
-      <div
-        class="release-poster-backdrop__img"
-        style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
-      ></div>
-    {/if}
-    {#if posterTheme}
-      <div
-        class="release-poster-backdrop__glow"
-        style={`background-image: ${posterTheme.backdropGradient}`}
-      ></div>
+    {#if loadState === 'ready'}
+      {#if currentHeroShot}
+        {#key currentHeroShot}
+          <div
+            class="release-poster-backdrop__shot"
+            style={`background-image: url("${currentHeroShot.replace(/"/g, '\\"')}")`}
+            transition:fade={{ duration: 900 }}
+          ></div>
+        {/key}
+      {:else if posterDisplayUrl}
+        <div
+          class="release-poster-backdrop__img"
+          style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
+        ></div>
+      {/if}
+      {#if posterTheme}
+        <div
+          class="release-poster-backdrop__glow"
+          style={`background-image: ${posterTheme.backdropGradient}`}
+        ></div>
+      {/if}
     {/if}
   </div>
 

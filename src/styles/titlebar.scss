@@ -22,14 +22,14 @@
   user-select: none;
 }
 
-// Мягкий верхний градиент, чтобы страница плавно уходила под верхнюю панель
+// Мягкий верхний градиент, чтобы страница плавно уходила под верхнюю панель (без drag-зоны)
 .titlebar__scrim {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 82px;
-  z-index: 0;
+  z-index: 38;
   pointer-events: none;
   background: linear-gradient(
     180deg,
@@ -41,7 +41,7 @@
   transition: opacity 0.24s ease;
 }
 
-// Визуальный отклик при наведении на drag-зону (без смены курсора):
+// Визуальный отклик при наведении на drag-зону (без смены курсора и без перехвата кликов сайдбара):
 // вместо жёсткой рамки плавно усиливается глубокий блюр с мягким градиентным краем + капсула-ручка
 .titlebar__grab-bar {
   position: absolute;
@@ -49,7 +49,7 @@
   left: 0;
   right: 0;
   height: 76px;
-  z-index: 1;
+  z-index: 39;
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(
@@ -64,7 +64,7 @@
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 
-  .titlebar--drag-hover & {
+  &--visible {
     opacity: 1;
   }
 }

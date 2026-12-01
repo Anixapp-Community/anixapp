@@ -377,14 +377,19 @@
 
 </script>
 
+<div class="titlebar__scrim" aria-hidden="true"></div>
+<div
+  class="titlebar__grab-bar"
+  class:titlebar__grab-bar--visible={dragHovered}
+  aria-hidden="true"
+></div>
+
 <div
   bind:this={titlebarEl}
   class="titlebar"
   class:titlebar--drag-hover={dragHovered}
   role="banner"
 >
-  <div class="titlebar__scrim" aria-hidden="true"></div>
-  <div class="titlebar__grab-bar" aria-hidden="true"></div>
   <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
   <div

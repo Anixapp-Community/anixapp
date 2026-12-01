@@ -423,6 +423,20 @@
     else if (settingsVisible && settingsActive) closeSettings();
   });
 
+  const isReleasePage = $derived(/^\/release\/\d+$/.test(currentPath));
+  let leavingDrawers = $state(0);
+  const anyLeftDrawerOpen = $derived(
+    scheduleActive || notificationsActive || (profileActive && !!panelUserId) || settingsActive || leavingDrawers > 0
+  );
+
+  function onDrawerOutroStart() {
+    leavingDrawers += 1;
+  }
+
+  function onDrawerOutroEnd() {
+    leavingDrawers = Math.max(0, leavingDrawers - 1);
+  }
+
   $effect(() => {
     if ($notificationsModalOpen) openNotifications();
     else if (notificationsVisible && notificationsActive) closeNotifications();
@@ -430,7 +444,7 @@
 
   // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы
   $effect(() => {
-    if (!/^\/release\/\d+$/.test(currentPath)) {
+    if (!isReleasePage) {
       clearReleaseDynamicTheme();
     }
   });
@@ -569,7 +583,11 @@
   }
 </script>
 
-<div class="layout">
+<div
+  class="layout"
+  class:layout--release-immersive={isReleasePage}
+  class:layout--drawer-open={anyLeftDrawerOpen}
+>
   <div class="layout__body">
     <div class="sidebar-column">
       <aside class="sidebar" aria-label="Навигация">
@@ -669,6 +687,8 @@
         style={`width: ${schedulePanelWidthPx}px`}
         in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
         out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
       >
         <div class="schedule-panel-shell__body">
           <SidebarSchedulePanel onClose={() => closeSchedule()} />
@@ -698,6 +718,8 @@
         style={`width: ${schedulePanelWidthPx}px`}
         in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
         out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
       >
         <div class="schedule-panel-shell__body">
           <NotificationsModal drawer onClose={() => closeNotifications()} />
@@ -727,6 +749,8 @@
         style={`width: ${profilePanelWidthPx}px`}
         in:drawerSlide={{ width: profilePanelWidthPx, duration: 340, easing: quintOut }}
         out:drawerSlide={{ width: profilePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
       >
         <div class="schedule-panel-shell__body">
           <SidebarProfilePanel userId={panelUserId} onClose={() => closeProfile()} />
@@ -756,6 +780,8 @@
         style={`width: ${settingsPanelWidthPx}px`}
         in:drawerSlide={{ width: settingsPanelWidthPx, duration: 340, easing: quintOut }}
         out:drawerSlide={{ width: settingsPanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
       >
         <div class="schedule-panel-shell__body">
           <SettingsModal onClose={() => closeSettings()} />

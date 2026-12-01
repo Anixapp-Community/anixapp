@@ -257,11 +257,14 @@ function extractFromImageData(
   }
 
   const rawPrimary = averageNeighborhood(weights, sumR, sumG, sumB, primaryBin);
-  // Один основной цвет в разных оттенках (без чужого вторичного оттенка)
-  const rawSecondary = rawPrimary;
+  const rawSecondary = secondaryBin !== -1
+    ? averageNeighborhood(weights, sumR, sumG, sumB, secondaryBin)
+    : rawPrimary;
 
+  // Два цвета (основной + вторичный) используются только в верхнем свечении фона страницы тайтла;
+  // вся остальная палитра интерфейса в poster-theme-sync строится строго из одного rawPrimary.
   const primary = toneColorForBackdrop(rawPrimary, 1.0, baseBg);
-  const secondary = toneColorForBackdrop(rawPrimary, 0.58, baseBg);
+  const secondary = toneColorForBackdrop(rawSecondary, 0.7, baseBg);
 
   return {
     rawPrimary,
