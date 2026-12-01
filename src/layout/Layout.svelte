@@ -21,6 +21,7 @@
   import { ensureProfileId } from '../utils/profile';
   import { bindSearchHotkeys, openSearch } from '../search-controller';
   import { loadSelfProfileGlobal } from '../utils/profile';
+  import { clearReleaseDynamicTheme } from '../utils/poster-theme-sync';
   import { downloads } from '../stores/downloads';
 
   import TitleBar from '../components/TitleBar.svelte';
@@ -425,6 +426,13 @@
   $effect(() => {
     if ($notificationsModalOpen) openNotifications();
     else if (notificationsVisible && notificationsActive) closeNotifications();
+  });
+
+  // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы
+  $effect(() => {
+    if (!/^\/release\/\d+$/.test(currentPath)) {
+      clearReleaseDynamicTheme();
+    }
   });
 
   // Панель комментариев открывается стором (страница тайтла, «Показать всё», прямой адрес).

@@ -6,6 +6,12 @@
   import { openWatchModal } from '../../stores/modals';
   import { buildPosterUrl, buildScreenshotUrl, toPosterDisplayUrl } from '../../utils/posterUrl';
   import { extractPosterColors, type PosterThemeColors } from '../../utils/poster-colors';
+  import {
+    applyReleaseDynamicTheme,
+    cancelReleaseDynamicThemeAnimation,
+    clearReleaseDynamicTheme,
+  } from '../../utils/poster-theme-sync';
+  import { getReleaseAdaptiveTheme } from '../../prefs';
   import { setDiscordContext, refreshDiscordPresence } from '../../services/discord-presence';
   import { isTvMode } from '../../platform/tv';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
@@ -67,6 +73,8 @@
   let showNotifyBell = $state(false);
   /** Извлечённые цвета обложки (алгоритм PosterColors из Anixart 11). */
   let posterTheme = $state<PosterThemeColors | null>(null);
+  let adaptiveThemeEnabled = $state(getReleaseAdaptiveTheme());
+  let themeVersion = $state(0);
 
   function readResumeInfo(raw: Record<string, unknown> | null | undefined) {
     if (!raw) return { episode: '', dubber: '' };
@@ -139,13 +147,19 @@
 
   $effect(() => {
     const src = posterDisplayUrl;
-    if (!src || isTvMode()) {
+    const enabled = adaptiveThemeEnabled;
+    void themeVersion;
+    if (!enabled || !src || isTvMode()) {
       posterTheme = null;
+      clearReleaseDynamicTheme();
       return;
     }
     let cancelled = false;
     void extractPosterColors(src).then((colors) => {
-      if (!cancelled) posterTheme = colors;
+      if (cancelled) return;
+      posterTheme = colors;
+      if (colors) applyReleaseDynamicTheme(colors);
+      else clearReleaseDynamicTheme();
     });
     return () => {
       cancelled = true;
@@ -540,17 +554,32 @@
   }
 
   // ── Load ──────────────────────────────────────────────────────────────────
+  function onAdaptiveThemeChanged(e: Event) {
+    const enabled = (e as CustomEvent<{ enabled?: boolean }>).detail?.enabled;
+    adaptiveThemeEnabled = typeof enabled === 'boolean' ? enabled : getReleaseAdaptiveTheme();
+  }
+
+  function onAppThemeChanged() {
+    cancelReleaseDynamicThemeAnimation();
+    themeVersion += 1;
+  }
+
   onMount(() => {
     if (tvOpenTarget) {
       void tick().then(() => runTvReleaseOpenAnimation(id));
     }
 
     window.addEventListener('anix:bookmarksChanged', onBookmarksChanged);
+    window.addEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
+    window.addEventListener('anix:themeChanged', onAppThemeChanged);
     void loadRelease();
   });
 
   onDestroy(() => {
     window.removeEventListener('anix:bookmarksChanged', onBookmarksChanged);
+    window.removeEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
+    window.removeEventListener('anix:themeChanged', onAppThemeChanged);
+    clearReleaseDynamicTheme();
   });
 </script>
 

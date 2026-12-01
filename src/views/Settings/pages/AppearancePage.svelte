@@ -14,6 +14,8 @@
     setCardLayout,
     getDefaultBookmarksTab,
     setDefaultBookmarksTab,
+    getReleaseAdaptiveTheme,
+    setReleaseAdaptiveTheme,
     type BookmarksTabId,
     type CardLayout,
   } from '../../../prefs';
@@ -21,6 +23,7 @@
 
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
+  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
   import UiV2ZoomScaleSlider from '../../../components/uikit-v2/UiV2ZoomScaleSlider.svelte';
   import { DEFAULT_ZOOM, normalizeZoom, type ZoomLevel } from '../../../utils/zoom';
   import { isMac } from '../../../utils/platform';
@@ -34,6 +37,7 @@
 
   let cardLayout = $state<CardLayout>(getCardLayout());
   let bookmarksTab = $state<BookmarksTabId>(getDefaultBookmarksTab());
+  let releaseAdaptiveTheme = $state(getReleaseAdaptiveTheme());
 
   /** Тот же список, что в настройках телефона. */
   const BOOKMARKS_OPTIONS: UiV2SelectOption[] = [
@@ -123,13 +127,25 @@
 <div class="uiv2-settings uiv2-settings--appearance">
   <!-- Тема — то, что меняют чаще всего, поэтому первой -->
   <section class="uiv2-settings__block">
-    <UiV2Select
-      appearance="row"
-      label="Тема оформления"
-      options={[...BUILT_IN_THEMES, ...customThemes].map(({ id, name }) => ({ value: id, label: name }))}
-      value={activeThemeId}
-      onChange={selectTheme}
-    />
+    <div class="uiv2-settings__group">
+      <UiV2Select
+        appearance="row"
+        label="Тема оформления"
+        options={[...BUILT_IN_THEMES, ...customThemes].map(({ id, name }) => ({ value: id, label: name }))}
+        value={activeThemeId}
+        onChange={selectTheme}
+      />
+      {#if !touchOnly}
+        <UiV2SettingsToggle
+          label="Цвета темы под страницу релиза"
+          description="Плавно подстраивать цвета интерфейса и акцентов под обложку открытого тайтла"
+          checked={releaseAdaptiveTheme}
+          onChange={(checked) => {
+            releaseAdaptiveTheme = setReleaseAdaptiveTheme(checked);
+          }}
+        />
+      {/if}
+    </div>
   </section>
 
   {#if canEditThemes}

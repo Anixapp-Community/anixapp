@@ -195,6 +195,23 @@ export function setCommentsPanelWidthPx(widthPx: number): number {
 }
 
 const SCHEDULE_INFO_DISMISSED_KEY = 'anixapp.scheduleInfoDismissed';
+const RELEASE_ADAPTIVE_THEME_KEY = 'anixapp.releaseAdaptiveTheme';
+
+export function getReleaseAdaptiveTheme(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return true;
+  }
+  return window.localStorage.getItem(RELEASE_ADAPTIVE_THEME_KEY) !== 'false';
+}
+
+export function setReleaseAdaptiveTheme(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(RELEASE_ADAPTIVE_THEME_KEY, next ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('anix:releaseAdaptiveThemeChanged', { detail: { enabled: next } }));
+  }
+  return next;
+}
 
 export function getScheduleInfoDismissed(): boolean {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {

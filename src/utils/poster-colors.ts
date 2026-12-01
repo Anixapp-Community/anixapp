@@ -50,7 +50,7 @@ function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
 }
 
 // sRGB -> CIE Lab (D65), совпадает с androidx.core.graphics.ColorUtils.colorToLAB
-function rgbToLab(r: number, g: number, b: number): [number, number, number] {
+export function rgbToLab(r: number, g: number, b: number): [number, number, number] {
   const lin = (c: number) => {
     const v = c / 255;
     return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -72,7 +72,7 @@ function rgbToLab(r: number, g: number, b: number): [number, number, number] {
 }
 
 // CIE Lab (D65) -> sRGB, совпадает с androidx.core.graphics.ColorUtils.LABToColor
-function labToRgb(L: number, a: number, b: number): RgbColor {
+export function labToRgb(L: number, a: number, b: number): RgbColor {
   const fy = (L + 16) / 116;
   const fx = a / 500 + fy;
   const fz = fy - b / 200;
@@ -102,13 +102,16 @@ function labToRgb(L: number, a: number, b: number): RgbColor {
 }
 
 /**
- * Тонирует извлечённый цвет под базовый фон темы (формула PosterColors.l11l1lIl).
+ * Тонирует извлечённый цвет под базовый фон темы (формула PosterColors.l11l1lIl):
+ * на тёмной теме — строго около-тёмные оттенки, на светлой — строго около-светлые.
  */
 export function toneColorForBackdrop(color: RgbColor, strength: number, baseBg: RgbColor): RgbColor {
   const [baseL] = rgbToLab(baseBg.r, baseBg.g, baseBg.b);
   const isDark = baseL < 50;
-  const targetL = isDark ? Math.min(baseL + strength * 13.0, 100.0) : baseL - strength * 6.0;
-  const maxChroma = (isDark ? 26.0 : 14.0) * strength;
+  const targetL = isDark
+    ? clamp(baseL + strength * 11.5, 4.0, 22.0)
+    : clamp(baseL - strength * 6.0, 84.0, 97.0);
+  const maxChroma = (isDark ? 22.0 : 14.0) * strength;
 
   let [, a, b] = rgbToLab(color.r, color.g, color.b);
   const chroma = Math.hypot(a, b);
@@ -254,12 +257,11 @@ function extractFromImageData(
   }
 
   const rawPrimary = averageNeighborhood(weights, sumR, sumG, sumB, primaryBin);
-  const rawSecondary = secondaryBin !== -1
-    ? averageNeighborhood(weights, sumR, sumG, sumB, secondaryBin)
-    : rawPrimary;
+  // Один основной цвет в разных оттенках (без чужого вторичного оттенка)
+  const rawSecondary = rawPrimary;
 
   const primary = toneColorForBackdrop(rawPrimary, 1.0, baseBg);
-  const secondary = toneColorForBackdrop(rawSecondary, 0.7, baseBg);
+  const secondary = toneColorForBackdrop(rawPrimary, 0.58, baseBg);
 
   return {
     rawPrimary,
