@@ -9,32 +9,38 @@
 }
 
 .sidebar {
-  width: 3.25rem;
+  width: 3.375rem;
   flex: 1;
   min-height: 0;
   flex-shrink: 0;
-  background: $color-surface;
+  background: color-mix(in srgb, $color-surface 52%, $color-bg);
+  border-right: 1px solid color-mix(in srgb, $color-text 7%, transparent);
   display: flex;
   flex-direction: column;
-  padding: 0.35rem 0;
+  padding: 0.5rem 0 0.45rem;
   align-items: center;
+}
+
+.sidebar-column--right .sidebar {
+  border-right: 0;
+  border-left: 1px solid color-mix(in srgb, $color-text 7%, transparent);
 }
 
 .sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.25rem;
   align-items: center;
   width: 100%;
   flex-shrink: 0;
 }
 
-/* ——— UiV2 sidenav: Discord-папки, стабильный hitbox (без hover-loop) ——— */
+/* ——— UiV2 sidenav: минималистичный rail + поповер «Ещё» с пинами ——— */
 .uiv2-sidenav {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.25rem;
   width: 100%;
   flex-shrink: 0;
   padding: 0.05rem 0;
@@ -56,31 +62,30 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.375rem;
+  height: 2.375rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 10px;
   background: transparent;
-  color: $color-text-muted;
+  color: color-mix(in srgb, $color-text 58%, transparent);
   text-decoration: none;
   cursor: pointer;
-  transition: color $transition, background $transition, transform 0.18s ease, border-radius 0.2s ease;
+  transition: color 0.16s ease, background 0.16s ease;
 
   svg {
     display: block;
-    width: 1.125rem;
-    height: 1.125rem;
+    width: 22px;
+    height: 22px;
   }
 
   &:hover {
-    color: $color-text;
-    background: $color-surface-hover;
-    border-radius: 0.7rem;
+    color: color-mix(in srgb, $color-text 94%, #fff);
+    background: color-mix(in srgb, $color-text 7%, transparent);
   }
 
   &:active {
-    transform: scale(0.96);
+    background: color-mix(in srgb, $color-text 13%, transparent);
   }
 
   &:focus-visible {
@@ -89,14 +94,18 @@
   }
 
   &--active {
-    color: $color-text;
-    background: $color-surface-hover;
-    border-radius: 0.7rem;
+    color: color-mix(in srgb, $color-text 100%, #fff);
+    background: color-mix(in srgb, $color-text 11%, transparent);
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 14%, transparent);
+    }
   }
 
   &--child {
     width: 2rem;
     height: 2rem;
+    border-radius: 9px;
 
     svg {
       width: 1rem;
@@ -104,17 +113,462 @@
     }
 
     &.uiv2-sidenav__tab--active {
-      color: #ffffff;
-      background: #2f2f2f;
+      color: color-mix(in srgb, $color-text 100%, #fff);
+      background: color-mix(in srgb, $color-text 13%, transparent);
     }
   }
 
   &--guest {
-    opacity: 0.5;
+    opacity: 0.45;
   }
 
   &--downloads {
     overflow: visible;
+  }
+}
+
+.uiv2-sidenav__divider {
+  width: 1.25rem;
+  height: 1px;
+  margin: 0.25rem auto;
+  background: color-mix(in srgb, $color-text 11%, transparent);
+  flex-shrink: 0;
+}
+
+.uiv2-sidenav__more-popover {
+  position: fixed;
+  z-index: 12050;
+  min-width: 14.5rem;
+  padding: 0.35rem;
+  border-radius: 16px;
+  background: var(--uiv2-popup-bg);
+  border: 0;
+  box-shadow: var(--uiv2-popup-shadow);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  color: var(--uiv2-popup-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: uiv2-more-pop-in 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes uiv2-more-pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.uiv2-sidenav__more-row {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  transition: background 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    background: var(--uiv2-popup-item-hover-bg);
+
+    .uiv2-sidenav__more-link,
+    .uiv2-sidenav__more-icon {
+      color: var(--uiv2-popup-fg-hover);
+    }
+
+    .uiv2-sidenav__more-pin {
+      opacity: 0.7;
+    }
+  }
+
+  &--active {
+    background: color-mix(in srgb, var(--uiv2-popup-item-hover-bg) 88%, transparent);
+
+    .uiv2-sidenav__more-link {
+      color: var(--uiv2-popup-checked-fg);
+      font-weight: 600;
+    }
+
+    .uiv2-sidenav__more-icon {
+      color: var(--uiv2-popup-checked-fg);
+    }
+  }
+}
+
+.uiv2-sidenav__more-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.65rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--uiv2-popup-fg-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s ease;
+
+  &--guest {
+    opacity: 0.45;
+  }
+}
+
+.uiv2-sidenav__more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  color: var(--uiv2-popup-fg-muted);
+  transition: color 0.12s ease;
+
+  svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+}
+
+.uiv2-sidenav__more-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uiv2-sidenav__more-beta {
+  flex-shrink: 0;
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent);
+  color: var(--uiv2-popup-fg-muted);
+}
+
+.uiv2-sidenav__more-pin {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.95rem;
+  height: 1.95rem;
+  margin-right: 0.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--uiv2-popup-fg-muted);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s ease, color 0.14s ease, background 0.14s ease;
+
+  &:hover {
+    opacity: 1 !important;
+    color: var(--uiv2-popup-fg-hover);
+    background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent);
+  }
+
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid color-mix(in srgb, $color-accent 45%, transparent);
+    outline-offset: -2px;
+  }
+
+  &--active {
+    opacity: 0.85;
+    color: var(--uiv2-popup-fg);
+  }
+}
+
+/* ——— Единые цикличные анимации иконок ПК-оболочки (.si) при наведении (без scale на клик) ——— */
+.si {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+  transform-origin: center;
+
+  path,
+  circle,
+  rect,
+  polygon,
+  g {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+
+/* Левая панель и поповер «Ещё» (класс .si-hover управляется initShellIconHover для плавного возврата) */
+.uiv2-sidenav__tab.si-hover .si--home,
+.uiv2-sidenav__more-row.si-hover .si--home {
+  animation: si-float 1.35s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--overview .si__needle,
+.uiv2-sidenav__more-row.si-hover .si--overview .si__needle {
+  animation: si-compass-seek 1.6s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--agent .si__spark,
+.uiv2-sidenav__more-row.si-hover .si--agent .si__spark {
+  animation: si-spark-pulse 1.5s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--fluo .si__core,
+.uiv2-sidenav__more-row.si-hover .si--fluo .si__core {
+  animation: si-core-pulse 1.35s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--fluo .si__wave-1,
+.uiv2-sidenav__more-row.si-hover .si--fluo .si__wave-1 {
+  animation: si-wave-pulse 1.35s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--fluo .si__wave-2,
+.uiv2-sidenav__more-row.si-hover .si--fluo .si__wave-2 {
+  animation: si-wave-pulse 1.35s ease-in-out infinite 0.22s;
+}
+
+.uiv2-sidenav__tab.si-hover .si--feed .si__line-1,
+.uiv2-sidenav__more-row.si-hover .si--feed .si__line-1 {
+  animation: si-line-glide 1.4s ease-in-out infinite 0ms;
+}
+
+.uiv2-sidenav__tab.si-hover .si--feed .si__line-2,
+.uiv2-sidenav__more-row.si-hover .si--feed .si__line-2 {
+  animation: si-line-glide 1.4s ease-in-out infinite 160ms;
+}
+
+.uiv2-sidenav__tab.si-hover .si--feed .si__line-3,
+.uiv2-sidenav__more-row.si-hover .si--feed .si__line-3 {
+  animation: si-line-glide 1.4s ease-in-out infinite 320ms;
+}
+
+.uiv2-sidenav__tab.si-hover .si--popular .si__flame,
+.uiv2-sidenav__more-row.si-hover .si--popular .si__flame {
+  transform-origin: 50% 88%;
+  animation: si-flame-dance 1.15s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--collections .si__tile-tl,
+.uiv2-sidenav__more-row.si-hover .si--collections .si__tile-tl {
+  animation: si-tile-tl 1.5s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--collections .si__tile-tr,
+.uiv2-sidenav__more-row.si-hover .si--collections .si__tile-tr {
+  animation: si-tile-tr 1.5s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--collections .si__tile-bl,
+.uiv2-sidenav__more-row.si-hover .si--collections .si__tile-bl {
+  animation: si-tile-bl 1.5s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--collections .si__tile-br,
+.uiv2-sidenav__more-row.si-hover .si--collections .si__tile-br {
+  animation: si-tile-br 1.5s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--bookmarks .si__ribbon,
+.uiv2-sidenav__more-row.si-hover .si--bookmarks .si__ribbon {
+  transform-origin: 50% 12%;
+  animation: si-ribbon-sway 1.35s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--downloads .si__arrow,
+.uiv2-sidenav__more-row.si-hover .si--downloads .si__arrow,
+.titlebar__menu-item.si-hover .si--downloads .si__arrow {
+  animation: si-download-flow 1.05s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--more .si__dot-1 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 0ms;
+}
+
+.uiv2-sidenav__tab.si-hover .si--more .si__dot-2 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 150ms;
+}
+
+.uiv2-sidenav__tab.si-hover .si--more .si__dot-3 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 300ms;
+}
+
+.uiv2-sidenav__more-pin.si-hover .si--pin {
+  animation: si-pin-wiggle 1.1s ease-in-out infinite;
+}
+
+/* Верхняя шапка (TitleBar) */
+.titlebar__nav-btn.si-hover .si--back {
+  animation: si-nudge-left 1.05s ease-in-out infinite;
+}
+
+.titlebar__nav-btn.si-hover .si--forward {
+  animation: si-nudge-right 1.05s ease-in-out infinite;
+}
+
+.titlebar__nav-btn:not(.titlebar__nav-btn--refreshing).si-hover .si--refresh {
+  animation: si-spin-slow 1.6s linear infinite;
+}
+
+.titlebar__menu-item.si-hover .si--tv {
+  animation: si-float 1.35s ease-in-out infinite;
+}
+
+.titlebar__menu-item.si-hover .si--calendar {
+  animation: si-tilt-sway 1.35s ease-in-out infinite;
+}
+
+.titlebar__menu-item.si-hover .si--bell .si__bell-body {
+  transform-origin: 50% 12%;
+  animation: si-bell-cycle 1.5s ease-in-out infinite;
+}
+
+.titlebar__menu-item.si-hover .si--settings .si__gear {
+  animation: si-spin-slow 3.2s linear infinite;
+}
+
+.titlebar__menu-item.si-hover .si--user {
+  animation: si-float 1.35s ease-in-out infinite;
+}
+
+/* Нижние кнопки сайдбара (Админка, Discord, Telegram, Поддержать) */
+.sidebar__link.si-hover svg {
+  animation: si-float 1.35s ease-in-out infinite;
+}
+
+@keyframes si-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes si-compass-seek {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(38deg); }
+  75% { transform: rotate(-22deg); }
+}
+
+@keyframes si-spark-pulse {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(24deg) scale(1.08); }
+}
+
+@keyframes si-core-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
+@keyframes si-wave-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.1); opacity: 0.65; }
+}
+
+@keyframes si-line-glide {
+  0%, 100% { transform: translateX(0); opacity: 1; }
+  50% { transform: translateX(1.4px); opacity: 0.6; }
+}
+
+@keyframes si-flame-dance {
+  0%, 100% { transform: rotate(0deg) scaleY(1); }
+  25% { transform: rotate(-6deg) scaleY(1.05); }
+  65% { transform: rotate(5deg) scaleY(0.97); }
+}
+
+@keyframes si-tile-tl {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-0.8px, -0.8px); }
+}
+
+@keyframes si-tile-tr {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(0.9px, -0.9px) rotate(12deg); }
+}
+
+@keyframes si-tile-bl {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-0.8px, 0.8px); }
+}
+
+@keyframes si-tile-br {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0.8px, 0.8px); }
+}
+
+@keyframes si-ribbon-sway {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-6deg); }
+  70% { transform: rotate(6deg); }
+}
+
+@keyframes si-download-flow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2.4px); }
+}
+
+@keyframes si-dot-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-2.5px); }
+}
+
+@keyframes si-pin-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-16deg); }
+  70% { transform: rotate(6deg); }
+}
+
+@keyframes si-nudge-left {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-2.2px); }
+}
+
+@keyframes si-nudge-right {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(2.2px); }
+}
+
+@keyframes si-tilt-sway {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-7deg); }
+  70% { transform: rotate(7deg); }
+}
+
+@keyframes si-bell-cycle {
+  0%, 72%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(14deg); }
+  26% { transform: rotate(-12deg); }
+  40% { transform: rotate(9deg); }
+  54% { transform: rotate(-5deg); }
+}
+
+@keyframes si-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si,
+  .si path,
+  .si circle,
+  .si rect,
+  .si polygon,
+  .si g,
+  .sidebar__link svg {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -429,10 +883,10 @@
   height: 2.25rem;
   padding: 0;
   font-size: 0;
-  color: $color-text-muted;
+  color: color-mix(in srgb, $color-text 55%, transparent);
   text-decoration: none;
-  border-radius: $radius-sm;
-  transition: color $transition, background $transition;
+  border-radius: 10px;
+  transition: color 0.16s ease, background 0.16s ease;
   background: none;
   border: none;
   cursor: pointer;
@@ -442,13 +896,13 @@
   }
 
   &:hover {
-    color: $color-text;
-    background: $color-surface-hover;
+    color: color-mix(in srgb, $color-text 94%, #fff);
+    background: color-mix(in srgb, $color-text 7%, transparent);
   }
 
   &--active {
-    color: $color-text;
-    background: $color-surface-hover;
+    color: color-mix(in srgb, $color-text 100%, #fff);
+    background: color-mix(in srgb, $color-text 11%, transparent);
   }
 }
 
@@ -1282,7 +1736,7 @@ $titlebar-h: 40px;
   color: $color-text-muted;
 }
 
-// ——— Закруглённое окно контента (стиль JB) ———
+// ——— Бесшовная область контента (минималистичная ПК-оболочка) ———
 .content-panel {
   position: relative;
   flex: 1;
@@ -1290,18 +1744,18 @@ $titlebar-h: 40px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin: 0 0.75rem 0.75rem 0;
+  margin: 0;
   background: $color-bg;
-  border-radius: 10px;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 0.25);
+  box-shadow: none;
 
   &--with-right {
     margin-right: 0;
   }
 
   &--without-left {
-    margin-left: 0.75rem;
+    margin-left: 0;
   }
 }
 

@@ -6,7 +6,8 @@
   justify-content: flex-start;
   height: 40px;
   min-height: 40px;
-  background: $color-surface;
+  background: color-mix(in srgb, $color-surface 52%, $color-bg);
+  border-bottom: 1px solid color-mix(in srgb, $color-text 7%, transparent);
   flex-shrink: 0;
   -webkit-app-region: drag;
   user-select: none;
@@ -393,23 +394,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: none;
-  border-radius: $radius-sm;
+  border-radius: 8px;
   background: transparent;
-  color: $color-text-muted;
+  color: color-mix(in srgb, $color-text 58%, transparent);
   cursor: pointer;
-  transition: background $transition, color $transition;
+  transition: background 0.16s ease, color 0.16s ease;
 
   &:hover {
-    background: $color-surface-hover;
-    color: $color-text;
+    background: color-mix(in srgb, $color-text 7%, transparent);
+    color: color-mix(in srgb, $color-text 94%, #fff);
   }
 
   &:active {
-    transform: scale(0.92);
+    background: color-mix(in srgb, $color-text 13%, transparent);
   }
 
   &--refreshing :global(svg) {
@@ -518,21 +519,29 @@
   height: 32px;
   padding: 0;
   border: none;
-  border-radius: $radius-md;
+  border-radius: 8px;
   background: transparent;
-  color: $color-text-muted;
+  color: color-mix(in srgb, $color-text 58%, transparent);
   cursor: pointer;
   text-decoration: none;
-  transition: background $transition, color $transition;
+  transition: background 0.16s ease, color 0.16s ease;
 
   .icon {
     flex-shrink: 0;
   }
 
-  &:hover,
+  &:hover {
+    background: color-mix(in srgb, $color-text 7%, transparent);
+    color: color-mix(in srgb, $color-text 94%, #fff);
+  }
+
+  &:active {
+    background: color-mix(in srgb, $color-text 13%, transparent);
+  }
+
   &--active {
-    background: $color-surface-hover;
-    color: $color-text;
+    background: color-mix(in srgb, $color-text 11%, transparent);
+    color: color-mix(in srgb, $color-text 100%, #fff);
   }
 }
 
@@ -540,11 +549,11 @@
   position: absolute;
   top: 5px;
   right: 5px;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: $color-accent;
-  box-shadow: 0 0 0 2px $color-surface;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, $color-surface 52%, $color-bg);
   pointer-events: none;
 }
 

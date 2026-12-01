@@ -1,7 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
-  import { iconArrowLeft, iconArrowRight, iconRefreshCw, iconBell, iconCalendar, iconTv, iconUser, iconSettings, iconDownload } from './icons';
+  import {
+    shellIconBack,
+    shellIconForward,
+    shellIconRefresh,
+    shellIconBell,
+    shellIconCalendar,
+    shellIconTv,
+    shellIconUser,
+    shellIconSettings,
+    shellIconDownload,
+  } from './shell-icons';
   import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
   import type { AppUpdateProgress } from '../types/electron';
   import { isMac } from '../utils/platform';
@@ -279,7 +289,7 @@
         aria-label="Назад"
         onclick={handleBack}
       >
-        {@html iconArrowLeft(16)}
+        {@html shellIconBack(19)}
       </button>
     </UiV2Tooltip>
     <UiV2Tooltip text="Вперёд">
@@ -290,7 +300,7 @@
         aria-label="Вперёд"
         onclick={handleForward}
       >
-        {@html iconArrowRight(16)}
+        {@html shellIconForward(19)}
       </button>
     </UiV2Tooltip>
     <UiV2Tooltip text="Обновить (F5)">
@@ -302,7 +312,7 @@
         aria-label="Обновить страницу"
         onclick={() => void handleRefresh()}
       >
-        {@html iconRefreshCw(16)}
+        {@html shellIconRefresh(18)}
       </button>
     </UiV2Tooltip>
   </div>
@@ -324,7 +334,7 @@
           aria-label="Загрузка обновления {updatePct}%"
         >
           <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
-          {@html iconDownload(14)}
+          {@html shellIconDownload(14)}
           <span class="titlebar__update-label">{updatePct}%</span>
         </button>
       {:else if updateState === 'installing'}
@@ -335,7 +345,7 @@
             aria-label="Установка обновления…"
           >
             <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
-            {@html iconDownload(14)}
+            {@html shellIconDownload(14)}
             <span class="titlebar__update-label">Установка…</span>
           </button>
         </UiV2Tooltip>
@@ -348,7 +358,7 @@
             onclick={handleStartUpdate}
           >
             <span class="titlebar__update-fill" style="width:100%"></span>
-            {@html iconDownload(14)}
+            {@html shellIconDownload(14)}
             <span class="titlebar__update-label">{installLabel()}</span>
           </button>
         </UiV2Tooltip>
@@ -365,7 +375,7 @@
             aria-label="Доступно обновление"
             onclick={handleStartUpdate}
           >
-            <span class="titlebar__update-icon">{@html iconDownload(18)}</span>
+            <span class="titlebar__update-icon">{@html shellIconDownload(20)}</span>
             <span class="titlebar__update-dot" aria-hidden="true"></span>
           </button>
         </UiV2Tooltip>
@@ -386,7 +396,7 @@
           aria-label="Режим большого экрана (бета)"
           onclick={enterBigPicture}
         >
-          {@html iconTv(18)}
+          {@html shellIconTv(20)}
         </button>
       </UiV2Tooltip>
     {/if}
@@ -401,7 +411,7 @@
         aria-expanded={scheduleOpen}
         onclick={onSchedule}
       >
-        {@html iconCalendar(18)}
+        {@html shellIconCalendar(20)}
       </button>
     </UiV2Tooltip>
 
@@ -414,7 +424,7 @@
         aria-label={hasUnreadNotifications ? 'Уведомления (есть новые)' : 'Уведомления'}
         onclick={onNotifications}
       >
-        {@html iconBell(18)}
+        {@html shellIconBell(20)}
         {#if hasUnreadNotifications}
           <span class="titlebar__notif-dot" aria-hidden="true"></span>
         {/if}
@@ -433,7 +443,7 @@
           class="titlebar__avatar {avatarUrl ? 'titlebar__avatar--image' : 'titlebar__avatar--placeholder'}"
           style={avatarUrl ? `background-image:url(${avatarUrl})` : ''}
         >
-          {#if !avatarUrl}{@html iconUser(16)}{/if}
+          {#if !avatarUrl}{@html shellIconUser(19)}{/if}
           <AccountBanBadge size={14} />
         </span>
       </button>
@@ -449,7 +459,7 @@
         aria-expanded={settingsOpen}
         onclick={onSettings}
       >
-        {@html iconSettings(18)}
+        {@html shellIconSettings(20)}
       </button>
     </UiV2Tooltip>
   </div>
