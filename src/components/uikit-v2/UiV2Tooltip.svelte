@@ -203,6 +203,10 @@
     visible = false;
   }
 
+  $effect(() => {
+    if (disabled) hideNow();
+  });
+
   function onWindowBlur() {
     showSuppressed = true;
     hideNow();

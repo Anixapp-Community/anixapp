@@ -1237,7 +1237,7 @@
     </Layout>
   {/if}
 
-  {#if $notificationsModalOpen && !isTvMode()}
+  {#if $notificationsModalOpen && !isTvMode() && isMobileMode()}
     <NotificationsModal onClose={() => notificationsModalOpen.set(false)} />
   {/if}
   {#if $watchModalOpen}

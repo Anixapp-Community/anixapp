@@ -4629,6 +4629,10 @@
   backdrop-filter: blur(28px) saturate(1.35);
   color: var(--uiv2-popup-fg);
 
+  &--has-header {
+    padding-top: 0;
+  }
+
   /* Невидимый мост к кнопке-триггеру — курсор не «теряется» в зазоре */
   &:not(.uiv2-popup-menu__panel--sub)::before {
     content: '';
@@ -4966,6 +4970,8 @@
 
   svg {
     display: block;
+    width: 19px;
+    height: 19px;
     stroke-width: 1.75;
   }
 

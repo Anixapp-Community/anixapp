@@ -284,3 +284,44 @@ export function shellIconDownload(size = 20): string {
     1.75,
   );
 }
+
+export function shellIconEdit(size = 19): string {
+  return svg(
+    'si--edit',
+    '<path class="si__pen" d="M16.5 4.25a2.12 2.12 0 0 1 3 3L8.25 18.5 4 19.75l1.25-4.25L16.5 4.25Z"/>' +
+    '<path class="si__pen-line" d="M13.5 20h6.5"/>',
+    size,
+    1.75,
+  );
+}
+
+export function shellIconSwitch(size = 19): string {
+  return svg(
+    'si--switch',
+    '<g class="si__sw-top"><path d="M16.25 4 19.75 7.5 16.25 11"/><path d="M19.75 7.5H7.75a3.5 3.5 0 0 0-3.5 3.5"/></g>' +
+    '<g class="si__sw-bot"><path d="M7.75 20 4.25 16.5 7.75 13"/><path d="M4.25 16.5h12a3.5 3.5 0 0 0 3.5-3.5"/></g>',
+    size,
+    1.75,
+  );
+}
+
+export function shellIconPlus(size = 19): string {
+  return svg(
+    'si--plus',
+    '<g class="si__plus-cross"><path d="M12 5v14M5 12h14"/></g>',
+    size,
+    1.75,
+  );
+}
+
+export function shellIconShield(size = 19): string {
+  return svg(
+    'si--shield',
+    '<g class="si__shield-body">' +
+    '<path d="M12 20.75s7.25-3.6 7.25-9.25V5.5L12 3 4.75 5.5v6c0 5.65 7.25 9.25 7.25 9.25Z"/>' +
+    '<path d="m9.25 12 2 2 3.75-4"/>' +
+    '</g>',
+    size,
+    1.75,
+  );
+}

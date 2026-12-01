@@ -35,12 +35,12 @@
 }
 
 .page--padded {
-  --page-scroll-padding: 1.5rem;
+  --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.5rem) 1.5rem 1.5rem;
 }
 
 /* Лента сама задаёт боковые gutter — сверху как у остальных страниц */
 .page--feed {
-  --page-scroll-padding: 1.5rem 0 0;
+  --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.5rem) 0 0;
 }
 
 @media (max-width: 768px) {

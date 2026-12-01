@@ -46,9 +46,11 @@
     onClose?: () => void;
     /** Отдельная страница (телефон, планшет, TV) вместо всплывающей панели. */
     page?: boolean;
+    /** Выезжающая боковая панель на ПК (рендерится внутри Layout). */
+    drawer?: boolean;
   }
 
-  const { onClose, page = false }: Props = $props();
+  const { onClose, page = false, drawer = false }: Props = $props();
 
   type LoadState = 'loading' | 'no-api' | 'empty' | 'error' | 'loaded';
 
@@ -523,6 +525,10 @@
 
 {#if page}
   <section class="notifications-page uikit-v2" aria-label="Уведомления">
+    {@render content()}
+  </section>
+{:else if drawer}
+  <section class="notifications-drawer uikit-v2" aria-label="Уведомления">
     {@render content()}
   </section>
 {:else}

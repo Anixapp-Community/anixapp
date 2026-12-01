@@ -78,6 +78,8 @@
     onValueChange?: (id: string, value: number, item: UiV2PopupMenuItem) => void;
     /** Кастомное содержимое подменю (для item.customSubmenu) */
     submenuContent?: Snippet<[UiV2PopupMenuItem]>;
+    /** Произвольная шапка сверху панели (например карточка профиля с обложкой) */
+    header?: Snippet;
     /** Заголовок панели (как «10 серий») */
     title?: string;
     /** Кнопка лупы и поле фильтра по label */
@@ -115,6 +117,7 @@
     onCheckedChange,
     onValueChange,
     submenuContent,
+    header,
     title = '',
     searchable = false,
     searchPlaceholder = 'Поиск…',
@@ -1244,6 +1247,7 @@
       class:uiv2-popup-menu__panel--up={!openDown}
       class:uiv2-popup-menu__panel--left={!openRight}
       class:uiv2-popup-menu__panel--wide={panelWide}
+      class:uiv2-popup-menu__panel--has-header={Boolean(header)}
       class:uiv2-popup-menu__panel--bridge-right={!!openSubId && subOpenRight}
       class:uiv2-popup-menu__panel--bridge-left={!!openSubId && !subOpenRight}
       style={`left:${left}px;top:${top}px;transform-origin:${originX} ${originY};`}
@@ -1257,6 +1261,9 @@
       }}
     >
       <span id={labelId} class="uiv2-popup-menu__sr">{title || 'Меню'}</span>
+      {#if header}
+        {@render header()}
+      {/if}
       {#if title || searchable}
         <div class="uiv2-popup-menu__header">
           {@render menuHeader()}

@@ -236,6 +236,12 @@
   }
 
   let isRefreshing = $state(false);
+  let searchHidden = $state(false);
+  let searchFocused = $state(false);
+  let dragHovered = $state(false);
+  let titlebarHovered = $state(false);
+  let titlebarEl = $state<HTMLDivElement | null>(null);
+  let lastScrollTop = 0;
 
   function handleRefresh() {
     if (isRefreshing) return;
@@ -252,9 +258,116 @@
   }
 
   onMount(() => {
+    const onPageScroll = (event: Event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.id !== 'content' && !el.hasAttribute('data-page-scroll')) return;
+      const top = el.scrollTop;
+      const delta = top - lastScrollTop;
+      lastScrollTop = top;
+      if (top <= 28) {
+        searchHidden = false;
+      } else if (delta > 6 && top > 48 && !searchFocused) {
+        searchHidden = true;
+      } else if (delta < -6) {
+        searchHidden = false;
+      }
+    };
+
+    const resetSearchVisibility = () => {
+      searchHidden = false;
+      lastScrollTop = 0;
+    };
+
+    // В Electron на Windows -webkit-app-region: drag перехватывает pointermove (HTCAPTION),
+    // поэтому отслеживаем вход в drag-зону через mouseleave документа, уход с кнопок и траекторию курсора.
+    let lastClientY = 9999;
+
+    const isInsideTitlebarX = (x: number): boolean => {
+      if (!titlebarEl) return false;
+      const rect = titlebarEl.getBoundingClientRect();
+      return x >= rect.left + 1 && x <= rect.right - 1;
+    };
+
+    const isInsideTitlebarDragZone = (x: number, y: number): boolean => {
+      if (!titlebarEl) return false;
+      const rect = titlebarEl.getBoundingClientRect();
+      return isInsideTitlebarX(x) && y > rect.top + 2 && y <= rect.bottom + 14;
+    };
+
+    const onDocMouseLeave = (event: MouseEvent) => {
+      if (!titlebarEl) return;
+      const rect = titlebarEl.getBoundingClientRect();
+      const enteringFromBelow =
+        isInsideTitlebarX(event.clientX)
+        && event.clientY > rect.top + 2
+        && (event.clientY <= rect.bottom + 16 || lastClientY <= rect.bottom + 44);
+      dragHovered = enteringFromBelow;
+      titlebarHovered = enteringFromBelow;
+    };
+
+    const onWindowMouseMove = (event: MouseEvent) => {
+      lastClientY = event.clientY;
+      if (!titlebarEl) return;
+      const rect = titlebarEl.getBoundingClientRect();
+      if (event.clientY > rect.bottom + 4 || event.clientX < rect.left) {
+        if (dragHovered) dragHovered = false;
+        if (titlebarHovered) titlebarHovered = false;
+        return;
+      }
+      const inBar = isInsideTitlebarDragZone(event.clientX, event.clientY);
+      titlebarHovered = inBar;
+      const target = event.target as HTMLElement | null;
+      const overInteractive = !!target?.closest(
+        '.titlebar__nav, .titlebar-island, .titlebar__menu, .titlebar__controls'
+      );
+      dragHovered = !overInteractive && inBar;
+    };
+
+    const clearDragHover = () => {
+      dragHovered = false;
+      titlebarHovered = false;
+    };
+
     window.addEventListener('keydown', handleRefreshShortcut, true);
-    return () => window.removeEventListener('keydown', handleRefreshShortcut, true);
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
+    window.addEventListener('popstate', resetSearchVisibility);
+    window.addEventListener('hashchange', resetSearchVisibility);
+    document.documentElement.addEventListener('mouseleave', onDocMouseLeave);
+    window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
+    window.addEventListener('blur', clearDragHover);
+    return () => {
+      window.removeEventListener('keydown', handleRefreshShortcut, true);
+      document.removeEventListener('scroll', onPageScroll, true);
+      window.removeEventListener('popstate', resetSearchVisibility);
+      window.removeEventListener('hashchange', resetSearchVisibility);
+      document.documentElement.removeEventListener('mouseleave', onDocMouseLeave);
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('blur', clearDragHover);
+    };
   });
+
+  function onInteractiveEnter() {
+    dragHovered = false;
+    titlebarHovered = true;
+  }
+
+  function onInteractiveLeave(event: PointerEvent) {
+    if (!titlebarEl) return;
+    if (event.relatedTarget !== null) return;
+    const rect = titlebarEl.getBoundingClientRect();
+    if (
+      event.clientX >= rect.left + 1
+      && event.clientX <= rect.right - 1
+      && event.clientY > rect.top + 2
+      && event.clientY <= rect.bottom + 6
+    ) {
+      dragHovered = true;
+      titlebarHovered = true;
+    } else {
+      titlebarHovered = false;
+    }
+  }
 
   function handleBack() { goBack(); }
   function handleForward() { goForward(); }
@@ -265,22 +378,23 @@
 </script>
 
 <div
+  bind:this={titlebarEl}
   class="titlebar"
+  class:titlebar--drag-hover={dragHovered}
   role="banner"
 >
-  <div class="titlebar__drag">
-    <span class="titlebar__logo" aria-hidden="true">
-      <img src="logo/512x512.png" alt="" class="titlebar__logo-img" />
-    </span>
-    <div class="titlebar__brand" title={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}>
-      <span class="titlebar__title">AnixApp</span>
-      {#if appVersion}
-        <span class="titlebar__version">v{appVersion}</span>
-      {/if}
-    </div>
-  </div>
+  <div class="titlebar__scrim" aria-hidden="true"></div>
+  <div class="titlebar__grab-bar" aria-hidden="true"></div>
+  <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
-  <div class="titlebar__nav" id="titlebar-nav">
+  <div
+    class="titlebar__nav"
+    id="titlebar-nav"
+    role="group"
+    aria-label="Навигация"
+    onpointerenter={onInteractiveEnter}
+    onpointerleave={onInteractiveLeave}
+  >
     <UiV2Tooltip text="Назад">
       <button
         type="button"
@@ -317,17 +431,40 @@
     </UiV2Tooltip>
   </div>
 
-  <!-- Явная зона drag / dblclick между навигацией и меню -->
+  <!-- Прозрачная середина + плавающий контейнер поиска, уезжающий при скролле вниз -->
   <div class="titlebar__space">
-    <TitleBarSearchIsland />
+    <div
+      class="titlebar__search-slot"
+      class:titlebar__search-slot--hidden={searchHidden && !searchFocused && !titlebarHovered}
+      role="search"
+      onpointerenter={onInteractiveEnter}
+      onpointerleave={onInteractiveLeave}
+      onfocusin={() => {
+        searchFocused = true;
+        searchHidden = false;
+      }}
+      onfocusout={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          searchFocused = false;
+        }
+      }}
+    >
+      <TitleBarSearchIsland />
+    </div>
   </div>
 
-  <div class="titlebar__menu" id="titlebar-menu">
+  <div
+    class="titlebar__right"
+    role="group"
+    aria-label="Управление окном"
+    onpointerenter={onInteractiveEnter}
+    onpointerleave={onInteractiveLeave}
+  >
+    <div class="titlebar__menu" id="titlebar-menu">
     <ConnectionBanner onRetry={onConnectionRetry} />
     <!-- Update button -->
     {#if updateInfo}
       {#if updateState === 'downloading'}
-        <!-- Downloading: inline progress bar, no click -->
         <button
           type="button"
           class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
@@ -381,87 +518,6 @@
         </UiV2Tooltip>
       {/if}
     {/if}
-
-    {#if hasWindowApi}
-      <!-- TV-интерфейс в разработке: предупреждаем, чтобы о его багах не сообщали -->
-      <UiV2Tooltip
-        title="Режим большого экрана"
-        meta="Beta"
-        description="Очень сырая сборка: идёт активная разработка. Сообщать о багах в этом режиме пока не нужно."
-      >
-        <button
-          type="button"
-          class="titlebar__menu-item"
-          id="titlebar-big-picture"
-          aria-label="Режим большого экрана (бета)"
-          onclick={enterBigPicture}
-        >
-          {@html shellIconTv(20)}
-        </button>
-      </UiV2Tooltip>
-    {/if}
-
-    <UiV2Tooltip text="Расписание">
-      <button
-        type="button"
-        class="titlebar__menu-item"
-        class:titlebar__menu-item--active={scheduleOpen}
-        id="titlebar-schedule"
-        aria-label="Расписание"
-        aria-expanded={scheduleOpen}
-        onclick={onSchedule}
-      >
-        {@html shellIconCalendar(20)}
-      </button>
-    </UiV2Tooltip>
-
-    <UiV2Tooltip text="Уведомления">
-      <button
-        type="button"
-        class="titlebar__menu-item"
-        class:titlebar__menu-item--has-badge={hasUnreadNotifications}
-        id="titlebar-notifications"
-        aria-label={hasUnreadNotifications ? 'Уведомления (есть новые)' : 'Уведомления'}
-        onclick={onNotifications}
-      >
-        {@html shellIconBell(20)}
-        {#if hasUnreadNotifications}
-          <span class="titlebar__notif-dot" aria-hidden="true"></span>
-        {/if}
-      </button>
-    </UiV2Tooltip>
-
-    <UiV2Tooltip text="Профиль">
-      <button
-        type="button"
-        class="titlebar__menu-item titlebar__menu-item--avatar"
-        id="titlebar-profile"
-        aria-label="Профиль"
-        onclick={onProfile}
-      >
-        <span
-          class="titlebar__avatar {avatarUrl ? 'titlebar__avatar--image' : 'titlebar__avatar--placeholder'}"
-          style={avatarUrl ? `background-image:url(${avatarUrl})` : ''}
-        >
-          {#if !avatarUrl}{@html shellIconUser(19)}{/if}
-          <AccountBanBadge size={14} />
-        </span>
-      </button>
-    </UiV2Tooltip>
-
-    <UiV2Tooltip text="Настройки">
-      <button
-        type="button"
-        class="titlebar__menu-item"
-        id="titlebar-settings"
-        class:titlebar__menu-item--active={settingsOpen}
-        aria-label="Настройки"
-        aria-expanded={settingsOpen}
-        onclick={onSettings}
-      >
-        {@html shellIconSettings(20)}
-      </button>
-    </UiV2Tooltip>
   </div>
 
   {#if hasWindowApi}
@@ -493,4 +549,5 @@
       </UiV2Tooltip>
     </div>
   {/if}
+  </div>
 </div>

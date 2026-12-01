@@ -545,6 +545,7 @@ function setupCdnProtocol(logger) {
         headers: {
           'Content-Type': output.mimeType,
           'Cache-Control': 'private, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
         },
       });
     } catch (err) {

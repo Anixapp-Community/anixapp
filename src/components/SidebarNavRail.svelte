@@ -7,6 +7,7 @@
   import { supportInbox, supportInboxLabel } from '../stores/support-inbox';
   import { shellIconMore, shellIconPin, shellNavIcon } from './shell-icons';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
   import {
     SIDEBAR_NAV_ITEMS,
     type SidebarNavId,
@@ -76,8 +77,7 @@
   let reducedMotion = $state(false);
   let moreOpen = $state(false);
   let moreBtnEl = $state<HTMLButtonElement | null>(null);
-  let morePopoverEl = $state<HTMLDivElement | null>(null);
-  let morePos = $state<{ top: number; left: number }>({ top: 0, left: 0 });
+  let moreAnchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const downloadsBadge = $derived($activeDownloadsCount);
   const supportNews = $derived(supportInboxLabel($supportInbox));
@@ -96,48 +96,33 @@
     extraItems.some((item) => !pinnedIdSet.has(item.id) && isActive(item.href)),
   );
 
+  const moreMenuItems = $derived<UiV2PopupMenuItem[]>(
+    extraItems.map((item) => {
+      const active = isActive(item.href);
+      const pinned = pinnedIdSet.has(item.id);
+      return {
+        id: item.id,
+        label: item.label,
+        icon: shellNavIcon(item.id, active, 19),
+        checked: active,
+        badgeText: item.beta ? 'beta' : undefined,
+        trailingIcon: shellIconPin(pinned, 15),
+        trailingLabel: pinned ? `Открепить «${item.label}» с панели` : `Закрепить «${item.label}» на панели`,
+        trailingActive: pinned,
+      };
+    }),
+  );
+
   onMount(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => { reducedMotion = mq.matches; };
     sync();
     mq.addEventListener('change', sync);
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (!moreOpen) return;
-      const target = e.target as Node | null;
-      if (morePopoverEl?.contains(target) || moreBtnEl?.contains(target)) return;
-      moreOpen = false;
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && moreOpen) moreOpen = false;
-    };
-    const onResize = () => {
-      if (moreOpen) positionMorePopover();
-    };
-    window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onResize);
-
-    return () => {
-      mq.removeEventListener('change', sync);
-      window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-    };
+    return () => mq.removeEventListener('change', sync);
   });
 
   function isActive(href: string): boolean {
     return isSidebarTabActive(href, currentPath);
-  }
-
-  function positionMorePopover() {
-    if (!moreBtnEl) return;
-    const rect = moreBtnEl.getBoundingClientRect();
-    const popWidth = 236;
-    const estHeight = extraItems.length * 42 + 16;
-    const top = Math.max(46, Math.min(rect.top - 4, window.innerHeight - estHeight - 12));
-    const left = Math.min(window.innerWidth - popWidth - 10, rect.right + 10);
-    morePos = { top, left };
   }
 
   function toggleMoreMenu(e: MouseEvent) {
@@ -146,13 +131,14 @@
       moreOpen = false;
       return;
     }
-    positionMorePopover();
+    if (moreBtnEl) {
+      const r = moreBtnEl.getBoundingClientRect();
+      moreAnchor = { x: r.right + 8, y: r.top };
+    }
     moreOpen = true;
   }
 
-  function togglePinItem(id: SidebarNavId, e: MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
+  function togglePinItem(id: SidebarNavId) {
     const next = pinnedIdSet.has(id)
       ? pinnedIds.filter((x) => x !== id)
       : [...pinnedIds, id];
@@ -160,20 +146,15 @@
     savePinnedIds(next);
   }
 
-  function goTo(item: SidebarNavItemDef, e: MouseEvent) {
+  function goTo(item: SidebarNavItemDef, e?: MouseEvent) {
     onNavigate?.();
-    e.preventDefault();
+    e?.preventDefault();
     if (item.href === '/bookmarks' && !requireAuth()) {
-      (e.currentTarget as HTMLElement).blur();
+      (e?.currentTarget as HTMLElement | undefined)?.blur?.();
       return;
     }
     navigateSidebarTab(item.href);
-    (e.currentTarget as HTMLElement).blur();
-  }
-
-  function goFromMore(item: SidebarNavItemDef, e: MouseEvent) {
-    moreOpen = false;
-    goTo(item, e);
+    (e?.currentTarget as HTMLElement | undefined)?.blur?.();
   }
 </script>
 
@@ -244,7 +225,7 @@
     {@render railItem(item)}
   {/each}
 
-  <UiV2Tooltip text="Ещё" placement="right" class="uiv2-sidenav__tip">
+  <UiV2Tooltip text="Ещё" placement="right" disabled={moreOpen} class="uiv2-sidenav__tip">
     <button
       bind:this={moreBtnEl}
       type="button"
@@ -267,50 +248,19 @@
   {/if}
 </nav>
 
-{#if moreOpen}
-  <div
-    bind:this={morePopoverEl}
-    class="uiv2-sidenav__more-popover"
-    role="menu"
-    aria-label="Дополнительные разделы"
-    style={`top:${morePos.top}px;left:${morePos.left}px`}
-  >
-    {#each extraItems as item (item.id)}
-      {@const active = isActive(item.href)}
-      {@const pinned = pinnedIdSet.has(item.id)}
-      <div
-        class="uiv2-sidenav__more-row"
-        class:uiv2-sidenav__more-row--active={active}
-        class:uiv2-sidenav__more-row--pinned={pinned}
-        role="none"
-      >
-        <button
-          type="button"
-          class="uiv2-sidenav__more-link"
-          class:uiv2-sidenav__more-link--guest={item.href === '/bookmarks' && !$isAuthenticated}
-          role="menuitem"
-          onclick={(e) => goFromMore(item, e)}
-        >
-          <span class="uiv2-sidenav__more-icon" aria-hidden="true">
-            {@html shellNavIcon(item.id, active, 20)}
-          </span>
-          <span class="uiv2-sidenav__more-label">{item.label}</span>
-          {#if item.beta}
-            <span class="uiv2-sidenav__more-beta">beta</span>
-          {/if}
-        </button>
-        <button
-          type="button"
-          class="uiv2-sidenav__more-pin"
-          class:uiv2-sidenav__more-pin--active={pinned}
-          aria-label={pinned ? `Открепить «${item.label}» с панели` : `Закрепить «${item.label}» на панели`}
-          title={pinned ? 'Открепить с панели' : 'Закрепить на панели'}
-          aria-pressed={pinned}
-          onclick={(e) => togglePinItem(item.id, e)}
-        >
-          {@html shellIconPin(pinned, 16)}
-        </button>
-      </div>
-    {/each}
-  </div>
-{/if}
+<UiV2PopupMenu
+  open={moreOpen}
+  x={moreAnchor.x}
+  y={moreAnchor.y}
+  placement="point"
+  anchor={moreBtnEl}
+  items={moreMenuItems}
+  onClose={() => { moreOpen = false; }}
+  onSelect={(id) => {
+    const item = itemsById.get(id as SidebarNavId);
+    if (item) goTo(item);
+  }}
+  onTrailingClick={(id) => {
+    togglePinItem(id as SidebarNavId);
+  }}
+/>

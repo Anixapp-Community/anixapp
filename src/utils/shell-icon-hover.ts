@@ -8,8 +8,8 @@
 
 const TARGET_SELECTOR = [
   '.uiv2-sidenav__tab',
-  '.uiv2-sidenav__more-row',
-  '.uiv2-sidenav__more-pin',
+  '.uiv2-popup-menu__item',
+  '.uiv2-popup-menu__trailing',
   '.titlebar__nav-btn',
   '.titlebar__menu-item',
   '.sidebar__link',

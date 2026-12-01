@@ -5,6 +5,7 @@
   import { requireAuth, isAuthenticated } from '../../stores/auth';
   import { openWatchModal } from '../../stores/modals';
   import { buildPosterUrl, buildScreenshotUrl, toPosterDisplayUrl } from '../../utils/posterUrl';
+  import { extractPosterColors, type PosterThemeColors } from '../../utils/poster-colors';
   import { setDiscordContext, refreshDiscordPresence } from '../../services/discord-presence';
   import { isTvMode } from '../../platform/tv';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
@@ -64,6 +65,8 @@
   let notifyCatalog = $state<VoiceoverTypeOption[]>([]);
   /** Колокольчик только в режиме «По выбранным релизам». */
   let showNotifyBell = $state(false);
+  /** Извлечённые цвета обложки (алгоритм PosterColors из Anixart 11). */
+  let posterTheme = $state<PosterThemeColors | null>(null);
 
   function readResumeInfo(raw: Record<string, unknown> | null | undefined) {
     if (!raw) return { episode: '', dubber: '' };
@@ -132,6 +135,22 @@
   const posterAnimation = $derived(
     typeof release?.poster_animation === 'string' ? release.poster_animation as string : '',
   );
+  const posterDisplayUrl = $derived(posterUrl ? toPosterDisplayUrl(posterUrl, 'cardVertical') : '');
+
+  $effect(() => {
+    const src = posterDisplayUrl;
+    if (!src || isTvMode()) {
+      posterTheme = null;
+      return;
+    }
+    let cancelled = false;
+    void extractPosterColors(src).then((colors) => {
+      if (!cancelled) posterTheme = colors;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   // ── Derived: title / description ──────────────────────────────────────────
   const titleRu       = $derived((release?.title_ru       ?? '') as string);
@@ -535,7 +554,32 @@
   });
 </script>
 
-<div class="release-view-wrap">
+<div
+  class="release-view-wrap"
+  class:release-view-wrap--themed={!!posterTheme}
+  style={posterTheme
+    ? `--release-primary-rgb: ${posterTheme.primary.r}, ${posterTheme.primary.g}, ${posterTheme.primary.b}; --release-secondary-rgb: ${posterTheme.secondary.r}, ${posterTheme.secondary.g}, ${posterTheme.secondary.b}; --release-raw-rgb: ${posterTheme.rawPrimary.r}, ${posterTheme.rawPrimary.g}, ${posterTheme.rawPrimary.b};`
+    : undefined}
+>
+  <div
+    class="release-poster-backdrop"
+    class:release-poster-backdrop--ready={!!posterTheme}
+    aria-hidden="true"
+  >
+    {#if posterDisplayUrl}
+      <div
+        class="release-poster-backdrop__img"
+        style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
+      ></div>
+    {/if}
+    {#if posterTheme}
+      <div
+        class="release-poster-backdrop__glow"
+        style={`background-image: ${posterTheme.backdropGradient}`}
+      ></div>
+    {/if}
+  </div>
+
   <div class="view view-release" class:view-release--tv-open={!!tvOpenTarget}>
   {#if loadState === 'loading' && tvOpenTarget}
     <section class="release-page release-page--tv-enter">
