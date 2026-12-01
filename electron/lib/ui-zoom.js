@@ -21,9 +21,6 @@ function applyUiZoom(percent) {
   if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
     applyUiZoomToWebContents(state.playerWindowRef.webContents, p);
   }
-  if (state.themeEditorWindow && !state.themeEditorWindow.isDestroyed()) {
-    applyUiZoomToWebContents(state.themeEditorWindow.webContents, p);
-  }
   if (state.upscaleToolWindow && !state.upscaleToolWindow.isDestroyed()) {
     applyUiZoomToWebContents(state.upscaleToolWindow.webContents, p);
   }

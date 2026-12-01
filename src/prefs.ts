@@ -196,6 +196,25 @@ export function setCommentsPanelWidthPx(widthPx: number): number {
 
 const SCHEDULE_INFO_DISMISSED_KEY = 'anixapp.scheduleInfoDismissed';
 const RELEASE_ADAPTIVE_THEME_KEY = 'anixapp.releaseAdaptiveTheme';
+const THEME_PALETTE_COLOR_KEY = 'anixapp.themePaletteColor';
+
+export function getThemePaletteColor(): string {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return '';
+  }
+  const raw = (window.localStorage.getItem(THEME_PALETTE_COLOR_KEY) || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '';
+}
+
+export function setThemePaletteColor(hex: string): string {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex.trim()) ? hex.trim().toLowerCase() : '';
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    if (clean) window.localStorage.setItem(THEME_PALETTE_COLOR_KEY, clean);
+    else window.localStorage.removeItem(THEME_PALETTE_COLOR_KEY);
+    window.dispatchEvent(new CustomEvent('anix:themePaletteChanged', { detail: { color: clean } }));
+  }
+  return clean;
+}
 
 export function getReleaseAdaptiveTheme(): boolean {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {

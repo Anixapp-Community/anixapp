@@ -7,6 +7,7 @@
  */
 
 import { BUILT_IN_THEMES, getActiveThemeId, getThemeById, type ThemeVars } from '../services/themes';
+import { getThemePaletteColor, setThemePaletteColor } from '../prefs';
 import { isMobileMode } from '../platform/mobile';
 import { isTvMode } from '../platform/tv';
 import {
@@ -50,7 +51,12 @@ function mixRgb(a: RgbColor, b: RgbColor, t: number): RgbColor {
   };
 }
 
-function getEffectiveBaselineThemeVars(): ThemeVars {
+function rgbToHex(c: RgbColor): string {
+  const h = (n: number) => clamp(Math.round(n), 0, 255).toString(16).padStart(2, '0');
+  return `#${h(c.r)}${h(c.g)}${h(c.b)}`;
+}
+
+function getRawBaseThemeVars(): ThemeVars {
   const id = getActiveThemeId();
   let theme = getThemeById(id) ?? BUILT_IN_THEMES[0];
   if (theme.id === 'auto') {
@@ -59,6 +65,34 @@ function getEffectiveBaselineThemeVars(): ThemeVars {
     theme = BUILT_IN_THEMES.find((t) => t.id === (prefersLight ? 'light' : 'dark')) ?? BUILT_IN_THEMES[1];
   }
   return theme.vars;
+}
+
+/**
+ * Строит монохромную ThemeVars из одного цвета (hex) под полярность базовой темы
+ * (около-тёмные оттенки на тёмной/AMOLED теме, около-светлые на светлой).
+ */
+export function buildMonochromaticThemeVars(hexColor: string, baseVars: ThemeVars): ThemeVars {
+  if (!hexColor) return baseVars;
+  const rawRgb = parseCssColorToRgb(hexColor);
+  const baseMap = varsToColorMap(baseVars);
+  const adapted = buildAdaptiveColorMapFromRgb(rawRgb, baseMap);
+  return {
+    ...baseVars,
+    colorBg: rgbToHex(adapted['--color-bg']),
+    colorSurface: rgbToHex(adapted['--color-surface']),
+    colorSurfaceHover: rgbToHex(adapted['--color-surface-hover']),
+    colorBorder: rgbToHex(adapted['--color-border']),
+    colorText: rgbToHex(adapted['--color-text']),
+    colorTextMuted: rgbToHex(adapted['--color-text-muted']),
+    colorAccent: rgbToHex(adapted['--color-accent']),
+    colorAccentHover: rgbToHex(adapted['--color-accent-hover']),
+  };
+}
+
+function getEffectiveBaselineThemeVars(): ThemeVars {
+  const raw = getRawBaseThemeVars();
+  const palette = getThemePaletteColor();
+  return palette ? buildMonochromaticThemeVars(palette, raw) : raw;
 }
 
 function varsToColorMap(vars: ThemeVars): AnimatedColorMap {
@@ -97,7 +131,7 @@ function shadeOfPrimary(hueUnitA: number, hueUnitB: number, targetL: number, tar
  * — тёмная тема: только около-тёмные оттенки,
  * — светлая тема: только около-светлые оттенки.
  */
-function buildAdaptiveColorMap(colors: PosterThemeColors, base: AnimatedColorMap): AnimatedColorMap {
+function buildAdaptiveColorMapFromRgb(rawPrimary: RgbColor, base: AnimatedColorMap): AnimatedColorMap {
   const [baseBgL] = rgbToLab(base['--color-bg'].r, base['--color-bg'].g, base['--color-bg'].b);
   const [baseSurfaceL] = rgbToLab(base['--color-surface'].r, base['--color-surface'].g, base['--color-surface'].b);
   const [baseHoverL] = rgbToLab(base['--color-surface-hover'].r, base['--color-surface-hover'].g, base['--color-surface-hover'].b);
@@ -107,7 +141,7 @@ function buildAdaptiveColorMap(colors: PosterThemeColors, base: AnimatedColorMap
   const isDark = baseBgL < 50;
 
   // Извлекаем чистое направление оттенка (unit vector в плоскости a,b CIE Lab) из ОДНОГО основного цвета
-  const [, rawA, rawB] = rgbToLab(colors.rawPrimary.r, colors.rawPrimary.g, colors.rawPrimary.b);
+  const [, rawA, rawB] = rgbToLab(rawPrimary.r, rawPrimary.g, rawPrimary.b);
   const rawChroma = Math.hypot(rawA, rawB);
   const unitA = rawChroma > 0.001 ? rawA / rawChroma : 0;
   const unitB = rawChroma > 0.001 ? rawB / rawChroma : 0;
@@ -211,10 +245,38 @@ function animateToColorMap(target: AnimatedColorMap, durationMs: number, onDone?
  */
 export function applyReleaseDynamicTheme(colors: PosterThemeColors): void {
   if (typeof window === 'undefined' || isMobileMode() || isTvMode()) return;
-  const baseline = varsToColorMap(getEffectiveBaselineThemeVars());
-  const target = buildAdaptiveColorMap(colors, baseline);
+  const baseline = varsToColorMap(getRawBaseThemeVars());
+  const target = buildAdaptiveColorMapFromRgb(colors.rawPrimary, baseline);
   mode = 'dynamic';
   animateToColorMap(target, 600);
+}
+
+/**
+ * Сохраняет выбранный пользователем цвет палитры и плавно применяет его к теме.
+ */
+export function applyUserPaletteColor(hexColor: string, immediate = false): string {
+  const saved = setThemePaletteColor(hexColor);
+  if (typeof window === 'undefined' || isMobileMode() || isTvMode()) return saved;
+  const raw = getRawBaseThemeVars();
+  const targetVars = saved ? buildMonochromaticThemeVars(saved, raw) : raw;
+  const targetMap = varsToColorMap(targetVars);
+  mode = 'idle';
+
+  const commitExact = () => {
+    const root = document.documentElement;
+    for (const [cssVar, key] of THEME_VAR_KEYS) {
+      root.style.setProperty(cssVar, targetVars[key]);
+    }
+  };
+
+  if (immediate) {
+    cancelAnimation();
+    commitExact();
+    return saved;
+  }
+
+  animateToColorMap(targetMap, 420, commitExact);
+  return saved;
 }
 
 /**

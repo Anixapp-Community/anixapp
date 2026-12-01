@@ -802,39 +802,6 @@
         applyDeepLink(payload);
       }) as EventListener],
 
-      ['anix:themeEditorSaved', ((e: CustomEvent) => {
-        const { themeId } = e.detail ?? {};
-        if (themeId) applyThemeById(themeId);
-      }) as EventListener],
-
-      ['anix:themeEditorLiveUpdate', ((e: CustomEvent) => {
-        const v = e.detail as Record<string, string>;
-        if (!v) return;
-        const r = document.documentElement;
-        if (v.colorBg)           r.style.setProperty('--color-bg', v.colorBg);
-        if (v.colorSurface)      r.style.setProperty('--color-surface', v.colorSurface);
-        if (v.colorSurfaceHover) r.style.setProperty('--color-surface-hover', v.colorSurfaceHover);
-        if (v.colorBorder)       r.style.setProperty('--color-border', v.colorBorder);
-        if (v.colorText)         r.style.setProperty('--color-text', v.colorText);
-        if (v.colorTextMuted)    r.style.setProperty('--color-text-muted', v.colorTextMuted);
-        if (v.colorAccent)       r.style.setProperty('--color-accent', v.colorAccent);
-        if (v.colorAccentHover)  r.style.setProperty('--color-accent-hover', v.colorAccentHover);
-        if (v.fontFamily)        r.style.setProperty('--font-sans', v.fontFamily);
-        if (v.colorBg) {
-          const hex = v.colorBg.replace('#', '').slice(0, 6);
-          const lum = hex.length >= 6
-            ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) / 255
-            : 0;
-          r.dataset.themeMode = lum > 0.55 ? 'light' : 'dark';
-          r.style.colorScheme = lum > 0.55 ? 'light' : 'dark';
-        }
-      }) as EventListener],
-
-      ['anix:themeEditorDeleted', ((e: CustomEvent) => {
-        const { themeId } = e.detail ?? {};
-        if (themeId && themeId === localStorage.getItem('anixapp.activeTheme')) applyThemeById('auto');
-      }) as EventListener],
-
       ['discord:joinLobby', ((e: CustomEvent) => {
         const roomCode = String(e.detail?.roomCode ?? '').trim();
         if (!roomCode) return;

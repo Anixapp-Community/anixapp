@@ -490,11 +490,6 @@ declare global {
       sendLobbyWaitingOverlayToPlayer?: (payload: LobbyWaitingOverlayPayload | null) => void;
       // Discord Rich Presence
       discordUpdate?: (data: DiscordUpdatePayload) => void;
-      // Theme editor
-      openThemeEditor?: (opts: { themeId?: string; isNew?: boolean }) => Promise<void>;
-      themeEditorSaved?: (themeId: string) => void;
-      themeEditorLiveUpdate?: (vars: Record<string, string>) => void;
-      themeEditorDeleted?: (themeId: string) => void;
       // Upscale Preview Tool
       openUpscaleTool?: () => Promise<void>;
       saveToolScreenshot?: (dataUrl: string, filename: string) => Promise<void>;

@@ -2,6 +2,8 @@
 
 import { isMobileMode } from '../platform/mobile';
 import { isTvMode } from '../platform/tv';
+import { getThemePaletteColor } from '../prefs';
+import { buildMonochromaticThemeVars } from '../utils/poster-theme-sync';
 
 export interface ThemeVars {
   colorBg:           string;
@@ -216,7 +218,8 @@ export function applyTheme(theme: Theme): void {
   }
 
   const root = document.documentElement;
-  const v = effective.vars;
+  const paletteColor = !isTvMode() ? getThemePaletteColor() : '';
+  const v = paletteColor ? buildMonochromaticThemeVars(paletteColor, effective.vars) : effective.vars;
   root.style.setProperty('--color-bg',            v.colorBg);
   root.style.setProperty('--color-surface',       v.colorSurface);
   root.style.setProperty('--color-surface-hover', v.colorSurfaceHover);
