@@ -20,8 +20,6 @@
   import CommentsPanel from '../components/CommentsPanel.svelte';
   import SettingsModal from '../components/SettingsModal.svelte';
   import SidebarPanelResizeHandle from '../components/SidebarPanelResizeHandle.svelte';
-  import SidebarPins from '../components/SidebarPins.svelte';
-  import SidebarNavigation, { type SidebarDrag } from '../components/SidebarNavigation.svelte';
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
@@ -30,7 +28,6 @@
   import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
   import { requestOpenExternal } from '../utils/external-link';
-  import { initSidebarPins } from '../stores/sidebar-pins';
   import { initShellIconHover } from '../utils/shell-icon-hover';
   import {
     profilePanelOpen,
@@ -52,12 +49,8 @@
     setProfilePanelWidthPx,
     setSettingsPanelWidthPx,
     setSchedulePanelWidthPx,
-    getSidebarNavChromeSide,
-    getSidebarNavEntriesForSide,
-    getSidebarPinsPlacement,
-    type SidebarNavRailEntry,
   } from '../prefs';
-  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS, type SidebarPinsPlacement } from '../constants/sidebar-nav';
+  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
   import { isMac } from '../utils/platform';
 
   interface Props {
@@ -68,38 +61,12 @@
 
   let { children, currentPath = '/', onConnectionRetry }: Props = $props();
 
-  let leftNavEntries = $state<SidebarNavRailEntry[]>(getSidebarNavEntriesForSide('left'));
-  let rightNavEntries = $state<SidebarNavRailEntry[]>(getSidebarNavEntriesForSide('right'));
-  let pinsPlacement = $state<SidebarPinsPlacement>(getSidebarPinsPlacement());
-  let navChromeSide = $state<'left' | 'right'>(getSidebarNavChromeSide());
-  let draggingNavigation = $state<SidebarDrag | null>(null);
-  const showLeftSidebar = $derived(leftNavEntries.length > 0 || pinsPlacement === 'left');
-  const showRightSidebar = $derived(rightNavEntries.length > 0 || pinsPlacement === 'right');
-
-  function syncSidebarNavPrefs() {
-    leftNavEntries = getSidebarNavEntriesForSide('left');
-    rightNavEntries = getSidebarNavEntriesForSide('right');
-    navChromeSide = getSidebarNavChromeSide();
-  }
-
-  function syncPinsPlacement() {
-    pinsPlacement = getSidebarPinsPlacement();
-  }
-
   onMount(() => {
     const cleanupDl = downloads.init();
-    const cleanupPins = initSidebarPins();
     const cleanupIconHover = initShellIconHover();
-    syncSidebarNavPrefs();
-    syncPinsPlacement();
-    window.addEventListener('anix:sidebarNavPrefsChanged', syncSidebarNavPrefs);
-    window.addEventListener('anix:sidebarPinsPrefsChanged', syncPinsPlacement);
     return () => {
       cleanupDl?.();
-      cleanupPins();
       cleanupIconHover();
-      window.removeEventListener('anix:sidebarNavPrefsChanged', syncSidebarNavPrefs);
-      window.removeEventListener('anix:sidebarPinsPrefsChanged', syncPinsPlacement);
     };
   });
 
@@ -698,29 +665,18 @@
   <LobbyNowWatching />
 
   <div class="layout__body">
-    {#if showLeftSidebar || draggingNavigation}
-      <div class="sidebar-column">
-        <SidebarNavigation side="left" bind:dragging={draggingNavigation}>
-          <SidebarNavRail
-            entries={leftNavEntries}
-            {currentPath}
-            side="left"
-            showMoreMenu={navChromeSide === 'left'}
-            onNavigate={closeSchedule}
-          />
-          {#if pinsPlacement === 'left'}
-            <SidebarPins currentPath={currentPath} side="left" />
-          {/if}
-          {#if navChromeSide === 'left'}
-            {@render sidebarChrome('left')}
-          {/if}
-        </SidebarNavigation>
-      </div>
-    {/if}
+    <div class="sidebar-column">
+      <aside class="sidebar" aria-label="Навигация">
+        <SidebarNavRail
+          {currentPath}
+          onNavigate={closeSchedule}
+        />
+        {@render sidebarChrome('left')}
+      </aside>
+    </div>
 
     <main class="layout__main">
-      <div class="content-panel" class:content-panel--with-right={showRightSidebar}
-        class:content-panel--without-left={!showLeftSidebar && !draggingNavigation}>
+      <div class="content-panel">
         <div class="content-panel__body">
           <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAgentPage}>
             {@render children?.()}
@@ -728,28 +684,6 @@
         </div>
       </div>
     </main>
-
-    {#if showRightSidebar || draggingNavigation}
-      <div class="sidebar-column sidebar-column--right">
-        <SidebarNavigation side="right" bind:dragging={draggingNavigation}>
-          <SidebarNavRail
-            entries={rightNavEntries}
-            {currentPath}
-            side="right"
-            showMoreMenu={navChromeSide === 'right'}
-            onNavigate={closeSchedule}
-          />
-          {#if pinsPlacement === 'right'}
-            <SidebarPins currentPath={currentPath} side="right" />
-          {:else if navChromeSide !== 'right'}
-            <div class="sidebar__spacer" aria-hidden="true"></div>
-          {/if}
-          {#if navChromeSide === 'right'}
-            {@render sidebarChrome('right')}
-          {/if}
-        </SidebarNavigation>
-      </div>
-    {/if}
   </div>
 
   {#if scheduleVisible || (profileVisible && panelUserId) || settingsVisible || (commentsVisible && commentsTarget)}

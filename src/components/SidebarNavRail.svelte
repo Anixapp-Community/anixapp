@@ -5,76 +5,95 @@
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { activeDownloadsCount, downloadsOverallProgress } from '../stores/downloads';
   import { supportInbox, supportInboxLabel } from '../stores/support-inbox';
-  import { iconChevronDown } from './icons';
   import { shellIconMore, shellIconPin, shellNavIcon } from './shell-icons';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
   import {
     SIDEBAR_NAV_ITEMS,
-    sidebarNavFolderIconSvg,
     type SidebarNavId,
     type SidebarNavItemDef,
   } from '../constants/sidebar-nav';
-  import {
-    getSidebarNavLayout,
-    setSidebarNavLayout,
-    type SidebarNavRailEntry,
-  } from '../prefs';
-  import {
-    isSidebarNavLayoutViable,
-    placedIdsOf,
-    putItemOnSide,
-    stripNavId,
-  } from '../utils/sidebar-nav-layout';
 
   interface Props {
-    entries: SidebarNavRailEntry[];
     currentPath?: string;
-    side?: 'left' | 'right';
-    showMoreMenu?: boolean;
     onNavigate?: () => void;
   }
 
   let {
-    entries,
     currentPath = '/',
-    side = 'left',
-    showMoreMenu = false,
     onNavigate,
   }: Props = $props();
 
-  const PRIMARY_SPLIT = 4;
+  /** 4 главные страницы, которые всегда закреплены сверху слева. */
+  const PRIMARY_NAV_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'popular'];
+  const PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs';
+  const DEFAULT_PINNED_IDS: readonly SidebarNavId[] = ['collections', 'bookmarks'];
+
+  const itemsById = new Map(SIDEBAR_NAV_ITEMS.map((item) => [item.id, item]));
+  const primaryItems: SidebarNavItemDef[] = PRIMARY_NAV_IDS
+    .map((id) => itemsById.get(id))
+    .filter((item): item is SidebarNavItemDef => Boolean(item));
+  const extraItems: SidebarNavItemDef[] = SIDEBAR_NAV_ITEMS.filter(
+    (item) => !PRIMARY_NAV_IDS.includes(item.id),
+  );
+  const extraIdsSet = new Set(extraItems.map((item) => item.id));
+
+  function loadPinnedIds(): SidebarNavId[] {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return DEFAULT_PINNED_IDS.filter((id) => extraIdsSet.has(id));
+    }
+    try {
+      const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (raw != null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const seen = new Set<SidebarNavId>();
+          const out: SidebarNavId[] = [];
+          for (const id of parsed) {
+            if (typeof id === 'string' && extraIdsSet.has(id as SidebarNavId) && !seen.has(id as SidebarNavId)) {
+              seen.add(id as SidebarNavId);
+              out.push(id as SidebarNavId);
+            }
+          }
+          return out;
+        }
+      }
+    } catch {
+      /* fallback to defaults */
+    }
+    return DEFAULT_PINNED_IDS.filter((id) => extraIdsSet.has(id));
+  }
+
+  function savePinnedIds(ids: SidebarNavId[]) {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+    try {
+      window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  let pinnedIds = $state<SidebarNavId[]>(loadPinnedIds());
+  let reducedMotion = $state(false);
+  let moreOpen = $state(false);
+  let moreBtnEl = $state<HTMLButtonElement | null>(null);
+  let morePopoverEl = $state<HTMLDivElement | null>(null);
+  let morePos = $state<{ top: number; left: number }>({ top: 0, left: 0 });
 
   const downloadsBadge = $derived($activeDownloadsCount);
   const supportNews = $derived(supportInboxLabel($supportInbox));
   const dlProgress = $derived($downloadsOverallProgress);
   const showDlProgress = $derived(dlProgress > 0 && downloadsBadge > 0);
   const dlRingOffset = $derived(100 - dlProgress);
-  const tooltipPlacement = $derived(side === 'right' ? 'left' : 'right');
-  const chevronDown = iconChevronDown(12);
   const moreIcon = shellIconMore(22);
 
-  let hoverFolderId = $state<string | null>(null);
-  let reducedMotion = $state(false);
-
-  let moreOpen = $state(false);
-  let moreBtnEl = $state<HTMLButtonElement | null>(null);
-  let morePopoverEl = $state<HTMLDivElement | null>(null);
-  let morePos = $state<{ top: number; left: number }>({ top: 0, left: 0 });
-  let layoutVersion = $state(0);
-
-  const primaryEntries = $derived(showMoreMenu ? entries.slice(0, PRIMARY_SPLIT) : entries);
-  const secondaryEntries = $derived(showMoreMenu ? entries.slice(PRIMARY_SPLIT) : []);
-
-  const placedIds = $derived.by(() => {
-    void layoutVersion;
-    void entries;
-    return placedIdsOf(getSidebarNavLayout());
-  });
-
-  const moreMenuItems = $derived(SIDEBAR_NAV_ITEMS.filter((item) => item.id !== 'home'));
-
+  const pinnedIdSet = $derived(new Set(pinnedIds));
+  const pinnedItems = $derived(
+    pinnedIds
+      .map((id) => itemsById.get(id))
+      .filter((item): item is SidebarNavItemDef => Boolean(item)),
+  );
   const hasActiveHiddenItem = $derived(
-    moreMenuItems.some((item) => !placedIds.has(item.id) && isActive(item.href)),
+    extraItems.some((item) => !pinnedIdSet.has(item.id) && isActive(item.href)),
   );
 
   onMount(() => {
@@ -82,9 +101,6 @@
     const sync = () => { reducedMotion = mq.matches; };
     sync();
     mq.addEventListener('change', sync);
-
-    const onPrefsChanged = () => { layoutVersion += 1; };
-    window.addEventListener('anix:sidebarNavPrefsChanged', onPrefsChanged);
 
     const onPointerDown = (e: PointerEvent) => {
       if (!moreOpen) return;
@@ -104,22 +120,23 @@
 
     return () => {
       mq.removeEventListener('change', sync);
-      window.removeEventListener('anix:sidebarNavPrefsChanged', onPrefsChanged);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onResize);
     };
   });
 
+  function isActive(href: string): boolean {
+    return isSidebarTabActive(href, currentPath);
+  }
+
   function positionMorePopover() {
     if (!moreBtnEl) return;
     const rect = moreBtnEl.getBoundingClientRect();
-    const popWidth = 228;
-    const estHeight = moreMenuItems.length * 38 + 16;
+    const popWidth = 236;
+    const estHeight = extraItems.length * 42 + 16;
     const top = Math.max(46, Math.min(rect.top - 4, window.innerHeight - estHeight - 12));
-    const left = side === 'right'
-      ? Math.max(10, rect.left - popWidth - 10)
-      : Math.min(window.innerWidth - popWidth - 10, rect.right + 10);
+    const left = Math.min(window.innerWidth - popWidth - 10, rect.right + 10);
     morePos = { top, left };
   }
 
@@ -136,46 +153,11 @@
   function togglePinItem(id: SidebarNavId, e: MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    const layout = getSidebarNavLayout();
-    const currentlyPinned = placedIdsOf(layout).has(id);
-    const next = currentlyPinned
-      ? stripNavId(layout, id)
-      : putItemOnSide(layout, side, id);
-    if (!isSidebarNavLayoutViable(next)) return;
-    setSidebarNavLayout(next);
-    layoutVersion += 1;
-  }
-
-  function goFromMore(item: SidebarNavItemDef, e: MouseEvent) {
-    moreOpen = false;
-    goTo(item, e);
-  }
-
-  function isActive(href: string): boolean {
-    return isSidebarTabActive(href, currentPath);
-  }
-
-  function activeChildOf(children: SidebarNavItemDef[]): SidebarNavItemDef | null {
-    return children.find((c) => isActive(c.href)) ?? null;
-  }
-
-  function isFolderExpanded(id: string): boolean {
-    return hoverFolderId === id;
-  }
-
-  function openFolder(id: string) {
-    hoverFolderId = id;
-  }
-
-  function closeFolder(id: string) {
-    if (hoverFolderId === id) hoverFolderId = null;
-  }
-
-  function onFolderFocusOut(e: FocusEvent, id: string) {
-    const root = e.currentTarget as HTMLElement;
-    const next = e.relatedTarget as Node | null;
-    if (next && root.contains(next)) return;
-    closeFolder(id);
+    const next = pinnedIdSet.has(id)
+      ? pinnedIds.filter((x) => x !== id)
+      : [...pinnedIds, id];
+    pinnedIds = next;
+    savePinnedIds(next);
   }
 
   function goTo(item: SidebarNavItemDef, e: MouseEvent) {
@@ -189,8 +171,9 @@
     (e.currentTarget as HTMLElement).blur();
   }
 
-  function collageIcons(children: SidebarNavItemDef[]): SidebarNavItemDef[] {
-    return children.slice(0, 4);
+  function goFromMore(item: SidebarNavItemDef, e: MouseEvent) {
+    moreOpen = false;
+    goTo(item, e);
   }
 </script>
 
@@ -226,174 +209,61 @@
   {/if}
 {/snippet}
 
-{#snippet railEntry(entry: SidebarNavRailEntry)}
-  {#if entry.kind === 'item'}
-    {@const item = entry.item}
-    {@const on = isActive(item.href)}
-    {@const news = item.href === '/agent' ? supportNews : ''}
-    <UiV2Tooltip
-      text={news || (item.beta ? '' : item.label)}
-      title={news || item.beta ? item.label : ''}
-      meta={news || (item.beta ? 'beta' : undefined)}
-      placement={tooltipPlacement}
-      class="uiv2-sidenav__tip"
+{#snippet railItem(item: SidebarNavItemDef)}
+  {@const on = isActive(item.href)}
+  {@const news = item.href === '/agent' ? supportNews : ''}
+  <UiV2Tooltip
+    text={news || (item.beta ? '' : item.label)}
+    title={news || item.beta ? item.label : ''}
+    meta={news || (item.beta ? 'beta' : undefined)}
+    placement="right"
+    class="uiv2-sidenav__tip"
+  >
+    <a
+      href={`#${item.href === '/' ? '/' : item.href}`}
+      class="uiv2-sidenav__tab"
+      class:uiv2-sidenav__tab--active={on}
+      class:uiv2-sidenav__tab--downloads={item.href === '/downloads'}
+      class:uiv2-sidenav__tab--guest={item.href === '/bookmarks' && !$isAuthenticated}
+      aria-label={news ? `${item.label}: ${news}` : item.beta ? `${item.label} (beta)` : item.label}
+      data-nav-item={item.id}
+      aria-current={on ? 'page' : undefined}
+      onclick={(e) => goTo(item, e)}
     >
-      <a
-        href={`#${item.href === '/' ? '/' : item.href}`}
-        class="uiv2-sidenav__tab"
-        class:uiv2-sidenav__tab--active={on}
-        class:uiv2-sidenav__tab--downloads={item.href === '/downloads'}
-        class:uiv2-sidenav__tab--guest={item.href === '/bookmarks' && !$isAuthenticated}
-        aria-label={news ? `${item.label}: ${news}` : item.beta ? `${item.label} (beta)` : item.label}
-        data-nav-item={item.id}
-        draggable="true"
-        aria-current={on ? 'page' : undefined}
-        onclick={(e) => goTo(item, e)}
-      >
-        {@render tabIcon(item, on)}
-      </a>
-    </UiV2Tooltip>
-  {:else}
-    {@const expanded = isFolderExpanded(entry.id)}
-    {@const activeTab = activeChildOf(entry.children)}
-    {@const collage = collageIcons(entry.children)}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="uiv2-sidenav__folder"
-      class:uiv2-sidenav__folder--open={expanded}
-      data-nav-folder={entry.id}
-      onmouseenter={() => openFolder(entry.id)}
-      onmouseleave={() => closeFolder(entry.id)}
-      onfocusin={() => openFolder(entry.id)}
-      onfocusout={(e) => onFolderFocusOut(e, entry.id)}
-    >
-      <div class="uiv2-sidenav__shell" role="group" aria-label={entry.name}>
-        <UiV2Tooltip
-          text={activeTab && !expanded ? activeTab.label : entry.name}
-          placement={tooltipPlacement}
-          class="uiv2-sidenav__tip uiv2-sidenav__tip--face"
-        >
-          <!-- Фиксированный слот: коллаж ↔ иконка папки без схлопывания hitbox -->
-          <div class="uiv2-sidenav__face" data-nav-folder-handle={entry.id} draggable="true">
-            <button
-              type="button"
-              class="uiv2-sidenav__pack"
-              class:uiv2-sidenav__pack--current={!!activeTab}
-              tabindex={expanded ? -1 : 0}
-              aria-hidden={expanded}
-              aria-label={activeTab && !expanded ? activeTab.label : entry.name}
-              aria-expanded={expanded}
-            >
-              {#if activeTab}
-                <span class="uiv2-sidenav__pack-solo" aria-hidden="true">
-                  {@render tabIcon(activeTab, true)}
-                </span>
-              {:else if collage.length > 0}
-                <span class="uiv2-sidenav__pack-grid" aria-hidden="true">
-                  {#each collage as cell (cell.id)}
-                    <span class="uiv2-sidenav__pack-cell">{@html shellNavIcon(cell.id, false, 12)}</span>
-                  {/each}
-                  {#each Array(Math.max(0, 4 - collage.length)) as _, i (i)}
-                    <span class="uiv2-sidenav__pack-cell uiv2-sidenav__pack-cell--empty"></span>
-                  {/each}
-                </span>
-              {:else}
-                <span class="uiv2-sidenav__pack-solo" aria-hidden="true">
-                  {@html sidebarNavFolderIconSvg(entry.iconId, 16)}
-                </span>
-              {/if}
-            </button>
-
-            <button
-              type="button"
-              class="uiv2-sidenav__bundle-head"
-              tabindex={expanded ? 0 : -1}
-              aria-hidden={!expanded}
-              aria-label={entry.name}
-              aria-expanded={expanded}
-            >
-              {@html sidebarNavFolderIconSvg(entry.iconId, 16)}
-            </button>
-          </div>
-        </UiV2Tooltip>
-
-        <span
-          class="uiv2-sidenav__arrow"
-          class:uiv2-sidenav__arrow--open={expanded}
-          aria-hidden="true"
-        >{@html chevronDown}</span>
-
-        <div class="uiv2-sidenav__list-body" aria-hidden={!expanded}>
-          <div class="uiv2-sidenav__list-inner">
-            {#each entry.children as child, i (child.id)}
-              {@const childOn = isActive(child.href)}
-              <div class="uiv2-sidenav__child-wrap" style={`--uiv2-sidenav-i:${i}`}>
-                <UiV2Tooltip
-                  text={child.beta ? '' : child.label}
-                  title={child.beta ? child.label : ''}
-                  meta={child.beta ? 'beta' : undefined}
-                  placement={tooltipPlacement}
-                  class="uiv2-sidenav__tip"
-                >
-                  <a
-                    href={`#${child.href === '/' ? '/' : child.href}`}
-                    class="uiv2-sidenav__tab uiv2-sidenav__tab--child"
-                    class:uiv2-sidenav__tab--active={childOn}
-                    class:uiv2-sidenav__tab--downloads={child.href === '/downloads'}
-                    class:uiv2-sidenav__tab--guest={child.href === '/bookmarks' && !$isAuthenticated}
-                    tabindex={expanded ? 0 : -1}
-                    aria-label={child.beta ? `${child.label} (beta)` : child.label}
-                    data-nav-item={child.id}
-                    draggable="true"
-                    aria-current={childOn ? 'page' : undefined}
-                    onclick={(e) => goTo(child, e)}
-                  >
-                    {@render tabIcon(child, childOn)}
-                  </a>
-                </UiV2Tooltip>
-              </div>
-            {:else}
-              <span class="uiv2-sidenav__folder-empty" title="Перетащите вкладку в папку"></span>
-            {/each}
-          </div>
-        </div>
-      </div>
-    </div>
-  {/if}
+      {@render tabIcon(item, on)}
+    </a>
+  </UiV2Tooltip>
 {/snippet}
 
 <nav
   class="uiv2-sidenav"
-  class:uiv2-sidenav--right={side === 'right'}
   class:uiv2-sidenav--reduced={reducedMotion}
-  aria-label={side === 'right' ? 'Навигация справа' : 'Навигация'}
+  aria-label="Навигация"
 >
-  {#each primaryEntries as entry (entry.kind === 'item' ? entry.item.id : entry.id)}
-    {@render railEntry(entry)}
+  {#each primaryItems as item (item.id)}
+    {@render railItem(item)}
   {/each}
 
-  {#if showMoreMenu}
-    <UiV2Tooltip text="Разделы и закрепление" placement={tooltipPlacement} class="uiv2-sidenav__tip">
-      <button
-        bind:this={moreBtnEl}
-        type="button"
-        class="uiv2-sidenav__tab uiv2-sidenav__tab--more"
-        class:uiv2-sidenav__tab--active={moreOpen || hasActiveHiddenItem}
-        aria-label="Все разделы и настройка панели"
-        aria-haspopup="menu"
-        aria-expanded={moreOpen}
-        onclick={toggleMoreMenu}
-      >
-        {@html moreIcon}
-      </button>
-    </UiV2Tooltip>
+  <UiV2Tooltip text="Ещё" placement="right" class="uiv2-sidenav__tip">
+    <button
+      bind:this={moreBtnEl}
+      type="button"
+      class="uiv2-sidenav__tab uiv2-sidenav__tab--more"
+      class:uiv2-sidenav__tab--active={moreOpen || hasActiveHiddenItem}
+      aria-label="Дополнительные разделы"
+      aria-haspopup="menu"
+      aria-expanded={moreOpen}
+      onclick={toggleMoreMenu}
+    >
+      {@html moreIcon}
+    </button>
+  </UiV2Tooltip>
 
-    {#if secondaryEntries.length > 0}
-      <div class="uiv2-sidenav__divider" aria-hidden="true"></div>
-      {#each secondaryEntries as entry (entry.kind === 'item' ? entry.item.id : entry.id)}
-        {@render railEntry(entry)}
-      {/each}
-    {/if}
+  {#if pinnedItems.length > 0}
+    <div class="uiv2-sidenav__divider" aria-hidden="true"></div>
+    {#each pinnedItems as item (item.id)}
+      {@render railItem(item)}
+    {/each}
   {/if}
 </nav>
 
@@ -402,12 +272,12 @@
     bind:this={morePopoverEl}
     class="uiv2-sidenav__more-popover"
     role="menu"
-    aria-label="Разделы навигации"
+    aria-label="Дополнительные разделы"
     style={`top:${morePos.top}px;left:${morePos.left}px`}
   >
-    {#each moreMenuItems as item (item.id)}
+    {#each extraItems as item (item.id)}
       {@const active = isActive(item.href)}
-      {@const pinned = placedIds.has(item.id)}
+      {@const pinned = pinnedIdSet.has(item.id)}
       <div
         class="uiv2-sidenav__more-row"
         class:uiv2-sidenav__more-row--active={active}
