@@ -74,6 +74,7 @@
   import Overview from './views/Overview.svelte';
   import FluoPage from './views/Fluo/page.svelte';
   import AgentPage from './views/Agent/page.svelte';
+  import { AGENT_ENABLED } from './constants/sidebar-nav';
   import Feed from './views/Feed.svelte';
   import FeedComposerWindow from './views/FeedComposerWindow.svelte';
   import Popular from './views/Popular.svelte';
@@ -1124,7 +1125,7 @@
       <Overview />
     {:else if path === '/fluo'}
       <FluoPage />
-    {:else if path === '/agent'}
+    {:else if AGENT_ENABLED && path === '/agent'}
       <AgentPage />
     {:else if path === '/feed/write'}
       <!-- Телефон: экран редактора рисует MobileLayout поверх панелей; на ПК запись пишется в отдельном окне -->

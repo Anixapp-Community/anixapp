@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { navigate } from '../stores/navigation';
+  import { AGENT_ENABLED } from '../constants/sidebar-nav';
   import { settingsModalOpen, notificationsModalOpen } from '../stores/modals';
   import UiV2Card from './uikit-v2/UiV2Card.svelte';
   import UiV2ScrollArea from './uikit-v2/UiV2ScrollArea.svelte';
@@ -40,7 +41,7 @@
         { route: '/channel/:channel', name: 'Feed (канал)' },
         { route: '/downloads', name: 'Downloads' },
         { route: '/fluo', name: 'Fluo' },
-        { route: '/agent', name: 'Agent' },
+        ...(AGENT_ENABLED ? [{ route: '/agent', name: 'Agent' }] : []),
       ],
     },
     {

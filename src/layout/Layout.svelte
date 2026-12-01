@@ -56,7 +56,7 @@
     getSidebarPinsPlacement,
     type SidebarNavRailEntry,
   } from '../prefs';
-  import { SIDEBAR_NAV_ITEMS, type SidebarPinsPlacement } from '../constants/sidebar-nav';
+  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS, type SidebarPinsPlacement } from '../constants/sidebar-nav';
   import { isMac } from '../utils/platform';
 
   interface Props {
@@ -471,7 +471,7 @@
 
   const isChatPage = $derived(/^\/announcement\/[^/]+\/chat$/.test(currentPath ?? ''));
   const isFeedPage = $derived((currentPath ?? '') === '/feed');
-  const isAgentPage = $derived((currentPath ?? '') === '/agent');
+  const isAgentPage = $derived(AGENT_ENABLED && (currentPath ?? '') === '/agent');
   const pageExtraClass = $derived(
     [isChatPage ? 'page--chat' : '', isFeedPage ? 'page--feed' : '', isAgentPage ? 'page--agent' : '']
       .filter(Boolean)
