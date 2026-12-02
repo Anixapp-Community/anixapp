@@ -3,7 +3,7 @@
   import { resolveCdnAssetUrl, toCdnProxyUrl, fetchCdnJson } from '../utils/posterUrl';
   import { isLottieBadgeUrl } from '../views/Profile/_utils';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
-  import { fetchMyBadges, getCachedBadges, cacheBadges, type AppBadge } from '../services/badges-api';
+  import { loadUserBadges, getCachedBadges, type AppBadge } from '../services/badges-api';
   import { resolveAnixbackUploadUrl } from '../services/anixback-endpoint';
   import { applyAccountSessionChange, isAuthenticated, openLoginPrompt, requireAuth } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
@@ -333,11 +333,9 @@
 
     void (async () => {
       try {
-        const me = await fetchMyBadges();
+        const list = await loadUserBadges(id);
         if (profileId !== id) return;
-        const list = me?.badges ?? [];
         appBadges = list;
-        cacheBadges(id, list);
       } catch {
         /* ignore */
       }

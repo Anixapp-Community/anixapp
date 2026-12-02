@@ -2751,6 +2751,8 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .release-page__carousel-nav {
   --carousel-mask-l: 0px;
   --carousel-mask-r: 0px;
+  --carousel-edge-l: #000;
+  --carousel-edge-r: #000;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2762,10 +2764,12 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   &--can-left {
     --carousel-mask-l: 36px;
+    --carousel-edge-l: transparent;
   }
 
   &--can-right {
     --carousel-mask-r: 44px;
+    --carousel-edge-r: transparent;
   }
 }
 
@@ -2795,17 +2799,17 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   mask-image: linear-gradient(
     to right,
-    transparent 0,
+    var(--carousel-edge-l) 0,
     #000 var(--carousel-mask-l),
     #000 calc(100% - var(--carousel-mask-r)),
-    transparent 100%
+    var(--carousel-edge-r) 100%
   );
   -webkit-mask-image: linear-gradient(
     to right,
-    transparent 0,
+    var(--carousel-edge-l) 0,
     #000 var(--carousel-mask-l),
     #000 calc(100% - var(--carousel-mask-r)),
-    transparent 100%
+    var(--carousel-edge-r) 100%
   );
 
   &::-webkit-scrollbar {
@@ -4613,8 +4617,14 @@ html.tv-mode .release-poster-backdrop {
     opacity: 1;
   }
 
-  &--active {
-    box-shadow: 0 0 0 2px $color-accent;
+  &--active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px $color-accent;
+    pointer-events: none;
   }
 }
 

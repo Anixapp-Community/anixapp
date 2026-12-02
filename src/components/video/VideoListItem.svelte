@@ -5,13 +5,14 @@
    * «⋮» — меню как bottom_sheet_release_video: к релизу, открыть в…, копировать ссылку, к себе / убрать.
    */
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import InlineVideoPlayer from './InlineVideoPlayer.svelte';
   import { iconExternalLink, iconInfo, iconLink, iconMoreVertical, iconPlay, iconPlus, iconTrash2, iconX } from '../icons';
   import { navigate } from '../../stores/navigation';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
   import { requestOpenExternal } from '../../utils/external-link';
   import { formatCommentTimestamp } from '../../utils/comment';
-  import { videoEmbedUrl, type ReleaseVideoItem } from '../../views/Release/_videoUtils';
+  import { resolveFallbackVideoThumb, videoEmbedUrl, type ReleaseVideoItem } from '../../views/Release/_videoUtils';
 
   interface Props {
     video: ReleaseVideoItem;
@@ -28,6 +29,25 @@
   let busy = $state(false);
   let playingInline = $state(false);
   let hostIconFailed = $state(false);
+  let fallbackThumb = $state<string | null>(null);
+  let thumbFailed = $state(false);
+  let thumbTriedFallback = false;
+
+  const posterSrc = $derived(fallbackThumb || video.image || '');
+
+  async function handleThumbError() {
+    if (thumbTriedFallback) {
+      thumbFailed = true;
+      return;
+    }
+    thumbTriedFallback = true;
+    const fresh = await resolveFallbackVideoThumb(video);
+    if (fresh) {
+      fallbackThumb = fresh;
+      return;
+    }
+    thumbFailed = true;
+  }
 
   const isFavorite = $derived(favorite ?? !!video.isFavorite);
   const title = $derived(video.title.trim() || 'Без названия');
@@ -122,7 +142,15 @@
 <div class="video-row" oncontextmenu={openContextMenu}>
   <button type="button" class="video-row__main" onclick={handleMainClick}>
     <span class="video-row__thumb">
-      {#if video.image}<img src={video.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+      {#if posterSrc && !thumbFailed}
+        <img
+          src={posterSrc}
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror={() => void handleThumbError()}
+        />
+      {/if}
       {#if hostKind === 'youtube'}
         <span class="video-row__hosting video-row__hosting--svg" aria-label="YouTube">
           <svg viewBox="0 0 24 17" width="22" height="16" aria-hidden="true">
@@ -169,12 +197,7 @@
 {#if playingInline && embedSrc}
   <div class="video-row__player">
     <div class="video-row__player-frame">
-      <iframe
-        src={embedSrc}
-        {title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowfullscreen
-      ></iframe>
+      <InlineVideoPlayer {video} poster={posterSrc} />
     </div>
     <button
       type="button"

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import ReleaseCarouselNav from './ReleaseCarouselNav.svelte';
+  import InlineVideoPlayer from '../../../components/video/InlineVideoPlayer.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import {
     formatVideoDate,
     normalizeStreamingPlatforms,
     normalizeVideo,
     normalizeVideoBlocks,
+    resolveFallbackVideoThumb,
     videoAuthor,
     videoEmbedUrl,
     type ReleaseVideoBlockData,
@@ -44,6 +46,8 @@
   let categoryLoading = $state(false);
   let playingVideo = $state<ReleaseVideoItem | null>(null);
   let failedImages = $state<Set<string>>(new Set());
+  let resolvedThumbs = $state<Record<number, string>>({});
+  const thumbAttempted = new Set<number>();
   let favoriteBusyId = $state<number | null>(null);
 
   // Контекстное меню видео (UiV2PopupMenu)
@@ -58,6 +62,25 @@
   function markImageFailed(key: string) {
     if (failedImages.has(key)) return;
     failedImages = new Set([...failedImages, key]);
+  }
+
+  function videoPosterSrc(video: ReleaseVideoItem | undefined): string {
+    if (!video) return '';
+    return resolvedThumbs[video.id] || video.image || '';
+  }
+
+  async function handleVideoImageError(video: ReleaseVideoItem | undefined, key: string) {
+    if (!video || thumbAttempted.has(video.id)) {
+      markImageFailed(key);
+      return;
+    }
+    thumbAttempted.add(video.id);
+    const fresh = await resolveFallbackVideoThumb(video);
+    if (fresh) {
+      resolvedThumbs = { ...resolvedThumbs, [video.id]: fresh };
+      return;
+    }
+    markImageFailed(key);
   }
 
   function showPoster(image: string | undefined, key: string) {
@@ -376,12 +399,7 @@
     {#if playingVideo && embedSrc}
       <div class="release-page__video-player">
         <div class="release-page__video-player-frame">
-          <iframe
-            src={embedSrc}
-            title={playingVideo.title || 'Видео'}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen
-          ></iframe>
+          <InlineVideoPlayer video={playingVideo} poster={videoPosterSrc(playingVideo)} />
         </div>
         <div class="release-page__video-player-meta">
           <div class="release-page__video-player-info">
@@ -466,14 +484,14 @@
                 }}
                 oncontextmenu={(e) => openVideoMenu(video, e, true)}
               >
-                {#if showPoster(video.image, imageKey('video', video.id))}
+                {#if showPoster(videoPosterSrc(video), imageKey('video', video.id))}
                   <img
-                    src={video.image}
+                    src={videoPosterSrc(video)}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     referrerpolicy="no-referrer"
-                    onerror={() => markImageFailed(imageKey('video', video.id))}
+                    onerror={() => void handleVideoImageError(video, imageKey('video', video.id))}
                   />
                 {:else}
                   <div class="release-page__video-poster-placeholder">
@@ -527,14 +545,14 @@
               oncontextmenu={(e) => openVideoMenu(video, e, true)}
             >
               <div class="release-page__video-row-poster">
-                {#if showPoster(video.image, imageKey('video', video.id))}
+                {#if showPoster(videoPosterSrc(video), imageKey('video', video.id))}
                   <img
-                    src={video.image}
+                    src={videoPosterSrc(video)}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     referrerpolicy="no-referrer"
-                    onerror={() => markImageFailed(imageKey('video', video.id))}
+                    onerror={() => void handleVideoImageError(video, imageKey('video', video.id))}
                   />
                 {:else}
                   <div class="release-page__video-poster-placeholder">
@@ -585,7 +603,8 @@
     {:else if blocks.length > 0}
       <ReleaseCarouselNav measureKey={blocks.length}>
         {#each blocks as block (block.category.id)}
-          {@const cover = block.videos[0]?.image}
+          {@const coverVideo = block.videos[0]}
+          {@const cover = videoPosterSrc(coverVideo)}
           <button
             type="button"
             class="release-page__video-category-card"
@@ -599,7 +618,7 @@
                   loading="lazy"
                   decoding="async"
                   referrerpolicy="no-referrer"
-                  onerror={() => markImageFailed(imageKey('cat', block.category.id))}
+                  onerror={() => void handleVideoImageError(coverVideo, imageKey('cat', block.category.id))}
                 />
               {:else}
                 <div class="release-page__video-category-placeholder">

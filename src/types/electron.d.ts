@@ -162,6 +162,7 @@ declare global {
       /** JSON с Anixart CDN (Lottie-бейджи) через main — без fetch(anix-cdn://) */
       fetchCdnJson?: (url: string) => Promise<unknown | null>;
       fetchRemoteImage?: (url: string) => Promise<{ mimeType: string; data: Uint8Array } | null>;
+      resolveVideoThumbnail?: (url: string) => Promise<string | null>;
       downloadEpisodes?: (payload: {
         title?: string;
         items: Array<{

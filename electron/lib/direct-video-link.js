@@ -386,9 +386,135 @@ async function getRutubeDirectLink(url) {
   });
 }
 
+const VK_IOS_UA = 'com.vk.vkvideo.prod/822 (iPhone, iOS 16.7.7, iPhone10,4, Scale/2.0) SAK/1.119';
+const VK_CLIENT_ID = '51552953';
+const VK_CLIENT_SECRET = 'qgr0yWwXCrsxA1jnRtRX';
+const VK_MP4_QUALITIES = ['2160', '1440', '1080', '720', '480', '360', '240', '144'];
+
+let vkAnonCache = null; // { token, deviceId, expiresAt }
+
+function parseVkVideoParams(rawUrl) {
+  let str = String(rawUrl || '').trim();
+  if (!str) return null;
+  try {
+    str = decodeURIComponent(str);
+  } catch { /* keep raw */ }
+
+  // 1) video_ext.php?oid=...&id=...(&hash=...)
+  if (/video_ext\.php/i.test(str) || /[?&]oid=/.test(str)) {
+    const oid = str.match(/[?&]oid=(-?\d+)/)?.[1] || null;
+    const id = str.match(/[?&]id=(\d+)/)?.[1] || null;
+    const hash = str.match(/[?&]hash=([a-zA-Z0-9]+)/)?.[1] || null;
+    if (oid && id) return { oid, id, hash };
+  }
+
+  // 2) vk.com/video-OID_ID(_HASH), vkvideo.ru/video-OID_ID, vk.com/clip-OID_ID
+  const directMatch = str.match(/(?:video|clip)(-?\d+)_(\d+)(?:_([a-zA-Z0-9]+))?/i);
+  if (directMatch) {
+    return { oid: directMatch[1], id: directMatch[2], hash: directMatch[3] || null };
+  }
+
+  // 3) ?z=video-OID_ID
+  const zMatch = str.match(/[?&]z=(?:video|clip)(-?\d+)_(\d+)/i);
+  if (zMatch) {
+    return { oid: zMatch[1], id: zMatch[2], hash: null };
+  }
+
+  return null;
+}
+
+async function getVkAnonToken(force = false) {
+  if (!force && vkAnonCache && vkAnonCache.expiresAt > Date.now()) {
+    return vkAnonCache;
+  }
+  const crypto = require('crypto');
+  const deviceId = crypto.randomUUID();
+  const res = await fetch(
+    `https://oauth.vk.com/oauth/get_anonym_token?client_id=${VK_CLIENT_ID}&client_secret=${VK_CLIENT_SECRET}&device_id=${encodeURIComponent(deviceId)}`,
+    {
+      headers: { 'User-Agent': VK_IOS_UA },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data?.token) return null;
+  vkAnonCache = {
+    token: String(data.token),
+    deviceId,
+    expiresAt: Date.now() + 15 * 60 * 1000,
+  };
+  return vkAnonCache;
+}
+
+async function getVkVideoMeta(url) {
+  const params = parseVkVideoParams(url);
+  if (!params) return null;
+
+  const videoKey = params.hash
+    ? `${params.oid}_${params.id}_${params.hash}`
+    : `${params.oid}_${params.id}`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const auth = await getVkAnonToken(attempt > 0);
+    if (!auth) return null;
+    const body = new URLSearchParams({
+      anonymous_token: auth.token,
+      device_id: auth.deviceId,
+      lang: 'ru',
+      v: '5.244',
+      videos: videoKey,
+    }).toString();
+
+    const res = await fetch('https://api.vk.com/method/video.get', {
+      method: 'POST',
+      headers: {
+        'User-Agent': VK_IOS_UA,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (json?.error) {
+      const code = Number(json.error.error_code ?? 0);
+      if (attempt === 0 && (code === 5 || code === 1114 || code === 1116)) {
+        vkAnonCache = null;
+        continue;
+      }
+      return null;
+    }
+    const item = json?.response?.items?.[0];
+    if (!item) return null;
+    return item;
+  }
+  return null;
+}
+
 async function getVkDirectLink(url) {
+  const headers = { Referer: 'https://vk.com/', 'User-Agent': BROWSER_UA };
+  try {
+    const item = await getVkVideoMeta(url);
+    const files = item?.files && typeof item.files === 'object' ? item.files : null;
+    if (files) {
+      const qualityMap = {};
+      for (const q of VK_MP4_QUALITIES) {
+        const link = files[`mp4_${q}`];
+        if (typeof link === 'string' && /^https?:\/\//i.test(link)) {
+          qualityMap[q] = link;
+        }
+      }
+      if (Object.keys(qualityMap).length > 0) {
+        return resultFromMap(qualityMap, headers);
+      }
+      if (typeof files.hls === 'string' && /^https?:\/\//i.test(files.hls)) {
+        return resultFromMap({ '720': files.hls }, headers);
+      }
+    }
+  } catch { /* fallback to anixapi parser below */ }
+
   const links = await VKVideoParser.getDirectLinks(url);
-  const headers = { Referer: url, 'User-Agent': BROWSER_UA };
   return resultFromMap(normalizeParserMap(links), headers);
 }
 
@@ -775,6 +901,7 @@ async function getDirectVideoLink(embedUrl) {
 
 module.exports = {
   getDirectVideoLink,
+  getVkVideoMeta,
   getSibnetDirectLink,
   getAniboomDirectLink,
   getDreamCastDirectLink,
