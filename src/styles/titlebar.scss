@@ -31,6 +31,23 @@
   &--page-dock {
     grid-template-columns: minmax(156px, auto) minmax(0, 1fr) minmax(156px, auto);
   }
+
+  &--media-lightbox {
+    z-index: 140;
+
+    .titlebar__left,
+    .titlebar__right,
+    .titlebar__mac-right-nav {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+
+    .titlebar__dynamic-island {
+      background: color-mix(in srgb, $color-surface 88%, #0a0a0c);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+  }
 }
 
 .layout--custom-bg-active:not(.layout--custom-bg-scrolled-past):not(.layout--scrolled) .titlebar,
@@ -460,12 +477,55 @@
 .titlebar__page-title-only {
   display: inline-flex;
   align-items: center;
+  gap: 7px;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--shell-icon-active);
   white-space: nowrap;
+}
+
+.titlebar__page-title-sep {
+  opacity: 0.4;
+  font-weight: 500;
+}
+
+.titlebar__page-title-sub {
+  font-weight: 500;
+  color: var(--shell-icon);
+}
+
+.titlebar__page-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--shell-icon-active);
+  white-space: nowrap;
+}
+
+.titlebar__page-spinner {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.75px solid color-mix(in srgb, $color-text 22%, transparent);
+  border-top-color: $color-accent;
+  animation: titlebar-island-spin 0.72s linear infinite;
+}
+
+.titlebar__page-loading-text {
+  letter-spacing: -0.01em;
+}
+
+@keyframes titlebar-island-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .titlebar__release-sep {
@@ -562,6 +622,97 @@
   line-height: 1;
 }
 
+.titlebar__media-dock {
+  gap: 2px;
+}
+
+.titlebar__media-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  height: 30px;
+  padding: 0 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--shell-icon-active);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.titlebar__media-zoom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3rem;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--shell-icon);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, $color-text 9%, transparent);
+    color: var(--shell-icon-hover);
+  }
+
+  &--active {
+    color: $color-accent;
+  }
+}
+
+.titlebar__media-sign {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.titlebar__media-a4k-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.5rem;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, $color-text 8%, transparent);
+  color: var(--shell-icon-active);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, $color-text 14%, transparent);
+  }
+
+  &--active {
+    background: color-mix(in srgb, $color-accent 20%, transparent);
+    color: $color-accent;
+
+    &:hover {
+      background: color-mix(in srgb, $color-accent 28%, transparent);
+    }
+  }
+}
+
+.titlebar__media-close:hover {
+  background: color-mix(in srgb, $color-error 85%, transparent) !important;
+  color: #fff !important;
+}
+
 .titlebar__release-more {
   display: inline-flex;
   align-items: center;
@@ -577,11 +728,18 @@
     border-radius: 8px !important;
     background: transparent !important;
     box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     color: var(--shell-icon) !important;
 
-    &:hover {
+    &:hover,
+    &.release-page__actions-chip--pressed {
       background: color-mix(in srgb, $color-text 10%, transparent) !important;
       color: var(--shell-icon-hover) !important;
+    }
+
+    &:active {
+      transform: none !important;
     }
   }
 }
@@ -1263,6 +1421,7 @@
 .titlebar__btn {
   width: 32px;
   height: 30px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1286,17 +1445,20 @@
   &::after {
     content: '';
     position: absolute;
-    width: 13px;
-    height: 1px;
+    top: 50%;
+    left: 50%;
+    width: 12px;
+    height: 1.25px;
+    border-radius: 1px;
     background: currentColor;
   }
 
   &::before {
-    transform: rotate(45deg);
+    transform: translate(-50%, -50%) rotate(45deg);
   }
 
   &::after {
-    transform: rotate(-45deg);
+    transform: translate(-50%, -50%) rotate(-45deg);
   }
 
   &:hover {
@@ -1354,5 +1516,59 @@
 
   &:not(.window-fullscreen) .titlebar__drag {
     padding-left: var(--traffic-lights-inset, 98px);
+  }
+}
+
+// Превью macOS «светофоров» при эмуляции macOS на Windows из панели админа (Ctrl+/)
+// Расположены справа от 56px сайдбара (56 + 14 = 70px) по вертикальному центру 56px тайтлбара (y = 28px)
+.titlebar__mac-traffic-preview {
+  position: fixed;
+  top: 22px;
+  left: 70px;
+  z-index: 9500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+
+// На macOS навигация и поиск перенесены в правую часть: [ 🔍 ] [ < > ↻ ]
+.titlebar__mac-right-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+
+  .titlebar__nav,
+  .titlebar__search-btn {
+    background: var(--titlebar-pill-bg-right, var(--titlebar-pill-bg));
+  }
+}
+
+.titlebar__mac-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.5px solid rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: filter 0.14s ease, opacity 0.14s ease;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+
+  &--close {
+    background: #ff5f57;
+  }
+
+  &--min {
+    background: #febc2e;
+  }
+
+  &--max {
+    background: #28c840;
   }
 }

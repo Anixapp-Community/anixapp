@@ -15,30 +15,30 @@ const TRAFFIC_LIGHTS_X = 14;
 const TRAFFIC_LIGHTS_HEIGHT = 14;
 const DEFAULT_TITLEBAR_HEIGHT = 40;
 
-/** @type {WeakMap<import('electron').BrowserWindow, number>} */
-const titlebarHeights = new WeakMap();
+/** @type {WeakMap<import('electron').BrowserWindow, { height: number; offsetX: number }>} */
+const titlebarConfigs = new WeakMap();
 
-function trafficLightPosition(titlebarHeight, zoomFactor = 1) {
+function trafficLightPosition(titlebarHeight, zoomFactor = 1, offsetX = TRAFFIC_LIGHTS_X) {
   const barPx = titlebarHeight * zoomFactor;
   return {
-    x: TRAFFIC_LIGHTS_X,
+    x: Math.round(offsetX * zoomFactor),
     y: Math.max(0, Math.round((barPx - TRAFFIC_LIGHTS_HEIGHT) / 2)),
   };
 }
 
 /** Опции BrowserWindow для окна с кастомным тайтлбаром высотой titlebarHeight (CSS px). */
-function macTitleBarOptions(titlebarHeight = DEFAULT_TITLEBAR_HEIGHT) {
+function macTitleBarOptions(titlebarHeight = DEFAULT_TITLEBAR_HEIGHT, offsetX = TRAFFIC_LIGHTS_X) {
   if (!isMac) return {};
   return {
     titleBarStyle: 'hidden',
-    trafficLightPosition: trafficLightPosition(titlebarHeight),
+    trafficLightPosition: trafficLightPosition(titlebarHeight, 1, offsetX),
   };
 }
 
 /** Вызывать сразу после создания окна с macTitleBarOptions(). */
-function setupMacWindow(win, titlebarHeight = DEFAULT_TITLEBAR_HEIGHT) {
+function setupMacWindow(win, titlebarHeight = DEFAULT_TITLEBAR_HEIGHT, offsetX = TRAFFIC_LIGHTS_X) {
   if (!isMac || !win || win.isDestroyed()) return;
-  titlebarHeights.set(win, titlebarHeight);
+  titlebarConfigs.set(win, { height: titlebarHeight, offsetX });
   const sendFullscreen = (on) => {
     if (!win.isDestroyed()) win.webContents.send('window:fullscreen', on);
   };
@@ -50,10 +50,10 @@ function setupMacWindow(win, titlebarHeight = DEFAULT_TITLEBAR_HEIGHT) {
 /** Масштаб интерфейса меняет высоту тайтлбара в px — держим светофоры по центру. */
 function syncTrafficLights(win, zoomFactor) {
   if (!isMac || !win || win.isDestroyed()) return;
-  const height = titlebarHeights.get(win);
-  if (!height) return;
+  const cfg = titlebarConfigs.get(win);
+  if (!cfg) return;
   try {
-    win.setWindowButtonPosition(trafficLightPosition(height, zoomFactor));
+    win.setWindowButtonPosition(trafficLightPosition(cfg.height, zoomFactor, cfg.offsetX));
   } catch (_) {}
 }
 

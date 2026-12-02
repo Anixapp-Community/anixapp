@@ -10,6 +10,7 @@
   import { shellIconMore, shellIconPin, shellNavIcon } from './shell-icons';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import {
     SIDEBAR_NAV_ITEMS,
     type SidebarNavId,
@@ -207,7 +208,7 @@
     }
     if (moreBtnEl) {
       const r = moreBtnEl.getBoundingClientRect();
-      moreAnchor = { x: r.right + 8, y: r.top };
+      moreAnchor = { x: getSidebarPopoverX(moreBtnEl), y: r.top };
     }
     moreOpen = true;
   }

@@ -18,6 +18,10 @@ export interface TitleBarPageDockAction {
 export interface TitleBarPageDock {
   /** Название текущей страницы (например, «Главная», «Закладки»). */
   pageTitle: string;
+  /** Дополнительный подзаголовок рядом с названием (например, «Франшиза и спин-оффы»). */
+  subtitle?: string;
+  /** Компактный индикатор загрузки в динамическом островке (например, «Загрузка тайтла»). */
+  loading?: boolean;
   /** Вкладки текущей страницы — рендерятся кликабельной полосой прямо в верхней капсуле. */
   tabs?: TitleBarPageDockTab[];
   activeTabId?: string;

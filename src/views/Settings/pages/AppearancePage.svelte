@@ -40,6 +40,11 @@
     setCustomBgGradientAngle,
     getCustomBgPosY,
     setCustomBgPosY,
+    getPageMaxWidthPx,
+    setPageMaxWidthPx,
+    DEFAULT_PAGE_MAX_WIDTH_PX,
+    PAGE_MAX_WIDTH_MIN_PX,
+    PAGE_MAX_WIDTH_MAX_PX,
     type CustomBgLayout,
     type BookmarksTabId,
     type CardLayout,
@@ -83,6 +88,7 @@
   let customBgGradientAngle = $state(getCustomBgGradientAngle());
   let customBgPosY = $state(getCustomBgPosY());
   let customBgAutoColor = $state(getCustomBgAutoColor());
+  let pageMaxWidthPx = $state(getPageMaxWidthPx());
 
   const CUSTOM_BG_LAYOUT_OPTIONS: UiV2SelectOption[] = [
     { value: 'full', label: 'На всё окно' },
@@ -94,14 +100,14 @@
   let wallpaperPreviewUrl = $state<string | null>(null);
   let wallpaperBusy = $state(false);
   let wallpaperFileInput = $state<HTMLInputElement | null>(null);
-  let activePreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | null>(null);
-  let elevatedPreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | null>(null);
+  let activePreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | 'pageWidth' | null>(null);
+  let elevatedPreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | 'pageWidth' | null>(null);
   let elevateClearTimer: ReturnType<typeof setTimeout> | null = null;
   let posYTrackEl = $state<HTMLDivElement | null>(null);
   let posYDragging = $state(false);
   let posYResetRaf: number | null = null;
 
-  function setPreviewDrag(id: 'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY', active: boolean) {
+  function setPreviewDrag(id: 'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | 'pageWidth', active: boolean) {
     if (active) {
       if (elevateClearTimer !== null) {
         clearTimeout(elevateClearTimer);
@@ -760,9 +766,33 @@
     </section>
   {:else}
     <section class="uiv2-settings__block">
+      <div
+        class="bg-preview-item"
+        class:bg-preview-item--active={activePreviewControl === 'pageWidth'}
+        class:bg-preview-item--elevated={elevatedPreviewControl === 'pageWidth'}
+      >
+        <UiV2SettingsSlider
+          label="Ширина страниц"
+          value={pageMaxWidthPx}
+          valueText={`${pageMaxWidthPx} px`}
+          min={PAGE_MAX_WIDTH_MIN_PX}
+          max={PAGE_MAX_WIDTH_MAX_PX}
+          defaultValue={DEFAULT_PAGE_MAX_WIDTH_PX}
+          defaultText={`${DEFAULT_PAGE_MAX_WIDTH_PX} px`}
+          onChange={(v) => { pageMaxWidthPx = setPageMaxWidthPx(v); }}
+          onDragStateChange={(d) => setPreviewDrag('pageWidth', d)}
+        />
+      </div>
+    </section>
+
+    <section class="uiv2-settings__block">
       {#if zoomLoaded}
-        <UiV2ZoomScaleSlider value={uiZoom} onChange={saveZoom} />
-        <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} −.</p>
+        <UiV2ZoomScaleSlider
+          value={uiZoom}
+          onChange={(next) => { uiZoom = next; }}
+          onCommit={saveZoom}
+        />
+        <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
       {:else}
         <h3 class="uiv2-settings__title">Масштаб интерфейса</h3>
         <p class="uiv2-settings__status">Загрузка…</p>

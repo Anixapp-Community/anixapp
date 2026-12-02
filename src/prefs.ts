@@ -210,6 +210,11 @@ const CUSTOM_BG_LAYOUT_KEY = 'anixapp.customBgLayout';
 const CUSTOM_BG_GRADIENT_KEY = 'anixapp.customBgGradient';
 const CUSTOM_BG_GRADIENT_ANGLE_KEY = 'anixapp.customBgGradientAngle';
 const CUSTOM_BG_POS_Y_KEY = 'anixapp.customBgPosY';
+const PAGE_MAX_WIDTH_KEY = 'anixapp.pageMaxWidthPx';
+
+export const DEFAULT_PAGE_MAX_WIDTH_PX = 1100;
+export const PAGE_MAX_WIDTH_MIN_PX = 1000;
+export const PAGE_MAX_WIDTH_MAX_PX = 2500;
 
 export type CustomBgLayout = 'full' | 'top-fixed' | 'top-scroll';
 
@@ -217,6 +222,30 @@ function emitAppearanceShellChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('anix:appearanceShellChanged'));
   }
+}
+
+export function getPageMaxWidthPx(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return DEFAULT_PAGE_MAX_WIDTH_PX;
+  }
+  const raw = Number(window.localStorage.getItem(PAGE_MAX_WIDTH_KEY));
+  if (!Number.isFinite(raw)) return DEFAULT_PAGE_MAX_WIDTH_PX;
+  return Math.max(PAGE_MAX_WIDTH_MIN_PX, Math.min(PAGE_MAX_WIDTH_MAX_PX, Math.round(raw)));
+}
+
+export function applyPageMaxWidthPx(px: number = getPageMaxWidthPx()): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.style.setProperty('--page-max-width', `${px}px`);
+}
+
+export function setPageMaxWidthPx(px: number): number {
+  const next = Math.max(PAGE_MAX_WIDTH_MIN_PX, Math.min(PAGE_MAX_WIDTH_MAX_PX, Math.round(px)));
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(PAGE_MAX_WIDTH_KEY, String(next));
+    applyPageMaxWidthPx(next);
+    emitAppearanceShellChanged();
+  }
+  return next;
 }
 
 export function getTransparentSidebar(): boolean {

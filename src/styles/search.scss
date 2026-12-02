@@ -1,7 +1,7 @@
 @use 'variables' as *;
 
 .view-search {
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
   container-type: inline-size;

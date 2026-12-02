@@ -15,11 +15,19 @@
   import { enterBigPicture } from '../platform/tv';
   import { isMac } from '../utils/platform';
   import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
+  import {
+    platformPreview,
+    testUpdateState,
+    toTestUpdateInfo,
+    simulateTestUpdateDownload,
+    setTestUpdatePhase,
+  } from '../stores/admin-helper';
   import type { AppUpdateProgress } from '../types/electron';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import BadgeTip from './BadgeTip.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import {
     shellIconBell,
     shellIconCalendar,
@@ -85,6 +93,18 @@
   let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
   let installType: string | null = $state(null);
 
+  const isTestUpdateActive = $derived($testUpdateState.phase !== 'off');
+  const effectiveUpdateInfo = $derived<UpdateInfo | null>(
+    isTestUpdateActive ? toTestUpdateInfo($testUpdateState) : updateInfo,
+  );
+  const effectiveUpdateState = $derived<'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error'>(
+    isTestUpdateActive
+      ? ($testUpdateState.phase === 'available' ? 'idle' : ($testUpdateState.phase as 'downloading' | 'ready' | 'error' | 'installing'))
+      : updateState,
+  );
+  const effectiveUpdatePct = $derived(isTestUpdateActive ? $testUpdateState.percent : updatePct);
+  const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
+
   function installLabel(): string {
     if (installType === 'appimage') return 'Установить и перезапустить';
     if (installType === 'pacman')   return 'Установить (Arch)';
@@ -96,7 +116,7 @@
     if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
     if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
     if (installType === 'flatpak')  return 'Запустится flatpak update';
-    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
+    if (effectiveIsMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
     return 'Откроется установщик пакета';
   }
 
@@ -110,6 +130,23 @@
   }
 
   function handleStartUpdate() {
+    if (isTestUpdateActive) {
+      if ($testUpdateState.phase === 'ready') {
+        setTestUpdatePhase('installing', 100);
+        showToast('Тестовая установка обновления…', 'info');
+        window.setTimeout(() => {
+          if ($testUpdateState.phase === 'installing') {
+            setTestUpdatePhase('ready', 100);
+            showToast('Тестовое обновление готово (реальный установщик не запускался)', 'success');
+          }
+        }, 1600);
+        return;
+      }
+      if ($testUpdateState.phase === 'available' || $testUpdateState.phase === 'error') {
+        simulateTestUpdateDownload();
+      }
+      return;
+    }
     if (updateState === 'ready') {
       (window.electron as any)?.installUpdate?.();
       return;
@@ -326,7 +363,7 @@
     syncProfileBase();
     if (avatarBtnEl) {
       const r = avatarBtnEl.getBoundingClientRect();
-      menuAnchor = { x: r.right + 8, y: r.bottom };
+      menuAnchor = { x: getSidebarPopoverX(avatarBtnEl), y: r.bottom };
     }
     menuOpen = true;
     void loadRichProfileData();
@@ -562,19 +599,19 @@
     </button>
   </UiV2Tooltip>
 
-  {#if updateInfo}
-    {#if updateState === 'downloading'}
-      <UiV2Tooltip text="Загрузка обновления {updatePct}%" placement="right" class="sidebar__tooltip">
+  {#if effectiveUpdateInfo}
+    {#if effectiveUpdateState === 'downloading'}
+      <UiV2Tooltip text="Загрузка обновления {effectiveUpdatePct}%" placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link sidebar__link--update sidebar__link--update-downloading"
-          aria-label="Загрузка обновления {updatePct}%"
+          aria-label="Загрузка обновления {effectiveUpdatePct}%"
         >
-          <span class="sidebar__update-fill" style="height:{updatePct}%"></span>
-          <span class="sidebar__update-pct">{updatePct}%</span>
+          <span class="sidebar__update-fill" style="height:{effectiveUpdatePct}%"></span>
+          <span class="sidebar__update-pct">{effectiveUpdatePct}%</span>
         </button>
       </UiV2Tooltip>
-    {:else if updateState === 'installing'}
+    {:else if effectiveUpdateState === 'installing'}
       <UiV2Tooltip text="Установка обновления… Введите пароль в диалоге авторизации" placement="right" class="sidebar__tooltip">
         <button
           type="button"
@@ -585,7 +622,7 @@
           {@html shellIconDownload(18)}
         </button>
       </UiV2Tooltip>
-    {:else if updateState === 'ready'}
+    {:else if effectiveUpdateState === 'ready'}
       <UiV2Tooltip text={`${installLabel()} — ${installTooltip()}`} placement="right" class="sidebar__tooltip">
         <button
           type="button"
@@ -601,9 +638,9 @@
       </UiV2Tooltip>
     {:else}
       <UiV2Tooltip
-        text={updateState === 'error'
+        text={effectiveUpdateState === 'error'
           ? 'Ошибка загрузки. Нажмите для повтора'
-          : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
+          : `Доступна версия ${effectiveUpdateInfo.version}. Нажмите для загрузки.`}
         placement="right"
         class="sidebar__tooltip"
       >

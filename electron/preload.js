@@ -23,6 +23,10 @@ ipcRenderer.on('player:fullscreen', (_, isFullscreen) => {
   window.dispatchEvent(new CustomEvent('player-fullscreen', { detail: isFullscreen }));
 });
 
+ipcRenderer.on('app:uiZoomChanged', (_, uiZoom) => {
+  window.dispatchEvent(new CustomEvent('anix:uiZoomChanged', { detail: { uiZoom } }));
+});
+
 ipcRenderer.on('player:windowTitle', (_, title) => {
   const label = typeof title === 'string' && title.trim() ? title.trim() : 'AnixApp';
   document.title = label;

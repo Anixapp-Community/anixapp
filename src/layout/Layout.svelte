@@ -71,6 +71,7 @@
     getCustomBgGradient,
     getCustomBgGradientAngle,
     getCustomBgPosY,
+    applyPageMaxWidthPx,
     type CustomBgLayout,
   } from '../prefs';
   import { loadCustomWallpaperBlob } from '../utils/custom-wallpaper';
@@ -476,6 +477,7 @@
     customBgGradient = getCustomBgGradient();
     customBgGradientAngle = getCustomBgGradientAngle();
     customBgPosY = getCustomBgPosY();
+    applyPageMaxWidthPx();
     if (customBgLayout !== 'top-scroll') customBgScrollY = 0;
   }
 
@@ -499,6 +501,7 @@
   }
 
   onMount(() => {
+    applyPageMaxWidthPx();
     void reloadCustomWallpaper();
     const onShellPrefs = () => syncShellAppearancePrefs();
     const onWallpaperUpdated = () => { void reloadCustomWallpaper(); };

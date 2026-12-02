@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { tick } from 'svelte';
+  import { getSidebarPopoverX } from '../../utils/sidebar-popover';
   import { scale } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
@@ -95,9 +96,17 @@
    * Показываем её снова только после реального движения курсора.
    */
   let showSuppressed = $state(false);
+  /** Скрываем подсказку после клика по неинтерактивному триггеру до ухода курсора */
+  let clickDismissed = $state(false);
 
   const hasStructured = $derived(!!title || !!description || lines.length > 0 || !!status || !!meta || !!icon);
   const hasContent = $derived(!!text || !!content || hasStructured);
+
+  function hasExpandedTrigger(): boolean {
+    if (!triggerEl) return false;
+    return triggerEl.getAttribute('aria-expanded') === 'true'
+      || triggerEl.querySelector('[aria-expanded="true"]') !== null;
+  }
 
   function clearTimers() {
     if (showTimer) {
@@ -126,9 +135,12 @@
         EDGE,
         Math.min(anchorCenterY - th / 2, window.innerHeight - EDGE - th),
       );
+      const rightX = triggerEl.closest('.sidebar')
+        ? getSidebarPopoverX(triggerEl)
+        : anchor.right + GAP;
       tipLeft =
         placement === 'right'
-          ? Math.min(anchor.right + GAP, window.innerWidth - EDGE - tw)
+          ? Math.min(rightX, window.innerWidth - EDGE - tw)
           : Math.max(EDGE, anchor.left - GAP - tw);
       below = false;
       return;
@@ -161,10 +173,11 @@
   }
 
   function scheduleShow() {
-    if (disabled || !hasContent) return;
+    if (disabled || !hasContent || clickDismissed || hasExpandedTrigger()) return;
     clearTimers();
     showTimer = setTimeout(async () => {
       showTimer = null;
+      if (disabled || clickDismissed || hasExpandedTrigger()) return;
       visible = true;
       await tick();
       await updatePosition();
@@ -181,7 +194,7 @@
   }
 
   function onTriggerEnter(e: MouseEvent | FocusEvent) {
-    if (showSuppressed) return;
+    if (showSuppressed || clickDismissed || hasExpandedTrigger()) return;
     if (followCursor && e instanceof MouseEvent) cursorX = e.clientX;
     scheduleShow();
   }
@@ -191,7 +204,7 @@
     if (showSuppressed) {
       if (e.movementX === 0 && e.movementY === 0) return;
       showSuppressed = false;
-      if (!visible) scheduleShow();
+      if (!visible && !clickDismissed && !hasExpandedTrigger()) scheduleShow();
     }
     if (!followCursor) return;
     cursorX = e.clientX;
@@ -231,6 +244,7 @@
     const related = (e as MouseEvent).relatedTarget as Node | null;
     if (related && triggerEl?.contains(related)) return;
     if (interactive && related && tipEl?.contains(related)) return;
+    clickDismissed = false;
     scheduleHide();
   }
 
@@ -246,12 +260,23 @@
     scheduleHide();
   }
 
+  function onTriggerPointerDownCapture() {
+    if (interactive) return;
+    clickDismissed = true;
+    hideNow();
+  }
+
   /**
    * Клик по триггеру, который обработал вложенный элемент (preventDefault — например,
    * значок Anix+ открывает страницу поддержки), прячет подсказку. На тач-экранах
    * тап эмулирует mouseenter, а mouseleave не приходит — иначе tip «зависает» поверх.
    */
   function onTriggerClickCapture(e: MouseEvent) {
+    if (!interactive) {
+      clickDismissed = true;
+      hideNow();
+      return;
+    }
     setTimeout(() => {
       if (e.defaultPrevented) hideNow();
     }, 0);
@@ -290,6 +315,7 @@
   onmouseenter={onTriggerEnter}
   onmouseleave={onTriggerLeave}
   onmousemove={onTriggerMove}
+  onpointerdowncapture={onTriggerPointerDownCapture}
   onclickcapture={onTriggerClickCapture}
   onfocusin={onTriggerEnter}
   onfocusout={onTriggerLeave}

@@ -370,6 +370,50 @@
     if (target.closest('button, a, [data-post-action], .uiv2-feed-post__repost')) return;
     openPost();
   }
+  function onlyTextBlocks(blocks: readonly UiV2FeedPostBodyBlock[] | undefined): ArticleFormatBlock[] {
+    if (!blocks?.length) return [];
+    return blocks.filter((b): b is ArticleFormatBlock => {
+      if (b.kind === 'media' || b.kind === 'embed' || b.kind === 'delimiter') return false;
+      if (b.kind === 'list') return (b.itemsPlain?.some((x) => x.trim().length > 0)) ?? false;
+      return Boolean(b.plain?.trim());
+    });
+  }
+
+  const postCaption = $derived.by(() => {
+    const headline = data.headline?.trim() || undefined;
+    const blocks: ArticleFormatBlock[] = bodyBlocks.length > 0
+      ? onlyTextBlocks(bodyBlocks)
+      : [
+          ...(hasStructuredBefore ? beforeBlocks : []),
+          ...(hasStructuredAfter ? afterBlocks : []),
+        ];
+    const fallbackText = blocks.length === 0
+      ? [shownPreview?.trim(), shownMoreText?.trim()].filter(Boolean).join('\n') || undefined
+      : undefined;
+    const tags = data.tags?.length ? data.tags : undefined;
+    if (!headline && !blocks.length && !fallbackText && !tags?.length) return undefined;
+    return {
+      headline,
+      blocks: blocks.length ? blocks : undefined,
+      text: fallbackText,
+      tags,
+    };
+  });
+
+  const repostCaption = $derived.by(() => {
+    if (!repost || repost.missing) return undefined;
+    const blocks: ArticleFormatBlock[] = hasRepostBodyBlocks
+      ? onlyTextBlocks(repostBodyBlocks)
+      : hasRepostBlocks
+        ? [...repostBefore, ...repostAfter]
+        : [];
+    const fallbackText = blocks.length === 0 ? repost.preview?.trim() || undefined : undefined;
+    if (!blocks.length && !fallbackText) return undefined;
+    return {
+      blocks: blocks.length ? blocks : undefined,
+      text: fallbackText,
+    };
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
@@ -483,7 +527,7 @@
       {/if}
       {#each bodyBlocks as block, i (i)}
         {#if block.kind === 'media'}
-          <UiV2FeedPostMediaView items={block.items} />
+          <UiV2FeedPostMediaView items={block.items} caption={postCaption} />
         {:else if block.kind === 'embed'}
           <div class="uiv2-feed-post__embed-wrap">
             <UiV2FeedPostEmbed
@@ -537,7 +581,7 @@
       {/if}
 
       {#if media.length > 0}
-        <UiV2FeedPostMediaView items={media} />
+        <UiV2FeedPostMediaView items={media} caption={postCaption} />
       {/if}
 
       {#if hasStructuredAfter}
@@ -583,7 +627,7 @@
             {#if hasRepostBodyBlocks}
               {#each repostBodyBlocks as block, i (i)}
                 {#if block.kind === 'media'}
-                  <UiV2FeedPostMediaView items={block.items} />
+                  <UiV2FeedPostMediaView items={block.items} caption={repostCaption} />
                 {:else if block.kind === 'embed'}
                   <UiV2FeedPostEmbed
                     title={block.title}
@@ -605,7 +649,7 @@
                 </button>
               {/if}
               {#if repostMedia.length > 0}
-                <UiV2FeedPostMediaView items={repostMedia} />
+                <UiV2FeedPostMediaView items={repostMedia} caption={repostCaption} />
               {/if}
               {#if repostAfter.length > 0}
                 <button type="button" class="uiv2-feed-post__repost-copy" onclick={openRepost}>
@@ -617,10 +661,10 @@
                 <p class="uiv2-feed-post__text">{repost.preview}</p>
               </button>
               {#if repostMedia.length > 0}
-                <UiV2FeedPostMediaView items={repostMedia} />
+                <UiV2FeedPostMediaView items={repostMedia} caption={repostCaption} />
               {/if}
             {:else if repostMedia.length > 0}
-              <UiV2FeedPostMediaView items={repostMedia} />
+              <UiV2FeedPostMediaView items={repostMedia} caption={repostCaption} />
             {/if}
           </div>
         {:else}

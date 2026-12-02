@@ -847,10 +847,10 @@
     };
     window.addEventListener('lobby:wsJoined', onWsJoined);
 
-    async function adjustUiZoom(direction: 1 | -1) {
+    async function adjustUiZoom(direction: 1 | -1 | 0) {
       if (!window.electron?.getSettings || !window.electron?.saveSettings) return;
       const settings = await window.electron.getSettings();
-      const next = stepZoom(settings.uiZoom ?? 100, direction);
+      const next = direction === 0 ? 100 : stepZoom(settings.uiZoom ?? 100, direction);
       await window.electron.saveSettings({ uiZoom: next });
       window.dispatchEvent(new CustomEvent('anix:uiZoomChanged', { detail: { uiZoom: next } }));
     }
@@ -858,17 +858,17 @@
     function handleZoomKeydown(e: KeyboardEvent) {
       // На macOS масштаб меняется по ⌘ + / ⌘ −, как принято в системе.
       const mod = e.ctrlKey || (isMac && e.metaKey);
-      if (!mod || !window.electron?.saveSettings) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+      if (!mod || e.altKey || !window.electron?.saveSettings) return;
 
-      if (e.key === '=' || e.key === '+' || e.code === 'Equal') {
+      if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') {
         e.preventDefault();
         void adjustUiZoom(1);
-      } else if (e.key === '-' || e.code === 'Minus') {
+      } else if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
         e.preventDefault();
         void adjustUiZoom(-1);
+      } else if (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') {
+        e.preventDefault();
+        void adjustUiZoom(0);
       }
     }
 

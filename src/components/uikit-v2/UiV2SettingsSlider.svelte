@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { iconRotateCcw } from '../icons';
 
   let {
@@ -10,6 +10,8 @@
     max,
     defaultValue,
     defaultText,
+    displayValue,
+    parseValue,
     disabled = false,
     onChange,
     onCommit,
@@ -22,6 +24,10 @@
     max: number;
     defaultValue: number;
     defaultText: string;
+    /** Реальное число для ручного ввода, если value — индекс (например, зум). */
+    displayValue?: number;
+    /** Преобразование введённого числа в значение слайдера. */
+    parseValue?: (raw: number) => number;
     disabled?: boolean;
     onChange: (value: number) => void;
     onCommit?: (value: number) => void;
@@ -33,6 +39,51 @@
 
   let resetRaf: number | null = null;
   let dragging = false;
+  let editing = $state(false);
+  let draft = $state('');
+  let editInputEl = $state<HTMLInputElement | null>(null);
+
+  async function beginInlineEdit(event?: MouseEvent) {
+    if (disabled) return;
+    event?.preventDefault();
+    event?.stopPropagation();
+    cancelResetAnim();
+    endDrag();
+    draft = String(displayValue ?? value);
+    editing = true;
+    await tick();
+    editInputEl?.focus();
+    editInputEl?.select();
+  }
+
+  function commitInlineEdit() {
+    if (!editing) return;
+    editing = false;
+    const cleaned = draft.trim().replace(',', '.').replace(/[^0-9.-]/g, '');
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed)) return;
+    const next = parseValue
+      ? parseValue(parsed)
+      : Math.max(min, Math.min(max, Math.round(parsed)));
+    if (!Number.isFinite(next)) return;
+    onChange(next);
+    onCommit?.(next);
+  }
+
+  function cancelInlineEdit() {
+    editing = false;
+  }
+
+  function onEditKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitInlineEdit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelInlineEdit();
+    }
+  }
 
   function endDrag() {
     if (!dragging) return;
@@ -94,10 +145,29 @@
 </script>
 
 <div class="uiv2-setting-control settings-slider" class:settings-slider--disabled={disabled}>
-  <label class="settings-slider__label">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="settings-slider__label" ondblclick={beginInlineEdit}>
     <span class="settings-slider__copy">
       <span class="uiv2-setting-control__label">{label}</span>
-      <span class="uiv2-setting-control__value" aria-hidden="true">{valueText}</span>
+      {#if editing}
+        <input
+          bind:this={editInputEl}
+          type="text"
+          inputmode="numeric"
+          class="settings-slider__inline-input"
+          aria-label={`Ввести значение для «${label}»`}
+          bind:value={draft}
+          onkeydown={onEditKeydown}
+          onblur={commitInlineEdit}
+          onclick={(e) => e.stopPropagation()}
+        />
+      {:else}
+        <span
+          class="uiv2-setting-control__value settings-slider__value"
+          aria-hidden="true"
+          title="Двойной клик для ввода числа"
+        >{valueText}</span>
+      {/if}
     </span>
     <span class="settings-slider__track" style:--slider-fill={fraction(value)} style:--slider-default={fraction(defaultValue)}>
       <input
@@ -109,6 +179,7 @@
         aria-label={label}
         aria-valuetext={valueText}
         onpointerdown={startDrag}
+        ondblclick={beginInlineEdit}
         oninput={(event) => {
           cancelResetAnim();
           onChange(event.currentTarget.valueAsNumber);
@@ -119,7 +190,7 @@
         }}
       />
     </span>
-  </label>
+  </div>
   <button
     type="button"
     class="settings-slider__reset"
@@ -160,6 +231,35 @@
   .settings-slider__copy {
     display: grid;
     gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .settings-slider__value {
+    justify-self: start;
+    cursor: text;
+    border-radius: 4px;
+    transition: color 0.14s ease;
+  }
+
+  .settings-slider__value:hover {
+    color: var(--uikit-v2-text);
+  }
+
+  .settings-slider__inline-input {
+    width: 4.8rem;
+    max-width: 100%;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border: 1px solid var(--slider-accent);
+    border-radius: 6px;
+    background: var(--uiv2-chrome-bg);
+    color: var(--uikit-v2-text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    outline: none;
   }
 
   .settings-slider__track {

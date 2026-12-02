@@ -15,6 +15,8 @@
   import { getReleaseAdaptiveTheme } from '../../prefs';
   import { setDiscordContext, refreshDiscordPresence } from '../../services/discord-presence';
   import { isTvMode } from '../../platform/tv';
+  import { isMobileMode } from '../../platform/mobile';
+  import { titlebarPageDock } from '../../stores/titlebar-page-dock';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
   import { loadContinueTarget, type ContinueTarget } from '../../services/watch-continue';
   import {
@@ -230,6 +232,19 @@
   const releaseDate  = $derived((release?.release_date ?? '') as string);
   const airedOnDate  = $derived(release?.aired_on_date as number | null | undefined);
   const broadcast    = $derived(typeof release?.broadcast === 'number' ? release.broadcast as number : null);
+  // На ПК во время загрузки тайтла показываем компактный статус в динамическом островке TitleBar
+  // вместо разворачивания поиска и громоздкой плашки «Загрузка…» на странице.
+  $effect(() => {
+    if (isMobileMode() || isTvMode()) return;
+    if (loadState === 'loading') {
+      titlebarPageDock.set({ pageTitle: 'Загрузка тайтла', loading: true });
+      return () => {
+        titlebarPageDock.set(null);
+      };
+    }
+    titlebarPageDock.set(null);
+  });
+
   const isViewBlocked = $derived(!!(release?.is_view_blocked));
   const hasEpisodesReleased = $derived(typeof episodesReleased === 'number' && episodesReleased > 0);
   const releaseId    = $derived(release?.id as number | undefined);
@@ -662,6 +677,7 @@
     {/if}
   </div>
 
+  {#if !(loadState === 'loading' && !tvOpenTarget && !isMobileMode() && !isTvMode())}
   <div class="view view-release" class:view-release--tv-open={!!tvOpenTarget}>
   {#if loadState === 'loading' && tvOpenTarget}
     <section class="release-page release-page--tv-enter">
@@ -680,7 +696,9 @@
     </section>
 
   {:else if loadState === 'loading'}
-    <div class="release-loading">Загрузка…</div>
+    {#if isMobileMode() || isTvMode()}
+      <div class="release-loading">Загрузка…</div>
+    {/if}
 
   {:else if loadState === 'error'}
     <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadRelease()} />
@@ -765,6 +783,7 @@
     </section>
   {/if}
   </div>
+  {/if}
 </div>
 
 <ReleaseEpisodeNotifyModal

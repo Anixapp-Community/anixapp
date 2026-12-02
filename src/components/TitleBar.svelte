@@ -18,8 +18,17 @@
     shellIconCollectionAdd,
     shellIconStatus,
   } from './shell-icons';
-  import { iconChevronDown } from './icons';
-  import { shortcutLabel } from '../utils/platform';
+  import {
+    iconChevronDown,
+    iconChevronLeft,
+    iconChevronRight,
+    iconCopy,
+    iconDownload,
+    iconSparkles,
+    iconX,
+  } from './icons';
+  import { isMac, shortcutLabel } from '../utils/platform';
+  import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { enterBigPicture } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -38,14 +47,21 @@
   import TitleInfoTrigger from './TitleInfoTrigger.svelte';
   import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
   import { titlebarPageDock } from '../stores/titlebar-page-dock';
+  import { titlebarMediaDock } from '../stores/titlebar-media-dock';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import { refreshAccountBan, resetAccountBan } from '../stores/account-ban';
   import { computeTitlebarZoneColors, type TitlebarZoneColors } from '../utils/titlebar-luminance';
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
+  const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
+  const showMacPreviewTrafficLights = $derived($platformPreview === 'mac' && !isMac && !$fullscreenPreview && !$titlebarMediaDock);
+  const previewSearchShortcut = $derived(
+    $platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K'),
+  );
 
   interface Props {
     onNotifications?: () => void;
+    notificationsOpen?: boolean;
     onSchedule?: () => void;
     scheduleOpen?: boolean;
     onSettings?: () => void;
@@ -56,6 +72,7 @@
 
   let {
     onNotifications,
+    notificationsOpen = false,
     onSchedule,
     scheduleOpen = false,
     onSettings,
@@ -175,21 +192,28 @@
   let titlebarEl = $state<HTMLDivElement | null>(null);
   let lastScrollTop = 0;
 
+  const mediaDock = $derived($titlebarMediaDock);
   const releaseActions = $derived($titlebarReleaseActions);
   const pageDock = $derived($titlebarPageDock);
-  const showReleaseDock = $derived(!!releaseActions && !releaseSearchExpanded);
-  const showPageDock = $derived(!releaseActions && !!pageDock && !pageDockSearchExpanded);
+  const showMediaDock = $derived(!!mediaDock);
+  const showReleaseDock = $derived(!mediaDock && !!releaseActions && !releaseSearchExpanded);
+  const showPageDock = $derived(!mediaDock && !releaseActions && !!pageDock && !pageDockSearchExpanded);
   const showCompactSearchBtn = $derived(
-    showReleaseDock
-    || showPageDock
-    || (!releaseActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
+    !mediaDock
+    && (
+      showReleaseDock
+      || showPageDock
+      || (!releaseActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
+    )
   );
-  const islandMode = $derived<'release' | 'page' | 'search'>(
-    showReleaseDock && releaseActions
-      ? 'release'
-      : showPageDock && pageDock
-        ? 'page'
-        : 'search'
+  const islandMode = $derived<'media' | 'release' | 'page' | 'search'>(
+    showMediaDock && mediaDock
+      ? 'media'
+      : showReleaseDock && releaseActions
+        ? 'release'
+        : showPageDock && pageDock
+          ? 'page'
+          : 'search'
   );
   const islandHidden = $derived(
     islandMode === 'search'
@@ -203,6 +227,7 @@
   let leftZoneEl = $state<HTMLDivElement | null>(null);
   let islandEl = $state<HTMLDivElement | null>(null);
   let rightZoneEl = $state<HTMLDivElement | null>(null);
+  let mediaPaneEl = $state<HTMLDivElement | null>(null);
   let releasePaneEl = $state<HTMLDivElement | null>(null);
   let pagePaneEl = $state<HTMLDivElement | null>(null);
   let islandWidth = $state<number | null>(null);
@@ -242,6 +267,11 @@
     let next: number | null = null;
     if (islandMode === 'search') {
       next = Math.min(avail, 420);
+    } else if (islandMode === 'media' && mediaPaneEl) {
+      const natural = measureChildrenNaturalWidth(mediaPaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, natural + 2);
+      }
     } else if (islandMode === 'page' && pagePaneEl) {
       const natural = measureChildrenNaturalWidth(pagePaneEl);
       if (natural > 0) {
@@ -281,6 +311,7 @@
 
   $effect(() => {
     void islandMode;
+    void mediaDock;
     void releaseActions;
     void pageDock;
     void pageDock?.tabs;
@@ -628,6 +659,100 @@
 
 </script>
 
+{#snippet navButtons()}
+  <div
+    class="titlebar__nav"
+    id="titlebar-nav"
+    role="group"
+    aria-label="Навигация"
+    onpointerenter={onInteractiveEnter}
+    onpointerleave={onInteractiveLeave}
+  >
+    <UiV2Tooltip text="Назад">
+      <button
+        type="button"
+        class="titlebar__nav-btn"
+        id="titlebar-back"
+        aria-label="Назад"
+        onclick={handleBack}
+      >
+        {@html shellIconBack(19)}
+      </button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Вперёд">
+      <button
+        type="button"
+        class="titlebar__nav-btn"
+        id="titlebar-forward"
+        aria-label="Вперёд"
+        onclick={handleForward}
+      >
+        {@html shellIconForward(19)}
+      </button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Обновить (F5)">
+      <button
+        type="button"
+        class="titlebar__nav-btn"
+        class:titlebar__nav-btn--refreshing={isRefreshing}
+        id="titlebar-refresh"
+        aria-label="Обновить страницу"
+        onclick={() => void handleRefresh()}
+      >
+        {@html shellIconRefresh(18)}
+      </button>
+    </UiV2Tooltip>
+  </div>
+{/snippet}
+
+{#snippet compactSearchBtn(flyX: number)}
+  {#if showCompactSearchBtn}
+    <UiV2Tooltip text={`Поиск (${previewSearchShortcut})`}>
+      <button
+        type="button"
+        class="titlebar__search-btn"
+        aria-label="Поиск"
+        in:fly={{ x: flyX, duration: 240, easing: cubicOut }}
+        out:fly={{ x: flyX, duration: 170, easing: cubicOut }}
+        onpointerenter={onInteractiveEnter}
+        onpointerleave={onInteractiveLeave}
+        onclick={() => void expandReleaseSearch()}
+      >
+        {@html shellIconSearch(16)}
+      </button>
+    </UiV2Tooltip>
+  {/if}
+{/snippet}
+
+{#if showMacPreviewTrafficLights}
+  <div class="titlebar__mac-traffic-preview" role="group" aria-label="macOS traffic lights (превью)">
+    <UiV2Tooltip text="Закрыть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--close"
+        aria-label="Закрыть"
+        onclick={handleClose}
+      ></button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Свернуть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--min"
+        aria-label="Свернуть"
+        onclick={handleMinimize}
+      ></button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Развернуть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--max"
+        aria-label="Развернуть"
+        onclick={handleMaximize}
+      ></button>
+    </UiV2Tooltip>
+  </div>
+{/if}
+
 <div class="titlebar__scrim" aria-hidden="true"></div>
 <div
   class="titlebar__grab-bar"
@@ -640,6 +765,7 @@
   class="titlebar"
   class:titlebar--drag-hover={dragHovered}
   class:titlebar--page-dock={showPageDock}
+  class:titlebar--media-lightbox={showMediaDock}
   style:--titlebar-pill-bg-left={zoneColors?.left}
   style:--titlebar-pill-bg-center={zoneColors?.center}
   style:--titlebar-pill-bg-right={zoneColors?.right}
@@ -649,65 +775,9 @@
   <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
   <div class="titlebar__left" bind:this={leftZoneEl}>
-    <div
-      class="titlebar__nav"
-      id="titlebar-nav"
-      role="group"
-      aria-label="Навигация"
-      onpointerenter={onInteractiveEnter}
-      onpointerleave={onInteractiveLeave}
-    >
-      <UiV2Tooltip text="Назад">
-        <button
-          type="button"
-          class="titlebar__nav-btn"
-          id="titlebar-back"
-          aria-label="Назад"
-          onclick={handleBack}
-        >
-          {@html shellIconBack(19)}
-        </button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text="Вперёд">
-        <button
-          type="button"
-          class="titlebar__nav-btn"
-          id="titlebar-forward"
-          aria-label="Вперёд"
-          onclick={handleForward}
-        >
-          {@html shellIconForward(19)}
-        </button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text="Обновить (F5)">
-        <button
-          type="button"
-          class="titlebar__nav-btn"
-          class:titlebar__nav-btn--refreshing={isRefreshing}
-          id="titlebar-refresh"
-          aria-label="Обновить страницу"
-          onclick={() => void handleRefresh()}
-        >
-          {@html shellIconRefresh(18)}
-        </button>
-      </UiV2Tooltip>
-    </div>
-
-    {#if showCompactSearchBtn}
-      <UiV2Tooltip text={`Поиск (${searchShortcut})`}>
-        <button
-          type="button"
-          class="titlebar__search-btn"
-          aria-label="Поиск"
-          in:fly={{ x: -10, duration: 240, easing: cubicOut }}
-          out:fly={{ x: -10, duration: 170, easing: cubicOut }}
-          onpointerenter={onInteractiveEnter}
-          onpointerleave={onInteractiveLeave}
-          onclick={() => void expandReleaseSearch()}
-        >
-          {@html shellIconSearch(16)}
-        </button>
-      </UiV2Tooltip>
+    {#if !effectiveIsMac}
+      {@render navButtons()}
+      {@render compactSearchBtn(-10)}
     {/if}
   </div>
 
@@ -725,7 +795,153 @@
       onpointerenter={onInteractiveEnter}
       onpointerleave={onInteractiveLeave}
     >
-      {#if islandMode === 'release' && releaseActions}
+      {#if islandMode === 'media' && mediaDock}
+        <div
+          bind:this={mediaPaneEl}
+          class="titlebar__island-pane titlebar__release-dock titlebar__media-dock"
+          role="group"
+          aria-label="Управление предпросмотром"
+          in:fade={{ duration: 160, delay: 30 }}
+          out:fade={{ duration: 110 }}
+        >
+          {#if mediaDock.total > 1}
+            <UiV2Tooltip text="Предыдущее (← или колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Предыдущее"
+                onclick={mediaDock.onPrev}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronLeft(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__media-count">{mediaDock.index + 1} / {mediaDock.total}</span>
+            <UiV2Tooltip text="Следующее (→ или колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Следующее"
+                onclick={mediaDock.onNext}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronRight(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if mediaDock.canZoom}
+            <UiV2Tooltip text="Уменьшить (Ctrl + колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Уменьшить"
+                disabled={mediaDock.zoomPct <= 100}
+                onclick={mediaDock.onZoomOut}
+              >
+                <span class="titlebar__media-sign" aria-hidden="true">−</span>
+              </button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text="Сбросить масштаб (0)">
+              <button
+                type="button"
+                class="titlebar__media-zoom"
+                class:titlebar__media-zoom--active={mediaDock.zoomPct > 100}
+                aria-label={`Масштаб ${mediaDock.zoomPct}%`}
+                onclick={mediaDock.onZoomReset}
+              >
+                {mediaDock.zoomPct}%
+              </button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text="Увеличить (Ctrl + колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Увеличить"
+                disabled={mediaDock.zoomPct >= 500}
+                onclick={mediaDock.onZoomIn}
+              >
+                <span class="titlebar__media-sign" aria-hidden="true">+</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if mediaDock.canUpscale}
+            <UiV2Tooltip text="Anime4K улучшение" disabled={mediaDock.upscaleOpen}>
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                class:titlebar__release-btn--active={mediaDock.upscaleShowing || mediaDock.upscaleOpen}
+                aria-label="Anime4K"
+                aria-haspopup="menu"
+                aria-expanded={mediaDock.upscaleOpen}
+                disabled={mediaDock.upscaleBusy}
+                onclick={(e) => mediaDock.onToggleUpscale(e.currentTarget as HTMLElement)}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconSparkles(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            {#if mediaDock.upscaleActive}
+              <UiV2Tooltip
+                text={mediaDock.upscaleShowing ? 'Показать оригинал (Пробел)' : 'Показать Anime4K (Пробел)'}
+              >
+                <button
+                  type="button"
+                  class="titlebar__media-a4k-toggle"
+                  class:titlebar__media-a4k-toggle--active={mediaDock.upscaleShowing}
+                  aria-pressed={mediaDock.upscaleShowing}
+                  onclick={mediaDock.onToggleUpscaleView}
+                >
+                  {mediaDock.upscaleShowing ? 'Anime4K' : 'Оригинал'}
+                </button>
+              </UiV2Tooltip>
+            {/if}
+          {/if}
+
+          <UiV2Tooltip
+            text={mediaDock.upscaleActive ? 'Сохранить (оригинал / Anime4K)' : 'Сохранить как…'}
+            disabled={mediaDock.downloadMenuOpen}
+          >
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              class:titlebar__release-btn--active={mediaDock.downloadMenuOpen}
+              aria-label="Скачать"
+              aria-haspopup={mediaDock.upscaleActive ? 'menu' : undefined}
+              aria-expanded={mediaDock.upscaleActive ? mediaDock.downloadMenuOpen : undefined}
+              disabled={mediaDock.downloadBusy}
+              onclick={(e) => mediaDock.onDownload(e.currentTarget as HTMLElement)}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconDownload(16)}</span>
+            </button>
+          </UiV2Tooltip>
+
+          <UiV2Tooltip text="Скопировать ссылку">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              aria-label="Скопировать ссылку"
+              disabled={mediaDock.copyBusy}
+              onclick={mediaDock.onCopy}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconCopy(16)}</span>
+            </button>
+          </UiV2Tooltip>
+
+          <span class="titlebar__release-sep" aria-hidden="true"></span>
+
+          <UiV2Tooltip text="Закрыть (Esc)">
+            <button
+              type="button"
+              class="titlebar__release-btn titlebar__media-close"
+              aria-label="Закрыть предпросмотр"
+              onclick={mediaDock.onClose}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconX(16)}</span>
+            </button>
+          </UiV2Tooltip>
+        </div>
+      {:else if islandMode === 'release' && releaseActions}
         <div
           bind:this={releasePaneEl}
           class="titlebar__island-pane titlebar__release-dock"
@@ -901,8 +1117,19 @@
                 </button>
               {/each}
             </div>
+          {:else if pageDock.loading}
+            <span class="titlebar__page-loading" role="status" aria-live="polite">
+              <span class="titlebar__page-spinner" aria-hidden="true"></span>
+              <span class="titlebar__page-loading-text">{pageDock.pageTitle}</span>
+            </span>
           {:else}
-            <span class="titlebar__page-title-only">{pageDock.pageTitle}</span>
+            <span class="titlebar__page-title-only">
+              <span class="titlebar__page-title-main">{pageDock.pageTitle}</span>
+              {#if pageDock.subtitle}
+                <span class="titlebar__page-title-sep" aria-hidden="true">·</span>
+                <span class="titlebar__page-title-sub">{pageDock.subtitle}</span>
+              {/if}
+            </span>
           {/if}
 
           {#if pageDockRightActions.length > 0}
@@ -970,7 +1197,12 @@
       <ConnectionBanner onRetry={onConnectionRetry} />
     </div>
 
-    {#if hasWindowApi}
+    {#if effectiveIsMac}
+      <div class="titlebar__mac-right-nav" bind:this={rightZoneEl}>
+        {@render compactSearchBtn(10)}
+        {@render navButtons()}
+      </div>
+    {:else if hasWindowApi}
       <div class="titlebar__controls" bind:this={rightZoneEl}>
         <UiV2Tooltip text="Свернуть">
           <button

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { iconPlay, iconX } from './icons';
@@ -89,7 +90,7 @@
     const cardEstHeight = 148;
     const maxY = Math.max(12, window.innerHeight - cardEstHeight - 12);
     anchor = {
-      x: r.right + 12,
+      x: getSidebarPopoverX(btnEl),
       y: Math.min(Math.max(12, r.top - 8), maxY),
     };
   }

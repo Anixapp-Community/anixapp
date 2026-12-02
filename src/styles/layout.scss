@@ -83,9 +83,13 @@
   }
 }
 
+:root {
+  --sidebar-width: 3.5rem;
+}
+
 .sidebar {
   position: relative;
-  width: 3.5rem;
+  width: var(--sidebar-width, 3.5rem);
   flex: 1;
   min-height: 0;
   flex-shrink: 0;
@@ -97,6 +101,7 @@
   align-items: center;
   -webkit-app-region: drag;
   user-select: none;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 
   &::before {
     content: '';
@@ -121,13 +126,10 @@
   align-items: center;
   justify-content: center;
   width: 100%;
+  padding-top: 0;
   padding-bottom: 10px;
   margin-bottom: 0;
   flex-shrink: 0;
-}
-
-:global(body.platform-mac:not(.window-fullscreen)) .sidebar__brand {
-  padding-top: 1.85rem;
 }
 
 .sidebar__logo-btn {
@@ -752,16 +754,6 @@
 .titlebar__release-btn.si-hover .si--sliders .si__slider-bot,
 .uiv2-popup-menu__item.si-hover .si--sliders .si__slider-bot {
   animation: si-slider-r 1.3s ease-in-out infinite 160ms;
-}
-
-.titlebar__release-btn.si-hover .si--shuffle .si__shuf-a,
-.uiv2-popup-menu__item.si-hover .si--shuffle .si__shuf-a {
-  animation: si-shuf-nudge 1.15s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--shuffle .si__shuf-b,
-.uiv2-popup-menu__item.si-hover .si--shuffle .si__shuf-b {
-  animation: si-shuf-nudge 1.15s ease-in-out infinite 220ms;
 }
 
 @keyframes si-home-bounce {
@@ -2465,11 +2457,11 @@ html.appearance-bg-preview .layout--release-immersive {
   }
 
   .titlebar {
-    left: 3.5rem;
+    left: var(--sidebar-width, 3.5rem);
   }
 
   .content-panel__body .page {
-    --page-left-inset: 3.5rem;
+    --page-left-inset: var(--sidebar-width, 3.5rem);
   }
 }
 
@@ -2502,7 +2494,7 @@ $titlebar-h: 40px;
   }
 
   &--from-left {
-    left: 3.5rem;
+    left: var(--sidebar-width, 3.5rem);
     background: rgba(0, 0, 0, 0.22);
     transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -2540,7 +2532,7 @@ $titlebar-h: 40px;
   }
 
   &--left {
-    left: 3.5rem;
+    left: var(--sidebar-width, 3.5rem);
     right: auto;
     justify-content: flex-start;
     padding-right: 72px;
@@ -2626,7 +2618,7 @@ html.appearance-bg-preview {
   }
 
   .uiv2-settings--appearance > :not(:has(.bg-preview-item--active)),
-  .uiv2-settings__block:has(.bg-preview-item--active) > :not(:has(.bg-preview-item--active)),
+  .uiv2-settings__block:has(.bg-preview-item--active) > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)),
   .custom-bg-card:has(.bg-preview-item--active) > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)),
   .custom-bg-card__controls > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)) {
     opacity: 0 !important;
@@ -3426,12 +3418,14 @@ html.appearance-bg-preview {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  padding-left: 3.5rem;
+  padding-left: var(--sidebar-width, 3.5rem);
   display: flex;
   flex-direction: column;
+  transition: padding-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 
   > .titlebar {
-    left: 3.5rem;
+    left: var(--sidebar-width, 3.5rem);
+    transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

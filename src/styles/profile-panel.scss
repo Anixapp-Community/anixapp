@@ -2451,7 +2451,7 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel__inner-slide:first-child .pr
 .profile-panel__inner-slide:not(:first-child) .page__scroll > * {
   box-sizing: border-box;
   width: 100%;
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin-inline: auto;
 }
 

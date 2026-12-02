@@ -11,7 +11,7 @@
   --collection-st-dropped: #c24e4d;
   --collection-st-none: color-mix(in srgb, var(--uiv2-fg-muted) 45%, transparent);
 
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
   min-width: 0;
