@@ -11,6 +11,9 @@ const TARGET_SELECTOR = [
   '.uiv2-popup-menu__item',
   '.uiv2-popup-menu__trailing',
   '.titlebar__nav-btn',
+  '.titlebar__search-btn',
+  '.titlebar__release-btn',
+  '.titlebar__release-more button',
   '.titlebar__menu-item',
   '.sidebar__link',
 ].join(', ');

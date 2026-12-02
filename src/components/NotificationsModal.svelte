@@ -368,18 +368,18 @@
       <div class="notifications-modal__header-actions">
         <UiV2RoundButton
           label="Пометить как прочитанное"
-          size="sm"
+          size={drawer ? 'md' : 'sm'}
           disabled={markBusy || !hasUnread}
           onclick={() => { void handleMarkRead(); }}
         >
-          {@html iconListChecks(16)}
+          {@html iconListChecks(drawer ? 17 : 16)}
         </UiV2RoundButton>
-        <UiV2RoundButton label="Настройки уведомлений" size="sm" onclick={openNotificationSettings}>
-          {@html iconSettings(16)}
+        <UiV2RoundButton label="Настройки уведомлений" size={drawer ? 'md' : 'sm'} onclick={openNotificationSettings}>
+          {@html iconSettings(drawer ? 17 : 16)}
         </UiV2RoundButton>
         {#if !page}
-          <UiV2RoundButton label="Закрыть" size="sm" onclick={close}>
-            {@html iconX(16)}
+          <UiV2RoundButton label="Закрыть" size={drawer ? 'md' : 'sm'} onclick={close}>
+            {@html iconX(drawer ? 17 : 16)}
           </UiV2RoundButton>
         {/if}
       </div>

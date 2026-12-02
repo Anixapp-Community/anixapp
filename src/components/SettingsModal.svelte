@@ -244,7 +244,7 @@
     <header class="profile-panel__chrome" inert={bossLocked}>
       <div class="profile-panel__close">
         <UiV2RoundButton label="Закрыть" onclick={close} disabled={bossLocked}>
-          {@html iconX(18)}
+          {@html iconX(17)}
         </UiV2RoundButton>
       </div>
     </header>

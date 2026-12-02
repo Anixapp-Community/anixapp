@@ -44,6 +44,7 @@
   import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import { headlineFromLoadError } from '../../utils/content-load-error';
   import ReleaseEpisodeNotifyModal from '../../components/ReleaseEpisodeNotifyModal.svelte';
+  import ReleaseAddToCollectionSheet from './components/ReleaseAddToCollectionSheet.svelte';
   import {
     parseNotificationPrefs,
     parseReleaseTypeIds,
@@ -67,6 +68,7 @@
   let historyResume  = $state<{ episode: string; dubber: string } | null>(null);
   let notifyCount = $state(0);
   let notifyOpen = $state(false);
+  let addToCollectionOpen = $state(false);
   let notifyBusy = $state(false);
   let notifySelected = $state<number[]>([]);
   let notifyCatalog = $state<VoiceoverTypeOption[]>([]);
@@ -679,7 +681,7 @@
         {releaseId}
         {posterUrl} {posterAnimation} {title} {titleRu} {titleOriginal} {titleAlt}
         {ageRateText} {ageIsRestricted}
-        {isFavorite} {favoritesCount}
+        {isFavorite} {favoritesCount} {commentCount}
         {isViewBlocked} {noteHtml} {descHtml} {descClean} {descNeedsTruncate} {descCollapsed}
         {metaInfoRows} {playBtnText} {playBtnDisabled} {episodeAddedText}
         {currentStatus} {selectOptions}
@@ -691,6 +693,10 @@
         onSetStatus={setStatus}
         onToggleDesc={() => { descCollapsed = !descCollapsed; }}
         onOpenNotify={() => { void openNotifyModal(); }}
+        onAddToCollection={() => {
+          if (!requireAuth()) return;
+          addToCollectionOpen = true;
+        }}
       >
         {#snippet airDate()}
           <ReleaseAirCalendar
@@ -758,3 +764,11 @@
   onClose={() => { notifyOpen = false; }}
   onSave={(ids) => saveNotifyTypes(ids)}
 />
+
+{#if addToCollectionOpen && release}
+  <ReleaseAddToCollectionSheet
+    releaseId={id}
+    {release}
+    onClose={() => { addToCollectionOpen = false; }}
+  />
+{/if}

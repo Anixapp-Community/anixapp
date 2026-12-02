@@ -7,7 +7,6 @@
   import { shortcutLabel } from '../utils/platform';
   import { getPath, getSearchParams } from '../router';
   import {
-    iconSearch,
     iconX,
     iconClock,
     iconFilm,
@@ -15,6 +14,7 @@
     iconUsers,
     iconArrowRight,
   } from './icons';
+  import { shellIconSearch } from './shell-icons';
   import {
     addSearchHistory,
     getSearchHistory,
@@ -278,7 +278,7 @@
       submit();
     }}
   >
-    <span class="titlebar-island__field-icon" aria-hidden="true">{@html iconSearch(15)}</span>
+    <span class="titlebar-island__field-icon" aria-hidden="true">{@html shellIconSearch(15)}</span>
     <input
       id="titlebar-search-input"
       class="titlebar-island__input"

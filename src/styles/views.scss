@@ -95,29 +95,6 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     right: 0;
     z-index: 30;
     background: transparent;
-    justify-content: flex-start;
-  }
-
-  .titlebar--auth .titlebar__drag {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .titlebar--auth .titlebar__menu {
-    margin-left: auto;
-  }
-
-  .titlebar--auth .titlebar__title {
-    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
-  }
-
-  .titlebar--auth .titlebar__btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .titlebar--auth .titlebar__btn--close:hover {
-    background: $color-error;
-    color: #fff;
   }
 }
 
@@ -3637,21 +3614,24 @@ html.tv-mode .release-poster-backdrop {
 .release-page__age {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 1.35rem;
-  padding: 0 0.5rem;
+  padding: 0 0.42rem;
   font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--uiv2-chrome-fg);
-  background: var(--uiv2-chrome-bg);
-  box-shadow: var(--uiv2-chrome-shadow);
-  border: 0;
-  border-radius: 999px;
+  font-weight: 600;
+  line-height: 1;
+  color: color-mix(in srgb, $color-text 78%, transparent);
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid color-mix(in srgb, $color-text 34%, transparent);
+  border-radius: 6px;
   flex-shrink: 0;
   letter-spacing: 0.02em;
 
   &--restricted {
-    color: #fff;
-    background: color-mix(in srgb, var(--uikit-v2-danger) 85%, transparent);
+    color: color-mix(in srgb, $color-text 84%, transparent);
+    border-color: color-mix(in srgb, $color-text 40%, transparent);
+    background: transparent;
   }
 }
 
@@ -3978,7 +3958,8 @@ html.tv-mode .release-poster-backdrop {
   line-height: 1.65;
   font-size: 0.93rem;
   color: color-mix(in srgb, var(--color-text) 82%, transparent);
-  transition: max-height 0.35s ease;
+  overflow: hidden;
+  transition: max-height 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -3993,21 +3974,21 @@ html.tv-mode .release-poster-backdrop {
   }
 
   &--collapsed {
-    max-height: 6.6em; // ~4 lines
+    max-height: var(--release-desc-collapsed-h, 6.6em);
     overflow: hidden;
-    // mask вместо overlay: нет «чёрной полосы» от transparent→bg
+    // mask вместо overlay: нет «чёрной полосы» от transparent→bg; плавно затухают только нижние ~1.5 строки
     -webkit-mask-image: linear-gradient(
       to bottom,
       #000 0%,
-      #000 52%,
-      rgba(0, 0, 0, 0.55) 78%,
+      #000 calc(100% - 2.6em),
+      rgba(0, 0, 0, 0.5) calc(100% - 1.1em),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       #000 0%,
-      #000 52%,
-      rgba(0, 0, 0, 0.55) 78%,
+      #000 calc(100% - 2.6em),
+      rgba(0, 0, 0, 0.5) calc(100% - 1.1em),
       transparent 100%
     );
   }

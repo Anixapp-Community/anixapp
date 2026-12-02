@@ -22,6 +22,7 @@
   import { bindSearchHotkeys, openSearch } from '../search-controller';
   import { loadSelfProfileGlobal } from '../utils/profile';
   import { clearReleaseDynamicTheme } from '../utils/poster-theme-sync';
+  import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
   import { downloads } from '../stores/downloads';
 
   import TitleBar from '../components/TitleBar.svelte';
@@ -442,10 +443,11 @@
     else if (notificationsVisible && notificationsActive) closeNotifications();
   });
 
-  // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы
+  // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы и очищаем кнопки шапки
   $effect(() => {
     if (!isReleasePage) {
       clearReleaseDynamicTheme();
+      titlebarReleaseActions.set(null);
     }
   });
 

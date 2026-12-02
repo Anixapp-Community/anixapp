@@ -136,57 +136,58 @@ function buildAdaptiveColorMapFromRgb(rawPrimary: RgbColor, base: AnimatedColorM
   const [baseSurfaceL] = rgbToLab(base['--color-surface'].r, base['--color-surface'].g, base['--color-surface'].b);
   const [baseHoverL] = rgbToLab(base['--color-surface-hover'].r, base['--color-surface-hover'].g, base['--color-surface-hover'].b);
   const [baseBorderL] = rgbToLab(base['--color-border'].r, base['--color-border'].g, base['--color-border'].b);
-  const [baseTextL] = rgbToLab(base['--color-text'].r, base['--color-text'].g, base['--color-text'].b);
-  const [baseMutedL] = rgbToLab(base['--color-text-muted'].r, base['--color-text-muted'].g, base['--color-text-muted'].b);
   const isDark = baseBgL < 50;
 
   // Извлекаем чистое направление оттенка (unit vector в плоскости a,b CIE Lab) из ОДНОГО основного цвета
   const [, rawA, rawB] = rgbToLab(rawPrimary.r, rawPrimary.g, rawPrimary.b);
   const rawChroma = Math.hypot(rawA, rawB);
-  const unitA = rawChroma > 0.001 ? rawA / rawChroma : 0;
-  const unitB = rawChroma > 0.001 ? rawB / rawChroma : 0;
-  // Мягкий коэффициент насыщенности, чтобы бледные/серые постеры не красились агрессивно
-  const satFactor = clamp(rawChroma / 36, 0.25, 1);
+  const hasHue = rawChroma >= 8;
+  const unitA = hasHue ? rawA / rawChroma : 0;
+  const unitB = hasHue ? rawB / rawChroma : 0;
+  // Мягкий коэффициент для поверхностей, чтобы серые/тёмные элементы не казались мутными
+  const surfaceSat = hasHue ? clamp(rawChroma / 42, 0.35, 1) : 0;
+  // Акценты всегда остаются яркими и чистыми (а для ч/б/серых цветов сохраняем яркий акцент темы)
+  const accentChroma = clamp(rawChroma * 1.15, 52, 68);
+  const accentHoverChroma = clamp(rawChroma * 1.2, 56, 72);
+
+  // Белый/основной и вторичный текст остаются чистыми (как в оригинальном Anixart — без мутного оттенка)
+  const cleanText = base['--color-text'];
+  const cleanMuted = base['--color-text-muted'];
 
   if (isDark) {
-    // Тёмная / AMOLED тема: все поверхности строго около-тёмные, текст/иконки и акценты в том же оттенке
     const isAmoled = baseBgL < 2.5;
-    const bgL = isAmoled ? clamp(baseBgL + 1.5, 0, 3) : clamp(baseBgL + 1.2, 3.5, 8);
-    const surfaceL = isAmoled ? clamp(baseSurfaceL + 2.5, 3, 7) : clamp(baseSurfaceL + 1.5, 8, 14);
-    const hoverL = isAmoled ? clamp(baseHoverL + 2, 4, 8) : clamp(baseHoverL + 1.2, 6, 11);
-    const borderL = clamp(baseBorderL + 2, 12, 20);
-    const textL = clamp(baseTextL, 84, 94);
-    const mutedL = clamp(baseMutedL, 58, 68);
+    const bgL = isAmoled ? clamp(baseBgL + 1.0, 0, 2.5) : clamp(baseBgL + 0.8, 3.5, 7.5);
+    const surfaceL = isAmoled ? clamp(baseSurfaceL + 1.8, 3, 6.5) : clamp(baseSurfaceL + 1.0, 8, 13.5);
+    const hoverL = isAmoled ? clamp(baseHoverL + 1.5, 4, 7.5) : clamp(baseHoverL + 0.8, 6, 10.5);
+    const borderL = clamp(baseBorderL + 1.5, 12, 19);
 
     return {
-      '--color-bg': shadeOfPrimary(unitA, unitB, bgL, (isAmoled ? 4 : 7) * satFactor),
-      '--color-surface': shadeOfPrimary(unitA, unitB, surfaceL, (isAmoled ? 7 : 11) * satFactor),
-      '--color-surface-hover': shadeOfPrimary(unitA, unitB, hoverL, (isAmoled ? 6 : 9) * satFactor),
-      '--color-border': shadeOfPrimary(unitA, unitB, borderL, 13 * satFactor),
-      '--color-text': shadeOfPrimary(unitA, unitB, textL, 12 * satFactor),
-      '--color-text-muted': shadeOfPrimary(unitA, unitB, mutedL, 15 * satFactor),
-      '--color-accent': shadeOfPrimary(unitA, unitB, 56, 38 * satFactor),
-      '--color-accent-hover': shadeOfPrimary(unitA, unitB, 63, 42 * satFactor),
+      '--color-bg': hasHue ? shadeOfPrimary(unitA, unitB, bgL, (isAmoled ? 2.5 : 4.2) * surfaceSat) : base['--color-bg'],
+      '--color-surface': hasHue ? shadeOfPrimary(unitA, unitB, surfaceL, (isAmoled ? 4.5 : 6.8) * surfaceSat) : base['--color-surface'],
+      '--color-surface-hover': hasHue ? shadeOfPrimary(unitA, unitB, hoverL, (isAmoled ? 3.5 : 5.5) * surfaceSat) : base['--color-surface-hover'],
+      '--color-border': hasHue ? shadeOfPrimary(unitA, unitB, borderL, 8.0 * surfaceSat) : base['--color-border'],
+      '--color-text': cleanText,
+      '--color-text-muted': cleanMuted,
+      '--color-accent': hasHue ? shadeOfPrimary(unitA, unitB, 61, accentChroma) : base['--color-accent'],
+      '--color-accent-hover': hasHue ? shadeOfPrimary(unitA, unitB, 68, accentHoverChroma) : base['--color-accent-hover'],
     };
   }
 
-  // Светлая тема: все поверхности строго около-светлые, текст/иконки и акценты глубокие того же оттенка
-  const bgL = clamp(baseBgL - 1.2, 94, 98.5);
-  const surfaceL = clamp(baseSurfaceL - 1.5, 90, 95.5);
-  const hoverL = clamp(baseHoverL - 1.0, 93, 99);
-  const borderL = clamp(baseBorderL - 2.0, 81, 88);
-  const textL = clamp(baseTextL, 18, 28);
-  const mutedL = clamp(baseMutedL, 44, 54);
+  // Светлая тема: лёгкий чистый оттенок только на поверхностях, текст нейтральный, акцент сочный и контрастный
+  const bgL = clamp(baseBgL - 0.8, 95, 98.5);
+  const surfaceL = clamp(baseSurfaceL - 1.0, 91, 96);
+  const hoverL = clamp(baseHoverL - 0.8, 94, 99);
+  const borderL = clamp(baseBorderL - 1.5, 82, 88);
 
   return {
-    '--color-bg': shadeOfPrimary(unitA, unitB, bgL, 5 * satFactor),
-    '--color-surface': shadeOfPrimary(unitA, unitB, surfaceL, 8 * satFactor),
-    '--color-surface-hover': shadeOfPrimary(unitA, unitB, hoverL, 6 * satFactor),
-    '--color-border': shadeOfPrimary(unitA, unitB, borderL, 11 * satFactor),
-    '--color-text': shadeOfPrimary(unitA, unitB, textL, 12 * satFactor),
-    '--color-text-muted': shadeOfPrimary(unitA, unitB, mutedL, 14 * satFactor),
-    '--color-accent': shadeOfPrimary(unitA, unitB, 46, 38 * satFactor),
-    '--color-accent-hover': shadeOfPrimary(unitA, unitB, 40, 42 * satFactor),
+    '--color-bg': hasHue ? shadeOfPrimary(unitA, unitB, bgL, 3.0 * surfaceSat) : base['--color-bg'],
+    '--color-surface': hasHue ? shadeOfPrimary(unitA, unitB, surfaceL, 5.0 * surfaceSat) : base['--color-surface'],
+    '--color-surface-hover': hasHue ? shadeOfPrimary(unitA, unitB, hoverL, 3.8 * surfaceSat) : base['--color-surface-hover'],
+    '--color-border': hasHue ? shadeOfPrimary(unitA, unitB, borderL, 6.8 * surfaceSat) : base['--color-border'],
+    '--color-text': cleanText,
+    '--color-text-muted': cleanMuted,
+    '--color-accent': hasHue ? shadeOfPrimary(unitA, unitB, 49, accentChroma) : base['--color-accent'],
+    '--color-accent-hover': hasHue ? shadeOfPrimary(unitA, unitB, 43, accentHoverChroma) : base['--color-accent-hover'],
   };
 }
 

@@ -13,6 +13,9 @@
   import { showToast } from '../stores/toast';
   import { requestOpenExternal } from '../utils/external-link';
   import { enterBigPicture } from '../platform/tv';
+  import { isMac } from '../utils/platform';
+  import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
+  import type { AppUpdateProgress } from '../types/electron';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import BadgeTip from './BadgeTip.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
@@ -20,6 +23,7 @@
   import {
     shellIconBell,
     shellIconCalendar,
+    shellIconDownload,
     shellIconEdit,
     shellIconPlus,
     shellIconSettings,
@@ -74,6 +78,51 @@
   let menuOpen = $state(false);
   let avatarBtnEl = $state<HTMLButtonElement | null>(null);
   let menuAnchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  let updateInfo: UpdateInfo | null = $state(null);
+  let updateDownloading = $state(false);
+  let updatePct = $state(0);
+  let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
+  let installType: string | null = $state(null);
+
+  function installLabel(): string {
+    if (installType === 'appimage') return 'Установить и перезапустить';
+    if (installType === 'pacman')   return 'Установить (Arch)';
+    if (installType === 'flatpak')  return 'Обновить (Flatpak)';
+    return 'Установить обновление';
+  }
+
+  function installTooltip(): string {
+    if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
+    if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
+    if (installType === 'flatpak')  return 'Запустится flatpak update';
+    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
+    return 'Откроется установщик пакета';
+  }
+
+  async function loadUpdateInfo() {
+    const currentVersion =
+      (await window.electron?.getVersions?.().then((v: any) => v?.app).catch(() => undefined))
+      ?? (await window.electron?.getAppVersion?.().catch(() => undefined));
+    if (!currentVersion) return;
+    const info = await checkForUpdate(String(currentVersion)).catch(() => null);
+    if (info) updateInfo = info;
+  }
+
+  function handleStartUpdate() {
+    if (updateState === 'ready') {
+      (window.electron as any)?.installUpdate?.();
+      return;
+    }
+    if (updateDownloading || !updateInfo) return;
+    updateDownloading = true;
+    updateState = 'downloading';
+    updatePct = 0;
+    (window.electron as any)?.startUpdateDownload?.().catch(() => {
+      updateDownloading = false;
+      updateState = 'error';
+    });
+  }
 
   const hasUnread = $derived($notificationUnreadCount > 0);
   const canSwitchAccounts = $derived(typeof window !== 'undefined' && !!window.anixApi?.auth?.listAccounts);
@@ -362,8 +411,35 @@
       }
     });
 
+    window.electron?.getLinuxInstallType?.().then((t) => {
+      if (t) installType = t;
+    }).catch(() => {});
+    void loadUpdateInfo();
+
+    const onUpdateProgress = (ev: Event) => {
+      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
+      if (data.installType && !installType) installType = data.installType;
+      if (data.state === 'downloading') {
+        updatePct = data.total > 0 ? Math.round((data.received / data.total) * 100) : data.percent || 0;
+        updateState = 'downloading';
+      } else if (data.state === 'ready') {
+        updateState = 'ready';
+        updatePct = 100;
+      } else if (data.state === 'error') {
+        updateState = 'error';
+        updateDownloading = false;
+      } else if (data.state === 'installing') {
+        updateState = 'installing';
+      } else if (data.state === 'install-error') {
+        updateState = 'ready';
+        updateDownloading = false;
+      }
+    };
+    window.addEventListener('app-update-progress', onUpdateProgress);
+
     return () => {
       window.removeEventListener('anix:profileUpdated', onProfileUpdated);
+      window.removeEventListener('app-update-progress', onUpdateProgress);
       unsubAuth();
     };
   });
@@ -485,6 +561,68 @@
       </span>
     </button>
   </UiV2Tooltip>
+
+  {#if updateInfo}
+    {#if updateState === 'downloading'}
+      <UiV2Tooltip text="Загрузка обновления {updatePct}%" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--update sidebar__link--update-downloading"
+          aria-label="Загрузка обновления {updatePct}%"
+        >
+          <span class="sidebar__update-fill" style="height:{updatePct}%"></span>
+          <span class="sidebar__update-pct">{updatePct}%</span>
+        </button>
+      </UiV2Tooltip>
+    {:else if updateState === 'installing'}
+      <UiV2Tooltip text="Установка обновления… Введите пароль в диалоге авторизации" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--update sidebar__link--update-installing"
+          aria-label="Установка обновления…"
+        >
+          <span class="sidebar__update-fill sidebar__update-fill--pulse" style="height:100%"></span>
+          {@html shellIconDownload(18)}
+        </button>
+      </UiV2Tooltip>
+    {:else if updateState === 'ready'}
+      <UiV2Tooltip text={`${installLabel()} — ${installTooltip()}`} placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--update sidebar__link--update-ready"
+          aria-label={installLabel()}
+          onclick={(e) => {
+            handleStartUpdate();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconDownload(19)}
+        </button>
+      </UiV2Tooltip>
+    {:else}
+      <UiV2Tooltip
+        text={updateState === 'error'
+          ? 'Ошибка загрузки. Нажмите для повтора'
+          : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
+        placement="right"
+        class="sidebar__tooltip"
+      >
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--update"
+          id="titlebar-update"
+          aria-label="Доступно обновление"
+          onclick={(e) => {
+            handleStartUpdate();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconDownload(20)}
+          <span class="sidebar__notif-dot" aria-hidden="true"></span>
+        </button>
+      </UiV2Tooltip>
+    {/if}
+  {/if}
 </div>
 
 {#snippet accountCardHeader()}

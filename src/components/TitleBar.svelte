@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import {
+    shellNavIcon,
     shellIconBack,
     shellIconForward,
     shellIconRefresh,
@@ -10,11 +13,13 @@
     shellIconTv,
     shellIconUser,
     shellIconSettings,
-    shellIconDownload,
+    shellIconSearch,
+    shellIconComments,
+    shellIconCollectionAdd,
+    shellIconStatus,
   } from './shell-icons';
-  import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
-  import type { AppUpdateProgress } from '../types/electron';
-  import { isMac } from '../utils/platform';
+  import { iconChevronDown } from './icons';
+  import { shortcutLabel } from '../utils/platform';
   import { enterBigPicture } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -29,6 +34,9 @@
   import ConnectionBanner from './ConnectionBanner.svelte';
   import TitleBarSearchIsland from './TitleBarSearchIsland.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import TitleInfoTrigger from './TitleInfoTrigger.svelte';
+  import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import { refreshAccountBan, resetAccountBan } from '../stores/account-ban';
 
@@ -54,11 +62,6 @@
     onConnectionRetry,
   }: Props = $props();
 
-  let updateInfo: UpdateInfo | null = $state(null);
-  let updateDownloading = $state(false);
-  let updatePct = $state(0);
-  let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
-  let installType: string | null = $state(null);
   let avatarUrl: string | null = $state(null);
   let hasUnreadNotifications = $state(false);
   let appVersion = $state('');
@@ -97,32 +100,6 @@
     }
   }
 
-  async function loadUpdateInfo() {
-    const currentVersion =
-      (await window.electron?.getVersions?.().then((v: any) => v?.app).catch(() => undefined))
-      ?? (await window.electron?.getAppVersion?.().catch(() => undefined));
-    if (!currentVersion) return;
-    const info = await checkForUpdate(String(currentVersion)).catch(() => null);
-    if (info) updateInfo = info;
-  }
-
-  /** Человекочитаемая подпись кнопки установки для текущего типа пакета. */
-  function installLabel(): string {
-    if (installType === 'appimage') return 'Установить и перезапустить';
-    if (installType === 'pacman')   return 'Установить (Arch)';
-    if (installType === 'flatpak')  return 'Обновить (Flatpak)';
-    return 'Установить';
-  }
-
-  /** Подсказка в тултипе кнопки "готово к установке". */
-  function installTooltip(): string {
-    if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
-    if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
-    if (installType === 'flatpak')  return 'Запустится flatpak update';
-    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
-    return 'Откроется установщик пакета';
-  }
-
   onMount(() => {
     syncAvatarFromGlobalProfile();
     void refreshAccountBan();
@@ -140,39 +117,6 @@
     };
     window.addEventListener('anix:minimizeToTrayChanged', onMinimizeToTrayChanged);
 
-    // Получаем тип установки для правильных подписей кнопки
-    window.electron?.getLinuxInstallType?.().then((t) => {
-      if (t) installType = t;
-    }).catch(() => {});
-
-    // Check for app updates
-    void loadUpdateInfo();
-
-    // App update progress listener
-    const onProgress = (ev: Event) => {
-      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
-      // Синхронизируем тип установки из прогресс-события (если ещё не получен)
-      if (data.installType && !installType) installType = data.installType;
-      if (data.state === 'downloading') {
-        updatePct = data.total > 0 ? Math.round((data.received / data.total) * 100) : data.percent || 0;
-        updateState = 'downloading';
-      } else if (data.state === 'ready') {
-        updateState = 'ready';
-        updatePct = 100;
-        // Не устанавливаем автоматически — пользователь должен явно нажать кнопку.
-      } else if (data.state === 'error') {
-        updateState = 'error';
-        updateDownloading = false;
-      } else if (data.state === 'installing') {
-        // Ждём ввода пароля пользователем — показываем индикатор
-        updateState = 'installing';
-      } else if (data.state === 'install-error') {
-        // Пользователь отменил или установка упала — возвращаемся в ready
-        updateState = 'ready';
-        updateDownloading = false;
-      }
-    };
-    window.addEventListener('app-update-progress', onProgress);
     const onProfileUpdated = () => {
       syncAvatarFromGlobalProfile();
       void refreshAccountBan(true);
@@ -206,7 +150,6 @@
     const stopSound = startNotificationSoundListener();
 
     return () => {
-      window.removeEventListener('app-update-progress', onProgress);
       window.removeEventListener('anix:profileUpdated', onProfileUpdated);
       window.removeEventListener('anix:minimizeToTrayChanged', onMinimizeToTrayChanged);
       stopMaximizedChanges?.();
@@ -219,29 +162,75 @@
     };
   });
 
-  function handleStartUpdate() {
-    if (updateState === 'ready') {
-      // Download done — now install
-      (window.electron as any)?.installUpdate?.();
-      return;
-    }
-    if (updateDownloading || !updateInfo) return;
-    updateDownloading = true;
-    updateState = 'downloading';
-    updatePct = 0;
-    (window.electron as any)?.startUpdateDownload?.().catch(() => {
-      updateDownloading = false;
-      updateState = 'error';
-    });
-  }
-
   let isRefreshing = $state(false);
   let searchHidden = $state(false);
   let searchFocused = $state(false);
   let dragHovered = $state(false);
   let titlebarHovered = $state(false);
+  let releaseSearchExpanded = $state(false);
   let titlebarEl = $state<HTMLDivElement | null>(null);
   let lastScrollTop = 0;
+
+  const releaseActions = $derived($titlebarReleaseActions);
+  const showReleaseDock = $derived(!!releaseActions && !releaseSearchExpanded);
+  const searchShortcut = shortcutLabel('K');
+  let statusMenuOpen = $state(false);
+  let statusBtnEl = $state<HTMLButtonElement | null>(null);
+
+  const STATUS_COLORS: Record<string, string> = {
+    watching: '#6fa873',
+    planned: '#a76fac',
+    completed: '#6974ac',
+    on_hold: '#d29742',
+    dropped: '#c24e4d',
+  };
+
+  const releaseStatusColor = $derived(
+    releaseActions?.currentStatus ? (STATUS_COLORS[releaseActions.currentStatus] ?? '#8f8f8f') : '#7a7a85'
+  );
+
+  const releaseStatusLabel = $derived.by(() => {
+    if (!releaseActions) return 'Не в списке';
+    const current = releaseActions.currentStatus ?? '';
+    return releaseActions.statusOptions.find((o) => o.value === current)?.label ?? 'Не в списке';
+  });
+
+  const releaseStatusMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (!releaseActions) return [];
+    const current = releaseActions.currentStatus ?? '';
+    return releaseActions.statusOptions.map((opt) => ({
+      id: `status:${opt.value}`,
+      label: opt.label,
+      type: 'radio',
+      icon: shellIconStatus(opt.value, 18, opt.value ? (STATUS_COLORS[opt.value] ?? '#8f8f8f') : '#8f8f99'),
+      checked: current === opt.value,
+    }));
+  });
+
+  function toggleStatusMenu(e: MouseEvent) {
+    e.stopPropagation();
+    statusMenuOpen = !statusMenuOpen;
+  }
+
+  function handleStatusMenuSelect(id: string) {
+    if (!releaseActions || !id.startsWith('status:')) return;
+    releaseActions.onSetStatus(id.slice('status:'.length));
+    statusMenuOpen = false;
+  }
+
+  $effect(() => {
+    if (!releaseActions && releaseSearchExpanded) {
+      releaseSearchExpanded = false;
+    }
+  });
+
+  async function expandReleaseSearch() {
+    releaseSearchExpanded = true;
+    searchFocused = true;
+    searchHidden = false;
+    await tick();
+    window.dispatchEvent(new CustomEvent('anix:openSearchIsland'));
+  }
 
   function handleRefresh() {
     if (isRefreshing) return;
@@ -319,9 +308,16 @@
       titlebarHovered = inBar;
       const target = event.target as HTMLElement | null;
       const overInteractive = !!target?.closest(
-        '.titlebar__nav, .titlebar-island, .titlebar__menu, .titlebar__controls'
+        '.titlebar__nav, .titlebar__search-btn, .titlebar__release-dock, .titlebar-island, .titlebar__menu, .titlebar__controls, .schedule-panel-shell, .schedule-panel-backdrop'
       );
       dragHovered = !overInteractive && inBar;
+    };
+
+    const onOpenSearchIsland = () => {
+      if (releaseActions) {
+        releaseSearchExpanded = true;
+        searchHidden = false;
+      }
     };
 
     const clearDragHover = () => {
@@ -333,6 +329,7 @@
     document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
     window.addEventListener('popstate', resetSearchVisibility);
     window.addEventListener('hashchange', resetSearchVisibility);
+    window.addEventListener('anix:openSearchIsland', onOpenSearchIsland);
     document.documentElement.addEventListener('mouseleave', onDocMouseLeave);
     window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
     window.addEventListener('blur', clearDragHover);
@@ -341,6 +338,7 @@
       document.removeEventListener('scroll', onPageScroll, true);
       window.removeEventListener('popstate', resetSearchVisibility);
       window.removeEventListener('hashchange', resetSearchVisibility);
+      window.removeEventListener('anix:openSearchIsland', onOpenSearchIsland);
       document.documentElement.removeEventListener('mouseleave', onDocMouseLeave);
       window.removeEventListener('mousemove', onWindowMouseMove);
       window.removeEventListener('blur', clearDragHover);
@@ -390,71 +388,219 @@
   class:titlebar--drag-hover={dragHovered}
   role="banner"
 >
+  <div class="titlebar__drag-surface" aria-hidden="true"></div>
   <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
-  <div
-    class="titlebar__nav"
-    id="titlebar-nav"
-    role="group"
-    aria-label="Навигация"
-    onpointerenter={onInteractiveEnter}
-    onpointerleave={onInteractiveLeave}
-  >
-    <UiV2Tooltip text="Назад">
-      <button
-        type="button"
-        class="titlebar__nav-btn"
-        id="titlebar-back"
-        aria-label="Назад"
-        onclick={handleBack}
-      >
-        {@html shellIconBack(19)}
-      </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Вперёд">
-      <button
-        type="button"
-        class="titlebar__nav-btn"
-        id="titlebar-forward"
-        aria-label="Вперёд"
-        onclick={handleForward}
-      >
-        {@html shellIconForward(19)}
-      </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Обновить (F5)">
-      <button
-        type="button"
-        class="titlebar__nav-btn"
-        class:titlebar__nav-btn--refreshing={isRefreshing}
-        id="titlebar-refresh"
-        aria-label="Обновить страницу"
-        onclick={() => void handleRefresh()}
-      >
-        {@html shellIconRefresh(18)}
-      </button>
-    </UiV2Tooltip>
-  </div>
-
-  <!-- Прозрачная середина + плавающий контейнер поиска, уезжающий при скролле вниз -->
-  <div class="titlebar__space">
+  <div class="titlebar__left">
     <div
-      class="titlebar__search-slot"
-      class:titlebar__search-slot--hidden={searchHidden && !searchFocused && !titlebarHovered}
-      role="search"
+      class="titlebar__nav"
+      id="titlebar-nav"
+      role="group"
+      aria-label="Навигация"
       onpointerenter={onInteractiveEnter}
       onpointerleave={onInteractiveLeave}
-      onfocusin={() => {
-        searchFocused = true;
-        searchHidden = false;
-      }}
-      onfocusout={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          searchFocused = false;
-        }
-      }}
     >
-      <TitleBarSearchIsland />
+      <UiV2Tooltip text="Назад">
+        <button
+          type="button"
+          class="titlebar__nav-btn"
+          id="titlebar-back"
+          aria-label="Назад"
+          onclick={handleBack}
+        >
+          {@html shellIconBack(19)}
+        </button>
+      </UiV2Tooltip>
+      <UiV2Tooltip text="Вперёд">
+        <button
+          type="button"
+          class="titlebar__nav-btn"
+          id="titlebar-forward"
+          aria-label="Вперёд"
+          onclick={handleForward}
+        >
+          {@html shellIconForward(19)}
+        </button>
+      </UiV2Tooltip>
+      <UiV2Tooltip text="Обновить (F5)">
+        <button
+          type="button"
+          class="titlebar__nav-btn"
+          class:titlebar__nav-btn--refreshing={isRefreshing}
+          id="titlebar-refresh"
+          aria-label="Обновить страницу"
+          onclick={() => void handleRefresh()}
+        >
+          {@html shellIconRefresh(18)}
+        </button>
+      </UiV2Tooltip>
+    </div>
+
+    {#if showReleaseDock}
+      <UiV2Tooltip text={`Поиск (${searchShortcut})`}>
+        <button
+          type="button"
+          class="titlebar__search-btn"
+          aria-label="Поиск"
+          in:fly={{ x: -10, duration: 240, easing: cubicOut }}
+          out:fly={{ x: -10, duration: 170, easing: cubicOut }}
+          onpointerenter={onInteractiveEnter}
+          onpointerleave={onInteractiveLeave}
+          onclick={() => void expandReleaseSearch()}
+        >
+          {@html shellIconSearch(16)}
+        </button>
+      </UiV2Tooltip>
+    {/if}
+  </div>
+
+  <!-- Прозрачная середина: морфинг между поиском и панелью действий релиза -->
+  <div class="titlebar__space">
+    <div class="titlebar__center-stage">
+      {#if showReleaseDock && releaseActions}
+        <div
+          class="titlebar__release-dock"
+          role="group"
+          aria-label="Действия с релизом"
+          in:fly={{ y: -10, duration: 260, easing: cubicOut }}
+          out:fly={{ y: -8, duration: 170, easing: cubicOut }}
+          onpointerenter={onInteractiveEnter}
+          onpointerleave={onInteractiveLeave}
+        >
+          <button
+            bind:this={statusBtnEl}
+            type="button"
+            class="titlebar__release-btn titlebar__release-btn--status"
+            class:titlebar__release-btn--status-set={!!releaseActions.currentStatus}
+            class:titlebar__release-btn--status-open={statusMenuOpen}
+            style={releaseActions.currentStatus ? `--status-color: ${releaseStatusColor}` : undefined}
+            aria-haspopup="menu"
+            aria-expanded={statusMenuOpen}
+            aria-label="Статус в списке"
+            onclick={toggleStatusMenu}
+          >
+            <span class="titlebar__release-btn-icon" aria-hidden="true">
+              {@html shellIconStatus(releaseActions.currentStatus ?? '', 16)}
+            </span>
+            <span class="titlebar__release-status-label">{releaseStatusLabel}</span>
+            <span class="titlebar__release-status-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
+          </button>
+
+          <UiV2PopupMenu
+            open={statusMenuOpen}
+            dropdown
+            anchor={statusBtnEl}
+            items={releaseStatusMenuItems}
+            onSelect={handleStatusMenuSelect}
+            onClose={() => { statusMenuOpen = false; }}
+            ariaLabel="Статус в списке"
+          />
+
+          <span class="titlebar__release-sep" aria-hidden="true"></span>
+
+          <UiV2Tooltip text={releaseActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
+            <button
+              type="button"
+              class="titlebar__release-btn titlebar__release-btn--fav"
+              class:titlebar__release-btn--active={releaseActions.isFavorite}
+              aria-label={releaseActions.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+              aria-pressed={releaseActions.isFavorite}
+              onclick={releaseActions.onToggleFavorite}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellNavIcon('bookmarks', releaseActions.isFavorite, 16)}</span>
+              {#if releaseActions.favLabel}
+                <span class="titlebar__release-btn-label">{releaseActions.favLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          <UiV2Tooltip text="Комментарии">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              class:titlebar__release-btn--counted={!!releaseActions.commentsLabel}
+              aria-label="Комментарии"
+              onclick={releaseActions.onScrollToComments}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellIconComments(16)}</span>
+              {#if releaseActions.commentsLabel}
+                <span class="titlebar__release-btn-label">{releaseActions.commentsLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          {#if releaseActions.showNotify}
+            <UiV2Tooltip text={releaseActions.notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}>
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                class:titlebar__release-btn--active={releaseActions.notifyEnabled}
+                aria-label="Уведомления о сериях"
+                onclick={releaseActions.onOpenNotify}
+              >
+                <span class="titlebar__release-btn-icon">
+                  {@html shellIconBell(16, releaseActions.notifyEnabled)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
+          {#if releaseActions.onAddToCollection}
+            <UiV2Tooltip text="Добавить в коллекцию">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Добавить в коллекцию"
+                onclick={releaseActions.onAddToCollection}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">
+                  {@html shellIconCollectionAdd(16)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
+          <div class="titlebar__release-more">
+            <TitleInfoTrigger
+              titleRu={releaseActions.titleRu}
+              titleEn={releaseActions.titleEn}
+              titleAlt={releaseActions.titleAlt}
+              releaseId={releaseActions.releaseId}
+            />
+          </div>
+        </div>
+      {:else}
+        <div
+          class="titlebar__search-slot"
+          class:titlebar__search-slot--hidden={!releaseSearchExpanded && searchHidden && !searchFocused && !titlebarHovered}
+          role="search"
+          in:fly={{ y: -10, duration: 260, easing: cubicOut }}
+          out:fly={{ y: -8, duration: 170, easing: cubicOut }}
+          onpointerenter={onInteractiveEnter}
+          onpointerleave={onInteractiveLeave}
+          onfocusin={() => {
+            searchFocused = true;
+            searchHidden = false;
+          }}
+          onfocusout={(e) => {
+            const container = e.currentTarget;
+            if (!container.contains(e.relatedTarget as Node | null)) {
+              searchFocused = false;
+              if (releaseSearchExpanded) {
+                window.setTimeout(() => {
+                  const active = document.activeElement;
+                  const inSearch =
+                    container.contains(active)
+                    || !!active?.closest('#titlebar-search-drop');
+                  if (!inSearch) releaseSearchExpanded = false;
+                }, 140);
+              }
+            }
+          }}
+        >
+          <TitleBarSearchIsland />
+        </div>
+      {/if}
     </div>
   </div>
 
@@ -466,93 +612,37 @@
     onpointerleave={onInteractiveLeave}
   >
     <div class="titlebar__menu" id="titlebar-menu">
-    <ConnectionBanner onRetry={onConnectionRetry} />
-    <!-- Update button -->
-    {#if updateInfo}
-      {#if updateState === 'downloading'}
-        <button
-          type="button"
-          class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-          aria-label="Загрузка обновления {updatePct}%"
-        >
-          <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
-          {@html shellIconDownload(14)}
-          <span class="titlebar__update-label">{updatePct}%</span>
-        </button>
-      {:else if updateState === 'installing'}
-        <UiV2Tooltip text="Введите пароль в диалоге авторизации">
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-            aria-label="Установка обновления…"
-          >
-            <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
-            {@html shellIconDownload(14)}
-            <span class="titlebar__update-label">Установка…</span>
-          </button>
-        </UiV2Tooltip>
-      {:else if updateState === 'ready'}
-        <UiV2Tooltip text={installTooltip()}>
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading titlebar__menu-item--update-ready"
-            aria-label={installLabel()}
-            onclick={handleStartUpdate}
-          >
-            <span class="titlebar__update-fill" style="width:100%"></span>
-            {@html shellIconDownload(14)}
-            <span class="titlebar__update-label">{installLabel()}</span>
-          </button>
-        </UiV2Tooltip>
-      {:else}
-        <UiV2Tooltip
-          text={updateState === 'error'
-            ? 'Ошибка загрузки. Нажмите для повтора'
-            : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
-        >
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update"
-            id="titlebar-update"
-            aria-label="Доступно обновление"
-            onclick={handleStartUpdate}
-          >
-            <span class="titlebar__update-icon">{@html shellIconDownload(20)}</span>
-            <span class="titlebar__update-dot" aria-hidden="true"></span>
-          </button>
-        </UiV2Tooltip>
-      {/if}
-    {/if}
-  </div>
-
-  {#if hasWindowApi}
-    <div class="titlebar__controls">
-      <UiV2Tooltip text="Свернуть">
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--min"
-          aria-label="Свернуть"
-          onclick={handleMinimize}
-        ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--max"
-          class:titlebar__btn--max-restore={isMaximized}
-          aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
-          onclick={handleMaximize}
-        ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--close"
-          aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
-          onclick={handleClose}
-        ></button>
-      </UiV2Tooltip>
+      <ConnectionBanner onRetry={onConnectionRetry} />
     </div>
-  {/if}
+
+    {#if hasWindowApi}
+      <div class="titlebar__controls">
+        <UiV2Tooltip text="Свернуть">
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--min"
+            aria-label="Свернуть"
+            onclick={handleMinimize}
+          ></button>
+        </UiV2Tooltip>
+        <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--max"
+            class:titlebar__btn--max-restore={isMaximized}
+            aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
+            onclick={handleMaximize}
+          ></button>
+        </UiV2Tooltip>
+        <UiV2Tooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--close"
+            aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
+            onclick={handleClose}
+          ></button>
+        </UiV2Tooltip>
+      </div>
+    {/if}
   </div>
 </div>

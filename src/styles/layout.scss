@@ -463,7 +463,8 @@
 
 .uiv2-sidenav__tab.si-hover .si--downloads .si__arrow,
 .uiv2-popup-menu__item.si-hover .si--downloads .si__arrow,
-.titlebar__menu-item.si-hover .si--downloads .si__arrow {
+.titlebar__menu-item.si-hover .si--downloads .si__arrow,
+.sidebar__link.si-hover .si--downloads .si__arrow {
   animation: si-download-flow 1.05s ease-in-out infinite;
 }
 
@@ -523,14 +524,103 @@
 }
 
 .titlebar__menu-item.si-hover .si--bell .si__bell-body,
+.titlebar__release-btn.si-hover .si--bell .si__bell-body,
 .sidebar__link.si-hover .si--bell .si__bell-body {
   transform-origin: 50% 12%;
   animation: si-bell-cycle 1.5s ease-in-out infinite;
 }
 
+.titlebar__menu-item.si-hover .si--bell .si__bell-waves,
+.titlebar__release-btn.si-hover .si--bell .si__bell-waves,
+.sidebar__link.si-hover .si--bell .si__bell-waves {
+  animation: si-wave-pulse 1.5s ease-in-out infinite;
+}
+
 .titlebar__menu-item.si-hover .si--settings .si__gear,
 .uiv2-popup-menu__item.si-hover .si--settings .si__gear {
   animation: si-spin-slow 3.2s linear infinite;
+}
+
+.titlebar__search-btn.si-hover .si--search .si__lens {
+  animation: si-search-scan 1.45s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--bookmarks .si__ribbon {
+  transform-origin: 50% 12%;
+  animation: si-ribbon-sway 1.35s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--comments .si__bubble {
+  animation: si-comment-tilt 1.45s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--comments .si__msg-1 {
+  animation: si-line-glide 1.3s ease-in-out infinite 0ms;
+}
+
+.titlebar__release-btn.si-hover .si--comments .si__msg-2 {
+  animation: si-line-glide 1.3s ease-in-out infinite 200ms;
+}
+
+.titlebar__release-btn.si-hover .si--collection-add .si__plus-cross {
+  animation: si-plus-turn 1.4s ease-in-out infinite;
+}
+
+.titlebar__release-more button.si-hover .si--more .si__dot-1 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 0ms;
+}
+
+.titlebar__release-more button.si-hover .si--more .si__dot-2 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 150ms;
+}
+
+.titlebar__release-more button.si-hover .si--more .si__dot-3 {
+  animation: si-dot-hop 1.05s ease-in-out infinite 300ms;
+}
+
+/* Статусы списка (в шапке релиза и в выпадающем меню) */
+.titlebar__release-btn.si-hover .si--status-watching .si__eye-pupil,
+.uiv2-popup-menu__item.si-hover .si--status-watching .si__eye-pupil {
+  animation: si-eye-look 1.65s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--status-planned .si__clock-min,
+.uiv2-popup-menu__item.si-hover .si--status-planned .si__clock-min {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: si-spin-slow 2.2s linear infinite;
+}
+
+.titlebar__release-btn.si-hover .si--status-planned .si__clock-hr,
+.uiv2-popup-menu__item.si-hover .si--status-planned .si__clock-hr {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: si-spin-slow 8.8s linear infinite;
+}
+
+.titlebar__release-btn.si-hover .si--status-completed .si__check,
+.uiv2-popup-menu__item.si-hover .si--status-completed .si__check {
+  animation: si-check-nod 1.25s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--status-on-hold .si__pause-l,
+.uiv2-popup-menu__item.si-hover .si--status-on-hold .si__pause-l {
+  animation: si-pause-bar 1.2s ease-in-out infinite 0ms;
+}
+
+.titlebar__release-btn.si-hover .si--status-on-hold .si__pause-r,
+.uiv2-popup-menu__item.si-hover .si--status-on-hold .si__pause-r {
+  animation: si-pause-bar 1.2s ease-in-out infinite 240ms;
+}
+
+.titlebar__release-btn.si-hover .si--status-dropped .si__cross-x,
+.uiv2-popup-menu__item.si-hover .si--status-dropped .si__cross-x {
+  animation: si-cross-rock 1.3s ease-in-out infinite;
+}
+
+.titlebar__release-btn.si-hover .si--status-none .si__plus-cross,
+.uiv2-popup-menu__item.si-hover .si--status-none .si__plus-cross {
+  animation: si-plus-turn 1.4s ease-in-out infinite;
 }
 
 @keyframes si-edit-write {
@@ -652,6 +742,41 @@
   to { transform: rotate(360deg); }
 }
 
+@keyframes si-search-scan {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  30% { transform: rotate(-10deg) translate(-0.7px, -0.5px); }
+  70% { transform: rotate(8deg) translate(0.7px, 0.4px); }
+}
+
+@keyframes si-comment-tilt {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-6deg); }
+  70% { transform: rotate(5deg); }
+}
+
+@keyframes si-eye-look {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.7px); }
+  65% { transform: translateX(1.7px); }
+}
+
+@keyframes si-check-nod {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.13) rotate(-6deg); }
+  65% { transform: scale(1.06) rotate(4deg); }
+}
+
+@keyframes si-pause-bar {
+  0%, 100% { transform: scaleY(1); opacity: 1; }
+  50% { transform: scaleY(0.72); opacity: 0.72; }
+}
+
+@keyframes si-cross-rock {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg); }
+  75% { transform: rotate(14deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .si,
   .si path,
@@ -678,7 +803,7 @@
   height: 0.95rem;
   padding: 0 0.18rem;
   border-radius: 999px;
-  background: #ef4444;
+  background: $color-accent;
   color: #fff;
   font-size: 0.55rem;
   font-weight: 800;
@@ -1017,6 +1142,74 @@
   background: $color-accent;
   box-shadow: 0 0 0 1.5px color-mix(in srgb, $color-surface 52%, $color-bg);
   pointer-events: none;
+}
+
+.sidebar__link--update {
+  position: relative;
+  overflow: hidden;
+  color: $color-accent;
+  background: color-mix(in srgb, $color-accent 14%, transparent);
+
+  &:hover {
+    color: color-mix(in srgb, $color-accent 85%, #fff);
+    background: color-mix(in srgb, $color-accent 22%, transparent);
+  }
+
+  .si {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+.sidebar__link--update-downloading,
+.sidebar__link--update-installing {
+  color: #fff;
+  background: color-mix(in srgb, $color-accent 16%, transparent);
+  cursor: default;
+
+  &:hover {
+    color: #fff;
+    background: color-mix(in srgb, $color-accent 20%, transparent);
+  }
+}
+
+.sidebar__link--update-ready {
+  color: #fff;
+  background: $color-accent;
+
+  &:hover {
+    color: #fff;
+    background: $color-accent-hover;
+  }
+}
+
+.sidebar__update-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: color-mix(in srgb, $color-accent 72%, transparent);
+  transition: height 0.25s ease;
+  pointer-events: none;
+
+  &--pulse {
+    animation: sidebar-update-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+.sidebar__update-pct {
+  position: relative;
+  z-index: 1;
+  font-size: 0.64rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+@keyframes sidebar-update-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
 }
 
 .sidebar__avatar-btn {
@@ -1883,6 +2076,10 @@ $titlebar-h: 40px;
   }
 }
 
+.layout--drawer-open .titlebar__right {
+  z-index: 85;
+}
+
 .schedule-panel-shell {
   --schedule-panel-edge: color-mix(in srgb, #{$color-text} 22%, transparent);
   position: relative;
@@ -1898,6 +2095,7 @@ $titlebar-h: 40px;
   transition: transform $schedule-duration $schedule-ease;
   will-change: transform;
   pointer-events: none;
+  -webkit-app-region: no-drag;
 
   &::before {
     content: '';
@@ -1913,7 +2111,8 @@ $titlebar-h: 40px;
 
   &--left {
     --schedule-panel-edge: color-mix(in srgb, #{$color-text} 8%, transparent);
-    background: color-mix(in srgb, $color-surface 56%, $color-bg);
+    --drawer-bg: color-mix(in srgb, #{$color-surface} 56%, #{$color-bg});
+    background: var(--drawer-bg);
     backdrop-filter: blur(28px) saturate(1.25);
     -webkit-backdrop-filter: blur(28px) saturate(1.25);
     border-radius: 0 18px 18px 0;
@@ -1940,17 +2139,217 @@ $titlebar-h: 40px;
 
     .sidebar-schedule__head,
     .notifications-drawer .notifications-modal__header {
-      min-height: 50px;
-      padding: 0.75rem 0.95rem 0.55rem;
+      height: 56px;
+      min-height: 56px;
+      padding: 0 0.75rem 0 1.05rem;
+      box-sizing: border-box;
       border-bottom: 0;
     }
 
+    // Кнопки на сплошной плашке панели (Расписание, Уведомления, Настройки, внутренние экраны профиля):
+    // лёгкие и безрамочные — они часть самой плашки, без лишних контейнеров и бордеров
+    .sidebar-schedule__head .uiv2-round-btn,
+    .notifications-drawer .notifications-modal__header-actions .uiv2-round-btn,
+    .profile-panel__chrome:not(.profile-panel__chrome--over-banner) .uiv2-round-btn,
+    .profile-panel__friends-head .uiv2-round-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      color: color-mix(in srgb, $color-text 68%, transparent);
+
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, $color-text 9%, transparent);
+        color: color-mix(in srgb, $color-text 96%, #fff);
+      }
+
+      &:active:not(:disabled) {
+        background: color-mix(in srgb, $color-text 14%, transparent);
+      }
+    }
+
+    .notifications-drawer .notifications-modal__header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .profile-panel__friends-head {
+      isolation: isolate;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 70px;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(
+          180deg,
+          var(--drawer-bg) 0%,
+          color-mix(in srgb, var(--drawer-bg) 92%, transparent) 44%,
+          color-mix(in srgb, var(--drawer-bg) 52%, transparent) 74%,
+          transparent 100%
+        );
+      }
+    }
+
+    .profile-panel__friends-head .uiv2-back-bar {
+      gap: 0.35rem;
+    }
+
+    .profile-panel__friends-head .uiv2-back-bar__pill {
+      height: 32px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-sizing: border-box;
+    }
+
+    .profile-panel__friends-head .uiv2-back-bar__track {
+      gap: 0.25rem;
+      padding: 0 0.1rem;
+    }
+
+    .profile-panel__friends-head .uiv2-back-bar__seg {
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 0.6rem;
+      border-radius: 8px;
+    }
+
     .sidebar-schedule__title,
+    .notifications-drawer .notifications-modal__heading,
     .notifications-drawer .notifications-modal__title {
       font-size: 1.05rem;
       font-weight: 650;
       letter-spacing: -0.015em;
+      line-height: 1.2;
       color: color-mix(in srgb, $color-text 100%, #fff);
+    }
+
+    // В панели профиля — тот же чистый безрамочный дизайн и градиент, что и в Настройках
+    .profile-panel__chrome--over-banner {
+      &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 70px;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(
+          180deg,
+          var(--drawer-bg) 0%,
+          color-mix(in srgb, var(--drawer-bg) 92%, transparent) 44%,
+          color-mix(in srgb, var(--drawer-bg) 52%, transparent) 74%,
+          transparent 100%
+        );
+      }
+
+      .profile-panel__nav-slot .uiv2-pill-bar {
+        display: inline-flex;
+        width: auto;
+        max-width: 100%;
+        height: 32px;
+        padding: 0;
+        margin: 0;
+        gap: 0.35rem;
+        border-radius: 9px;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-sizing: border-box;
+
+        &:not(.uiv2-pill-bar--arrows) {
+          gap: 0;
+        }
+      }
+
+      .uiv2-pill-bar .uiv2-round-btn,
+      .profile-panel__close .uiv2-round-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        color: color-mix(in srgb, $color-text 68%, transparent);
+
+        &:hover:not(:disabled) {
+          background: color-mix(in srgb, $color-text 9%, transparent);
+          color: color-mix(in srgb, $color-text 96%, #fff);
+        }
+
+        &:active:not(:disabled) {
+          background: color-mix(in srgb, $color-text 14%, transparent);
+        }
+      }
+
+      .uiv2-pill-bar:not(.uiv2-pill-bar--arrows) .uiv2-round-btn {
+        width: 0;
+        opacity: 0;
+      }
+
+      .uiv2-pill-bar__pill {
+        height: 32px;
+        border-radius: 9px;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+
+      .uiv2-pill-bar__track {
+        gap: 0.25rem;
+        padding: 0 0.1rem;
+      }
+
+      .uiv2-pill-bar__crumb {
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 0.6rem;
+        border-radius: 8px;
+
+        &:not(.uiv2-pill-bar__crumb--active) {
+          color: $color-text-muted;
+
+          &:hover {
+            background: color-mix(in srgb, $color-text 9%, transparent);
+            color: $color-text;
+          }
+        }
+
+        &--active {
+          background: color-mix(in srgb, $color-accent 18%, transparent);
+          color: $color-accent;
+        }
+      }
+    }
+
+    .profile-panel__head {
+      background: color-mix(in srgb, $color-surface 56%, $color-bg);
     }
 
     .sidebar-schedule__hint {

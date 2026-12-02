@@ -5,7 +5,6 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 40;
   display: grid;
   grid-template-columns: 1fr minmax(0, 27rem) 1fr;
   align-items: center;
@@ -16,10 +15,23 @@
   background: transparent;
   border-bottom: 0;
   flex-shrink: 0;
-  pointer-events: auto;
-  -webkit-app-region: drag;
+  pointer-events: none;
   cursor: default;
   user-select: none;
+
+  &--auth {
+    z-index: 40;
+    pointer-events: auto;
+    -webkit-app-region: drag;
+  }
+}
+
+.titlebar__drag-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: auto;
+  -webkit-app-region: drag;
 }
 
 // Мягкий верхний градиент, чтобы страница плавно уходила под верхнюю панель (без drag-зоны)
@@ -73,7 +85,7 @@
   position: absolute;
   top: 3.5px;
   left: 50%;
-  z-index: 3;
+  z-index: 41;
   width: 40px;
   height: 3px;
   border-radius: 999px;
@@ -99,11 +111,30 @@
   -webkit-app-region: drag;
 }
 
+.titlebar__brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  -webkit-app-region: no-drag;
+
+  .titlebar__logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
 .titlebar__logo {
-  width: 24px;
-  height: 24px;
-  background: var(--color-text-muted);
-  border-radius: 5px;
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border-radius: 6px;
   flex-shrink: 0;
   overflow: hidden;
   display: flex;
@@ -113,7 +144,7 @@
   .titlebar__logo-img {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
     display: block;
   }
 }
@@ -145,12 +176,21 @@
   opacity: 0.85;
 }
 
-// ——— Navigation buttons (Контейнер 1) ———
+// ——— Navigation buttons (Контейнер 1) + компактная кнопка поиска на странице релиза ———
+
+.titlebar__left {
+  position: relative;
+  z-index: 75;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  pointer-events: none;
+}
 
 .titlebar__nav {
   position: relative;
   z-index: 2;
-  justify-self: start;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -168,10 +208,38 @@
   -webkit-app-region: no-drag;
 }
 
-/* Прозрачная середина (draggable) + плавающий контейнер поиска (Контейнер 2) */
+.titlebar__search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, $color-surface 64%, $color-bg);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid color-mix(in srgb, $color-text 9%, transparent);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
+  color: color-mix(in srgb, $color-text 68%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+
+  &:hover {
+    background: color-mix(in srgb, $color-surface 78%, $color-bg);
+    border-color: color-mix(in srgb, $color-text 15%, transparent);
+    color: color-mix(in srgb, $color-text 96%, #fff);
+  }
+}
+
+/* Прозрачная середина + сцена морфинга (Контейнер 2) */
 .titlebar__space {
   position: relative;
-  z-index: 2;
+  z-index: 75;
   justify-self: center;
   width: 100%;
   align-self: stretch;
@@ -181,7 +249,181 @@
   min-width: 0;
   min-height: 100%;
   padding: 0;
-  -webkit-app-region: drag;
+  pointer-events: none;
+}
+
+.titlebar__center-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+// ——— Панель действий релиза в верхней части (морфинг из поиска) ———
+.titlebar__release-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, $color-surface 64%, $color-bg);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid color-mix(in srgb, $color-text 9%, transparent);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+
+  .uiv2-tooltip__trigger {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+.titlebar__release-status-label {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.titlebar__release-status-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  opacity: 0.72;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global(.titlebar__status-menu) {
+  min-width: 210px;
+}
+
+.titlebar__release-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: color-mix(in srgb, $color-text 11%, transparent);
+  flex-shrink: 0;
+}
+
+.titlebar__release-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: color-mix(in srgb, $color-text 74%, transparent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 550;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+
+  &:hover {
+    background: color-mix(in srgb, $color-text 10%, transparent);
+    color: color-mix(in srgb, $color-text 98%, #fff);
+  }
+
+  &--status {
+    gap: 5px;
+    padding: 0 10px;
+    color: color-mix(in srgb, $color-text 88%, #fff);
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, $color-accent 55%, transparent);
+      outline-offset: -1px;
+    }
+  }
+
+  &--status-set {
+    color: var(--status-color);
+    background: color-mix(in srgb, var(--status-color) 14%, transparent);
+
+    &:hover {
+      color: var(--status-color);
+      background: color-mix(in srgb, var(--status-color) 22%, transparent);
+    }
+  }
+
+  &--status-open {
+    background: color-mix(in srgb, var(--status-color, $color-text) 18%, transparent);
+
+    .titlebar__release-status-chevron {
+      transform: rotate(180deg);
+    }
+  }
+
+  &--fav,
+  &--counted {
+    padding: 0 10px;
+  }
+
+  &--active {
+    background: color-mix(in srgb, $color-accent 18%, transparent);
+    color: $color-accent;
+
+    &:hover {
+      background: color-mix(in srgb, $color-accent 25%, transparent);
+      color: $color-accent-hover;
+    }
+  }
+}
+
+.titlebar__release-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
+}
+
+.titlebar__release-btn-label {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.titlebar__release-more {
+  display: inline-flex;
+  align-items: center;
+
+  .title-info-trigger,
+  button {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: color-mix(in srgb, $color-text 74%, transparent) !important;
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 10%, transparent) !important;
+      color: color-mix(in srgb, $color-text 98%, #fff) !important;
+    }
+  }
 }
 
 .titlebar__search-slot {
@@ -614,7 +856,7 @@
 
 .titlebar__right {
   position: relative;
-  z-index: 2;
+  z-index: 75;
   justify-self: end;
   display: flex;
   align-items: center;

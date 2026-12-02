@@ -10,8 +10,9 @@
 
 import type { SidebarNavId } from '../constants/sidebar-nav';
 
-function svg(cls: string, body: string, size = 22, strokeWidth = 1.75): string {
-  return `<svg class="si ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+function svg(cls: string, body: string, size = 22, strokeWidth = 1.75, style?: string): string {
+  const styleAttr = style ? ` style="${style}"` : '';
+  return `<svg class="si ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${styleAttr} aria-hidden="true">${body}</svg>`;
 }
 
 function svgFilled(cls: string, body: string, size = 22): string {
@@ -241,7 +242,22 @@ export function shellIconCalendar(size = 20): string {
   );
 }
 
-export function shellIconBell(size = 20): string {
+export function shellIconBell(size = 20, filled = false): string {
+  if (filled) {
+    return svgFilled(
+      'si--bell',
+      '<g class="si__bell-waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+      '<g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
+      '<path d="M4.2 3.2A9.8 9.8 0 0 0 2 8.8"/>' +
+      '<path d="M19.8 3.2A9.8 9.8 0 0 1 22 8.8"/>' +
+      '</g></g>' +
+      '<g class="si__bell-body"><g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
+      '<path d="M18 8a6 6 0 0 0-12 0c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8Z"/>' +
+      '<path d="M10.268 19.5a2 2 0 0 0 3.464 0Z"/>' +
+      '</g></g>',
+      size,
+    );
+  }
   return svg(
     'si--bell',
     '<g class="si__bell-body"><g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
@@ -324,4 +340,102 @@ export function shellIconShield(size = 19): string {
     size,
     1.75,
   );
+}
+
+export function shellIconSearch(size = 17): string {
+  return svg(
+    'si--search',
+    '<g class="si__lens">' +
+    '<circle cx="10.75" cy="10.75" r="6.75"/>' +
+    '<path d="m15.75 15.75 4.25 4.25"/>' +
+    '</g>',
+    size,
+    1.85,
+  );
+}
+
+export function shellIconComments(size = 17): string {
+  return svg(
+    'si--comments',
+    '<g class="si__bubble">' +
+    '<path d="M7.9 19.6A8.5 8.5 0 1 0 4.4 16.1L3.25 20.75l4.65-1.15Z"/>' +
+    '<path class="si__msg-1" d="M8.5 10.5h7"/>' +
+    '<path class="si__msg-2" d="M8.5 13.75h4.5"/>' +
+    '</g>',
+    size,
+    1.8,
+  );
+}
+
+export function shellIconCollectionAdd(size = 17): string {
+  return svg(
+    'si--collection-add',
+    '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/>' +
+    '<g class="si__plus-cross"><path d="M18 3v6M15 6h6"/></g>',
+    size,
+    1.85,
+  );
+}
+
+/** Иконки статусов списка (Смотрю, В планах, Просмотрено, Отложено, Брошено, Не в списке). */
+export function shellIconStatus(status: string, size = 17, color?: string): string {
+  const style = color ? `color:${color}` : undefined;
+  switch (status) {
+    case 'watching':
+      return svg(
+        'si--status-watching',
+        '<path d="M2.5 12s3.5-6.1 9.5-6.1S21.5 12 21.5 12s-3.5 6.1-9.5 6.1S2.5 12 2.5 12Z"/>' +
+        '<circle class="si__eye-pupil" cx="12" cy="12" r="2.75"/>',
+        size,
+        1.85,
+        style,
+      );
+    case 'planned':
+      return svg(
+        'si--status-planned',
+        '<circle cx="12" cy="12" r="8.5"/>' +
+        '<path class="si__clock-min" d="M12 7.25V12"/>' +
+        '<path class="si__clock-hr" d="m12 12 3.1 2.1"/>',
+        size,
+        1.85,
+        style,
+      );
+    case 'completed':
+      return svg(
+        'si--status-completed',
+        '<circle cx="12" cy="12" r="8.5"/>' +
+        '<path class="si__check" d="m8.6 12.2 2.3 2.3 4.6-4.7"/>',
+        size,
+        1.85,
+        style,
+      );
+    case 'on_hold':
+      return svg(
+        'si--status-on-hold',
+        '<circle cx="12" cy="12" r="8.5"/>' +
+        '<path class="si__pause-l" d="M9.75 8.75v6.5"/>' +
+        '<path class="si__pause-r" d="M14.25 8.75v6.5"/>',
+        size,
+        1.85,
+        style,
+      );
+    case 'dropped':
+      return svg(
+        'si--status-dropped',
+        '<circle cx="12" cy="12" r="8.5"/>' +
+        '<g class="si__cross-x"><path d="m9.25 9.25 5.5 5.5"/><path d="m14.75 9.25-5.5 5.5"/></g>',
+        size,
+        1.85,
+        style,
+      );
+    default:
+      return svg(
+        'si--status-none',
+        '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 2.4"/>' +
+        '<g class="si__plus-cross"><path d="M12 8.75v6.5"/><path d="M8.75 12h6.5"/></g>',
+        size,
+        1.8,
+        style,
+      );
+  }
 }
