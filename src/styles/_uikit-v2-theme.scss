@@ -30,6 +30,12 @@
   --uiv2-fg-muted: color-mix(in srgb, var(--uikit-v2-text) 55%, transparent);
   --uiv2-fg-soft: color-mix(in srgb, var(--uikit-v2-text) 78%, transparent);
   --uiv2-fg-strong: color-mix(in srgb, var(--uikit-v2-text) 92%, transparent);
+
+  // Desktop shell (sidebar + titlebar) unified icon tones (opaque to avoid SVG stroke overlap hotspots)
+  --shell-icon: color-mix(in srgb, var(--color-text-muted) 88%, var(--color-text));
+  --shell-icon-hover: color-mix(in srgb, var(--color-text) 78%, #ffffff);
+  --shell-icon-active: color-mix(in srgb, var(--color-text) 72%, #ffffff);
+  --shell-dock-bg: color-mix(in srgb, var(--color-bg) 72%, transparent);
   --uiv2-border-subtle: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
   --uiv2-border-strong: color-mix(in srgb, var(--uikit-v2-text) 35%, transparent);
   --uiv2-hover-bg: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
@@ -150,6 +156,9 @@
 }
 
 :root[data-theme-mode='light'] {
+  --shell-icon: color-mix(in srgb, var(--color-text-muted) 88%, var(--color-text));
+  --shell-icon-hover: color-mix(in srgb, var(--color-text) 80%, #000000);
+  --shell-icon-active: color-mix(in srgb, var(--color-text) 75%, #000000);
   --uiv2-overlay: color-mix(in srgb, #000 36%, transparent);
   --uiv2-panel-shadow: 0 20px 48px color-mix(in srgb, #000 18%, transparent);
   --uiv2-chrome-shadow: 0 1px 0 color-mix(in srgb, #fff 65%, transparent) inset,

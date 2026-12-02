@@ -150,9 +150,8 @@ function buildAdaptiveColorMapFromRgb(rawPrimary: RgbColor, base: AnimatedColorM
   const accentChroma = clamp(rawChroma * 1.15, 52, 68);
   const accentHoverChroma = clamp(rawChroma * 1.2, 56, 72);
 
-  // Белый/основной и вторичный текст остаются чистыми (как в оригинальном Anixart — без мутного оттенка)
-  const cleanText = base['--color-text'];
-  const cleanMuted = base['--color-text-muted'];
+  const [baseTextL] = rgbToLab(base['--color-text'].r, base['--color-text'].g, base['--color-text'].b);
+  const [baseMutedL] = rgbToLab(base['--color-text-muted'].r, base['--color-text-muted'].g, base['--color-text-muted'].b);
 
   if (isDark) {
     const isAmoled = baseBgL < 2.5;
@@ -160,32 +159,36 @@ function buildAdaptiveColorMapFromRgb(rawPrimary: RgbColor, base: AnimatedColorM
     const surfaceL = isAmoled ? clamp(baseSurfaceL + 1.8, 3, 6.5) : clamp(baseSurfaceL + 1.0, 8, 13.5);
     const hoverL = isAmoled ? clamp(baseHoverL + 1.5, 4, 7.5) : clamp(baseHoverL + 0.8, 6, 10.5);
     const borderL = clamp(baseBorderL + 1.5, 12, 19);
+    const textL = clamp(baseTextL, 80, isAmoled ? 96 : 90);
+    const mutedL = clamp(baseMutedL, 58, 66);
 
     return {
       '--color-bg': hasHue ? shadeOfPrimary(unitA, unitB, bgL, (isAmoled ? 2.5 : 4.2) * surfaceSat) : base['--color-bg'],
       '--color-surface': hasHue ? shadeOfPrimary(unitA, unitB, surfaceL, (isAmoled ? 4.5 : 6.8) * surfaceSat) : base['--color-surface'],
       '--color-surface-hover': hasHue ? shadeOfPrimary(unitA, unitB, hoverL, (isAmoled ? 3.5 : 5.5) * surfaceSat) : base['--color-surface-hover'],
       '--color-border': hasHue ? shadeOfPrimary(unitA, unitB, borderL, 8.0 * surfaceSat) : base['--color-border'],
-      '--color-text': cleanText,
-      '--color-text-muted': cleanMuted,
+      '--color-text': hasHue ? shadeOfPrimary(unitA, unitB, textL, (isAmoled ? 4.5 : 6.0) * surfaceSat) : base['--color-text'],
+      '--color-text-muted': hasHue ? shadeOfPrimary(unitA, unitB, mutedL, (isAmoled ? 7.0 : 9.0) * surfaceSat) : base['--color-text-muted'],
       '--color-accent': hasHue ? shadeOfPrimary(unitA, unitB, 61, accentChroma) : base['--color-accent'],
       '--color-accent-hover': hasHue ? shadeOfPrimary(unitA, unitB, 68, accentHoverChroma) : base['--color-accent-hover'],
     };
   }
 
-  // Светлая тема: лёгкий чистый оттенок только на поверхностях, текст нейтральный, акцент сочный и контрастный
+  // Светлая тема: лёгкий чистый оттенок на поверхностях и тексте/иконках, акцент сочный и контрастный
   const bgL = clamp(baseBgL - 0.8, 95, 98.5);
   const surfaceL = clamp(baseSurfaceL - 1.0, 91, 96);
   const hoverL = clamp(baseHoverL - 0.8, 94, 99);
   const borderL = clamp(baseBorderL - 1.5, 82, 88);
+  const textL = clamp(baseTextL, 20, 28);
+  const mutedL = clamp(baseMutedL, 46, 55);
 
   return {
     '--color-bg': hasHue ? shadeOfPrimary(unitA, unitB, bgL, 3.0 * surfaceSat) : base['--color-bg'],
     '--color-surface': hasHue ? shadeOfPrimary(unitA, unitB, surfaceL, 5.0 * surfaceSat) : base['--color-surface'],
     '--color-surface-hover': hasHue ? shadeOfPrimary(unitA, unitB, hoverL, 3.8 * surfaceSat) : base['--color-surface-hover'],
     '--color-border': hasHue ? shadeOfPrimary(unitA, unitB, borderL, 6.8 * surfaceSat) : base['--color-border'],
-    '--color-text': cleanText,
-    '--color-text-muted': cleanMuted,
+    '--color-text': hasHue ? shadeOfPrimary(unitA, unitB, textL, 7.5 * surfaceSat) : base['--color-text'],
+    '--color-text-muted': hasHue ? shadeOfPrimary(unitA, unitB, mutedL, 9.5 * surfaceSat) : base['--color-text-muted'],
     '--color-accent': hasHue ? shadeOfPrimary(unitA, unitB, 49, accentChroma) : base['--color-accent'],
     '--color-accent-hover': hasHue ? shadeOfPrimary(unitA, unitB, 43, accentHoverChroma) : base['--color-accent-hover'],
   };

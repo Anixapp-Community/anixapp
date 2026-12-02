@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { tick } from 'svelte';
   import { scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { cubicIn, cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
 
   export type UiV2TooltipStatus = 'good' | 'medium' | 'bad' | 'offline' | 'neutral';
@@ -311,7 +311,8 @@
     style:left="{tipLeft}px"
     style:top="{tipTop}px"
     use:portal={{ lock: false }}
-    transition:scale={{ duration: 140, start: 0.97, easing: cubicOut }}
+    in:scale={{ duration: 180, start: 0.86, opacity: 0, easing: cubicOut }}
+    out:scale={{ duration: 130, start: 0.86, opacity: 0, easing: cubicIn }}
     onmouseenter={onTipEnter}
     onmouseleave={onTipLeave}
   >

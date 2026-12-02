@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { iconRotateCcw } from '../icons';
 
   let {
@@ -12,6 +13,7 @@
     disabled = false,
     onChange,
     onCommit,
+    onDragStateChange,
   }: {
     label: string;
     value: number;
@@ -23,10 +25,72 @@
     disabled?: boolean;
     onChange: (value: number) => void;
     onCommit?: (value: number) => void;
+    onDragStateChange?: (dragging: boolean) => void;
   } = $props();
 
   const fraction = (position: number) => max > min ? (position - min) / (max - min) : 0;
   const resetLabel = $derived(`Сбросить «${label}» до ${defaultText}`);
+
+  let resetRaf: number | null = null;
+  let dragging = false;
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    window.removeEventListener('pointerup', endDrag);
+    window.removeEventListener('pointercancel', endDrag);
+    window.removeEventListener('blur', endDrag);
+    onDragStateChange?.(false);
+  }
+
+  function startDrag(event: PointerEvent) {
+    if (disabled || event.button !== 0 || !onDragStateChange) return;
+    if (dragging) return;
+    dragging = true;
+    onDragStateChange(true);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    window.addEventListener('blur', endDrag);
+  }
+
+  onDestroy(() => {
+    cancelResetAnim();
+    endDrag();
+  });
+
+  function cancelResetAnim() {
+    if (resetRaf !== null) {
+      cancelAnimationFrame(resetRaf);
+      resetRaf = null;
+    }
+  }
+
+  function smoothReset() {
+    cancelResetAnim();
+    const from = value;
+    const to = defaultValue;
+    if (from === to) return;
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      onChange(to);
+      onCommit?.(to);
+      return;
+    }
+    const startedAt = performance.now();
+    const duration = 300;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startedAt) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = t < 1 ? Math.round(from + (to - from) * eased) : to;
+      onChange(next);
+      if (t < 1) {
+        resetRaf = requestAnimationFrame(step);
+      } else {
+        resetRaf = null;
+        onCommit?.(to);
+      }
+    };
+    resetRaf = requestAnimationFrame(step);
+  }
 </script>
 
 <div class="uiv2-setting-control settings-slider" class:settings-slider--disabled={disabled}>
@@ -44,8 +108,15 @@
         {disabled}
         aria-label={label}
         aria-valuetext={valueText}
-        oninput={(event) => onChange(event.currentTarget.valueAsNumber)}
-        onchange={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
+        onpointerdown={startDrag}
+        oninput={(event) => {
+          cancelResetAnim();
+          onChange(event.currentTarget.valueAsNumber);
+        }}
+        onchange={(event) => {
+          cancelResetAnim();
+          onCommit?.(event.currentTarget.valueAsNumber);
+        }}
       />
     </span>
   </label>
@@ -55,10 +126,7 @@
     aria-label={resetLabel}
     title={resetLabel}
     disabled={disabled || value === defaultValue}
-    onclick={() => {
-      onChange(defaultValue);
-      onCommit?.(defaultValue);
-    }}
+    onclick={smoothReset}
   >
     {@html iconRotateCcw(16)}
   </button>

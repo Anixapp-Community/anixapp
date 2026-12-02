@@ -606,10 +606,18 @@
     void loadRelease();
   });
 
+  const releaseBackdropReady = $derived(loadState === 'ready' && (!!posterTheme || !!currentHeroShot));
+
+  $effect(() => {
+    const ready = releaseBackdropReady;
+    window.dispatchEvent(new CustomEvent('anix:releaseBackdropReady', { detail: { ready } }));
+  });
+
   onDestroy(() => {
     window.removeEventListener('anix:bookmarksChanged', onBookmarksChanged);
     window.removeEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
     window.removeEventListener('anix:themeChanged', onAppThemeChanged);
+    window.dispatchEvent(new CustomEvent('anix:releaseBackdropReady', { detail: { ready: false } }));
     clearReleaseDynamicTheme();
   });
 </script>
@@ -623,7 +631,7 @@
 >
   <div
     class="release-poster-backdrop"
-    class:release-poster-backdrop--ready={loadState === 'ready' && (!!posterTheme || !!currentHeroShot)}
+    class:release-poster-backdrop--ready={releaseBackdropReady}
     aria-hidden="true"
   >
     {#if loadState === 'ready'}
@@ -636,15 +644,19 @@
           ></div>
         {/key}
       {:else if posterDisplayUrl}
-        <div
-          class="release-poster-backdrop__img"
-          style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
-        ></div>
+        {#key posterDisplayUrl}
+          <div
+            class="release-poster-backdrop__img"
+            style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
+            transition:fade={{ duration: 520 }}
+          ></div>
+        {/key}
       {/if}
       {#if posterTheme}
         <div
           class="release-poster-backdrop__glow"
           style={`background-image: ${posterTheme.backdropGradient}`}
+          transition:fade={{ duration: 520 }}
         ></div>
       {/if}
     {/if}

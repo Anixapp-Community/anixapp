@@ -10,6 +10,8 @@
 
 import type { SidebarNavId } from '../constants/sidebar-nav';
 
+let maskSeq = 0;
+
 function svg(cls: string, body: string, size = 22, strokeWidth = 1.75, style?: string): string {
   const styleAttr = style ? ` style="${style}"` : '';
   return `<svg class="si ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${styleAttr} aria-hidden="true">${body}</svg>`;
@@ -46,8 +48,8 @@ const NAV_ICONS: Record<SidebarNavId, { outline: (s?: number) => string; filled:
     filled: (s = 22) =>
       svgFilled(
         'si--overview',
-        '<path fill-rule="evenodd" clip-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.95 5.05a.65.65 0 0 0-.75-.14l-5.1 2.04a.65.65 0 0 0-.35.35l-2.04 5.1a.65.65 0 0 0 .82.82l5.1-2.04a.65.65 0 0 0 .35-.35l2.04-5.1a.65.65 0 0 0-.07-.68Z"/>' +
-        '<circle class="si__needle" cx="12" cy="12" r="1.35"/>',
+        '<path class="si__needle" fill-rule="evenodd" clip-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.95 5.05a.65.65 0 0 0-.75-.14l-5.1 2.04a.65.65 0 0 0-.35.35l-2.04 5.1a.65.65 0 0 0 .82.82l5.1-2.04a.65.65 0 0 0 .35-.35l2.04-5.1a.65.65 0 0 0-.07-.68Z"/>' +
+        '<circle cx="12" cy="12" r="1.35"/>',
         s,
       ),
   },
@@ -94,24 +96,33 @@ const NAV_ICONS: Record<SidebarNavId, { outline: (s?: number) => string; filled:
         '<path class="si__line-3" d="M7.75 15.75h5"/>',
         s,
       ),
-    filled: (s = 22) =>
-      svgFilled(
+    filled: (s = 22) => {
+      const mId = `si-feed-m-${++maskSeq}`;
+      return svgFilled(
         'si--feed',
-        '<path fill-rule="evenodd" clip-rule="evenodd" d="M6.75 3.25A3.5 3.5 0 0 0 3.25 6.75v10.5a3.5 3.5 0 0 0 3.5 3.5h10.5a3.5 3.5 0 0 0 3.5-3.5V6.75a3.5 3.5 0 0 0-3.5-3.5H6.75Zm1 4.75a.8.8 0 0 0 0 1.6h8.5a.8.8 0 0 0 0-1.6h-8.5Zm0 3.25a.8.8 0 0 0 0 1.6h8.5a.8.8 0 0 0 0-1.6h-8.5Zm0 3.25a.8.8 0 0 0 0 1.6h5a.8.8 0 0 0 0-1.6h-5Z"/>',
+        `<defs><mask id="${mId}">` +
+        '<rect x="0" y="0" width="24" height="24" fill="#fff"/>' +
+        '<g fill="none" stroke="#000" stroke-width="1.65" stroke-linecap="round">' +
+        '<path class="si__line-1" d="M7.75 8.75h8.5"/>' +
+        '<path class="si__line-2" d="M7.75 12.25h8.5"/>' +
+        '<path class="si__line-3" d="M7.75 15.75h5"/>' +
+        '</g></mask></defs>' +
+        `<rect x="3.25" y="3.25" width="17.5" height="17.5" rx="3.5" mask="url(#${mId})"/>`,
         s,
-      ),
+      );
+    },
   },
   popular: {
     outline: (s = 22) =>
       svg(
         'si--popular',
-        '<path class="si__flame" d="M12.3 3.25c.42 3.15-2.05 4.8-2.05 7.35 0 1.35.95 2.35 2.15 2.35 1.6 0 2.5-1.35 2.4-3.3 2.45 1.55 3.85 4 3.85 6.4a6.65 6.65 0 0 1-13.3 0c0-3.35 2-5.75 4.35-8.15.95-.95 1.9-2.45 2.6-4.65Z"/>',
+        '<path class="si__flame" d="M12.25 3.5c.35 2.75-1.8 4.2-1.8 6.45 0 1.2.85 2.05 1.9 2.05 1.4 0 2.2-1.15 2.1-2.85 2.15 1.35 3.55 3.45 3.55 5.6a6 6 0 0 1-12 0c0-2.95 1.8-5.05 3.9-7.15.85-.85 1.7-2.15 2.35-4.1Z"/>',
         s,
       ),
     filled: (s = 22) =>
       svgFilled(
         'si--popular',
-        '<path class="si__flame" d="M12.55 2.8a.75.75 0 0 0-1.26.4c-.63 2.15-1.58 3.55-2.53 4.5-2.32 2.3-4.16 4.7-4.16 8.1a7.4 7.4 0 0 0 14.8 0c0-2.65-1.45-5.3-4.12-6.95a.75.75 0 0 0-1.13.71c.12 1.73-.6 2.82-1.7 2.82-.82 0-1.42-.7-1.42-1.62 0-2.05 2.38-3.9 1.82-7.54a.75.75 0 0 0-.3-.42Z"/>',
+        '<path class="si__flame" d="M12.5 3.05a.75.75 0 0 0-1.25.38c-.57 1.9-1.42 3.12-2.28 3.97-2.08 2.05-3.72 4.18-3.72 7.2a6.75 6.75 0 0 0 13.5 0c0-2.38-1.35-4.72-3.75-6.18a.75.75 0 0 0-1.12.7c.1 1.5-.52 2.43-1.48 2.43-.72 0-1.25-.6-1.25-1.4 0-1.82 2.1-3.45 1.62-6.7a.75.75 0 0 0-.27-.4Z"/>',
         s,
       ),
   },
@@ -205,11 +216,11 @@ export function shellIconPin(pinned = false, size = 16): string {
 
 /** Иконки для верхней панели (TitleBar) — все строго выровнены по 18×18 в viewBox 24×24. */
 export function shellIconBack(size = 19): string {
-  return svg('si--back', '<path d="m14.75 5.75-6.25 6.25 6.25 6.25"/>', size, 1.8);
+  return svg('si--back', '<path d="M15.375 5.25 8.625 12l6.75 6.75"/>', size, 1.8);
 }
 
 export function shellIconForward(size = 19): string {
-  return svg('si--forward', '<path d="m9.25 5.75 6.25 6.25-6.25 6.25"/>', size, 1.8);
+  return svg('si--forward', '<path d="m8.625 5.25 6.75 6.75-6.75 6.75"/>', size, 1.8);
 }
 
 export function shellIconRefresh(size = 19): string {
@@ -217,6 +228,20 @@ export function shellIconRefresh(size = 19): string {
     'si--refresh',
     '<path d="M19.75 12a7.75 7.75 0 1 1-2.27-5.48L19.75 8.8"/>' +
     '<path d="M19.75 4.5V8.8h-4.3"/>',
+    size,
+    1.75,
+  );
+}
+
+export function shellIconChangelog(size = 19): string {
+  return svg(
+    'si--changelog',
+    '<g class="si__hist-arc">' +
+    '<path d="M19.15 15.05A7.75 7.75 0 1 1 17.5 6.55L19.75 8.8"/>' +
+    '<path d="M19.75 4.5V8.8h-4.3"/>' +
+    '</g>' +
+    '<path class="si__clock-min" d="M12 7.75V12"/>' +
+    '<path class="si__clock-hr" d="m12 12 2.75 2.5"/>',
     size,
     1.75,
   );
@@ -246,38 +271,37 @@ export function shellIconBell(size = 20, filled = false): string {
   if (filled) {
     return svgFilled(
       'si--bell',
-      '<g class="si__bell-waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
-      '<g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
-      '<path d="M4.2 3.2A9.8 9.8 0 0 0 2 8.8"/>' +
-      '<path d="M19.8 3.2A9.8 9.8 0 0 1 22 8.8"/>' +
-      '</g></g>' +
-      '<g class="si__bell-body"><g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
-      '<path d="M18 8a6 6 0 0 0-12 0c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8Z"/>' +
-      '<path d="M10.268 19.5a2 2 0 0 0 3.464 0Z"/>' +
-      '</g></g>',
+      '<g class="si__bell-waves" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+      '<path d="M5.2 4.6a8.2 8.2 0 0 0-1.9 4.7"/>' +
+      '<path d="M18.8 4.6a8.2 8.2 0 0 1 1.9 4.7"/>' +
+      '</g>' +
+      '<g class="si__bell-body">' +
+      '<path d="M17.25 8.75a5.25 5.25 0 0 0-10.5 0c0 3.75-1.2 5-2.3 6.15a.85.85 0 0 0 .62 1.45h13.86a.85.85 0 0 0 .62-1.45c-1.1-1.15-2.3-2.4-2.3-6.15Z"/>' +
+      '<path d="M10.15 18.75a2 2 0 0 0 3.7 0Z"/>' +
+      '</g>',
       size,
     );
   }
   return svg(
     'si--bell',
-    '<g class="si__bell-body"><g transform="translate(12 12) scale(0.9) translate(-12 -12)">' +
-    '<path d="M10.268 21a2 2 0 0 0 3.464 0"/>' +
-    '<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>' +
-    '</g></g>',
+    '<g class="si__bell-body">' +
+    '<path d="M10.35 19.25a1.85 1.85 0 0 0 3.3 0"/>' +
+    '<path d="M4.65 15.15a.85.85 0 0 0 .62 1.45h13.46a.85.85 0 0 0 .62-1.45c-1.1-1.15-2.1-2.35-2.1-6.15a5.25 5.25 0 0 0-10.5 0c0 3.8-1 5-2.1 6.15Z"/>' +
+    '</g>',
     size,
-    1.85,
+    1.75,
   );
 }
 
 export function shellIconSettings(size = 20): string {
   return svg(
     'si--settings',
-    '<g class="si__gear"><g transform="translate(12 12) scale(0.92) translate(-12 -12)">' +
-    '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/>' +
-    '<circle cx="12" cy="12" r="3"/>' +
-    '</g></g>',
+    '<g class="si__gear">' +
+    '<path d="M10.09 5.55a1.92 1.92 0 0 1 3.82 0a1.92 1.92 0 0 0 2.72 1.57a1.92 1.92 0 0 1 1.91 3.31a1.92 1.92 0 0 0 0 3.14a1.92 1.92 0 0 1 -1.91 3.31a1.92 1.92 0 0 0 -2.72 1.57a1.92 1.92 0 0 1 -3.82 0a1.92 1.92 0 0 0 -2.72 -1.57a1.92 1.92 0 0 1 -1.91 -3.31a1.92 1.92 0 0 0 0 -3.14A1.92 1.92 0 0 1 7.37 7.12a1.92 1.92 0 0 0 2.72 -1.57Z"/>' +
+    '<circle cx="12" cy="12" r="2.5"/>' +
+    '</g>',
     size,
-    1.85,
+    1.75,
   );
 }
 
@@ -358,12 +382,12 @@ export function shellIconComments(size = 17): string {
   return svg(
     'si--comments',
     '<g class="si__bubble">' +
-    '<path d="M7.9 19.6A8.5 8.5 0 1 0 4.4 16.1L3.25 20.75l4.65-1.15Z"/>' +
-    '<path class="si__msg-1" d="M8.5 10.5h7"/>' +
-    '<path class="si__msg-2" d="M8.5 13.75h4.5"/>' +
+    '<path d="M8.3 18.95A7.8 7.8 0 1 0 5.05 15.7L4 20l4.3-1.05Z"/>' +
+    '<path class="si__msg-1" d="M8.75 10.25h6.5"/>' +
+    '<path class="si__msg-2" d="M8.75 13.5h4.25"/>' +
     '</g>',
     size,
-    1.8,
+    1.75,
   );
 }
 
@@ -384,10 +408,10 @@ export function shellIconStatus(status: string, size = 17, color?: string): stri
     case 'watching':
       return svg(
         'si--status-watching',
-        '<path d="M2.5 12s3.5-6.1 9.5-6.1S21.5 12 21.5 12s-3.5 6.1-9.5 6.1S2.5 12 2.5 12Z"/>' +
-        '<circle class="si__eye-pupil" cx="12" cy="12" r="2.75"/>',
+        '<path d="M3.5 12s3.1-5.6 8.5-5.6 8.5 5.6 8.5 5.6-3.1 5.6-8.5 5.6S3.5 12 3.5 12Z"/>' +
+        '<circle class="si__eye-pupil" cx="12" cy="12" r="2.6"/>',
         size,
-        1.85,
+        1.75,
         style,
       );
     case 'planned':
@@ -438,4 +462,32 @@ export function shellIconStatus(status: string, size = 17, color?: string): stri
         style,
       );
   }
+}
+
+export function shellIconSliders(size = 18): string {
+  return svg(
+    'si--sliders',
+    '<line x1="4" y1="6.5" x2="20" y2="6.5"/>' +
+    '<line x1="4" y1="12" x2="20" y2="12"/>' +
+    '<line x1="4" y1="17.5" x2="20" y2="17.5"/>' +
+    '<line class="si__slider-top" x1="9" y1="4.4" x2="9" y2="8.6"/>' +
+    '<line class="si__slider-mid" x1="15" y1="9.9" x2="15" y2="14.1"/>' +
+    '<line class="si__slider-bot" x1="10.5" y1="15.4" x2="10.5" y2="19.6"/>',
+    size,
+  );
+}
+
+export function shellIconShuffle(size = 18): string {
+  return svg(
+    'si--shuffle',
+    '<g class="si__shuf-a">' +
+    '<path d="M16.5 4.5 20 8l-3.5 3.5"/>' +
+    '<path d="M4 16h3.2a2 2 0 0 0 1.6-.8l5.4-6.4a2 2 0 0 1 1.6-.8H20"/>' +
+    '</g>' +
+    '<g class="si__shuf-b">' +
+    '<path d="M16.5 12.5 20 16l-3.5 3.5"/>' +
+    '<path d="M4 8h3.2a2 2 0 0 1 1.6.8l5.4 6.4a2 2 0 0 0 1.6.8H20"/>' +
+    '</g>',
+    size,
+  );
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { cubicInOut, cubicOut } from 'svelte/easing';
+  import type { TransitionConfig } from 'svelte/transition';
   import { navigateSidebarTab } from '../stores/navigation';
   import { isSidebarTabActive } from '../stores/tab-navigation';
   import { isAuthenticated, requireAuth } from '../stores/auth';
@@ -24,44 +26,112 @@
     onNavigate,
   }: Props = $props();
 
-  /** 4 главные страницы, которые всегда закреплены сверху слева. */
-  const PRIMARY_NAV_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'popular'];
-  const PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs';
-  const DEFAULT_PINNED_IDS: readonly SidebarNavId[] = ['collections', 'bookmarks'];
+  /** Стандартный пресет вкладок при первой установке. */
+  const DEFAULT_PINNED_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'bookmarks', 'popular'];
+  const PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs.v2';
+  const ORDER_STORAGE_KEY = 'anixapp.sidebarNavOrder.v1';
+  const LEGACY_PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs';
+  const LEGACY_PRIMARY_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'bookmarks'];
 
   const itemsById = new Map(SIDEBAR_NAV_ITEMS.map((item) => [item.id, item]));
-  const primaryItems: SidebarNavItemDef[] = PRIMARY_NAV_IDS
-    .map((id) => itemsById.get(id))
-    .filter((item): item is SidebarNavItemDef => Boolean(item));
-  const extraItems: SidebarNavItemDef[] = SIDEBAR_NAV_ITEMS.filter(
-    (item) => !PRIMARY_NAV_IDS.includes(item.id),
-  );
-  const extraIdsSet = new Set(extraItems.map((item) => item.id));
+  /** Базовый порядок всех вкладок (сначала пресет, затем остальные). */
+  const defaultOrderIds: SidebarNavId[] = [
+    ...DEFAULT_PINNED_IDS.filter((id) => itemsById.has(id)),
+    ...SIDEBAR_NAV_ITEMS.map((item) => item.id).filter((id) => !DEFAULT_PINNED_IDS.includes(id)),
+  ];
+  const allIdsSet = new Set(defaultOrderIds);
 
-  function loadPinnedIds(): SidebarNavId[] {
+  function sanitizeIds(rawList: unknown[]): SidebarNavId[] {
+    const seen = new Set<SidebarNavId>();
+    const out: SidebarNavId[] = [];
+    for (const id of rawList) {
+      if (typeof id === 'string' && allIdsSet.has(id as SidebarNavId) && !seen.has(id as SidebarNavId)) {
+        seen.add(id as SidebarNavId);
+        out.push(id as SidebarNavId);
+      }
+    }
+    return out;
+  }
+
+  function loadMenuOrder(): SidebarNavId[] {
     if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-      return DEFAULT_PINNED_IDS.filter((id) => extraIdsSet.has(id));
+      return [...defaultOrderIds];
     }
     try {
-      const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
       if (raw != null) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          const seen = new Set<SidebarNavId>();
-          const out: SidebarNavId[] = [];
-          for (const id of parsed) {
-            if (typeof id === 'string' && extraIdsSet.has(id as SidebarNavId) && !seen.has(id as SidebarNavId)) {
-              seen.add(id as SidebarNavId);
-              out.push(id as SidebarNavId);
-            }
-          }
-          return out;
+          const valid = sanitizeIds(parsed);
+          const missing = defaultOrderIds.filter((id) => !valid.includes(id));
+          return [...valid, ...missing];
         }
       }
     } catch {
       /* fallback to defaults */
     }
-    return DEFAULT_PINNED_IDS.filter((id) => extraIdsSet.has(id));
+    return [...defaultOrderIds];
+  }
+
+  function saveMenuOrder(ids: SidebarNavId[]) {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+    try {
+      window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  function loadPinnedIds(): SidebarNavId[] {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return DEFAULT_PINNED_IDS.filter((id) => allIdsSet.has(id));
+    }
+    try {
+      const rawV2 = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (rawV2 != null) {
+        const parsed = JSON.parse(rawV2);
+        if (Array.isArray(parsed)) {
+          return sanitizeIds(parsed);
+        }
+      }
+      // Одноразовая миграция со старого формата (где 4 главных вкладки не хранились в списке)
+      const rawLegacy = window.localStorage.getItem(LEGACY_PINNED_STORAGE_KEY);
+      if (rawLegacy != null) {
+        const parsed = JSON.parse(rawLegacy);
+        if (Array.isArray(parsed)) {
+          const migrated = sanitizeIds([...LEGACY_PRIMARY_IDS, ...parsed]);
+          savePinnedIds(migrated);
+          return migrated;
+        }
+      }
+    } catch {
+      /* fallback to defaults */
+    }
+    return DEFAULT_PINNED_IDS.filter((id) => allIdsSet.has(id));
+  }
+
+  function pinReveal(
+    node: HTMLElement,
+    params: { duration?: number; easing?: (t: number) => number } = {},
+  ): TransitionConfig {
+    const duration = params.duration ?? 240;
+    const easing = params.easing ?? cubicOut;
+    const height = node.getBoundingClientRect().height;
+
+    return {
+      duration,
+      easing,
+      css: (t, u) => {
+        const opacity = Math.min(1, t * 1.25);
+        const transform = `translate3d(${(-8 * u).toFixed(2)}px, 0, 0) scale(${(0.82 + 0.18 * t).toFixed(3)})`;
+        return (
+          `overflow: hidden;` +
+          `height: ${(height * t).toFixed(2)}px;` +
+          `opacity: ${opacity.toFixed(3)};` +
+          `transform: ${transform};`
+        );
+      },
+    };
   }
 
   function savePinnedIds(ids: SidebarNavId[]) {
@@ -73,6 +143,7 @@
     }
   }
 
+  let menuOrder = $state<SidebarNavId[]>(loadMenuOrder());
   let pinnedIds = $state<SidebarNavId[]>(loadPinnedIds());
   let reducedMotion = $state(false);
   let moreOpen = $state(false);
@@ -86,27 +157,30 @@
   const dlRingOffset = $derived(100 - dlProgress);
   const moreIcon = shellIconMore(22);
 
-  const pinnedIdSet = $derived(new Set(pinnedIds));
-  const pinnedItems = $derived(
-    pinnedIds
+  const orderedMenuItems = $derived(
+    menuOrder
       .map((id) => itemsById.get(id))
       .filter((item): item is SidebarNavItemDef => Boolean(item)),
   );
+  const pinnedIdSet = $derived(new Set(pinnedIds));
+  const pinnedItems = $derived(
+    orderedMenuItems.filter((item) => pinnedIdSet.has(item.id)),
+  );
   const hasActiveHiddenItem = $derived(
-    extraItems.some((item) => !pinnedIdSet.has(item.id) && isActive(item.href)),
+    orderedMenuItems.some((item) => !pinnedIdSet.has(item.id) && isActive(item.href)),
   );
 
   const moreMenuItems = $derived<UiV2PopupMenuItem[]>(
-    extraItems.map((item) => {
+    orderedMenuItems.map((item) => {
       const active = isActive(item.href);
       const pinned = pinnedIdSet.has(item.id);
       return {
         id: item.id,
         label: item.label,
-        icon: shellNavIcon(item.id, active, 19),
+        icon: shellNavIcon(item.id, active, 17),
         checked: active,
         badgeText: item.beta ? 'beta' : undefined,
-        trailingIcon: shellIconPin(pinned, 15),
+        trailingIcon: shellIconPin(pinned, 14),
         trailingLabel: pinned ? `Открепить «${item.label}» с панели` : `Закрепить «${item.label}» на панели`,
         trailingActive: pinned,
       };
@@ -144,6 +218,14 @@
       : [...pinnedIds, id];
     pinnedIds = next;
     savePinnedIds(next);
+  }
+
+  function handleReorderMenu(orderedIds: string[]) {
+    const valid = sanitizeIds(orderedIds);
+    const missing = defaultOrderIds.filter((id) => !valid.includes(id));
+    const next = [...valid, ...missing];
+    menuOrder = next;
+    saveMenuOrder(next);
   }
 
   function goTo(item: SidebarNavItemDef, e?: MouseEvent) {
@@ -221,9 +303,19 @@
   class:uiv2-sidenav--reduced={reducedMotion}
   aria-label="Навигация"
 >
-  {#each primaryItems as item (item.id)}
-    {@render railItem(item)}
-  {/each}
+  <div class="uiv2-sidenav__pinned-group">
+    {#each pinnedItems as item (item.id)}
+      <div
+        class="uiv2-sidenav__pinned-slot"
+        in:pinReveal={{ duration: reducedMotion ? 0 : 240, easing: cubicOut }}
+        out:pinReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicInOut }}
+      >
+        <div class="uiv2-sidenav__pinned-inner">
+          {@render railItem(item)}
+        </div>
+      </div>
+    {/each}
+  </div>
 
   <UiV2Tooltip text="Ещё" placement="right" disabled={moreOpen} class="uiv2-sidenav__tip">
     <button
@@ -231,7 +323,7 @@
       type="button"
       class="uiv2-sidenav__tab uiv2-sidenav__tab--more"
       class:uiv2-sidenav__tab--active={moreOpen || hasActiveHiddenItem}
-      aria-label="Дополнительные разделы"
+      aria-label="Все разделы"
       aria-haspopup="menu"
       aria-expanded={moreOpen}
       onclick={toggleMoreMenu}
@@ -239,13 +331,6 @@
       {@html moreIcon}
     </button>
   </UiV2Tooltip>
-
-  {#if pinnedItems.length > 0}
-    <div class="uiv2-sidenav__divider" aria-hidden="true"></div>
-    {#each pinnedItems as item (item.id)}
-      {@render railItem(item)}
-    {/each}
-  {/if}
 </nav>
 
 <UiV2PopupMenu
@@ -255,6 +340,8 @@
   placement="point"
   anchor={moreBtnEl}
   items={moreMenuItems}
+  reorderable={true}
+  onReorder={handleReorderMenu}
   onClose={() => { moreOpen = false; }}
   onSelect={(id) => {
     const item = itemsById.get(id as SidebarNavId);

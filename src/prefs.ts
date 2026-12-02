@@ -197,6 +197,234 @@ export function setCommentsPanelWidthPx(widthPx: number): number {
 const SCHEDULE_INFO_DISMISSED_KEY = 'anixapp.scheduleInfoDismissed';
 const RELEASE_ADAPTIVE_THEME_KEY = 'anixapp.releaseAdaptiveTheme';
 const THEME_PALETTE_COLOR_KEY = 'anixapp.themePaletteColor';
+const TRANSPARENT_SIDEBAR_KEY = 'anixapp.transparentSidebar';
+const CUSTOM_BG_ENABLED_KEY = 'anixapp.customBgEnabled';
+const CUSTOM_BG_OPACITY_KEY = 'anixapp.customBgOpacity';
+const CUSTOM_BG_OPACITY_END_KEY = 'anixapp.customBgOpacityEnd';
+const CUSTOM_BG_BLUR_KEY = 'anixapp.customBgBlur';
+const CUSTOM_BG_HIDE_ON_RELEASE_KEY = 'anixapp.customBgHideOnRelease';
+const CUSTOM_BG_AUTO_COLOR_KEY = 'anixapp.customBgAutoColor';
+const CUSTOM_BG_EXTRACTED_COLOR_KEY = 'anixapp.customBgExtractedColor';
+const CUSTOM_BG_PALETTE_COLORS_KEY = 'anixapp.customBgPaletteColors';
+const CUSTOM_BG_LAYOUT_KEY = 'anixapp.customBgLayout';
+const CUSTOM_BG_GRADIENT_KEY = 'anixapp.customBgGradient';
+const CUSTOM_BG_GRADIENT_ANGLE_KEY = 'anixapp.customBgGradientAngle';
+const CUSTOM_BG_POS_Y_KEY = 'anixapp.customBgPosY';
+
+export type CustomBgLayout = 'full' | 'top-fixed' | 'top-scroll';
+
+function emitAppearanceShellChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('anix:appearanceShellChanged'));
+  }
+}
+
+export function getTransparentSidebar(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false;
+  return window.localStorage.getItem(TRANSPARENT_SIDEBAR_KEY) === 'true';
+}
+
+export function setTransparentSidebar(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(TRANSPARENT_SIDEBAR_KEY, next ? 'true' : 'false');
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgEnabled(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false;
+  return window.localStorage.getItem(CUSTOM_BG_ENABLED_KEY) === 'true';
+}
+
+export function setCustomBgEnabled(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_ENABLED_KEY, next ? 'true' : 'false');
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgOpacity(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 0.28;
+  const raw = Number(window.localStorage.getItem(CUSTOM_BG_OPACITY_KEY));
+  if (!Number.isFinite(raw)) return 0.28;
+  return Math.max(0, Math.min(0.85, Math.round(raw * 100) / 100));
+}
+
+export function setCustomBgOpacity(value: number): number {
+  const next = Math.max(0, Math.min(0.85, Math.round(value * 100) / 100));
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_OPACITY_KEY, String(next));
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgOpacityEnd(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 0;
+  const raw = Number(window.localStorage.getItem(CUSTOM_BG_OPACITY_END_KEY));
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(0.85, Math.round(raw * 100) / 100));
+}
+
+export function setCustomBgOpacityEnd(value: number): number {
+  const next = Math.max(0, Math.min(0.85, Math.round(value * 100) / 100));
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_OPACITY_END_KEY, String(next));
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgBlur(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 8;
+  const raw = Number(window.localStorage.getItem(CUSTOM_BG_BLUR_KEY));
+  if (!Number.isFinite(raw)) return 8;
+  return Math.max(0, Math.min(40, Math.round(raw)));
+}
+
+export function setCustomBgBlur(px: number): number {
+  const next = Math.max(0, Math.min(40, Math.round(px)));
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_BLUR_KEY, String(next));
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgHideOnRelease(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return true;
+  return window.localStorage.getItem(CUSTOM_BG_HIDE_ON_RELEASE_KEY) !== 'false';
+}
+
+export function setCustomBgHideOnRelease(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_HIDE_ON_RELEASE_KEY, next ? 'true' : 'false');
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgAutoColor(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false;
+  return window.localStorage.getItem(CUSTOM_BG_AUTO_COLOR_KEY) === 'true';
+}
+
+export function setCustomBgAutoColor(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_AUTO_COLOR_KEY, next ? 'true' : 'false');
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgExtractedColor(): string {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return '';
+  const raw = (window.localStorage.getItem(CUSTOM_BG_EXTRACTED_COLOR_KEY) || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '';
+}
+
+export function setCustomBgExtractedColor(hex: string): string {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex.trim()) ? hex.trim().toLowerCase() : '';
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    if (clean) window.localStorage.setItem(CUSTOM_BG_EXTRACTED_COLOR_KEY, clean);
+    else window.localStorage.removeItem(CUSTOM_BG_EXTRACTED_COLOR_KEY);
+  }
+  return clean;
+}
+
+export function getCustomBgPaletteColors(): string[] {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(CUSTOM_BG_PALETTE_COLORS_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c.trim()))
+      .map((c) => c.trim().toLowerCase())
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export function setCustomBgPaletteColors(colors: string[]): string[] {
+  const clean = colors
+    .filter((c) => /^#[0-9a-f]{6}$/i.test(c.trim()))
+    .map((c) => c.trim().toLowerCase())
+    .slice(0, 6);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    if (clean.length) window.localStorage.setItem(CUSTOM_BG_PALETTE_COLORS_KEY, JSON.stringify(clean));
+    else window.localStorage.removeItem(CUSTOM_BG_PALETTE_COLORS_KEY);
+  }
+  return clean;
+}
+
+export function getCustomBgLayout(): CustomBgLayout {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 'full';
+  const raw = window.localStorage.getItem(CUSTOM_BG_LAYOUT_KEY);
+  if (raw === 'top-fixed' || raw === 'top-scroll' || raw === 'full') return raw;
+  return 'full';
+}
+
+export function setCustomBgLayout(layout: CustomBgLayout): CustomBgLayout {
+  const next: CustomBgLayout = layout === 'top-fixed' || layout === 'top-scroll' ? layout : 'full';
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_LAYOUT_KEY, next);
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgGradient(): boolean {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return true;
+  return window.localStorage.getItem(CUSTOM_BG_GRADIENT_KEY) !== 'false';
+}
+
+export function setCustomBgGradient(enabled: boolean): boolean {
+  const next = Boolean(enabled);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_GRADIENT_KEY, next ? 'true' : 'false');
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgGradientAngle(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 180;
+  const raw = Number(window.localStorage.getItem(CUSTOM_BG_GRADIENT_ANGLE_KEY));
+  if (!Number.isFinite(raw)) return 180;
+  return ((Math.round(raw) % 360) + 360) % 360;
+}
+
+export function setCustomBgGradientAngle(angle: number): number {
+  const next = ((Math.round(angle) % 360) + 360) % 360;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_GRADIENT_ANGLE_KEY, String(next));
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
+
+export function getCustomBgPosY(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 25;
+  const raw = Number(window.localStorage.getItem(CUSTOM_BG_POS_Y_KEY));
+  if (!Number.isFinite(raw)) return 25;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+export function setCustomBgPosY(pct: number): number {
+  const next = Math.max(0, Math.min(100, Math.round(pct)));
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.setItem(CUSTOM_BG_POS_Y_KEY, String(next));
+    emitAppearanceShellChanged();
+  }
+  return next;
+}
 
 export function getThemePaletteColor(): string {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {

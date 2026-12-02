@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import {
@@ -37,8 +37,10 @@
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
   import TitleInfoTrigger from './TitleInfoTrigger.svelte';
   import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
+  import { titlebarPageDock } from '../stores/titlebar-page-dock';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import { refreshAccountBan, resetAccountBan } from '../stores/account-ban';
+  import { computeTitlebarZoneColors, type TitlebarZoneColors } from '../utils/titlebar-luminance';
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
 
@@ -168,14 +170,258 @@
   let dragHovered = $state(false);
   let titlebarHovered = $state(false);
   let releaseSearchExpanded = $state(false);
+  let pageDockSearchExpanded = $state(false);
+  let scrolledSearchExpanded = $state(false);
   let titlebarEl = $state<HTMLDivElement | null>(null);
   let lastScrollTop = 0;
 
   const releaseActions = $derived($titlebarReleaseActions);
+  const pageDock = $derived($titlebarPageDock);
   const showReleaseDock = $derived(!!releaseActions && !releaseSearchExpanded);
-  const searchShortcut = shortcutLabel('K');
+  const showPageDock = $derived(!releaseActions && !!pageDock && !pageDockSearchExpanded);
+  const showCompactSearchBtn = $derived(
+    showReleaseDock
+    || showPageDock
+    || (!releaseActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
+  );
+  const islandMode = $derived<'release' | 'page' | 'search'>(
+    showReleaseDock && releaseActions
+      ? 'release'
+      : showPageDock && pageDock
+        ? 'page'
+        : 'search'
+  );
+  const islandHidden = $derived(
+    islandMode === 'search'
+    && !releaseSearchExpanded
+    && !pageDockSearchExpanded
+    && !scrolledSearchExpanded
+    && searchHidden
+    && !searchFocused
+  );
+  let spaceEl = $state<HTMLDivElement | null>(null);
+  let leftZoneEl = $state<HTMLDivElement | null>(null);
+  let islandEl = $state<HTMLDivElement | null>(null);
+  let rightZoneEl = $state<HTMLDivElement | null>(null);
+  let releasePaneEl = $state<HTMLDivElement | null>(null);
+  let pagePaneEl = $state<HTMLDivElement | null>(null);
+  let islandWidth = $state<number | null>(null);
+  let islandAnimated = $state(false);
+  let zoneColors = $state<TitlebarZoneColors | null>(null);
+
+  function measureChildrenNaturalWidth(container: HTMLElement): number {
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const gap = parseFloat(cs.columnGap || cs.gap) || 0;
+    const kids = Array.from(container.children) as HTMLElement[];
+    let total = padX + Math.max(0, kids.length - 1) * gap;
+    for (const kid of kids) {
+      const kcs = getComputedStyle(kid);
+      const marginX = (parseFloat(kcs.marginLeft) || 0) + (parseFloat(kcs.marginRight) || 0);
+      total += marginX;
+      if (kid.classList.contains('titlebar__page-tabs')) {
+        const tcs = getComputedStyle(kid);
+        const tPad = (parseFloat(tcs.paddingLeft) || 0) + (parseFloat(tcs.paddingRight) || 0);
+        const tGap = parseFloat(tcs.columnGap || tcs.gap) || 0;
+        const tabs = Array.from(kid.querySelectorAll<HTMLElement>('.titlebar__page-tab-item'));
+        total += tPad + Math.max(0, tabs.length - 1) * tGap;
+        for (const tab of tabs) {
+          total += Math.ceil(tab.getBoundingClientRect().width);
+        }
+      } else {
+        total += Math.ceil(kid.getBoundingClientRect().width);
+      }
+    }
+    return Math.ceil(total);
+  }
+
+  function measureIslandWidth() {
+    const space = spaceEl;
+    if (!space) return;
+    const avail = Math.max(120, Math.floor(space.clientWidth));
+    let next: number | null = null;
+    if (islandMode === 'search') {
+      next = Math.min(avail, 420);
+    } else if (islandMode === 'page' && pagePaneEl) {
+      const natural = measureChildrenNaturalWidth(pagePaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, 896, natural + 2);
+      }
+    } else if (islandMode === 'release' && releasePaneEl) {
+      const natural = measureChildrenNaturalWidth(releasePaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, natural + 2);
+      }
+    }
+    if (next != null) {
+      if (next !== islandWidth) islandWidth = next;
+      if (!islandAnimated) {
+        requestAnimationFrame(() => {
+          islandAnimated = true;
+        });
+      }
+    }
+  }
+
+  let lumRaf = 0;
+  function scheduleLuminanceUpdate() {
+    if (lumRaf) return;
+    lumRaf = requestAnimationFrame(() => {
+      lumRaf = 0;
+      if (!titlebarEl) return;
+      zoneColors = computeTitlebarZoneColors(
+        titlebarEl,
+        leftZoneEl,
+        islandEl,
+        rightZoneEl,
+        () => scheduleLuminanceUpdate()
+      );
+    });
+  }
+
+  $effect(() => {
+    void islandMode;
+    void releaseActions;
+    void pageDock;
+    void pageDock?.tabs;
+    void tick().then(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+      requestAnimationFrame(() => {
+        measureIslandWidth();
+        if (showPageDock) {
+          syncPageTabIndicator(false);
+          updatePageTabsFade();
+        }
+      });
+    });
+  });
+
+  $effect(() => {
+    const space = spaceEl;
+    if (!space) return;
+    const ro = new ResizeObserver(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+      if (showPageDock) {
+        syncPageTabIndicator(false);
+        updatePageTabsFade();
+      }
+    });
+    ro.observe(space);
+    return () => ro.disconnect();
+  });
+
+  onMount(() => {
+    scheduleLuminanceUpdate();
+    const t1 = window.setTimeout(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+    }, 180);
+    const t2 = window.setTimeout(() => scheduleLuminanceUpdate(), 550);
+    void document.fonts?.ready?.then(() => measureIslandWidth());
+
+    const onTrigger = () => scheduleLuminanceUpdate();
+    window.addEventListener('scroll', onTrigger, { capture: true, passive: true });
+    window.addEventListener('resize', onTrigger, { passive: true });
+    window.addEventListener('anix:customBgChanged', onTrigger);
+    window.addEventListener('anix:releaseBackdropReady', onTrigger);
+    window.addEventListener('anix:themeChanged', onTrigger);
+    window.addEventListener('hashchange', onTrigger);
+    window.addEventListener('popstate', onTrigger);
+
+    const mo = new MutationObserver(() => scheduleLuminanceUpdate());
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme-id', 'style', 'class'],
+    });
+    const layoutEl = document.querySelector('.layout');
+    if (layoutEl) {
+      mo.observe(layoutEl, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      if (lumRaf) cancelAnimationFrame(lumRaf);
+      window.removeEventListener('scroll', onTrigger, { capture: true });
+      window.removeEventListener('resize', onTrigger);
+      window.removeEventListener('anix:customBgChanged', onTrigger);
+      window.removeEventListener('anix:releaseBackdropReady', onTrigger);
+      window.removeEventListener('anix:themeChanged', onTrigger);
+      window.removeEventListener('hashchange', onTrigger);
+      window.removeEventListener('popstate', onTrigger);
+      mo.disconnect();
+    };
+  });
+  const searchShortcut = shortcutLabel('Ctrl+K');
   let statusMenuOpen = $state(false);
   let statusBtnEl = $state<HTMLButtonElement | null>(null);
+  let pageTabsEl = $state<HTMLDivElement | null>(null);
+  let pageTabIndicator = $state<{ left: number; width: number; ready: boolean }>({ left: 0, width: 0, ready: false });
+  let pageTabsFadeLeft = $state(false);
+  let pageTabsFadeRight = $state(false);
+
+  const pageDockLeftActions = $derived(
+    (pageDock?.actions ?? []).filter((a) => a.position === 'left')
+  );
+  const pageDockRightActions = $derived(
+    (pageDock?.actions ?? []).filter((a) => a.position !== 'left')
+  );
+
+  function updatePageTabsFade() {
+    const el = pageTabsEl;
+    if (!el) {
+      pageTabsFadeLeft = false;
+      pageTabsFadeRight = false;
+      return;
+    }
+    pageTabsFadeLeft = el.scrollLeft > 4;
+    pageTabsFadeRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+  }
+
+  function syncPageTabIndicator(scrollActiveIntoView = false) {
+    const el = pageTabsEl;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLButtonElement>('.titlebar__page-tab-item--active');
+    if (!activeBtn) {
+      pageTabIndicator = { left: 0, width: 0, ready: false };
+      return;
+    }
+    pageTabIndicator = {
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    };
+    if (scrollActiveIntoView) {
+      const targetLeft = activeBtn.offsetLeft - (el.clientWidth - activeBtn.offsetWidth) / 2;
+      el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+    updatePageTabsFade();
+  }
+
+  $effect(() => {
+    const _tabs = pageDock?.tabs;
+    const _active = pageDock?.activeTabId;
+    const _show = showPageDock;
+    void _tabs;
+    void _active;
+    if (!_show) return;
+    void tick().then(() => {
+      syncPageTabIndicator(true);
+      requestAnimationFrame(() => syncPageTabIndicator(false));
+    });
+  });
+
+  function handlePageTabsWheel(e: WheelEvent) {
+    const el = pageTabsEl;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (delta === 0) return;
+    e.preventDefault();
+    el.scrollLeft += delta;
+    updatePageTabsFade();
+  }
 
   const STATUS_COLORS: Record<string, string> = {
     watching: '#6fa873',
@@ -222,12 +468,16 @@
     if (!releaseActions && releaseSearchExpanded) {
       releaseSearchExpanded = false;
     }
+    if (!pageDock) {
+      pageDockSearchExpanded = false;
+    }
   });
 
   async function expandReleaseSearch() {
-    releaseSearchExpanded = true;
+    if (releaseActions) releaseSearchExpanded = true;
+    else if (pageDock) pageDockSearchExpanded = true;
+    else scrolledSearchExpanded = true;
     searchFocused = true;
-    searchHidden = false;
     await tick();
     window.dispatchEvent(new CustomEvent('anix:openSearchIsland'));
   }
@@ -250,21 +500,21 @@
     const onPageScroll = (event: Event) => {
       const el = event.target;
       if (!(el instanceof HTMLElement)) return;
-      if (el.id !== 'content' && !el.hasAttribute('data-page-scroll')) return;
+      if (el.closest('.schedule-panel-shell, [role="dialog"]')) return;
+      if (el.id !== 'content' && !(el.hasAttribute('data-page-scroll') && el.closest('.content-panel'))) return;
       const top = el.scrollTop;
-      const delta = top - lastScrollTop;
       lastScrollTop = top;
       if (top <= 28) {
         searchHidden = false;
-      } else if (delta > 6 && top > 48 && !searchFocused) {
+        scrolledSearchExpanded = false;
+      } else if (top > 48) {
         searchHidden = true;
-      } else if (delta < -6) {
-        searchHidden = false;
       }
     };
 
     const resetSearchVisibility = () => {
       searchHidden = false;
+      scrolledSearchExpanded = false;
       lastScrollTop = 0;
     };
 
@@ -316,7 +566,10 @@
     const onOpenSearchIsland = () => {
       if (releaseActions) {
         releaseSearchExpanded = true;
-        searchHidden = false;
+      } else if (pageDock) {
+        pageDockSearchExpanded = true;
+      } else if (searchHidden) {
+        scrolledSearchExpanded = true;
       }
     };
 
@@ -386,12 +639,16 @@
   bind:this={titlebarEl}
   class="titlebar"
   class:titlebar--drag-hover={dragHovered}
+  class:titlebar--page-dock={showPageDock}
+  style:--titlebar-pill-bg-left={zoneColors?.left}
+  style:--titlebar-pill-bg-center={zoneColors?.center}
+  style:--titlebar-pill-bg-right={zoneColors?.right}
   role="banner"
 >
   <div class="titlebar__drag-surface" aria-hidden="true"></div>
   <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
-  <div class="titlebar__left">
+  <div class="titlebar__left" bind:this={leftZoneEl}>
     <div
       class="titlebar__nav"
       id="titlebar-nav"
@@ -436,7 +693,7 @@
       </UiV2Tooltip>
     </div>
 
-    {#if showReleaseDock}
+    {#if showCompactSearchBtn}
       <UiV2Tooltip text={`Поиск (${searchShortcut})`}>
         <button
           type="button"
@@ -454,18 +711,28 @@
     {/if}
   </div>
 
-  <!-- Прозрачная середина: морфинг между поиском и панелью действий релиза -->
-  <div class="titlebar__space">
-    <div class="titlebar__center-stage">
-      {#if showReleaseDock && releaseActions}
+  <!-- Прозрачная середина: единый динамический островок (поиск ↔ вкладки страницы ↔ действия релиза) -->
+  <div class="titlebar__space" bind:this={spaceEl}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      bind:this={islandEl}
+      class="titlebar__dynamic-island"
+      class:titlebar__dynamic-island--animated={islandAnimated}
+      class:titlebar__dynamic-island--hidden={islandHidden}
+      class:titlebar__dynamic-island--focused={islandMode === 'search' && searchFocused}
+      class:titlebar__dynamic-island--search={islandMode === 'search'}
+      style:width={islandWidth != null ? `${islandWidth}px` : undefined}
+      onpointerenter={onInteractiveEnter}
+      onpointerleave={onInteractiveLeave}
+    >
+      {#if islandMode === 'release' && releaseActions}
         <div
-          class="titlebar__release-dock"
+          bind:this={releasePaneEl}
+          class="titlebar__island-pane titlebar__release-dock"
           role="group"
           aria-label="Действия с релизом"
-          in:fly={{ y: -10, duration: 260, easing: cubicOut }}
-          out:fly={{ y: -8, duration: 170, easing: cubicOut }}
-          onpointerenter={onInteractiveEnter}
-          onpointerleave={onInteractiveLeave}
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
         >
           <button
             bind:this={statusBtnEl}
@@ -569,30 +836,118 @@
             />
           </div>
         </div>
+      {:else if islandMode === 'page' && pageDock}
+        <div
+          bind:this={pagePaneEl}
+          class="titlebar__island-pane titlebar__release-dock titlebar__page-dock"
+          role="group"
+          aria-label={pageDock.pageTitle}
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
+        >
+          {#if pageDockLeftActions.length > 0}
+            {#each pageDockLeftActions as act (act.id)}
+              <UiV2Tooltip text={act.label}>
+                <button
+                  type="button"
+                  class="titlebar__release-btn"
+                  class:titlebar__release-btn--active={!!act.active}
+                  aria-label={act.label}
+                  disabled={!!act.disabled}
+                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                >
+                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                </button>
+              </UiV2Tooltip>
+            {/each}
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if pageDock.tabs && pageDock.tabs.length > 0}
+            <div
+              bind:this={pageTabsEl}
+              class="titlebar__page-tabs"
+              class:titlebar__page-tabs--fade-left={pageTabsFadeLeft}
+              class:titlebar__page-tabs--fade-right={pageTabsFadeRight}
+              role="tablist"
+              aria-label={pageDock.pageTitle}
+              onscroll={updatePageTabsFade}
+              onwheel={handlePageTabsWheel}
+            >
+              {#if pageTabIndicator.ready}
+                <span
+                  class="titlebar__page-tabs-indicator"
+                  style={`transform:translate3d(${pageTabIndicator.left}px, 0, 0);width:${pageTabIndicator.width}px;`}
+                  aria-hidden="true"
+                ></span>
+              {/if}
+              {#each pageDock.tabs as tab (tab.id)}
+                {@const isOn = tab.id === pageDock.activeTabId}
+                <button
+                  type="button"
+                  role="tab"
+                  class="titlebar__page-tab-item"
+                  class:titlebar__page-tab-item--active={isOn}
+                  aria-selected={isOn}
+                  onclick={() => pageDock.onSelectTab?.(tab.id)}
+                  oncontextmenu={(e) => {
+                    if (pageDock.onTabContextMenu) {
+                      e.preventDefault();
+                      pageDock.onTabContextMenu(tab.id, e);
+                    }
+                  }}
+                >
+                  {tab.label}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <span class="titlebar__page-title-only">{pageDock.pageTitle}</span>
+          {/if}
+
+          {#if pageDockRightActions.length > 0}
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+            {#each pageDockRightActions as act (act.id)}
+              <UiV2Tooltip text={act.label}>
+                <button
+                  type="button"
+                  class="titlebar__release-btn"
+                  class:titlebar__release-btn--active={!!act.active}
+                  aria-label={act.label}
+                  disabled={!!act.disabled}
+                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                >
+                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                </button>
+              </UiV2Tooltip>
+            {/each}
+          {/if}
+        </div>
       {:else}
         <div
-          class="titlebar__search-slot"
-          class:titlebar__search-slot--hidden={!releaseSearchExpanded && searchHidden && !searchFocused && !titlebarHovered}
+          class="titlebar__island-pane titlebar__search-slot"
           role="search"
-          in:fly={{ y: -10, duration: 260, easing: cubicOut }}
-          out:fly={{ y: -8, duration: 170, easing: cubicOut }}
-          onpointerenter={onInteractiveEnter}
-          onpointerleave={onInteractiveLeave}
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
           onfocusin={() => {
             searchFocused = true;
-            searchHidden = false;
+            if (searchHidden && !pageDock) scrolledSearchExpanded = true;
           }}
           onfocusout={(e) => {
             const container = e.currentTarget;
             if (!container.contains(e.relatedTarget as Node | null)) {
               searchFocused = false;
-              if (releaseSearchExpanded) {
+              if (releaseSearchExpanded || pageDockSearchExpanded || scrolledSearchExpanded) {
                 window.setTimeout(() => {
                   const active = document.activeElement;
                   const inSearch =
                     container.contains(active)
                     || !!active?.closest('#titlebar-search-drop');
-                  if (!inSearch) releaseSearchExpanded = false;
+                  if (!inSearch) {
+                    releaseSearchExpanded = false;
+                    pageDockSearchExpanded = false;
+                    scrolledSearchExpanded = false;
+                  }
                 }, 140);
               }
             }
@@ -616,7 +971,7 @@
     </div>
 
     {#if hasWindowApi}
-      <div class="titlebar__controls">
+      <div class="titlebar__controls" bind:this={rightZoneEl}>
         <UiV2Tooltip text="Свернуть">
           <button
             type="button"

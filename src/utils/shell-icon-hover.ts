@@ -16,6 +16,8 @@ const TARGET_SELECTOR = [
   '.titlebar__release-more button',
   '.titlebar__menu-item',
   '.sidebar__link',
+  '.uikit-icon-lab__card',
+  '.uikit-icon-lab__inspect-stage',
 ].join(', ');
 
 const SETTLE_MS = 260;

@@ -34,6 +34,7 @@
   import SettingsModal from '../components/SettingsModal.svelte';
   import SidebarPanelResizeHandle from '../components/SidebarPanelResizeHandle.svelte';
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
+  import SidebarContinueButton from '../components/SidebarContinueButton.svelte';
   import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
@@ -61,7 +62,18 @@
     setProfilePanelWidthPx,
     setSettingsPanelWidthPx,
     setSchedulePanelWidthPx,
+    getTransparentSidebar,
+    getCustomBgEnabled,
+    getCustomBgOpacity,
+    getCustomBgOpacityEnd,
+    getCustomBgBlur,
+    getCustomBgLayout,
+    getCustomBgGradient,
+    getCustomBgGradientAngle,
+    getCustomBgPosY,
+    type CustomBgLayout,
   } from '../prefs';
+  import { loadCustomWallpaperBlob } from '../utils/custom-wallpaper';
   import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
   import { isMac } from '../utils/platform';
 
@@ -430,6 +442,96 @@
     scheduleActive || notificationsActive || (profileActive && !!panelUserId) || settingsActive || leavingDrawers > 0
   );
 
+  // Пользовательский фон окна и прозрачный сайдбар (настройки «Внешний вид»)
+  let transparentSidebar = $state(getTransparentSidebar());
+  let customBgEnabled = $state(getCustomBgEnabled());
+  let customBgOpacity = $state(getCustomBgOpacity());
+  let customBgOpacityEnd = $state(getCustomBgOpacityEnd());
+  let customBgBlur = $state(getCustomBgBlur());
+  let customBgLayout = $state<CustomBgLayout>(getCustomBgLayout());
+  let customBgGradient = $state(getCustomBgGradient());
+  let customBgGradientAngle = $state(getCustomBgGradientAngle());
+  let customBgPosY = $state(getCustomBgPosY());
+  let customBgScrollY = $state(0);
+  let contentScrollY = $state(0);
+  let contentScrolled = $state(false);
+  let customBgUrl = $state<string | null>(null);
+  let releaseBackdropReady = $state(false);
+
+  const customBgVisible = $derived(
+    customBgEnabled && !!customBgUrl && !(isReleasePage && releaseBackdropReady)
+  );
+  const customBgScrolledPast = $derived(
+    (customBgVisible && customBgLayout === 'top-scroll' && contentScrollY >= 290)
+    || (isReleasePage && contentScrollY >= 290)
+  );
+
+  function syncShellAppearancePrefs() {
+    transparentSidebar = getTransparentSidebar();
+    customBgEnabled = getCustomBgEnabled();
+    customBgOpacity = getCustomBgOpacity();
+    customBgOpacityEnd = getCustomBgOpacityEnd();
+    customBgBlur = getCustomBgBlur();
+    customBgLayout = getCustomBgLayout();
+    customBgGradient = getCustomBgGradient();
+    customBgGradientAngle = getCustomBgGradientAngle();
+    customBgPosY = getCustomBgPosY();
+    if (customBgLayout !== 'top-scroll') customBgScrollY = 0;
+  }
+
+  $effect(() => {
+    void currentPath;
+    customBgScrollY = 0;
+    contentScrollY = 0;
+    contentScrolled = false;
+    if (!isReleasePage) releaseBackdropReady = false;
+  });
+
+  async function reloadCustomWallpaper() {
+    const blob = await loadCustomWallpaperBlob();
+    const prev = customBgUrl;
+    if (blob) {
+      customBgUrl = URL.createObjectURL(blob);
+    } else {
+      customBgUrl = null;
+    }
+    if (prev) URL.revokeObjectURL(prev);
+  }
+
+  onMount(() => {
+    void reloadCustomWallpaper();
+    const onShellPrefs = () => syncShellAppearancePrefs();
+    const onWallpaperUpdated = () => { void reloadCustomWallpaper(); };
+    const onReleaseBackdropReady = (event: Event) => {
+      releaseBackdropReady = Boolean((event as CustomEvent<{ ready?: boolean }>).detail?.ready);
+    };
+    const onPageScroll = (event: Event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.closest('.schedule-panel-shell, [role="dialog"]')) return;
+      if (el.id !== 'content' && !(el.hasAttribute('data-page-scroll') && el.closest('.content-panel'))) return;
+      contentScrollY = Math.max(0, el.scrollTop);
+      contentScrolled = el.scrollTop > 8;
+      if (customBgLayout === 'top-scroll') {
+        customBgScrollY = Math.max(0, Math.min(el.scrollTop, 720));
+      }
+    };
+    window.addEventListener('anix:appearanceShellChanged', onShellPrefs);
+    window.addEventListener('anix:customWallpaperUpdated', onWallpaperUpdated);
+    window.addEventListener('anix:releaseBackdropReady', onReleaseBackdropReady);
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('anix:appearanceShellChanged', onShellPrefs);
+      window.removeEventListener('anix:customWallpaperUpdated', onWallpaperUpdated);
+      window.removeEventListener('anix:releaseBackdropReady', onReleaseBackdropReady);
+      document.removeEventListener('scroll', onPageScroll, true);
+      if (customBgUrl) {
+        URL.revokeObjectURL(customBgUrl);
+        customBgUrl = null;
+      }
+    };
+  });
+
   function onDrawerOutroStart() {
     leavingDrawers += 1;
   }
@@ -588,8 +690,35 @@
 <div
   class="layout"
   class:layout--release-immersive={isReleasePage}
+  class:layout--sidebar-transparent={transparentSidebar}
+  class:layout--has-custom-bg={!!customBgUrl}
+  class:layout--custom-bg-active={customBgVisible}
+  class:layout--custom-bg-scrolled-past={customBgScrolledPast}
+  class:layout--scrolled={contentScrolled}
   class:layout--drawer-open={anyLeftDrawerOpen}
 >
+  {#if customBgUrl}
+    <div
+      class="layout__custom-bg"
+      class:layout__custom-bg--visible={customBgVisible}
+      class:layout__custom-bg--top={customBgLayout === 'top-fixed' || customBgLayout === 'top-scroll'}
+      class:layout__custom-bg--top-scroll={customBgLayout === 'top-scroll'}
+      class:layout__custom-bg--gradient={customBgGradient}
+      style={`--custom-bg-opacity: ${customBgOpacity}; --custom-bg-opacity-end: ${customBgOpacityEnd}; --custom-bg-blur: ${customBgBlur}px; --custom-bg-angle: ${customBgGradientAngle}deg; --custom-bg-pos-y: ${customBgPosY}%; --custom-bg-scroll: ${customBgScrollY}px;`}
+      aria-hidden="true"
+    >
+      {#key customBgUrl}
+        <img
+          src={customBgUrl}
+          alt=""
+          class="layout__custom-bg-img"
+          decoding="async"
+          transition:fade={{ duration: 480, easing: cubicOut }}
+        />
+      {/key}
+    </div>
+  {/if}
+
   <div class="layout__body">
     <div class="sidebar-column">
       <aside class="sidebar" aria-label="Навигация">
@@ -615,6 +744,8 @@
           {currentPath}
           onNavigate={closeSchedule}
         />
+
+        <SidebarContinueButton />
 
         <SidebarAccountMenu
           scheduleOpen={scheduleActive}

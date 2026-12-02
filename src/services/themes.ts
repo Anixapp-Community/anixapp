@@ -235,6 +235,7 @@ export function applyTheme(theme: Theme): void {
 
   const light = isLightTheme(v);
   root.dataset.themeMode = light ? 'light' : 'dark';
+  root.dataset.themeId = effective.id;
   root.style.colorScheme = light ? 'light' : 'dark';
 
   // Save the user's chosen id (may be 'auto'), not the effective id

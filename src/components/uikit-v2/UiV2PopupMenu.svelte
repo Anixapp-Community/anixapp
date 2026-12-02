@@ -103,6 +103,10 @@
     loading?: boolean;
     /** Число строк скелетона */
     loadingRows?: number;
+    /** Разрешить перетаскивание пунктов корневого списка для смены порядка */
+    reorderable?: boolean;
+    /** Вызывается при изменении порядка пунктов перетаскиванием */
+    onReorder?: (orderedIds: string[]) => void;
   };
 
   let {
@@ -131,6 +135,8 @@
     description = [],
     loading = false,
     loadingRows = 7,
+    reorderable = false,
+    onReorder,
   }: Props = $props();
 
   let panelEl = $state<HTMLDivElement | null>(null);
@@ -161,9 +167,10 @@
   /** Не закрывать, пока тянут слайдер за пределы панели. */
   let pointerDownInside = false;
 
-  const SUBMENU_GAP = 12;
+  const SUBMENU_GAP = 8;
   const POPUP_HIT_PAD = 8;
-  const POPUP_LEAVE_MS = 200;
+  const POPUP_LEAVE_MS = 190;
+  const CASCADE_CLOSE_MS = 115;
   const ANCHOR_BRIDGE_EXTRA = 18;
   const labelId = `uiv2-popup-menu-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -172,6 +179,11 @@
   let searchInputEl = $state<HTMLInputElement | null>(null);
   let lastPointerX = 0;
   let lastPointerY = 0;
+
+  let dragId = $state<string | null>(null);
+  let dragOffsetY = $state(0);
+  let suppressNextClick = false;
+  let cleanupDragListeners: (() => void) | null = null;
 
   const panelWide = $derived(wide || items.some((it) => it.type === 'slider'));
   const visibleItems = $derived(loading ? [] : filterMenuItems(items, searchQuery));
@@ -399,6 +411,37 @@
       if (pointerDownInside) return;
       // Курсор мог успеть вернуться на кнопку / в зазор
       if (popupContainsPoint(lastPointerX, lastPointerY)) return;
+
+      // Последовательное плавное закрытие: сначала вложенное подменю, затем родительское
+      if (openNestedSubId) {
+        closeNestedSubmenu();
+        leavePopupTimer = setTimeout(() => {
+          leavePopupTimer = null;
+          if (pointerDownInside || popupContainsPoint(lastPointerX, lastPointerY)) return;
+          if (openSubId) {
+            closeSubmenu();
+            leavePopupTimer = setTimeout(() => {
+              leavePopupTimer = null;
+              if (pointerDownInside || popupContainsPoint(lastPointerX, lastPointerY)) return;
+              onClose?.();
+            }, CASCADE_CLOSE_MS);
+          } else {
+            onClose?.();
+          }
+        }, CASCADE_CLOSE_MS);
+        return;
+      }
+
+      if (openSubId) {
+        closeSubmenu();
+        leavePopupTimer = setTimeout(() => {
+          leavePopupTimer = null;
+          if (pointerDownInside || popupContainsPoint(lastPointerX, lastPointerY)) return;
+          onClose?.();
+        }, CASCADE_CLOSE_MS);
+        return;
+      }
+
       onClose?.();
     }, POPUP_LEAVE_MS);
   }
@@ -408,13 +451,13 @@
     const el = panelEl;
     if (!el) return;
     const pad = 8;
-    const gap = 6;
+    const gap = 8;
     const w = el.offsetWidth || el.getBoundingClientRect().width;
     const h = el.offsetHeight || el.getBoundingClientRect().height;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    if (dropdown && anchor) {
+    if ((dropdown || placement === 'anchor') && anchor) {
       const r = anchor.getBoundingClientRect();
       openDown = vh - pad - r.bottom >= h + gap || vh - r.bottom >= r.top;
       openRight = vw - pad - r.left >= w;
@@ -760,6 +803,11 @@
   }
 
   function handleItemClick(item: UiV2PopupMenuItem, e: MouseEvent) {
+    if (suppressNextClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (item.disabled || item.type === 'label') return;
     const row = e.currentTarget as HTMLElement;
     if (itemHasSubmenu(item)) {
@@ -887,6 +935,89 @@
     if (item.disabled) return;
     onTrailingClick?.(item.id, item);
   }
+
+  function startReorderDrag(item: UiV2PopupMenuItem, e: PointerEvent) {
+    if (!reorderable || !onReorder || searchQuery.trim() || item.disabled || e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('.uiv2-popup-menu__trailing, .uiv2-popup-menu__trailing-tip')) return;
+
+    const rowEl = (e.currentTarget as HTMLElement | null)?.closest('li');
+    const stepH = Math.max(28, rowEl?.getBoundingClientRect().height ?? 38);
+    let anchorY = e.clientY;
+    let started = false;
+
+    cleanupDragListeners?.();
+
+    const onMove = (ev: PointerEvent) => {
+      const rawDy = ev.clientY - anchorY;
+      if (!started) {
+        if (Math.abs(rawDy) < 5) return;
+        started = true;
+        dragId = item.id;
+        pointerDownInside = true;
+        suppressNextClick = true;
+        clearLeavePopupTimer();
+      }
+
+      ev.preventDefault();
+      let dy = ev.clientY - anchorY;
+      const curList = visibleItems.map((it) => it.id);
+      let idx = curList.indexOf(item.id);
+      if (idx === -1) return;
+
+      let moved = false;
+      while (dy > stepH * 0.5 && idx < curList.length - 1) {
+        [curList[idx], curList[idx + 1]] = [curList[idx + 1], curList[idx]];
+        idx += 1;
+        anchorY += stepH;
+        dy = ev.clientY - anchorY;
+        moved = true;
+      }
+      while (dy < -stepH * 0.5 && idx > 0) {
+        [curList[idx], curList[idx - 1]] = [curList[idx - 1], curList[idx]];
+        idx -= 1;
+        anchorY -= stepH;
+        dy = ev.clientY - anchorY;
+        moved = true;
+      }
+      if (moved) {
+        onReorder(curList);
+      }
+      dragOffsetY = dy;
+    };
+
+    const finish = () => {
+      cleanupDragListeners?.();
+      cleanupDragListeners = null;
+      if (started) {
+        dragId = null;
+        dragOffsetY = 0;
+        pointerDownInside = false;
+        window.setTimeout(() => {
+          suppressNextClick = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', finish, { once: true });
+    window.addEventListener('pointercancel', finish, { once: true });
+    cleanupDragListeners = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+    };
+  }
+
+  $effect(() => {
+    if (!open) {
+      cleanupDragListeners?.();
+      cleanupDragListeners = null;
+      dragId = null;
+      dragOffsetY = 0;
+      suppressNextClick = false;
+    }
+  });
 </script>
 
 {#snippet menuRow(item: UiV2PopupMenuItem, opts?: { root?: boolean })}
@@ -1002,7 +1133,16 @@
       </div>
     </li>
   {:else}
-    <li role="none" class="uiv2-popup-menu__row">
+    {@const isReorderable = !!opts?.root && reorderable && !!onReorder && !searchQuery.trim() && !item.disabled}
+    {@const isDragging = isReorderable && dragId === item.id}
+    <li
+      role="none"
+      class="uiv2-popup-menu__row"
+      class:uiv2-popup-menu__row--reorderable={isReorderable}
+      class:uiv2-popup-menu__row--dragging={isDragging}
+      style:transform={isDragging ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined}
+      onpointerdown={isReorderable ? (e) => startReorderDrag(item, e) : undefined}
+    >
       <button
         type="button"
         class="uiv2-popup-menu__item"
@@ -1022,7 +1162,7 @@
         }
         disabled={item.disabled}
         onmouseenter={(e) => {
-          if (sheetMode) return;
+          if (sheetMode || dragId) return;
           if (opts?.root) {
             if (itemHasSubmenu(item)) openSubmenu(item, e.currentTarget as HTMLElement);
             else closeSubmenu();
@@ -1034,6 +1174,18 @@
         }}
         onclick={(e) => handleItemClick(item, e)}
       >
+        {#if isReorderable}
+          <span class="uiv2-popup-menu__grip" aria-hidden="true">
+            <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+              <circle cx="3" cy="3" r="1.15" />
+              <circle cx="7" cy="3" r="1.15" />
+              <circle cx="3" cy="7" r="1.15" />
+              <circle cx="7" cy="7" r="1.15" />
+              <circle cx="3" cy="11" r="1.15" />
+              <circle cx="7" cy="11" r="1.15" />
+            </svg>
+          </span>
+        {/if}
         {#if item.icon}
           <span class="uiv2-popup-menu__icon" aria-hidden="true">{@html item.icon}</span>
         {:else if item.type === 'radio'}
@@ -1254,7 +1406,7 @@
       role="menu"
       aria-labelledby={labelId}
       tabindex="-1"
-      transition:scale={{ duration: 180, start: 0.88, opacity: 0, easing: cubicOut }}
+      transition:scale|global={{ duration: 170, start: 0.9, opacity: 0, easing: cubicOut }}
       onpointerenter={() => {
         pointerEnteredPopup = true;
         clearLeavePopupTimer();
@@ -1300,7 +1452,7 @@
         style={`left:${subLeft}px;top:${subTop}px;`}
         role="menu"
         tabindex="-1"
-        transition:scale={{ duration: 150, start: 0.94, opacity: 0, easing: cubicOut }}
+        transition:scale|global={{ duration: 155, start: 0.92, opacity: 0, easing: cubicOut }}
         onpointerenter={() => {
           pointerEnteredPopup = true;
           clearLeavePopupTimer();
@@ -1336,7 +1488,7 @@
         style={`left:${nestedLeft}px;top:${nestedTop}px;`}
         role="menu"
         tabindex="-1"
-        transition:scale={{ duration: 150, start: 0.94, opacity: 0, easing: cubicOut }}
+        transition:scale|global={{ duration: 155, start: 0.92, opacity: 0, easing: cubicOut }}
         onpointerenter={() => {
           pointerEnteredPopup = true;
           clearLeavePopupTimer();
