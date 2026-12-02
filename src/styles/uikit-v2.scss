@@ -4786,14 +4786,14 @@
 .uiv2-popup-menu__header-title {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
+  display: block;
   min-width: 0;
+  padding-right: 0.25rem;
   font-size: 0.9375rem;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--uiv2-popup-fg);
-  line-height: 1.25;
+  line-height: 2.15rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6103,6 +6103,321 @@ body.uiv2-scroll-dragging * {
 .uiv2-scroll-area__v-thumb--release,
 .uiv2-scroll-area__h-thumb--release {
   animation: uiv2-scroll-thumb-release 0.35s ease forwards;
+}
+
+// ── Сегментный Jog-Wheel скроллбар (UIKit V2) ──
+.uiv2-scroll-area--v-jog > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog {
+  top: 50% !important;
+  bottom: auto !important;
+  right: 6px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 4px 0 4px 18px !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none !important;
+  transform: translateY(-50%) scale(0.92);
+  transition:
+    opacity 0.26s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+// В левых выдвижных панелях (Уведомления, Настройки, Расписание, Профиль) — выносим скролл за правую границу панели
+// Точки идут справа от колеса, а ручка ресайза слева остаётся полностью свободной для перетаскивания
+.uiv2-scroll-area__v-track--drawer-outside {
+  right: -42px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+}
+
+.uiv2-scroll-area--v-jog.uiv2-scroll-area--v-visible > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog.uiv2-scroll-area__v-track--visible {
+  opacity: 0.86;
+  transform: translateY(-50%) scale(1);
+
+  .uiv2-scroll-jog__wheel,
+  .uiv2-scroll-jog__dot {
+    pointer-events: auto;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.uiv2-scroll-area--v-jog.uiv2-scroll-area--dragging > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog.uiv2-scroll-area__v-track--dragging {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+
+  .uiv2-scroll-jog__wheel,
+  .uiv2-scroll-jog__dot {
+    pointer-events: auto;
+  }
+}
+
+.uiv2-scroll-jog {
+  --jog-shift: 0px;
+  --jog-intensity: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  min-height: 84px;
+  user-select: none;
+  transform: translateY(var(--jog-shift));
+  transition: transform 0.38s cubic-bezier(0.22, 1.4, 0.36, 1);
+
+  &--dragging {
+    transition: none;
+
+    .uiv2-scroll-jog__wheel {
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--uikit-v2-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.uiv2-scroll-jog__dots-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.uiv2-scroll-jog__dot {
+  --dot-active: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 10px;
+  margin-left: -6px;
+  margin-top: -5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: none;
+  will-change: transform;
+
+  &::before {
+    content: '';
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(64% + var(--dot-active) * 36%),
+      transparent
+    );
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(0, 0, 0, 0.32);
+    transform: scale(calc(1 + var(--dot-active) * 0.25));
+    transition:
+      background-color 0.14s ease,
+      transform 0.14s ease;
+  }
+
+  &:hover::before,
+  &:focus-visible::before {
+    background: #fff;
+    transform: scale(1.42);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+@keyframes uiv2-scroll-jog-dot-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.uiv2-scroll-jog__dot--new {
+  animation: uiv2-scroll-jog-dot-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.uiv2-scroll-jog--dragging .uiv2-scroll-jog__dot::before {
+  background: color-mix(
+    in srgb,
+    var(--uikit-v2-accent, #5ea2ff) calc(var(--dot-active) * var(--jog-intensity) * 85%),
+    color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(40% + var(--dot-active) * 56%),
+      transparent
+    )
+  );
+}
+
+.uiv2-scroll-jog__wheel {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 2;
+  width: 13px;
+  height: 92px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text, #fff) 16%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.34) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.34) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 28%, transparent);
+  }
+}
+
+.uiv2-scroll-jog__tick {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: top, transform, opacity;
+}
+
+// ── Горизонтальное Jog-Wheel колёсико над каруселью (в линии заголовка по центру) ──
+.uiv2-carousel-jog {
+  --jog-shift-x: 0px;
+  --jog-intensity: 0;
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px 14px;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(4px) scale(0.94);
+  transition:
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1.35, 0.36, 1);
+
+  &--visible {
+    opacity: 0.94;
+    pointer-events: auto;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .uiv2-carousel-jog__wheel {
+      pointer-events: auto;
+    }
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+
+  &--dragging {
+    opacity: 1;
+    transition: opacity 0.16s ease;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .uiv2-carousel-jog__wheel {
+      pointer-events: auto;
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--uikit-v2-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.uiv2-carousel-jog__wheel {
+  position: relative;
+  width: 92px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text, #fff) 18%, transparent);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.36) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.36) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 30%, transparent);
+  }
+}
+
+.uiv2-carousel-jog__tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: left, transform, opacity;
 }
 
 // Carousel: horizontal custom scroll on nested viewport

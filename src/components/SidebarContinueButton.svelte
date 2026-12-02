@@ -4,6 +4,7 @@
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { iconPlay, iconX } from './icons';
+  import { shellIconPlay } from './shell-icons';
   import { isAuthenticated } from '../stores/auth';
   import { navigate } from '../stores/navigation';
   import { isPlayerWindowOpen, openWatchModal } from '../stores/modals';
@@ -263,7 +264,7 @@
           />
         </svg>
       {/if}
-      <span class="sidebar-continue__icon" aria-hidden="true">{@html iconPlay(17)}</span>
+      <span class="sidebar-continue__icon" aria-hidden="true">{@html shellIconPlay(22)}</span>
     </button>
   </div>
 

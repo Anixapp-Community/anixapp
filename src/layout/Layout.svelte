@@ -749,6 +749,7 @@
         />
 
         <SidebarContinueButton />
+        <LobbyNowWatching />
 
         <SidebarAccountMenu
           scheduleOpen={scheduleActive}
@@ -774,7 +775,6 @@
 
     <main class="layout__main">
       <TitleBar {onConnectionRetry} />
-      <LobbyNowWatching />
       <div class="content-panel">
         <div class="content-panel__body">
           <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAgentPage}>

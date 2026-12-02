@@ -741,6 +741,34 @@
   animation: si-home-bounce 1.25s ease-in-out infinite;
 }
 
+.uiv2-sidenav__tab.si-hover .si--play .si__play-tri {
+  animation: si-nudge-right 1.15s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--lobby .si__person-main {
+  animation: si-home-bounce 1.25s ease-in-out infinite;
+}
+
+.uiv2-sidenav__tab.si-hover .si--lobby .si__person-sub {
+  animation: si-home-bounce 1.25s ease-in-out infinite 160ms;
+}
+
+.sidebar__link.si-hover .si--discord .si__discord-head {
+  animation: si-tilt-sway 1.4s ease-in-out infinite;
+}
+
+.sidebar__link.si-hover .si--discord .si__discord-eye {
+  animation: si-eye-look 1.6s ease-in-out infinite;
+}
+
+.sidebar__link.si-hover .si--telegram .si__plane {
+  animation: si-plane-glide 1.35s ease-in-out infinite;
+}
+
+.sidebar__link.si-hover .si--diamond .si__gem {
+  animation: si-diamond-shine 1.45s ease-in-out infinite;
+}
+
 .titlebar__release-btn.si-hover .si--sliders .si__slider-top,
 .uiv2-popup-menu__item.si-hover .si--sliders .si__slider-top {
   animation: si-slider-r 1.3s ease-in-out infinite;
@@ -928,6 +956,17 @@
   0%, 100% { transform: rotate(0deg); }
   25% { transform: rotate(-14deg); }
   75% { transform: rotate(14deg); }
+}
+
+@keyframes si-plane-glide {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(1.6px, -1.4px) rotate(-5deg); }
+}
+
+@keyframes si-diamond-shine {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-1.4px) rotate(-6deg); }
+  70% { transform: translateY(-1.4px) rotate(6deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1266,8 +1305,8 @@
   .icon,
   svg {
     flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
   }
 
   &:hover {
@@ -2175,11 +2214,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: 1.5px;
 
   svg {
-    width: 17px;
-    height: 17px;
+    width: 22px;
+    height: 22px;
   }
 }
 

@@ -491,3 +491,72 @@ export function shellIconShuffle(size = 18): string {
     size,
   );
 }
+
+/** Продолжить просмотр (кнопка в левой панели внутри кольца прогресса). */
+export function shellIconPlay(size = 22): string {
+  return svg(
+    'si--play',
+    '<path class="si__play-tri" d="M8.5 7.05a1.25 1.25 0 0 1 1.9-1.07l7.9 4.95a1.25 1.25 0 0 1 0 2.14l-7.9 4.95A1.25 1.25 0 0 1 8.5 16.95V7.05Z"/>',
+    size,
+    1.75,
+  );
+}
+
+/** Совместный просмотр / Лобби (кнопка в левой панели). */
+export function shellIconLobby(size = 22): string {
+  return svg(
+    'si--lobby',
+    '<g class="si__person-main">' +
+    '<circle cx="9.25" cy="7.75" r="3.25"/>' +
+    '<path d="M3.5 19.75a5.75 5.75 0 0 1 11.5 0"/>' +
+    '</g>' +
+    '<g class="si__person-sub">' +
+    '<path d="M15.75 4.85a3.1 3.1 0 0 1 0 5.8"/>' +
+    '<path d="M17.25 14.35a4.6 4.6 0 0 1 3.25 4.4v1"/>' +
+    '</g>',
+    size,
+    1.75,
+  );
+}
+
+/** Discord (контурная иконка оболочки 1.75px). */
+export function shellIconDiscord(size = 22): string {
+  return svg(
+    'si--discord',
+    '<g class="si__discord-head">' +
+    '<path d="M7.85 7.85c3.2-.9 5.1-.9 8.3 0"/>' +
+    '<path d="M7.4 16.15c3.2.9 6 .9 9.2 0"/>' +
+    '<path d="M15.2 16.6c0 .9 1.4 2.75 1.85 2.75 1.38 0 2.6-1.53 3.2-2.75.62-1.54.46-5.35-1.38-10.55-1.34-.94-2.76-1.23-4.14-1.38l-.9 1.77"/>' +
+    '<path d="M8.8 16.6c0 .9-1.4 2.75-1.85 2.75-1.38 0-2.6-1.53-3.2-2.75-.62-1.54-.46-5.35 1.38-10.55 1.34-.94 2.76-1.23 4.14-1.38l.9 1.77"/>' +
+    '<circle class="si__discord-eye" cx="9.25" cy="12" r="1.15"/>' +
+    '<circle class="si__discord-eye" cx="14.75" cy="12" r="1.15"/>' +
+    '</g>',
+    size,
+    1.75,
+  );
+}
+
+/** Telegram (контурный бумажный самолётик 1.75px). */
+export function shellIconTelegram(size = 22): string {
+  return svg(
+    'si--telegram',
+    '<g class="si__plane">' +
+    '<path d="M15 10l-4 4 6 6 4-16-18 7 4 2 2 6 3-4"/>' +
+    '</g>',
+    size,
+    1.75,
+  );
+}
+
+/** Поддержать AnixApp / кристалл (контурная иконка 1.75px). */
+export function shellIconDiamond(size = 22): string {
+  return svg(
+    'si--diamond',
+    '<g class="si__gem">' +
+    '<path d="M6.5 4.25h11l3 5.25L12 19.75 3.5 9.5l3-5.25Z"/>' +
+    '<path class="si__gem-facet" d="M3.5 9.5h17M9.25 4.25 7.75 9.5 12 19.75 16.25 9.5l-1.5-5.25"/>' +
+    '</g>',
+    size,
+    1.75,
+  );
+}
