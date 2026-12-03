@@ -560,3 +560,41 @@ export function shellIconDiamond(size = 22): string {
     1.75,
   );
 }
+
+/** Спойлер (глаз) — зрачок оглядывается при наведении. */
+export function shellIconSpoiler(size = 16): string {
+  return svg(
+    'si--spoiler',
+    '<path d="M3.5 12s3.1-5.6 8.5-5.6 8.5 5.6 8.5 5.6-3.1 5.6-8.5 5.6S3.5 12 3.5 12Z"/>' +
+    '<circle class="si__eye-pupil" cx="12" cy="12" r="2.6"/>',
+    size,
+    1.75,
+  );
+}
+
+/** Правила (планшет со списком) — строки поочерёдно «пробегают» при наведении. */
+export function shellIconRules(size = 16): string {
+  return svg(
+    'si--rules',
+    '<g class="si__clip"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/>' +
+    '<path d="M9 4.5V3.75a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 .75.75v.75"/>' +
+    '<path class="si__rule-1" d="M8.75 10.25h6.5"/>' +
+    '<path class="si__rule-2" d="M8.75 13.5h6.5"/>' +
+    '<path class="si__rule-3" d="M8.75 16.75h3.75"/></g>',
+    size,
+    1.75,
+  );
+}
+
+/** Спойлер включён (перечёркнутый глаз) — линия покачивается при наведении. */
+export function shellIconSpoilerOff(size = 16): string {
+  return svg(
+    'si--spoiler-off',
+    '<path d="M10.6 6.5c.46-.07.93-.1 1.4-.1 5.4 0 8.5 5.6 8.5 5.6s-.85 1.55-2.4 2.95"/>' +
+    '<path d="M6.6 8.1C4.5 9.5 3.5 12 3.5 12s3.1 5.6 8.5 5.6c1.25 0 2.4-.3 3.4-.75"/>' +
+    '<path d="M10.1 10.1a2.6 2.6 0 0 0 3.7 3.7"/>' +
+    '<path class="si__slash" d="m4 4 16 16"/>',
+    size,
+    1.75,
+  );
+}

@@ -371,6 +371,7 @@
           <div class="anix-comments-replies-page__parent">
             <UiV2CommentThread
               nodes={[parent]}
+              composerAppearance="release"
               {selfProfileId}
               enableInlineReply={false}
               onVote={handleVote}
@@ -389,6 +390,7 @@
         {:else}
           <UiV2CommentThread
             nodes={replyNodes}
+            composerAppearance="release"
             {selfProfileId}
             enableInlineReply={false}
             onVote={handleVote}
@@ -412,6 +414,7 @@
     {#if loadState !== 'error'}
       <div class="anix-comments__dock uiv2-comments-composer" id="replies-composer">
         <UiV2CommentComposer
+          appearance="release"
           busy={submitting}
           replyToLogin={dockReplyLogin}
           requireLogin={true}

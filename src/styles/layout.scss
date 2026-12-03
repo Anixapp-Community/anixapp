@@ -784,6 +784,48 @@
   animation: si-slider-r 1.3s ease-in-out infinite 160ms;
 }
 
+/* Кнопки композера комментариев: Спойлер / Правила */
+.uiv2-comment-composer__tool-btn.si-hover .si--spoiler .si__eye-pupil {
+  animation: si-eye-look 1.65s ease-in-out infinite;
+}
+
+.uiv2-comment-composer__tool-btn .si--rules .si__clip,
+.uiv2-comment-composer__tool-btn .si--rules path {
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-1 {
+  animation: si-rule-line 1.4s ease-in-out infinite;
+}
+
+.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-2 {
+  animation: si-rule-line 1.4s ease-in-out infinite 140ms;
+}
+
+.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-3 {
+  animation: si-rule-line 1.4s ease-in-out infinite 280ms;
+}
+
+@keyframes si-rule-line {
+  0%, 100% { transform: scaleX(1); opacity: 1; }
+  35% { transform: scaleX(0.45); opacity: 0.6; }
+  70% { transform: scaleX(1); opacity: 1; }
+}
+.uiv2-comment-composer__tool-btn .si--spoiler-off .si__slash {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.uiv2-comment-composer__tool-btn.si-hover .si--spoiler-off .si__slash {
+  animation: si-slash-sway 1.4s ease-in-out infinite;
+}
+
+@keyframes si-slash-sway {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-9deg); }
+  70% { transform: rotate(7deg); }
+}
 @keyframes si-home-bounce {
   0%, 100% { transform: translateY(0); }
   45% { transform: translateY(-1.5px); }

@@ -11935,6 +11935,149 @@ $uiv2-comment-thread: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
   }
 }
 
+.uiv2-comment-composer--release {
+  --composer-surface: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  gap: 0.35rem;
+
+  .uiv2-comment-composer__field {
+    gap: 3px;
+  }
+
+  .uiv2-comment-composer__label {
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: 0.8rem 0.4rem;
+    overflow-wrap: anywhere;
+  }
+
+  .uiv2-comment-composer__cancel {
+    padding: 0.35rem 0.5rem;
+    border-radius: 8px;
+
+    &:hover {
+      background: var(--uiv2-hover-bg);
+    }
+  }
+
+  .uiv2-comment-composer__textarea {
+    --composer-input-padding: 0.9rem;
+
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: calc(1lh + 2 * var(--composer-input-padding));
+    max-height: calc(5lh + 2 * var(--composer-input-padding));
+    padding: var(--composer-input-padding) 1rem;
+    border: 0;
+    border-radius: 18px 18px 5px 5px;
+    outline: none;
+    background: var(--composer-surface);
+    color: var(--uikit-v2-text, #{$color-text});
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    field-sizing: content;
+    resize: none;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    &::placeholder {
+      color: var(--uikit-v2-muted, #{$color-text-muted});
+      opacity: 1;
+    }
+  }
+
+  .uiv2-comment-composer__footer {
+    position: relative;
+    flex-wrap: wrap;
+    padding: 0.35rem 0.45rem;
+    border-radius: 5px 5px 18px 18px;
+    background: var(--composer-surface);
+  }
+
+  .uiv2-comment-composer__tools {
+    gap: 2px;
+  }
+
+  .uiv2-comment-composer__rules {
+    position: static;
+  }
+
+  .uiv2-comment-composer__rules-panel {
+    box-sizing: border-box;
+    width: min(22rem, 100%);
+  }
+
+  .uiv2-comment-composer__tool-btn,
+  .uiv2-comment-composer__send {
+    box-sizing: border-box;
+    height: 30px;
+    min-height: 30px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--shell-icon, var(--uiv2-ghost-fg));
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 0.8rem;
+    font-weight: 550;
+    box-shadow: none;
+    backdrop-filter: none;
+    transition: background 0.16s ease, color 0.16s ease;
+
+    &:hover:not(:disabled) {
+      background: var(--uiv2-hover-bg);
+      color: var(--shell-icon-hover, var(--uiv2-chrome-fg-hover));
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: 1px solid currentColor;
+      outline-offset: -2px;
+    }
+
+    &:active:not(:disabled) {
+      background: var(--uiv2-hover-bg);
+      transform: none;
+    }
+  }
+
+  .uiv2-comment-composer__tool-btn {
+    &[aria-pressed="true"] {
+      color: var(--shell-icon-active, var(--uikit-v2-text));
+    }
+  }
+
+  .uiv2-comment-composer__send {
+    margin-left: auto;
+    color: var(--shell-icon-active, var(--uikit-v2-text));
+
+    .uiv2-btn__trailing {
+      flex-basis: var(--uiv2-btn-icon);
+      margin: 0;
+      opacity: 1;
+
+      &,
+      svg {
+        width: var(--uiv2-btn-icon);
+        height: var(--uiv2-btn-icon);
+      }
+    }
+
+    &:disabled {
+      background: transparent;
+      color: var(--shell-icon, var(--uiv2-ghost-fg));
+      opacity: 0.45;
+    }
+  }
+
+  .uiv2-comment-composer__error {
+    margin: 0.1rem 0.8rem 0;
+    color: var(--uikit-v2-danger, #{$color-error});
+    font-size: 0.75rem;
+  }
+}
+
 /* ——— V2 feed person tile (feed strip + search) ——— */
 .uiv2-feed-person__name.feed-subs__name {
   display: flex;

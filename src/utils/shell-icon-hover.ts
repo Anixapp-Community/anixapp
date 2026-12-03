@@ -16,6 +16,7 @@ const TARGET_SELECTOR = [
   '.titlebar__release-more button',
   '.titlebar__menu-item',
   '.sidebar__link',
+  '.uiv2-comment-composer__tool-btn',
   '.uikit-icon-lab__card',
   '.uikit-icon-lab__inspect-stage',
 ].join(', ');
