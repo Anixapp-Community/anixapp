@@ -3601,8 +3601,22 @@ html.tv-mode .release-poster-backdrop {
     &.release-page__btn--disabled {
       opacity: 1;
       background: var(--uiv2-chrome-bg);
-      color: var(--uiv2-fg-muted);
-      box-shadow: var(--uiv2-chrome-shadow);
+      color: var(--uiv2-fg-soft);
+      box-shadow: none;
+      gap: 0.55rem;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9375rem;
+      font-weight: 600;
+
+      .release-page__btn-icon {
+        flex: none;
+      }
+
+      .release-page__btn-label {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
+      }
     }
   }
 

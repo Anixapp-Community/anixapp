@@ -293,7 +293,9 @@
       if (resumeInfo.dubber) return `Продолжить · ${resumeInfo.dubber}`;
       return 'Воспроизвести';
     }
-    return airedText ? `${airedText}` : 'Скоро';
+    const seasonAndYear = year ? [seasonName.toLowerCase(), year].filter(Boolean).join(' ') : '';
+    const schedule = airedText.trim() || seasonAndYear;
+    return schedule ? `Скоро · ${schedule}` : 'Скоро';
   });
   const playBtnDisabled = $derived(!isViewBlocked && !hasEpisodesReleased);
 

@@ -5,6 +5,7 @@
   import type { SelectOption } from '../../../components/select';
   import {
     iconPlay,
+    iconClock,
     iconFlag,
     iconMessageCircle,
     iconChevronDown,
@@ -430,7 +431,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
           onclick={onWatch}
           data-tv-focus-priority="play"
         >
-          {#if !playBtnDisabled}
+          {#if playBtnDisabled}
+            <span class="release-page__btn-icon" aria-hidden="true">{@html iconClock(20)}</span>
+          {:else}
             <span class="release-page__btn-icon">{@html iconPlay(20)}</span>
           {/if}
           <span class="release-page__btn-label">{playBtnText}</span>
