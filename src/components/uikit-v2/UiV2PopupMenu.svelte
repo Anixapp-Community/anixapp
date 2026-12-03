@@ -353,17 +353,34 @@
     return null;
   }
 
-  /** Панель + подменю + вложенное подменю + якорь + зазоры — переход на кнопку не считается уходом. */
+  function panelHitRect(el: HTMLElement | null, pad: number): HitRect | null {
+    if (!el) return null;
+    const rect = inflateRect(el.getBoundingClientRect(), pad);
+    const outRight = el.querySelector(':scope > .uiv2-scroll-area__v-track--popup-outside.uiv2-scroll-area__v-track--visible');
+    const outLeft = el.querySelector(':scope > .uiv2-scroll-area__v-track--popup-outside-left.uiv2-scroll-area__v-track--visible');
+    if (outRight) rect.right += 52;
+    if (outLeft) rect.left -= 52;
+    return rect;
+  }
+
+  /** Панель + подменю + вложенное подменю + якорь + зазоры + внешний скроллбар — переход не считается уходом. */
   function popupContainsPoint(x: number, y: number): boolean {
+    if (typeof document !== 'undefined' && document.body.classList.contains('uiv2-scroll-dragging')) {
+      return true;
+    }
     const pad = POPUP_HIT_PAD;
     const panelRect = panelEl?.getBoundingClientRect();
     const subRect = openSubId && subPanelEl ? subPanelEl.getBoundingClientRect() : null;
     const nestedRect = openNestedSubId && nestedPanelEl ? nestedPanelEl.getBoundingClientRect() : null;
     const anchorRect = anchor?.getBoundingClientRect() ?? null;
 
-    if (panelRect && pointInRect(x, y, inflateRect(panelRect, pad))) return true;
-    if (subRect && pointInRect(x, y, inflateRect(subRect, pad))) return true;
-    if (nestedRect && pointInRect(x, y, inflateRect(nestedRect, pad))) return true;
+    const panelHit = panelHitRect(panelEl, pad);
+    const subHit = openSubId ? panelHitRect(subPanelEl, pad) : null;
+    const nestedHit = openNestedSubId ? panelHitRect(nestedPanelEl, pad) : null;
+
+    if (panelHit && pointInRect(x, y, panelHit)) return true;
+    if (subHit && pointInRect(x, y, subHit)) return true;
+    if (nestedHit && pointInRect(x, y, nestedHit)) return true;
     if (anchorRect && pointInRect(x, y, inflateRect(anchorRect, pad))) return true;
 
     if (panelRect && anchorRect) {

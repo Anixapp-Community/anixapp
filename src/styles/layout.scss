@@ -2873,6 +2873,8 @@ html.appearance-bg-preview {
         height: 70px;
         z-index: -1;
         pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
         background: linear-gradient(
           180deg,
           var(--drawer-bg) 0%,
@@ -2880,6 +2882,11 @@ html.appearance-bg-preview {
           color-mix(in srgb, var(--drawer-bg) 52%, transparent) 74%,
           transparent 100%
         );
+      }
+
+      &.profile-panel__chrome--scrolled::before,
+      &.profile-panel__chrome--multi::before {
+        opacity: 1;
       }
 
       .profile-panel__nav-slot .uiv2-pill-bar {

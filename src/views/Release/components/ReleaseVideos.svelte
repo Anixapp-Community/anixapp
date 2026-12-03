@@ -601,8 +601,8 @@
         {/if}
       </div>
     {:else if blocks.length > 0}
-      <ReleaseCarouselNav measureKey={blocks.length}>
-        {#each blocks as block (block.category.id)}
+      <div class="release-page__video-categories-grid">
+        {#each blocks.slice(0, 4) as block (block.category.id)}
           {@const coverVideo = block.videos[0]}
           {@const cover = videoPosterSrc(coverVideo)}
           <button
@@ -633,7 +633,7 @@
             </div>
           </button>
         {/each}
-      </ReleaseCarouselNav>
+      </div>
     {/if}
 
     <UiV2PopupMenu

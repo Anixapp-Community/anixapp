@@ -373,8 +373,8 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   margin-bottom: 0.35rem;
 }
 
-// ПК: баннер со скруглёнными верхними углами сразу под 56px шапкой панели
-html:not(.mobile-mode):not(.tv-mode) .profile-panel__inner-slide:first-child .profile-panel__top {
+// ПК: баннер со скруглёнными верхними углами и отступом 56px — только когда сверху есть вкладки/крошки
+html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--multi) .profile-panel__inner-slide:first-child .profile-panel__top {
   padding-top: 56px;
 
   .profile-panel__banner {

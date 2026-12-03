@@ -46,11 +46,10 @@
   $effect(() => {
     if (isMobileMode()) return;
     if (loadState === 'loading') {
-      titlebarPageDock.set({ pageTitle: 'Загрузка франшизы', loading: true });
+      titlebarPageDock.set({ pageTitle: 'Загрузка связанных релизов', loading: true });
     } else {
       titlebarPageDock.set({
         pageTitle: 'Связанные релизы',
-        subtitle: 'Франшиза и спин-оффы',
       });
     }
     return () => {
@@ -133,7 +132,6 @@
   {#if isMobileMode()}
     <div class="view-header">
       <h1 class="view-header__title">Связанные релизы</h1>
-      <p class="view-header__subtitle">Франшиза и спин-оффы</p>
     </div>
   {/if}
 

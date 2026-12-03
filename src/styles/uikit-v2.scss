@@ -5790,7 +5790,7 @@
   }
 
   &:has(.uiv2-reactions) {
-    overflow: hidden;
+    overflow: visible;
     padding: 0.35rem 0;
   }
 }
@@ -6131,6 +6131,25 @@ body.uiv2-scroll-dragging * {
   right: -42px !important;
   z-index: 6 !important;
   padding: 4px 18px 4px 2px !important;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.uiv2-scroll-area__v-track--visible {
+    transition-delay: 0.07s !important;
+  }
+}
+
+// В выпадающих меню и поповерах (UiV2PopupMenu, выбор озвучки, оценки) — скролл с внешней стороны
+.uiv2-scroll-area__v-track--popup-outside {
+  right: -40px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+}
+
+.uiv2-scroll-area__v-track--popup-outside-left {
+  left: -40px !important;
+  right: auto !important;
+  z-index: 6 !important;
+  padding: 4px 2px 4px 18px !important;
 }
 
 .uiv2-scroll-area--v-jog.uiv2-scroll-area--v-visible > .uiv2-scroll-area__v-track,
@@ -7165,11 +7184,15 @@ button.uiv2-air-cal__day {
   display: flex;
   gap: 0.85rem;
   overflow-x: auto;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: none;
   scroll-behavior: auto;
   scrollbar-width: none;
   padding: 0.15rem 0.1rem 0.35rem;
   -webkit-overflow-scrolling: touch;
+
+  @media (pointer: coarse) {
+    scroll-snap-type: x proximity;
+  }
 
   &::-webkit-scrollbar {
     display: none;

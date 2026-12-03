@@ -538,7 +538,11 @@ img.poster-image--loaded {
 
 .overview-banners__scroll {
   gap: 0.85rem;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: none;
+
+  @media (pointer: coarse) {
+    scroll-snap-type: x mandatory;
+  }
 }
 
 .overview-banner {

@@ -22,6 +22,8 @@
   let { userId, onClose }: Props = $props();
 
   let slideReady = $state(false);
+  let viewportEl = $state<HTMLDivElement | null>(null);
+  let bannerScrolled = $state(false);
 
   const history = $derived($profilePanelHistory);
   const historyIndex = $derived($profilePanelHistoryIndex);
@@ -48,6 +50,39 @@
     `transform:translate3d(${-activeIndex * 100}%,0,0)`,
   );
 
+  function syncActiveScroll() {
+    if (!viewportEl) {
+      bannerScrolled = false;
+      return;
+    }
+    const activeSlide = viewportEl.querySelectorAll<HTMLElement>('.profile-panel__slide')[activeIndex];
+    const activeScroller = activeSlide?.querySelector<HTMLElement>(
+      '.profile-panel__inner-slide--active .uiv2-scroll-area__viewport, .profile-panel__inner-slide--active .page',
+    );
+    bannerScrolled = (activeScroller?.scrollTop ?? 0) > 12;
+  }
+
+  $effect(() => {
+    void activeIndex;
+    void innerView;
+    const id = requestAnimationFrame(syncActiveScroll);
+    return () => cancelAnimationFrame(id);
+  });
+
+  $effect(() => {
+    const vp = viewportEl;
+    if (!vp) return;
+    const onScrollCapture = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest('[aria-hidden="true"], [inert]')) return;
+      if (!target.classList.contains('uiv2-scroll-area__viewport') && !target.classList.contains('page')) return;
+      bannerScrolled = target.scrollTop > 12;
+    };
+    vp.addEventListener('scroll', onScrollCapture, true);
+    return () => vp.removeEventListener('scroll', onScrollCapture, true);
+  });
+
   $effect(() => {
     const id = requestAnimationFrame(() => {
       slideReady = true;
@@ -65,6 +100,7 @@
     class="profile-panel__chrome"
     class:profile-panel__chrome--multi={showHistoryNav}
     class:profile-panel__chrome--over-banner={innerView === 'overview'}
+    class:profile-panel__chrome--scrolled={bannerScrolled}
   >
     {#if showHistoryNav}
       <div class="profile-panel__nav-slot" transition:fly={{ y: -10, duration: 300, easing: cubicOut }}>
@@ -86,7 +122,7 @@
     </div>
   </header>
 
-  <div class="profile-panel__viewport">
+  <div class="profile-panel__viewport" bind:this={viewportEl}>
     <div
       class="profile-panel__track"
       class:profile-panel__track--ready={slideReady}

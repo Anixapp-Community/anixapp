@@ -16,7 +16,7 @@
 </script>
 
 <div class="release-page__section">
-  <h2 class="release-page__block-title">Скриншоты</h2>
+  <h2 class="release-page__block-title">Кадры</h2>
   <div class="release-page__screenshots">
     {#each urls as fullUrl, i (fullUrl)}
       <button

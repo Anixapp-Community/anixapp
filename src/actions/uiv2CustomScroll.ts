@@ -54,6 +54,8 @@ export function uiv2CustomScroll(
   let scrollbarHideTimeout: ReturnType<typeof setTimeout> | null = null;
   let ro: ResizeObserver | null = null;
   let mo: MutationObserver | null = null;
+  let drawerMo: MutationObserver | null = null;
+  let drawerMoRaf = 0;
 
   let dragPointerId: number | null = null;
   let dragRaf = 0;
@@ -87,22 +89,55 @@ export function uiv2CustomScroll(
   let jogCurrentShift = 0;
   let jogCurrentIntensity = 0;
   let jogDrawerHost: HTMLElement | null = null;
+  let jogOutsideSide: 'right' | 'left' | null = null;
 
   function mountVTrackToDrawerIfNeeded() {
     if (!vTrack) return;
     const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
-    if (!drawer) return;
-    if (vTrack.parentElement !== drawer) {
-      drawer.appendChild(vTrack);
+    if (drawer) {
+      if (vTrack.parentElement !== drawer) {
+        drawer.appendChild(vTrack);
+      }
+      jogDrawerHost = drawer;
+      jogOutsideSide = 'right';
+      vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--popup-outside',
+        'uiv2-scroll-area__v-track--popup-outside-left',
+      );
+      vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside');
+      return;
     }
-    jogDrawerHost = drawer;
-    vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside');
+
+    const popup = root.closest<HTMLElement>('.uiv2-popup-menu__panel');
+    if (popup) {
+      if (vTrack.parentElement !== popup) {
+        popup.appendChild(vTrack);
+      }
+      jogDrawerHost = popup;
+      const rect = popup.getBoundingClientRect();
+      const spaceRight = window.innerWidth - rect.right;
+      const hasRightSubmenu = popup.classList.contains('uiv2-popup-menu__panel--bridge-right');
+      const flipLeft = (spaceRight < 48 || hasRightSubmenu) && rect.left >= 48;
+      jogOutsideSide = flipLeft ? 'left' : 'right';
+      vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--drawer-outside',
+        'uiv2-scroll-area__v-track--popup-outside',
+        'uiv2-scroll-area__v-track--popup-outside-left',
+      );
+      vTrack.classList.add(
+        flipLeft
+          ? 'uiv2-scroll-area__v-track--popup-outside-left'
+          : 'uiv2-scroll-area__v-track--popup-outside',
+      );
+    }
   }
 
   function restoreVTrackFromDrawer() {
     if (!vTrack) return;
     vTrack.classList.remove(
       'uiv2-scroll-area__v-track--drawer-outside',
+      'uiv2-scroll-area__v-track--popup-outside',
+      'uiv2-scroll-area__v-track--popup-outside-left',
       'uiv2-scroll-area__v-track--jog',
       'uiv2-scroll-area__v-track--visible',
       'uiv2-scroll-area__v-track--dragging',
@@ -111,6 +146,7 @@ export function uiv2CustomScroll(
       root.appendChild(vTrack);
     }
     jogDrawerHost = null;
+    jogOutsideSide = null;
   }
 
   function ensureJogDom(): boolean {
@@ -215,7 +251,7 @@ export function uiv2CustomScroll(
   function layoutJogDots(floatIdx: number) {
     if (!jogDotEls.length || !jogRoot) return;
     const halfPi = Math.PI / 2;
-    const arcDir = jogDrawerHost ? 1 : -1;
+    const arcDir = jogOutsideSide === 'right' ? 1 : -1;
     let maxExtent = JOG_ARC_Y + 12;
 
     for (let i = 0; i < jogDotEls.length; i += 1) {
@@ -450,10 +486,22 @@ export function uiv2CustomScroll(
     }, SCROLLBAR_SHOW_DURATION);
   }
 
+  function isRootActiveInHost(): boolean {
+    if (!root.isConnected) return false;
+    if (root.closest('[aria-hidden="true"], [inert]')) return false;
+    return true;
+  }
+
   function updateVThumb() {
     if (!scrollEl || !vTrack || !vThumb || !axisAllowsV()) {
       if (vThumb) vThumb.style.display = 'none';
       if (jogRoot) jogRoot.style.display = 'none';
+      vVisible = false;
+      return;
+    }
+
+    if (!isRootActiveInHost()) {
+      vThumb.style.display = 'none';
       vVisible = false;
       return;
     }
@@ -844,6 +892,23 @@ export function uiv2CustomScroll(
       updateScrollbars();
     });
     mo.observe(scrollEl, { childList: true, subtree: true });
+
+    const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
+    if (drawer) {
+      drawerMo = new MutationObserver(() => {
+        if (drawerMoRaf) return;
+        drawerMoRaf = requestAnimationFrame(() => {
+          drawerMoRaf = 0;
+          updateScrollbars();
+        });
+      });
+      drawerMo.observe(drawer, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['aria-hidden', 'inert'],
+      });
+    }
+
     window.addEventListener('resize', updateScrollbars);
 
     requestAnimationFrame(updateScrollbars);
@@ -870,8 +935,14 @@ export function uiv2CustomScroll(
     window.removeEventListener('resize', updateScrollbars);
     ro?.disconnect();
     mo?.disconnect();
+    drawerMo?.disconnect();
+    if (drawerMoRaf) {
+      cancelAnimationFrame(drawerMoRaf);
+      drawerMoRaf = 0;
+    }
     ro = null;
     mo = null;
+    drawerMo = null;
     root.classList.remove('uiv2-scroll-area--dragging');
     document.body.classList.remove('uiv2-scroll-dragging');
     document.body.style.userSelect = '';

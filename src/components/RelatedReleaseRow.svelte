@@ -9,6 +9,7 @@
     order?: number;
     isFirst?: boolean;
     isLast?: boolean;
+    fadeTail?: boolean;
     isCurrent?: boolean;
     /** Компактная строка, как в Anixart на странице релиза (только телефон) */
     compact?: boolean;
@@ -21,6 +22,7 @@
     order,
     isFirst = false,
     isLast = false,
+    fadeTail = false,
     isCurrent = false,
     compact = false,
     mobileCard = false,
@@ -109,6 +111,8 @@
     <span class="related-v2-row__node"></span>
     {#if !isLast}
       <span class="related-v2-row__line related-v2-row__line--bottom"></span>
+    {:else if fadeTail}
+      <span class="related-v2-row__line related-v2-row__line--fade"></span>
     {:else}
       <span class="related-v2-row__spacer"></span>
     {/if}

@@ -144,149 +144,163 @@
     <div class="release-page__section release-page__announce-stats">
       <h2 class="release-page__block-title">В списках у людей</h2>
 
-      <div class="release-page__announce-plan">
-        <span class="release-page__announce-plan-icon" aria-hidden="true">
-          <svg class="release-page__announce-clock" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="10" />
-            <line class="release-page__announce-clock-hour" x1="12" y1="12" x2="12" y2="8" />
-            <line class="release-page__announce-clock-minute" x1="12" y1="12" x2="12" y2="5.5" />
-            <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
-          </svg>
-        </span>
-        <div class="release-page__announce-plan-text">
-          <span class="release-page__announce-plan-count">{announcePlanText}</span>
-          <span class="release-page__announce-plan-sub">смотреть этот релиз</span>
-        </div>
-      </div>
-
-      <div class="release-page__announce-bar">
-        {#each announceLists as l (l.id)}
-          <div
-            class="release-page__list-stats-seg release-page__list-stats-seg--{l.id}"
-            style="flex-basis:{ap(l.count)}%"
-          ></div>
-        {/each}
-      </div>
-
-      <div class="release-page__announce-legend">
-        {#each announceLists as l (l.id)}
-          <div class="release-page__announce-legend-item release-page__announce-legend-item--{l.id}">
-            <i aria-hidden="true"></i>
-            <span class="release-page__announce-legend-label">{l.label}</span>
-            <span class="release-page__announce-legend-count">{l.count.toLocaleString('ru-RU')}</span>
+      <div class="release-page__rating-stack">
+        <div class="release-page__announce-plan">
+          <span class="release-page__announce-plan-icon" aria-hidden="true">
+            <svg class="release-page__announce-clock" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="10" />
+              <line class="release-page__announce-clock-hour" x1="12" y1="12" x2="12" y2="8" />
+              <line class="release-page__announce-clock-minute" x1="12" y1="12" x2="12" y2="5.5" />
+              <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <div class="release-page__announce-plan-text">
+            <span class="release-page__announce-plan-count">{announcePlanText}</span>
+            <span class="release-page__announce-plan-sub">смотреть этот релиз</span>
           </div>
-        {/each}
+        </div>
+
+        <div class="release-page__list-stats">
+          <div class="release-page__list-stats-head">
+            <span class="release-page__list-stats-title">В списках</span>
+            <span class="release-page__list-stats-total">{announceTotal.toLocaleString('ru-RU')}</span>
+          </div>
+          <div class="release-page__list-stats-bar">
+            {#each announceLists as l (l.id)}
+              <div
+                class="release-page__list-stats-seg release-page__list-stats-seg--{l.id}"
+                style="width:{ap(l.count)}%"
+                title="{l.label}: {l.count.toLocaleString('ru-RU')}"
+              ></div>
+            {/each}
+          </div>
+
+          <div class="release-page__list-stats-legend">
+            {#each announceLists as l (l.id)}
+              <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--{l.id}">
+                <i aria-hidden="true"></i>
+                {l.label} — {l.count.toLocaleString('ru-RU')}
+              </span>
+            {/each}
+          </div>
+        </div>
       </div>
     </div>
   {/if}
 {:else}
 <div class="release-page__section release-page__rating-block">
-  <h2 class="release-page__block-title">Рейтинг</h2>
+  <h2 class="release-page__block-title">Оценки и списки</h2>
 
-  <div class="release-page__rating-layout">
-    <div class="release-page__rating-content">
-      <div class="release-page__rating-summary">
-        <div class="release-page__rating-value">
-          {ratingText}
+  <div class="release-page__rating-stack" class:release-page__rating-stack--no-stats={totalList <= 0}>
+    <div class="release-page__rating-layout">
+      <div class="release-page__rating-content">
+        <div class="release-page__rating-summary">
+          <div class="release-page__rating-value">
+            {ratingText}
+          </div>
+          {#if voteCount > 0}
+            <div class="release-page__rating-votes-label">{voteCount.toLocaleString('ru-RU')} {pluralRu(voteCount, 'оценка', 'оценки', 'оценок')}</div>
+          {/if}
         </div>
-        {#if voteCount > 0}
-          <div class="release-page__rating-votes-label">{voteCount.toLocaleString('ru-RU')} голосов</div>
-        {/if}
-      </div>
 
-      <div class="release-page__rating-bars">
-        {#each [5, 4, 3, 2, 1] as star}
-          {@const v = star === 5 ? vote5 : star === 4 ? vote4 : star === 3 ? vote3 : star === 2 ? vote2 : vote1}
-          {@const pct = voteCount > 0 ? (v / voteCount) * 100 : 0}
-          <div class="release-page__rating-bar-row">
-            <span class="release-page__rating-bar-label">{star}</span>
-            <div class="release-page__rating-bar-track">
-              <div class="release-page__rating-bar-fill" style="width:{pct}%"></div>
+        <div class="release-page__rating-bars">
+          {#each [5, 4, 3, 2, 1] as star}
+            {@const v = star === 5 ? vote5 : star === 4 ? vote4 : star === 3 ? vote3 : star === 2 ? vote2 : vote1}
+            {@const pct = voteCount > 0 ? (v / voteCount) * 100 : 0}
+            <div class="release-page__rating-bar-row">
+              <span class="release-page__rating-bar-label">{star}</span>
+              <div class="release-page__rating-bar-track">
+                <div class="release-page__rating-bar-fill" style="width:{pct}%"></div>
+              </div>
             </div>
-          </div>
-        {/each}
+          {/each}
+        </div>
       </div>
-    </div>
 
-    <div
-      class="release-page__rating-vote"
-      class:release-page__rating-vote--busy={busy}
-      class:release-page__rating-vote--disabled={!canVote}
-    >
       <div
-        class="release-page__rating-vote-avatar{profileAvatar ? ' release-page__rating-vote-avatar--img' : ''}"
-        style={profileAvatar ? `background-image:url(${profileAvatar})` : ''}
-        aria-hidden="true"
-      ></div>
+        class="release-page__rating-vote"
+        class:release-page__rating-vote--busy={busy}
+        class:release-page__rating-vote--disabled={!canVote}
+      >
+        <div
+          class="release-page__rating-vote-avatar{profileAvatar ? ' release-page__rating-vote-avatar--img' : ''}"
+          style={profileAvatar ? `background-image:url(${profileAvatar})` : ''}
+          aria-hidden="true"
+        ></div>
 
-      <div class="release-page__rating-vote-body">
-        <span class="release-page__rating-vote-title">Ваша оценка</span>
-        {#if !canVote}
-          <div class="release-page__rating-vote-stars" aria-hidden="true">
-            {#each [1, 2, 3, 4, 5] as star}
-              <span class="release-page__rating-vote-star">
-                {@html iconStar(34, false)}
-              </span>
-            {/each}
-          </div>
-          <span class="release-page__rating-vote-hint">Оценка недоступна</span>
-        {:else if showPicker}
-          <div
-            class="release-page__rating-stars"
-            role="group"
-            aria-label="Поставить оценку"
-            onmouseleave={() => { hoverStar = 0; }}
-          >
-            {#each [1, 2, 3, 4, 5] as star}
-              <button
-                type="button"
-                class="release-page__rating-star"
-                class:release-page__rating-star--active={star <= displayStars}
-                disabled={busy}
-                aria-label="{star} из 5"
-                onmouseenter={() => { hoverStar = star; }}
-                onclick={() => submitVote(star)}
-              >
-                {@html iconStar(34, star <= displayStars)}
+        <div class="release-page__rating-vote-body">
+          <span class="release-page__rating-vote-title">Ваша оценка</span>
+          {#if !canVote}
+            <div class="release-page__rating-vote-stars" aria-hidden="true">
+              {#each [1, 2, 3, 4, 5] as star}
+                <span class="release-page__rating-vote-star">
+                  {@html iconStar(34, false)}
+                </span>
+              {/each}
+            </div>
+            <span class="release-page__rating-vote-hint">Оценка недоступна</span>
+          {:else if showPicker}
+            <div
+              class="release-page__rating-stars"
+              role="group"
+              aria-label="Поставить оценку"
+              onmouseleave={() => { hoverStar = 0; }}
+            >
+              {#each [1, 2, 3, 4, 5] as star}
+                <button
+                  type="button"
+                  class="release-page__rating-star"
+                  class:release-page__rating-star--active={star <= displayStars}
+                  disabled={busy}
+                  aria-label="{star} из 5"
+                  onmouseenter={() => { hoverStar = star; }}
+                  onclick={() => submitVote(star)}
+                >
+                  {@html iconStar(34, star <= displayStars)}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <div class="release-page__rating-vote-stars" aria-hidden="true">
+              {#each [1, 2, 3, 4, 5] as star}
+                <span class="release-page__rating-vote-star" class:release-page__rating-vote-star--active={star <= yourVote}>
+                  {@html iconStar(34, star <= yourVote)}
+                </span>
+              {/each}
+            </div>
+            <div class="release-page__rating-vote-meta">
+              <span class="release-page__rating-vote-label">Вы проголосовали</span>
+              <button type="button" class="release-page__rating-vote-change" disabled={busy} onclick={startChangeVote}>
+                Изменить
               </button>
-            {/each}
-          </div>
-        {:else}
-          <div class="release-page__rating-vote-stars" aria-hidden="true">
-            {#each [1, 2, 3, 4, 5] as star}
-              <span class="release-page__rating-vote-star" class:release-page__rating-vote-star--active={star <= yourVote}>
-                {@html iconStar(34, star <= yourVote)}
-              </span>
-            {/each}
-          </div>
-          <div class="release-page__rating-vote-meta">
-            <span class="release-page__rating-vote-label">Вы проголосовали</span>
-            <button type="button" class="release-page__rating-vote-change" disabled={busy} onclick={startChangeVote}>
-              Изменить
-            </button>
-          </div>
-        {/if}
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
-  </div>
 
-  {#if totalList > 0}
-    <div class="release-page__list-stats">
-      <div class="release-page__list-stats-bar">
-        <div class="release-page__list-stats-seg release-page__list-stats-seg--watching" style="width:{lp(watchingCount)}%" title="Смотрю: {watchingCount.toLocaleString('ru-RU')}"></div>
-        <div class="release-page__list-stats-seg release-page__list-stats-seg--planned" style="width:{lp(planCount)}%" title="В планах: {planCount.toLocaleString('ru-RU')}"></div>
-        <div class="release-page__list-stats-seg release-page__list-stats-seg--completed" style="width:{lp(completedCount)}%" title="Просмотрено: {completedCount.toLocaleString('ru-RU')}"></div>
-        <div class="release-page__list-stats-seg release-page__list-stats-seg--on_hold" style="width:{lp(holdOnCount)}%" title="Отложено: {holdOnCount.toLocaleString('ru-RU')}"></div>
-        <div class="release-page__list-stats-seg release-page__list-stats-seg--dropped" style="width:{lp(droppedCount)}%" title="Брошено: {droppedCount.toLocaleString('ru-RU')}"></div>
+    {#if totalList > 0}
+      <div class="release-page__list-stats">
+        <div class="release-page__list-stats-head">
+          <span class="release-page__list-stats-title">В списках у людей</span>
+          <span class="release-page__list-stats-total">{totalList.toLocaleString('ru-RU')}</span>
+        </div>
+        <div class="release-page__list-stats-bar">
+          {#if watchingCount > 0}<div class="release-page__list-stats-seg release-page__list-stats-seg--watching" style="width:{lp(watchingCount)}%" title="Смотрю: {watchingCount.toLocaleString('ru-RU')}"></div>{/if}
+          {#if planCount > 0}<div class="release-page__list-stats-seg release-page__list-stats-seg--planned" style="width:{lp(planCount)}%" title="В планах: {planCount.toLocaleString('ru-RU')}"></div>{/if}
+          {#if completedCount > 0}<div class="release-page__list-stats-seg release-page__list-stats-seg--completed" style="width:{lp(completedCount)}%" title="Просмотрено: {completedCount.toLocaleString('ru-RU')}"></div>{/if}
+          {#if holdOnCount > 0}<div class="release-page__list-stats-seg release-page__list-stats-seg--on_hold" style="width:{lp(holdOnCount)}%" title="Отложено: {holdOnCount.toLocaleString('ru-RU')}"></div>{/if}
+          {#if droppedCount > 0}<div class="release-page__list-stats-seg release-page__list-stats-seg--dropped" style="width:{lp(droppedCount)}%" title="Брошено: {droppedCount.toLocaleString('ru-RU')}"></div>{/if}
+        </div>
+        <div class="release-page__list-stats-legend">
+          <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--watching"><i></i> Смотрю — {watchingCount.toLocaleString('ru-RU')}</span>
+          <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--planned"><i></i> В планах — {planCount.toLocaleString('ru-RU')}</span>
+          <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--completed"><i></i> Просмотрено — {completedCount.toLocaleString('ru-RU')}</span>
+          <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--on_hold"><i></i> Отложено — {holdOnCount.toLocaleString('ru-RU')}</span>
+          <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--dropped"><i></i> Брошено — {droppedCount.toLocaleString('ru-RU')}</span>
+        </div>
       </div>
-      <div class="release-page__list-stats-legend">
-        <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--watching"><i></i> Смотрю — {watchingCount.toLocaleString('ru-RU')}</span>
-        <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--planned"><i></i> В планах — {planCount.toLocaleString('ru-RU')}</span>
-        <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--completed"><i></i> Просмотрено — {completedCount.toLocaleString('ru-RU')}</span>
-        <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--on_hold"><i></i> Отложено — {holdOnCount.toLocaleString('ru-RU')}</span>
-        <span class="release-page__list-stats-legend-item release-page__list-stats-legend-item--dropped"><i></i> Брошено — {droppedCount.toLocaleString('ru-RU')}</span>
-      </div>
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 {/if}

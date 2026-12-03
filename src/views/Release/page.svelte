@@ -38,7 +38,7 @@
     numToStatusId, ratingHue, mapCardData, formatEpisodeAdded,
   } from './_utils';
   import { isReleaseAnnounce, formatReleaseEpisodes } from '../../utils/release-card';
-  import { ReleaseHead, ReleaseAirCalendar, ReleaseVideos, ReleaseRating, ReleaseFriends, ReleaseRelated, ReleaseCollectionLinks, ReleaseRecommendations, ReleaseScreenshots, ReleaseComments } from './components';
+  import { ReleaseHead, ReleaseAirCalendar, ReleaseVideos, ReleaseRating, ReleaseRelated, ReleaseCollectionLinks, ReleaseRecommendations, ReleaseScreenshots, ReleaseComments } from './components';
   import { notifyFavoritesChanged } from '../../utils/favorites-events';
   import { applyReleaseListStatus } from '../../utils/release-list-status';
   import { enrichBlockedRelease } from '../../services/release-geo-bypass';
@@ -741,9 +741,7 @@
         {/snippet}
       </ReleaseHead>
 
-      <ReleaseVideos releaseId={id} releaseTitle={title} />
-
-      <!-- Rating block -->
+      <!-- Rating & lists -->
       <ReleaseRating
         releaseId={id}
         {grade} {hasRating} {voteCount}
@@ -755,18 +753,20 @@
         onRefresh={refreshReleaseData}
       />
 
-      <ReleaseFriends releaseId={id} />
-
-      <!-- Screenshots -->
+      <!-- Screenshots (Кадры) -->
       {#if screenshots.length > 0}
         <ReleaseScreenshots {screenshots} />
       {/if}
+
+      <!-- Videos -->
+      <ReleaseVideos releaseId={id} releaseTitle={title} />
 
       <!-- Related releases -->
       {#if relatedCards.length > 0 && related?.id}
         <ReleaseRelated
           releaseId={id}
           relatedId={related.id}
+          totalCount={Number(release?.related_count) || related.release_count || relatedCards.length}
           items={relatedCards}
         />
       {/if}
