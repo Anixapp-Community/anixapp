@@ -25,6 +25,7 @@
     iconUsers,
   } from '../components/icons';
   import UiV2RoundButton from '../components/uikit-v2/UiV2RoundButton.svelte';
+  import UiKitIconsLab from './uikit-v2/UiKitIconsLab.svelte';
   import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
   import UiV2OutlinedField from '../components/uikit-v2/UiV2OutlinedField.svelte';
   import UiV2PillBar from '../components/uikit-v2/UiV2PillBar.svelte';
@@ -114,7 +115,8 @@
     | 'menu'
     | 'release-friends'
     | 'notifications'
-    | 'settings';
+    | 'settings'
+    | 'icons';
 
   const sections: { id: SectionId; title: string; desc: string }[] = [
     { id: 'tokens', title: 'Токены', desc: 'Цвета, радиусы, тени — основа V2' },
@@ -128,6 +130,7 @@
     { id: 'release-friends', title: 'Друзья на релизе', desc: 'Блок друзей на странице тайтла: статусы, поиск, сетка' },
     { id: 'notifications', title: 'Уведомления', desc: 'Колокольчик и оверлей-баннеры — с аватарами друзей' },
     { id: 'settings', title: 'Настройки', desc: 'Интерактивные примеры. Изменения действуют только в этой вкладке.' },
+    { id: 'icons', title: 'Иконки', desc: 'Новые иконки оболочки на сетке 24×24 с направляющими, масштабом и живыми hover-анимациями.' },
   ];
   let active: SectionId = $state('notifications');
   let feedDemoNavId = $state('latest');
@@ -2548,6 +2551,8 @@
               {/each}
             </div>
           </div>
+        {:else if s.id === 'icons'}
+          <UiKitIconsLab />
         {/if}
       </section>
     {/if}

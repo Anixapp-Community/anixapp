@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { iconChevronLeft, iconChevronRight } from '../icons';
   import UiV2RoundButton from './UiV2RoundButton.svelte';
 
@@ -35,6 +36,8 @@
   let hovered = $state(false);
   /** Только клавиатурный фокус — клик мышью не держит стрелки */
   let keyboardFocus = $state(false);
+  let fadeLeft = $state(false);
+  let fadeRight = $state(false);
 
   const safeIndex = $derived(
     items.length === 0 ? 0 : Math.max(0, Math.min(activeIndex, items.length - 1)),
@@ -43,11 +46,69 @@
   const canForward = $derived(safeIndex < items.length - 1);
   const showArrows = $derived(alwaysShowArrows || hovered || keyboardFocus);
 
-  function scrollActiveIntoView() {
+  function updateFade() {
+    const root = crumbsEl;
+    if (!root) {
+      fadeLeft = false;
+      fadeRight = false;
+      return;
+    }
+    const maxScroll = root.scrollWidth - root.clientWidth;
+    if (maxScroll <= 2) {
+      fadeLeft = false;
+      fadeRight = false;
+      return;
+    }
+    fadeLeft = root.scrollLeft > 2;
+    fadeRight = root.scrollLeft < maxScroll - 2;
+  }
+
+  function ensureActiveVisible(instant = false) {
     const root = crumbsEl;
     if (!root) return;
-    const active = root.querySelector('.uiv2-pill-bar__crumb--active') as HTMLElement | null;
-    active?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    const maxScroll = Math.max(0, root.scrollWidth - root.clientWidth);
+    if (maxScroll <= 1) {
+      if (root.scrollLeft !== 0) root.scrollLeft = 0;
+      updateFade();
+      return;
+    }
+
+    let target: number;
+    if (safeIndex <= 0) {
+      target = 0;
+    } else if (safeIndex >= items.length - 1) {
+      target = maxScroll;
+    } else {
+      const crumbs = root.querySelectorAll<HTMLElement>('.uiv2-pill-bar__crumb');
+      const active = crumbs[safeIndex] ?? root.querySelector<HTMLElement>('.uiv2-pill-bar__crumb--active');
+      if (!active) {
+        updateFade();
+        return;
+      }
+      const rootRect = root.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      const activeCenter = root.scrollLeft + (activeRect.left - rootRect.left) + activeRect.width / 2;
+      target = Math.max(0, Math.min(activeCenter - root.clientWidth / 2, maxScroll));
+    }
+
+    if (Math.abs(target - root.scrollLeft) > 1) {
+      if (instant) {
+        root.scrollLeft = target;
+      } else {
+        root.scrollTo({ left: target, behavior: 'smooth' });
+      }
+    }
+    updateFade();
+  }
+
+  function onCrumbsWheel(e: WheelEvent) {
+    const root = crumbsEl;
+    if (!root || root.scrollWidth <= root.clientWidth + 2) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!delta) return;
+    e.preventDefault();
+    root.scrollLeft += delta;
+    updateFade();
   }
 
   function blurIfInside() {
@@ -71,7 +132,11 @@
   }
 
   function handleSelect(index: number) {
-    if (index === safeIndex) return;
+    if (index === safeIndex) {
+      ensureActiveVisible(false);
+      blurIfInside();
+      return;
+    }
     onSelect?.(index);
     blurIfInside();
   }
@@ -98,7 +163,27 @@
   $effect(() => {
     void safeIndex;
     void items.length;
-    queueMicrotask(() => scrollActiveIntoView());
+    void showArrows;
+    let cancelled = false;
+    void tick().then(() => {
+      if (cancelled) return;
+      requestAnimationFrame(() => {
+        if (!cancelled) ensureActiveVisible(false);
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    const root = crumbsEl;
+    if (!root || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      updateFade();
+    });
+    ro.observe(root);
+    return () => ro.disconnect();
   });
 </script>
 
@@ -122,7 +207,14 @@
     {@html iconChevronLeft(18)}
   </UiV2RoundButton>
 
-  <div class="uiv2-pill-bar__pill" bind:this={crumbsEl}>
+  <div
+    class="uiv2-pill-bar__pill"
+    class:uiv2-pill-bar__pill--fade-left={fadeLeft}
+    class:uiv2-pill-bar__pill--fade-right={fadeRight}
+    bind:this={crumbsEl}
+    onscroll={updateFade}
+    onwheel={onCrumbsWheel}
+  >
     <div class="uiv2-pill-bar__track">
       {#each items as item, i (item.id)}
         {#if i > 0}
@@ -141,13 +233,15 @@
     </div>
   </div>
 
-  <UiV2RoundButton
-    label={forwardLabel}
-    disabled={!canForward}
-    tabindex={showArrows ? 0 : -1}
-    onclick={handleForward}
-  >
-    {@html iconChevronRight(18)}
-  </UiV2RoundButton>
+  {#if canForward}
+    <UiV2RoundButton
+      label={forwardLabel}
+      disabled={!canForward}
+      tabindex={showArrows ? 0 : -1}
+      onclick={handleForward}
+    >
+      {@html iconChevronRight(18)}
+    </UiV2RoundButton>
+  {/if}
 </div>
 

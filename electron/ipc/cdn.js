@@ -1,7 +1,7 @@
 'use strict';
 
 const { ipcMain } = require('electron');
-const { fetchCdnJson, fetchRemoteImage, isAnixartCdnUrl } = require('../cdn-proxy');
+const { fetchCdnJson, fetchRemoteImage, resolveVideoThumbnail, isAnixartCdnUrl } = require('../cdn-proxy');
 
 function unwrapTarget(url) {
   if (!url || typeof url !== 'string') return '';
@@ -40,6 +40,16 @@ function register() {
       const target = unwrapTarget(url);
       if (!target) return null;
       return await fetchRemoteImage(target);
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('cdn:resolveVideoThumbnail', async (_, url) => {
+    try {
+      const target = unwrapTarget(url);
+      if (!target) return null;
+      return await resolveVideoThumbnail(target);
     } catch {
       return null;
     }

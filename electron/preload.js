@@ -23,6 +23,10 @@ ipcRenderer.on('player:fullscreen', (_, isFullscreen) => {
   window.dispatchEvent(new CustomEvent('player-fullscreen', { detail: isFullscreen }));
 });
 
+ipcRenderer.on('app:uiZoomChanged', (_, uiZoom) => {
+  window.dispatchEvent(new CustomEvent('anix:uiZoomChanged', { detail: { uiZoom } }));
+});
+
 ipcRenderer.on('player:windowTitle', (_, title) => {
   const label = typeof title === 'string' && title.trim() ? title.trim() : 'AnixApp';
   document.title = label;
@@ -260,6 +264,7 @@ contextBridge.exposeInMainWorld('electron', {
   addExtraVideoHosts: (hosts) => ipcRenderer.invoke('video:addExtraHosts', hosts),
   fetchCdnJson: (url) => ipcRenderer.invoke('cdn:fetchJson', url),
   fetchRemoteImage: (url) => ipcRenderer.invoke('cdn:fetchImage', url),
+  resolveVideoThumbnail: (url) => ipcRenderer.invoke('cdn:resolveVideoThumbnail', url),
   downloadEpisodes: (payload) => ipcRenderer.invoke('episode-download:download', payload),
   queueEpisodeDownloads: (payload) => ipcRenderer.invoke('episode-download:queue', payload),
   getDownloadSettings: () => ipcRenderer.invoke('downloads:getSettings'),
@@ -362,11 +367,6 @@ contextBridge.exposeInMainWorld('electron', {
   sendLobbySyncStateToPlayer: (state) => ipcRenderer.send('lobby:syncStateToPlayer', state),
   // Discord Rich Presence update from renderer
   discordUpdate: (data) => ipcRenderer.send('discord:update', data),
-  // Theme editor
-  openThemeEditor: (opts) => ipcRenderer.invoke('theme-editor:open', opts ?? {}),
-  themeEditorSaved: (themeId) => ipcRenderer.send('theme-editor:saved', themeId),
-  themeEditorLiveUpdate: (vars) => ipcRenderer.send('theme-editor:liveUpdate', vars),
-  themeEditorDeleted: (themeId) => ipcRenderer.send('theme-editor:deleted', themeId),
   // Upscale settings sync to player window
   sendUpscaleSettings: (settings) => ipcRenderer.send('upscale:applySettings', settings),
   sendPlayerHotkeys: (hotkeys) => ipcRenderer.send('player:applyHotkeys', hotkeys),
@@ -435,21 +435,6 @@ ipcRenderer.on('fluo:previewFromPlayer', (_, payload) => {
 });
 ipcRenderer.on('lobby:playerWaitingOverlay', (_, payload) => {
   window.dispatchEvent(new CustomEvent('lobby:playerWaitingOverlay', { detail: payload }));
-});
-
-// Main window receives notification when theme editor saves a theme
-ipcRenderer.on('theme-editor:saved', (_, themeId) => {
-  window.dispatchEvent(new CustomEvent('anix:themeEditorSaved', { detail: { themeId } }));
-});
-
-// Main window receives live theme vars from theme editor (for real-time preview)
-ipcRenderer.on('theme-editor:liveUpdate', (_, vars) => {
-  window.dispatchEvent(new CustomEvent('anix:themeEditorLiveUpdate', { detail: vars }));
-});
-
-// Main window receives notification when theme editor deletes a theme
-ipcRenderer.on('theme-editor:deleted', (_, themeId) => {
-  window.dispatchEvent(new CustomEvent('anix:themeEditorDeleted', { detail: { themeId } }));
 });
 
 ipcRenderer.on('overview-editor:done', () => {
@@ -570,8 +555,8 @@ contextBridge.exposeInMainWorld('anixApi', {
     randomProfileList: (profileId, status, extended = true) =>
       ipcRenderer.invoke('anix:randomProfileList', profileId, status, extended),
     related: (relatedId, page = 0) => ipcRenderer.invoke('anix:relatedReleases', relatedId, page),
-    getDubbers: (releaseId) => ipcRenderer.invoke('anix:getDubbers', releaseId),
-    getDubberSources: (releaseId, dubberId) => ipcRenderer.invoke('anix:getDubberSources', releaseId, dubberId),
+    getDubbers: (releaseId, officialOnly) => ipcRenderer.invoke('anix:getDubbers', releaseId, officialOnly),
+    getDubberSources: (releaseId, dubberId, officialOnly) => ipcRenderer.invoke('anix:getDubberSources', releaseId, dubberId, officialOnly),
     getEpisodes: (releaseId, dubberId, sourceId, sort = 1) => ipcRenderer.invoke('anix:getEpisodes', releaseId, dubberId, sourceId, sort),
     getEpisode: (releaseId, sourceId, episodePosition, preferEmbed) => ipcRenderer.invoke('anix:getEpisode', releaseId, sourceId, episodePosition, preferEmbed),
     getEpisodeUpdates: (releaseId, page = 0) => ipcRenderer.invoke('anix:getEpisodeUpdates', releaseId, page),

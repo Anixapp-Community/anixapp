@@ -45,13 +45,16 @@ html:not(.tv-mode, .mobile-mode) {
   }
 
   .auth--v2 {
-    --uikit-v2-surface: #{$color-bg};
+    --uikit-v2-surface: #{color-mix(in srgb, #{$color-surface} 58%, #{$color-bg})};
 
     max-width: none;
     padding: 2.125rem 2rem 2rem;
-    border-radius: 1.75rem;
-    background: $color-bg;
-    box-shadow: none;
+    border-radius: 1.5rem;
+    background: color-mix(in srgb, #{$color-surface} 58%, #{$color-bg});
+    border: 1px solid color-mix(in srgb, #{$color-text} 10%, transparent);
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.52),
+      inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
   }
 
   .auth__logo {
@@ -60,6 +63,8 @@ html:not(.tv-mode, .mobile-mode) {
     height: 3.5rem;
     margin-bottom: 0.75rem;
     border-radius: 1rem;
+    object-fit: cover;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
   }
 
   .auth__title {
@@ -145,7 +150,7 @@ html:not(.tv-mode, .mobile-mode) {
     }
 
     &:active:not(:disabled) {
-      transform: scale(0.97);
+      background: color-mix(in srgb, #{$color-surface-hover} 82%, #{$color-text} 8%);
     }
 
     &--busy {
