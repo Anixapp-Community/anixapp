@@ -277,7 +277,7 @@
     overflow: hidden;
     background: #000;
 
-    iframe {
+    :global(iframe) {
       position: absolute;
       inset: 0;
       width: 100%;

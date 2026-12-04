@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   interface Props {
     value: string;
     onChange: (hex: string, live?: boolean) => void;
@@ -46,14 +47,15 @@
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
-  const initial = hexToHsv(value || '#4f8cff');
+  const initialHex = untrack(() => value || '#4f8cff');
+  const initial = hexToHsv(initialHex);
   let hue = $state(initial[0]);
   let sat = $state(initial[1]);
   let val = $state(initial[2]);
-  let hexInput = $state((value || '#4f8cff').toUpperCase());
+  let hexInput = $state(initialHex.toUpperCase());
   let draggingSv = $state(false);
   let draggingHue = $state(false);
-  let lastSyncedHex = value || '#4f8cff';
+  let lastSyncedHex = initialHex;
 
   $effect(() => {
     const next = (value || '').trim().toLowerCase();

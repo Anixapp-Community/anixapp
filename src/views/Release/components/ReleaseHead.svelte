@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { on } from 'svelte/events';
   import { onDestroy, type Snippet } from 'svelte';
   import { titlebarReleaseActions } from '../../../stores/titlebar-release-actions';
   import Select from '../../../components/Select.svelte';
@@ -278,6 +279,10 @@ import { requestOpenExternal } from '../../../utils/external-link';
    * Без этого клик уходил в навигацию фрейма, и Electron открывал сайт во внешнем
    * браузере в обход проверки хостов.
    */
+  function openRichTextLinks(node: HTMLElement) {
+    return { destroy: on(node, 'click', onRichTextClick) };
+  }
+
   function onRichTextClick(e: MouseEvent) {
     const target = e.target instanceof Element ? e.target.closest('a') : null;
     if (!target) return;
@@ -486,7 +491,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     {:else if noteHtml}
       <div class="release-page__note" role="note">
         <span class="release-page__note-icon" aria-hidden="true">{@html iconInfo(18)}</span>
-        <div class="release-page__note-body" onclick={onRichTextClick}>{@html noteHtml}</div>
+        <div class="release-page__note-body" use:openRichTextLinks>{@html noteHtml}</div>
       </div>
     {/if}
 
@@ -495,7 +500,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         bind:this={descEl}
         class="release-page__desc{descCollapsed && showDescToggle ? ' release-page__desc--collapsed' : ''}"
         style={descMaxHeightStyle}
-        onclick={onRichTextClick}
+        use:openRichTextLinks
       >
         {@html descHtml}
       </div>

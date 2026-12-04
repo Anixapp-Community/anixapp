@@ -284,13 +284,14 @@
       id="titlebar-search-input"
       class="titlebar-island__input"
       type="search"
+      role="combobox"
       placeholder="Поиск тайтлов, коллекций, пользователей"
       autocomplete="off"
       spellcheck="false"
       aria-label="Поиск"
       aria-autocomplete="list"
       aria-expanded={showDrop}
-      aria-controls="titlebar-search-drop"
+      aria-controls={showDrop ? "titlebar-search-drop" : undefined}
       bind:this={inputEl}
       bind:value={query}
       onfocus={onFocus}

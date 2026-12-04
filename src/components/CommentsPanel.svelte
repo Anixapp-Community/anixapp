@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import CommentsSection from './comments/CommentsSection.svelte';
   import CommentsSortField from './comments/CommentsSortField.svelte';
   import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
@@ -29,7 +29,7 @@
   let loadingMore = $state(false);
   let sort = $state<CommentSort>(COMMENT_SORT_DEFAULT);
   let selfProfileId = $state<number | null>(null);
-  let title = $state(target.title ?? '');
+  let title = $state(untrack(() => target.title ?? ''));
 
   const commentsApi = () =>
     target.kind === 'collection'

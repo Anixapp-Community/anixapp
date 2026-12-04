@@ -607,6 +607,7 @@
             {#each gridBadges as b, i (b.id)}
               <div
                 class="pp-sections__badge"
+                role="group"
                 class:pp-sections__badge--wiggle={reordering && b.is_showcased && dragId !== b.id}
                 class:pp-sections__badge--dragging={dragId === b.id}
                 data-badge-id={b.is_showcased ? b.id : undefined}

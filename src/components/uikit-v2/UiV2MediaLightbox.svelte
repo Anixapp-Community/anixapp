@@ -1347,6 +1347,7 @@
         class="uiv2-media-lightbox__filmstrip"
         class:uiv2-media-lightbox__filmstrip--visible={filmstripVisible}
         role="tablist"
+        tabindex="-1"
         aria-label="Миниатюры"
         onpointerenter={onFilmstripEnter}
         onpointerleave={onFilmstripLeave}

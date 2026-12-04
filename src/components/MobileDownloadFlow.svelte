@@ -3,7 +3,7 @@
    * «Скачать серии» (телефон): озвучка → источник → качество → охват, в одном окне.
    * Вход: страница релиза (⋮), окно «Выберите серию», «Загрузки → Докачать остальные».
    */
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { showToast } from '../stores/toast';
   import { portal } from '../actions/portal';
@@ -33,9 +33,9 @@
   let loading = $state(true);
   let error = $state('');
   let dubbers = $state<Dub[]>([]);
-  let dubberId = $state<number | null>(preDubberId ?? null);
+  let dubberId = $state<number | null>(untrack(() => preDubberId ?? null));
   let sources = $state<DubberSourceRef[]>([]);
-  let sourceId = $state<number | null>(preSourceId ?? null);
+  let sourceId = $state<number | null>(untrack(() => preSourceId ?? null));
   let episodes = $state<QueueEp[]>([]);
   let epsLoading = $state(false);
   let quality = $state(getDownloadQuality());

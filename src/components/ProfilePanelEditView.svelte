@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { applyAccountSessionChange, openLoginPrompt } from "../stores/auth";
   import { fetchThemePatch } from '../utils/profile-showcase-theme';
   import { onMount } from 'svelte';
   import {
@@ -1030,7 +1031,6 @@
       // Убираем аккаунт из списка быстрой смены (основная логика — в main-процессе).
       savedAccounts = [];
       accountsPickerOpen = false;
-      const { applyAccountSessionChange } = await import('../stores/auth');
       await applyAccountSessionChange();
     } catch {
       showToast('Не удалось выйти', 'err');
@@ -1069,7 +1069,6 @@
   async function onAccountPicked(value: string | number) {
     if (value === ADD_ACCOUNT) {
       accountsPickerOpen = false;
-      const { openLoginPrompt } = await import('../stores/auth');
       openLoginPrompt();
       return;
     }
@@ -1083,7 +1082,6 @@
       const res = await window.anixApi?.auth?.switchAccount?.(id);
       if (!res?.success) throw new Error('switch failed');
       if (!res.alreadyActive) {
-        const { applyAccountSessionChange } = await import('../stores/auth');
         await applyAccountSessionChange();
         return;
       }

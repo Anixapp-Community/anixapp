@@ -13,6 +13,7 @@
     openLoginPrompt,
     pathRequiresAuth,
     notifyAuthChanged,
+    applyAccountSessionChange,
   } from './stores/auth';
   import {
     setConnectionChecking,
@@ -391,7 +392,6 @@
   async function onLoginSuccess() {
     await syncAuthStatus();
     closeLoginPrompt();
-    const { applyAccountSessionChange } = await import('./stores/auth');
     await applyAccountSessionChange();
   }
 

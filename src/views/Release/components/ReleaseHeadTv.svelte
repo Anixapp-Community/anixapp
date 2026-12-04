@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { on } from 'svelte/events';
   import { toPosterDisplayUrl } from '../../../utils/posterUrl';
   import { requestOpenExternal } from '../../../utils/external-link';
   import { iconBookmark, iconChevronDown, iconInfo, iconStar } from '../../../components/icons';
@@ -90,6 +91,10 @@
    * Ссылки в описании/примечании (сырой HTML от API) не должны уводить фрейм
    * на внешний сайт: перехватываем и отдаём в `requestOpenExternal`.
    */
+  function openRichTextLinks(node: HTMLElement) {
+    return { destroy: on(node, 'click', onRichTextClick) };
+  }
+
   function onRichTextClick(e: MouseEvent) {
     const target = e.target instanceof Element ? e.target.closest('a') : null;
     if (!target) return;
@@ -144,7 +149,7 @@
 
     {#if descClean}
       <div class="tv-release-hero__desc" class:tv-release-hero__desc--collapsed={collapsed}>
-        <div class="tv-release-hero__desc-text" onclick={onRichTextClick}>{@html descHtml}</div>
+        <div class="tv-release-hero__desc-text" use:openRichTextLinks>{@html descHtml}</div>
         {#if descNeedsTruncate}
           <button type="button" class="tv-release-hero__more" onclick={onToggleDesc}>
             {descCollapsed ? 'Показать больше...' : 'Свернуть'}
@@ -165,7 +170,7 @@
     {:else if noteHtml}
       <div class="tv-release-hero__note">
         <span class="tv-release-hero__note-icon">{@html iconInfo(22)}</span>
-        <div class="tv-release-hero__note-text" onclick={onRichTextClick}>{@html noteHtml}</div>
+        <div class="tv-release-hero__note-text" use:openRichTextLinks>{@html noteHtml}</div>
       </div>
     {/if}
   </div>
