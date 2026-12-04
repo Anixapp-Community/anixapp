@@ -699,19 +699,19 @@ export function createBrowserAnixBridge() {
       if (id == null || cat == null) return { videos: [] };
       return c.getClient().endpoints.release.getVideoInCategory({ id, categoryId: cat, page });
     }),
-    'anix:getDubbers': h((c, releaseId) => {
+    'anix:getDubbers': h((c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
-      return customSources.getDubbers(c.getClient().endpoints.release, id);
+      return customSources.getDubbers(c.getClient().endpoints.release, id, officialOnly === true);
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => c.getClient().endpoints.type.pin(toPositiveInt(releaseId), toPositiveInt(typeId))),
     'anix:typeUnpin': h((c, releaseId, typeId) => c.getClient().endpoints.type.unpin(toPositiveInt(releaseId), toPositiveInt(typeId))),
-    'anix:getDubberSources': h((c, releaseId, dubberId) => {
+    'anix:getDubberSources': h((c, releaseId, dubberId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       const dub = toPositiveInt(dubberId);
       if (id == null || dub == null) return { sources: [] };
-      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub);
+      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, officialOnly === true);
     }),
     'anix:getEpisodes': h((c, releaseId, dubberId, sourceId, sort = 1) => {
       const id = toPositiveInt(releaseId);

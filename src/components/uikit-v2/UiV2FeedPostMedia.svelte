@@ -1,14 +1,15 @@
 <script lang="ts">
   import { iconChevronLeft, iconChevronRight } from '../icons';
   import type { UiV2FeedPostMedia } from './UiV2FeedPost.svelte';
-  import { openFeedMediaLightbox } from '../../utils/feed-media-lightbox';
+  import { openFeedMediaLightbox, type FeedLightboxCaption } from '../../utils/feed-media-lightbox';
   import { toCdnProxyUrl, toFeedImageUrl } from '../../utils/posterUrl';
 
   type Props = {
     items: UiV2FeedPostMedia[];
+    caption?: FeedLightboxCaption;
   };
 
-  let { items }: Props = $props();
+  let { items, caption }: Props = $props();
 
   let scroller = $state<HTMLDivElement | null>(null);
   let canPrev = $state(false);
@@ -62,7 +63,7 @@
   function previewAt(index: number, e: MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    openFeedMediaLightbox(items, index, e.currentTarget as HTMLElement);
+    openFeedMediaLightbox(items, index, e.currentTarget as HTMLElement, caption);
   }
 
   $effect(() => {

@@ -1,5 +1,6 @@
 'use strict';
 
+const { fetchPublicProviderUrl } = require('./net-guard');
 const { fetchMediaProbe } = require('./media-proxy');
 
 let customSources;
@@ -38,6 +39,7 @@ function getCustomSources() {
   customSources ??= import('./custom-sources.mjs').then(({ createCustomSources }) =>
     createCustomSources({
       fetchMedia: fetchMediaProbe,
+      fetchProvider: fetchPublicProviderUrl,
       ...(desktop && {
         fetchMedia: require('./source-stream-protocol').fetchSourceStream,
         resolveAlloha: require('./alloha-playback').resolveAllohaStream,

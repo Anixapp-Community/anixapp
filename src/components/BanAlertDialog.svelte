@@ -9,6 +9,17 @@
       closeBanAlert();
     }
   }
+  function focusOnOpen(button: HTMLButtonElement) {
+    const previous = document.activeElement;
+    button.focus();
+    return {
+      destroy() {
+        if (document.activeElement === button && previous instanceof HTMLElement && previous.isConnected) {
+          previous.focus();
+        }
+      },
+    };
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -19,6 +30,7 @@
     <div
       class="ban-alert uikit-v2"
       role="alertdialog"
+      tabindex="-1"
       aria-modal="true"
       aria-labelledby="ban-alert-title"
       aria-describedby="ban-alert-message"
@@ -26,8 +38,7 @@
     >
       <h2 class="ban-alert__title" id="ban-alert-title">{alert.title}</h2>
       <p class="ban-alert__message" id="ban-alert-message">{alert.message}</p>
-      <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" class="ban-alert__btn" autofocus onclick={closeBanAlert}>
+      <button type="button" class="ban-alert__btn" use:focusOnOpen onclick={closeBanAlert}>
         {alert.ok}
       </button>
     </div>

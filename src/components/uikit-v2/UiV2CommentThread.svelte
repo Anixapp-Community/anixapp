@@ -112,6 +112,7 @@
     selfProfileId?: number | null;
     /** Показывать inline-композер при «Ответить» (по умолчанию да) */
     enableInlineReply?: boolean;
+    composerAppearance?: 'default' | 'release';
   };
 
   let {
@@ -132,6 +133,7 @@
     onDelete,
     selfProfileId = null,
     enableInlineReply = true,
+    composerAppearance = 'default',
   }: Props = $props();
 
   let expanded = $state<Record<string, boolean>>({});
@@ -578,6 +580,7 @@
             <div class="uiv2-comment__edit">
               {#key node.id}
                 <UiV2CommentComposer
+                  appearance={composerAppearance}
                   fieldLabel="Редактирование"
                   initialMessage={node.message}
                   initialIsSpoiler={!!node.isSpoiler}
@@ -697,6 +700,7 @@
         {#if enableInlineReply && replyTargetId === keyOf(node.id)}
           <div class="uiv2-comment__composer-slot" id="uiv2-comment-reply-{keyOf(node.id)}">
             <UiV2CommentComposer
+              appearance={composerAppearance}
               replyToLogin={node.profile.login}
               autofocus={true}
               busy={replyBusy}
@@ -727,6 +731,7 @@
                 {onDelete}
                 {selfProfileId}
                 {enableInlineReply}
+                {composerAppearance}
               />
             {:else if loadingReplies[keyOf(node.id)]}
               <div class="uiv2-comment__replies-skeleton">

@@ -13,6 +13,7 @@
     openLoginPrompt,
     pathRequiresAuth,
     notifyAuthChanged,
+    applyAccountSessionChange,
   } from './stores/auth';
   import {
     setConnectionChecking,
@@ -74,6 +75,7 @@
   import Overview from './views/Overview.svelte';
   import FluoPage from './views/Fluo/page.svelte';
   import AgentPage from './views/Agent/page.svelte';
+  import { AGENT_ENABLED } from './constants/sidebar-nav';
   import Feed from './views/Feed.svelte';
   import FeedComposerWindow from './views/FeedComposerWindow.svelte';
   import Popular from './views/Popular.svelte';
@@ -390,7 +392,6 @@
   async function onLoginSuccess() {
     await syncAuthStatus();
     closeLoginPrompt();
-    const { applyAccountSessionChange } = await import('./stores/auth');
     await applyAccountSessionChange();
   }
 
@@ -801,39 +802,6 @@
         applyDeepLink(payload);
       }) as EventListener],
 
-      ['anix:themeEditorSaved', ((e: CustomEvent) => {
-        const { themeId } = e.detail ?? {};
-        if (themeId) applyThemeById(themeId);
-      }) as EventListener],
-
-      ['anix:themeEditorLiveUpdate', ((e: CustomEvent) => {
-        const v = e.detail as Record<string, string>;
-        if (!v) return;
-        const r = document.documentElement;
-        if (v.colorBg)           r.style.setProperty('--color-bg', v.colorBg);
-        if (v.colorSurface)      r.style.setProperty('--color-surface', v.colorSurface);
-        if (v.colorSurfaceHover) r.style.setProperty('--color-surface-hover', v.colorSurfaceHover);
-        if (v.colorBorder)       r.style.setProperty('--color-border', v.colorBorder);
-        if (v.colorText)         r.style.setProperty('--color-text', v.colorText);
-        if (v.colorTextMuted)    r.style.setProperty('--color-text-muted', v.colorTextMuted);
-        if (v.colorAccent)       r.style.setProperty('--color-accent', v.colorAccent);
-        if (v.colorAccentHover)  r.style.setProperty('--color-accent-hover', v.colorAccentHover);
-        if (v.fontFamily)        r.style.setProperty('--font-sans', v.fontFamily);
-        if (v.colorBg) {
-          const hex = v.colorBg.replace('#', '').slice(0, 6);
-          const lum = hex.length >= 6
-            ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) / 255
-            : 0;
-          r.dataset.themeMode = lum > 0.55 ? 'light' : 'dark';
-          r.style.colorScheme = lum > 0.55 ? 'light' : 'dark';
-        }
-      }) as EventListener],
-
-      ['anix:themeEditorDeleted', ((e: CustomEvent) => {
-        const { themeId } = e.detail ?? {};
-        if (themeId && themeId === localStorage.getItem('anixapp.activeTheme')) applyThemeById('auto');
-      }) as EventListener],
-
       ['discord:joinLobby', ((e: CustomEvent) => {
         const roomCode = String(e.detail?.roomCode ?? '').trim();
         if (!roomCode) return;
@@ -879,10 +847,10 @@
     };
     window.addEventListener('lobby:wsJoined', onWsJoined);
 
-    async function adjustUiZoom(direction: 1 | -1) {
+    async function adjustUiZoom(direction: 1 | -1 | 0) {
       if (!window.electron?.getSettings || !window.electron?.saveSettings) return;
       const settings = await window.electron.getSettings();
-      const next = stepZoom(settings.uiZoom ?? 100, direction);
+      const next = direction === 0 ? 100 : stepZoom(settings.uiZoom ?? 100, direction);
       await window.electron.saveSettings({ uiZoom: next });
       window.dispatchEvent(new CustomEvent('anix:uiZoomChanged', { detail: { uiZoom: next } }));
     }
@@ -890,17 +858,17 @@
     function handleZoomKeydown(e: KeyboardEvent) {
       // На macOS масштаб меняется по ⌘ + / ⌘ −, как принято в системе.
       const mod = e.ctrlKey || (isMac && e.metaKey);
-      if (!mod || !window.electron?.saveSettings) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+      if (!mod || e.altKey || !window.electron?.saveSettings) return;
 
-      if (e.key === '=' || e.key === '+' || e.code === 'Equal') {
+      if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') {
         e.preventDefault();
         void adjustUiZoom(1);
-      } else if (e.key === '-' || e.code === 'Minus') {
+      } else if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
         e.preventDefault();
         void adjustUiZoom(-1);
+      } else if (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') {
+        e.preventDefault();
+        void adjustUiZoom(0);
       }
     }
 
@@ -1124,7 +1092,7 @@
       <Overview />
     {:else if path === '/fluo'}
       <FluoPage />
-    {:else if path === '/agent'}
+    {:else if AGENT_ENABLED && path === '/agent'}
       <AgentPage />
     {:else if path === '/feed/write'}
       <!-- Телефон: экран редактора рисует MobileLayout поверх панелей; на ПК запись пишется в отдельном окне -->
@@ -1236,7 +1204,7 @@
     </Layout>
   {/if}
 
-  {#if $notificationsModalOpen && !isTvMode()}
+  {#if $notificationsModalOpen && !isTvMode() && isMobileMode()}
     <NotificationsModal onClose={() => notificationsModalOpen.set(false)} />
   {/if}
   {#if $watchModalOpen}

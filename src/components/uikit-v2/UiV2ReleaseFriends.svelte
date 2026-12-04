@@ -49,9 +49,12 @@
 
   type Props = {
     friends?: UiV2ReleaseFriend[];
+    idle?: boolean;
+    hideHeaderTitle?: boolean;
     scanning?: boolean;
     checkedCount?: number;
     friendsTotal?: number;
+    onLoadRequest?: () => void;
     onSortChange?: (id: UiV2ReleaseFriendsSort) => void;
     onLayoutChange?: (id: UiV2ReleaseFriendsLayout) => void;
     onFriendClick?: (id: number, event: MouseEvent) => void;
@@ -60,9 +63,12 @@
 
   let {
     friends = [],
+    idle = false,
+    hideHeaderTitle = false,
     scanning = false,
     checkedCount = 0,
     friendsTotal = 0,
+    onLoadRequest,
     onSortChange,
     onLayoutChange,
     onFriendClick,
@@ -109,7 +115,7 @@
 
   const scanLabel = $derived(`ищем… ${checkedCount}/${friendsTotal || '…'}`);
 
-  const showStats = $derived(scanning || friends.length > 0);
+  const showStats = $derived(!idle && (scanning || friends.length > 0));
 
   $effect(() => {
     if (friends.length === 0) appeared = new Set();
@@ -210,17 +216,21 @@
 </script>
 
 <section class="uiv2-release-friends {className}" aria-label="Друзья">
-  <header class="uiv2-release-friends__head">
-    <div class="uiv2-release-friends__title-row">
-      <h2 class="uiv2-release-friends__title">Друзья</h2>
-      {#if friends.length > 0}
-        <span class="uiv2-release-friends__count">
-          {friends.length} {friendWord(friends.length)}
-        </span>
+  {#if !hideHeaderTitle || !idle}
+    <header class="uiv2-release-friends__head">
+      {#if !hideHeaderTitle}
+        <div class="uiv2-release-friends__title-row">
+          <h2 class="uiv2-release-friends__title">Друзья</h2>
+          {#if friends.length > 0}
+            <span class="uiv2-release-friends__count">
+              {friends.length} {friendWord(friends.length)}
+            </span>
+          {/if}
+        </div>
       {/if}
-    </div>
 
-    <div class="uiv2-release-friends__toolbar">
+      {#if !idle}
+        <div class="uiv2-release-friends__toolbar">
       <div class="uiv2-release-friends__sort">
         <span class="uiv2-release-friends__sort-label">Сортировать по</span>
         <div class="uiv2-release-friends__btns" role="group" aria-label="Сортировать по">
@@ -270,10 +280,25 @@
           {@html iconTags(16)}
         </button>
       </div>
-    </div>
-  </header>
+        </div>
+      {/if}
+    </header>
+  {/if}
 
-  {#if showStats}
+  {#if idle}
+    <div class="uiv2-release-friends__idle">
+      <button
+        type="button"
+        class="uiv2-release-friends__load-btn"
+        onclick={() => onLoadRequest?.()}
+      >
+        Загрузить список
+      </button>
+      <span class="uiv2-release-friends__idle-hint">
+        Проверим списки друзей для этого тайтла по нажатию
+      </span>
+    </div>
+  {:else if showStats}
     <div class="uiv2-release-friends__stats">
       <div
         class="uiv2-release-friends__bar"
@@ -300,7 +325,7 @@
     </div>
   {/if}
 
-  {#if shownFriends.length > 0 || scanning}
+  {#if !idle && (shownFriends.length > 0 || scanning)}
     <ul
       class="uiv2-release-friends__list"
       class:uiv2-release-friends__list--grid={displayedLayout === 'grid'}
@@ -392,7 +417,7 @@
         </li>
       {/each}
     </ul>
-  {:else}
+  {:else if !idle}
     <p class="uiv2-release-friends__hint">Ваши друзья еще не смотрели это тайтл</p>
   {/if}
 </section>
@@ -431,6 +456,43 @@
     font-weight: 600;
     color: var(--uikit-v2-muted);
     font-variant-numeric: tabular-nums;
+  }
+
+  .uiv2-release-friends__idle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 0.9rem;
+  }
+
+  .uiv2-release-friends__load-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 0.95rem;
+    border: 0;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent);
+    color: var(--uikit-v2-text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .uiv2-release-friends__load-btn:hover {
+    background: color-mix(in srgb, var(--uikit-v2-accent) 20%, transparent);
+    color: var(--uikit-v2-accent);
+  }
+
+  .uiv2-release-friends__load-btn:active {
+    background: color-mix(in srgb, var(--uikit-v2-accent) 28%, transparent);
+  }
+
+  .uiv2-release-friends__idle-hint {
+    font-size: 0.84rem;
+    color: var(--uikit-v2-muted);
   }
 
   .uiv2-release-friends__scan {

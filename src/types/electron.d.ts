@@ -162,6 +162,7 @@ declare global {
       /** JSON с Anixart CDN (Lottie-бейджи) через main — без fetch(anix-cdn://) */
       fetchCdnJson?: (url: string) => Promise<unknown | null>;
       fetchRemoteImage?: (url: string) => Promise<{ mimeType: string; data: Uint8Array } | null>;
+      resolveVideoThumbnail?: (url: string) => Promise<string | null>;
       downloadEpisodes?: (payload: {
         title?: string;
         items: Array<{
@@ -490,11 +491,6 @@ declare global {
       sendLobbyWaitingOverlayToPlayer?: (payload: LobbyWaitingOverlayPayload | null) => void;
       // Discord Rich Presence
       discordUpdate?: (data: DiscordUpdatePayload) => void;
-      // Theme editor
-      openThemeEditor?: (opts: { themeId?: string; isNew?: boolean }) => Promise<void>;
-      themeEditorSaved?: (themeId: string) => void;
-      themeEditorLiveUpdate?: (vars: Record<string, string>) => void;
-      themeEditorDeleted?: (themeId: string) => void;
       // Upscale Preview Tool
       openUpscaleTool?: () => Promise<void>;
       saveToolScreenshot?: (dataUrl: string, filename: string) => Promise<void>;

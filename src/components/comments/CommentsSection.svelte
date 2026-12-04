@@ -86,6 +86,7 @@
 
   const targetId = $derived(collectionId ?? releaseId);
   const source = $derived<'release' | 'collection'>(collectionId != null ? 'collection' : 'release');
+  const composerAppearance = $derived(source === 'release' ? 'release' : 'default');
   const api = () => (collectionId != null ? window.anixApi?.comments?.collection : window.anixApi?.comments?.release);
 
   let nodes = $state<UiV2CommentNode[]>([]);
@@ -362,7 +363,7 @@
 
   {#if useInlineComposer}
     <div class="anix-comments__composer uiv2-comments-composer" id="comments-composer">
-      <UiV2CommentComposer busy={submitting} requireLogin={true} onSubmit={handleSubmitTop} />
+      <UiV2CommentComposer appearance={composerAppearance} busy={submitting} requireLogin={true} onSubmit={handleSubmitTop} />
     </div>
   {/if}
 
@@ -371,6 +372,7 @@
   {:else}
     <UiV2CommentThread
       nodes={visibleNodes}
+      {composerAppearance}
       {selfProfileId}
       enableInlineReply={useInlineReply}
       reactionsSource={source}
@@ -422,6 +424,7 @@
     {#if showComposer && targetId}
       <div class="anix-comments__dock uiv2-comments-composer" id={composerDomId}>
         <UiV2CommentComposer
+          appearance={composerAppearance}
           busy={submitting}
           replyToLogin={dockReplyLogin}
           requireLogin={true}

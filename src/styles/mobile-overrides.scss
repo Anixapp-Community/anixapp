@@ -903,16 +903,16 @@ html.mobile-mode :is(.m-fullscreen--profile, .view-profile-comments, .view-profi
 }
 
 // ── Связанные релизы, как в Anixart: компактные строки (постер 48×71, название, «год • оценка ★ тип»),
-//    у текущего — «Вы здесь» за вертикальной чертой; без desktop-«рельсы» и подсветки ──
+//    у текущего — «Вы здесь» за вертикальной чертой ──
 html.mobile-mode {
-  .release-page__related .release-page__section-bg { display: none !important; }
-  .release-page__related-list { display: flex !important; flex-direction: column; gap: 22px !important; padding: var(--m-space-2) 0 var(--m-space-3); }
+  .release-page__related-list { gap: var(--m-space-2); padding: var(--m-space-2); background: var(--m-surface-chip); }
   .release-page__related-row { padding: 0 !important; margin: 0 !important; background: none !important; }
-  .release-page__related .release-page__block-link { font: 500 15px var(--m-font) !important; color: var(--m-primary) !important; }
+  .release-page__related-more { padding-inline: var(--m-space-2); }
 
   .m-related {
-    appearance: none; border: 0; background: none; color: inherit; font: inherit; padding: 0;
+    appearance: none; border: 0; border-radius: var(--m-radius-lg); background: none; color: inherit; font: inherit; padding: var(--m-space-2);
     display: flex; align-items: center; gap: var(--m-space-4); width: 100%; text-align: left;
+    &--current { background: color-mix(in srgb, var(--m-primary) 13%, transparent); }
     &:active:not(&--current) { opacity: 0.7; }
     &__poster {
       flex: none; width: 48px; height: 71px; border-radius: 6px; overflow: hidden; background: var(--m-surface-chip);
@@ -946,7 +946,7 @@ html.mobile-mode {
   }
   .view-related .view-header__title { margin: 0 !important; font: 600 20px/1.2 var(--m-font) !important; color: var(--m-text) !important; }
   .view-related .view-header__subtitle { display: none !important; }
-  .related__content, .related__list { padding: 0 !important; margin: 0 !important; gap: 0 !important; }
+  .view-related .related__content, .related__list { padding: 0 !important; margin: 0 !important; gap: 0 !important; }
   .related__list { padding-top: 34px !important; }
   .related__row { position: relative; z-index: 0; padding: 0 var(--m-gutter) !important; margin: 0 !important; background: none !important; }
 

@@ -1714,7 +1714,7 @@
   }
 
   &:active:not(:disabled) {
-    transform: scale(0.96);
+    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 18%, var(--uiv2-chrome-bg));
   }
 
   &:focus-visible {
@@ -1791,7 +1791,7 @@
 .uiv2-pill-bar__pill {
   min-width: 0;
   flex: 0 1 auto;
-  max-width: min(16rem, 70vw);
+  max-width: 100%;
   height: 2.15rem;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1802,14 +1802,24 @@
   display: flex;
   align-items: center;
   scrollbar-width: none;
-  transition: max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-
-  .uiv2-pill-bar--arrows & {
-    max-width: min(13.5rem, 52vw);
-  }
 
   &::-webkit-scrollbar {
     display: none;
+  }
+
+  &--fade-left {
+    mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 100%);
+  }
+
+  &--fade-right {
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+
+  &--fade-left.uiv2-pill-bar__pill--fade-right {
+    mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
   }
 }
 
@@ -3085,17 +3095,49 @@
   z-index: 12060;
   width: max-content;
   max-width: min(22rem, calc(100vw - 24px));
-  padding: 0.48rem 0.72rem;
-  border-radius: 8px;
+  padding: 0.42rem 0.72rem;
+  border-radius: 10px;
   border: 0;
-  // Как панель статуса релиза (%release-light-panel): на тёмной теме не сливается со страницей
-  background: color-mix(in srgb, var(--uikit-v2-elevated) 88%, var(--uikit-v2-text) 9%);
-  box-shadow:
-    0 1px 0 color-mix(in srgb, var(--uikit-v2-text) 10%, transparent) inset,
-    0 0 0 0.5px color-mix(in srgb, var(--uikit-v2-text) 10%, transparent),
-    0 12px 32px color-mix(in srgb, #000 40%, transparent);
-  color: var(--uiv2-tooltip-fg, var(--uikit-v2-text));
+  background: var(--uiv2-popup-bg);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34);
+  color: var(--uiv2-fg-strong, var(--uikit-v2-text));
   pointer-events: none;
+  transform-origin: 50% 50%;
+
+  &[data-placement='bottom'] {
+    transform-origin: 50% 0%;
+  }
+
+  &[data-placement='top'] {
+    transform-origin: 50% 100%;
+  }
+
+  &[data-placement='right'] {
+    transform-origin: 0% 50%;
+  }
+
+  &[data-placement='left'] {
+    transform-origin: 100% 50%;
+  }
+}
+
+:root[data-theme-mode='light'] .uiv2-tooltip {
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.uiv2-tooltip--body {
+  opacity: 0;
+  transform: scale(0.86);
+  transition:
+    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &.uiv2-tooltip--visible {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .uiv2-tooltip--interactive {
@@ -3104,6 +3146,8 @@
 
 .uiv2-tooltip--danger {
   background: #e53935;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: #fff;
   box-shadow: 0 6px 18px rgba(229, 57, 53, 0.35);
 }
@@ -3148,15 +3192,17 @@
 }
 
 .uiv2-tooltip--rich {
-  padding: 0.55rem 0.72rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
   min-width: 9rem;
 }
 
 .uiv2-tooltip__text {
   display: block;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.42;
+  font-size: 0.78rem;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  line-height: 1.38;
 }
 
 .uiv2-tooltip__content {
@@ -3221,7 +3267,7 @@
     height: 1.1rem;
     padding: 0 0.4rem;
     border-radius: 999px;
-    background: #ef4444;
+    background: var(--color-accent);
     color: #fff;
     font-size: 0.6rem;
     font-weight: 800;
@@ -4616,18 +4662,22 @@
   position: fixed;
   display: flex;
   flex-direction: column;
-  min-width: 13.5rem;
-  max-width: min(20rem, calc(100vw - 16px));
-  max-height: min(32rem, calc(100vh - 16px));
+  min-width: 11.75rem;
+  max-width: min(19rem, calc(100vw - 16px));
+  max-height: min(30rem, calc(100vh - 16px));
   pointer-events: auto;
   overflow: visible;
-  border-radius: 16px;
-  padding: 0.35rem 0;
+  border-radius: 13px;
+  padding: 0.25rem 0;
   background: var(--uiv2-popup-bg);
   border: 0;
   box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.35);
   color: var(--uiv2-popup-fg);
+
+  &--has-header {
+    padding-top: 0;
+  }
 
   /* Невидимый мост к кнопке-триггеру — курсор не «теряется» в зазоре */
   &:not(.uiv2-popup-menu__panel--sub)::before {
@@ -4736,14 +4786,14 @@
 .uiv2-popup-menu__header-title {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
+  display: block;
   min-width: 0;
+  padding-right: 0.25rem;
   font-size: 0.9375rem;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--uiv2-popup-fg);
-  line-height: 1.25;
+  line-height: 2.15rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4827,10 +4877,52 @@
 }
 
 .uiv2-popup-menu__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.05rem;
   list-style: none;
+
+  &--reorderable {
+    user-select: none;
+
+    .uiv2-popup-menu__item {
+      cursor: grab;
+      padding-left: 0.4rem;
+    }
+
+    &:hover .uiv2-popup-menu__grip {
+      opacity: 0.62;
+    }
+  }
+
+  &--dragging {
+    z-index: 6;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, var(--uiv2-popup-bg));
+    box-shadow: 0 8px 24px color-mix(in srgb, #000 32%, transparent);
+
+    .uiv2-popup-menu__item {
+      cursor: grabbing;
+      background: transparent;
+    }
+
+    .uiv2-popup-menu__grip {
+      opacity: 0.9;
+    }
+  }
+}
+
+.uiv2-popup-menu__grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.85rem;
+  flex-shrink: 0;
+  margin-right: -0.25rem;
+  color: var(--uiv2-popup-fg-muted);
+  opacity: 0.28;
+  transition: opacity 0.14s ease;
 }
 
 .uiv2-popup-menu__scroll {
@@ -4843,7 +4935,7 @@
 
 .uiv2-popup-menu__list {
   margin: 0;
-  padding: 0.2rem 0.35rem;
+  padding: 0.1rem 0.28rem;
   list-style: none;
 }
 
@@ -4906,18 +4998,18 @@
 .uiv2-popup-menu__item {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.55rem;
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 2.5rem;
-  padding: 0.45rem 0.65rem 0.45rem 0.6rem;
+  min-height: 2.05rem;
+  padding: 0.34rem 0.55rem 0.34rem 0.5rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--uiv2-popup-fg-muted);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: 0.835rem;
   font-weight: 450;
   letter-spacing: -0.01em;
   text-align: left;
@@ -4958,20 +5050,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.15rem;
+  height: 1.15rem;
   flex-shrink: 0;
   color: inherit;
   opacity: 1;
 
   svg {
     display: block;
+    width: 17px;
+    height: 17px;
     stroke-width: 1.75;
   }
 
   img {
-    width: 1.35rem;
-    height: 1.35rem;
+    width: 1.15rem;
+    height: 1.15rem;
     border-radius: 50%;
     object-fit: cover;
   }
@@ -5352,12 +5446,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.85rem;
+  height: 1.85rem;
   flex-shrink: 0;
-  margin-right: 0.15rem;
+  margin-right: 0.1rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: color-mix(in srgb, var(--uiv2-popup-fg) 42%, transparent);
   cursor: pointer;
@@ -5655,7 +5749,7 @@
 
 .uiv2-popup-menu__panel--sub {
   z-index: 1;
-  min-width: 11.5rem;
+  min-width: 10.5rem;
   overflow: visible;
   transform-origin: left center;
 
@@ -5679,9 +5773,9 @@
   }
 
   &.uiv2-popup-menu__panel--sub-wide {
-    width: min(22rem, calc(100vw - 16px));
-    min-width: 14rem;
-    max-width: min(22rem, calc(100vw - 16px));
+    width: min(16.5rem, calc(100vw - 16px));
+    min-width: 12.5rem;
+    max-width: min(16.5rem, calc(100vw - 16px));
   }
 
   &.uiv2-popup-menu__panel--sub-eq {
@@ -5696,7 +5790,7 @@
   }
 
   &:has(.uiv2-reactions) {
-    overflow: hidden;
+    overflow: visible;
     padding: 0.35rem 0;
   }
 }
@@ -6009,6 +6103,340 @@ body.uiv2-scroll-dragging * {
 .uiv2-scroll-area__v-thumb--release,
 .uiv2-scroll-area__h-thumb--release {
   animation: uiv2-scroll-thumb-release 0.35s ease forwards;
+}
+
+// ── Сегментный Jog-Wheel скроллбар (UIKit V2) ──
+.uiv2-scroll-area--v-jog > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog {
+  top: 50% !important;
+  bottom: auto !important;
+  right: 6px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 4px 0 4px 18px !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none !important;
+  transform: translateY(-50%) scale(0.92);
+  transition:
+    opacity 0.26s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+// В левых выдвижных панелях (Уведомления, Настройки, Расписание, Профиль) — выносим скролл за правую границу панели
+// Точки идут справа от колеса, а ручка ресайза слева остаётся полностью свободной для перетаскивания
+.uiv2-scroll-area__v-track--drawer-outside {
+  right: -42px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.uiv2-scroll-area__v-track--visible {
+    transition-delay: 0.07s !important;
+  }
+}
+
+// В выпадающих меню и поповерах (UiV2PopupMenu, выбор озвучки, оценки) — скролл с внешней стороны
+.uiv2-scroll-area__v-track--popup-outside {
+  right: -40px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+}
+
+.uiv2-scroll-area__v-track--popup-outside-left {
+  left: -40px !important;
+  right: auto !important;
+  z-index: 6 !important;
+  padding: 4px 2px 4px 18px !important;
+}
+
+.uiv2-scroll-area--v-jog.uiv2-scroll-area--v-visible > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog.uiv2-scroll-area__v-track--visible {
+  opacity: 0.86;
+  transform: translateY(-50%) scale(1);
+
+  .uiv2-scroll-jog__wheel,
+  .uiv2-scroll-jog__dot {
+    pointer-events: auto;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.uiv2-scroll-area--v-jog.uiv2-scroll-area--dragging > .uiv2-scroll-area__v-track,
+.uiv2-scroll-area__v-track--jog.uiv2-scroll-area__v-track--dragging {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+
+  .uiv2-scroll-jog__wheel,
+  .uiv2-scroll-jog__dot {
+    pointer-events: auto;
+  }
+}
+
+.uiv2-scroll-jog {
+  --jog-shift: 0px;
+  --jog-intensity: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  min-height: 84px;
+  user-select: none;
+  transform: translateY(var(--jog-shift));
+  transition: transform 0.38s cubic-bezier(0.22, 1.4, 0.36, 1);
+
+  &--dragging {
+    transition: none;
+
+    .uiv2-scroll-jog__wheel {
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--uikit-v2-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.uiv2-scroll-jog__dots-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.uiv2-scroll-jog__dot {
+  --dot-active: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 10px;
+  margin-left: -6px;
+  margin-top: -5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: none;
+  will-change: transform;
+
+  &::before {
+    content: '';
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(64% + var(--dot-active) * 36%),
+      transparent
+    );
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(0, 0, 0, 0.32);
+    transform: scale(calc(1 + var(--dot-active) * 0.25));
+    transition:
+      background-color 0.14s ease,
+      transform 0.14s ease;
+  }
+
+  &:hover::before,
+  &:focus-visible::before {
+    background: #fff;
+    transform: scale(1.42);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+@keyframes uiv2-scroll-jog-dot-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.uiv2-scroll-jog__dot--new {
+  animation: uiv2-scroll-jog-dot-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.uiv2-scroll-jog--dragging .uiv2-scroll-jog__dot::before {
+  background: color-mix(
+    in srgb,
+    var(--uikit-v2-accent, #5ea2ff) calc(var(--dot-active) * var(--jog-intensity) * 85%),
+    color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(40% + var(--dot-active) * 56%),
+      transparent
+    )
+  );
+}
+
+.uiv2-scroll-jog__wheel {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 2;
+  width: 13px;
+  height: 92px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text, #fff) 16%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.34) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.34) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 28%, transparent);
+  }
+}
+
+.uiv2-scroll-jog__tick {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: top, transform, opacity;
+}
+
+// ── Горизонтальное Jog-Wheel колёсико над каруселью (в линии заголовка по центру) ──
+.uiv2-carousel-jog {
+  --jog-shift-x: 0px;
+  --jog-intensity: 0;
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px 14px;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(4px) scale(0.94);
+  transition:
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1.35, 0.36, 1);
+
+  &--visible {
+    opacity: 0.94;
+    pointer-events: auto;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .uiv2-carousel-jog__wheel {
+      pointer-events: auto;
+    }
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+
+  &--dragging {
+    opacity: 1;
+    transition: opacity 0.16s ease;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .uiv2-carousel-jog__wheel {
+      pointer-events: auto;
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--uikit-v2-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.uiv2-carousel-jog__wheel {
+  position: relative;
+  width: 92px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text, #fff) 18%, transparent);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.36) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.36) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 30%, transparent);
+  }
+}
+
+.uiv2-carousel-jog__tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: left, transform, opacity;
 }
 
 // Carousel: horizontal custom scroll on nested viewport
@@ -6756,11 +7184,15 @@ button.uiv2-air-cal__day {
   display: flex;
   gap: 0.85rem;
   overflow-x: auto;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: none;
   scroll-behavior: auto;
   scrollbar-width: none;
   padding: 0.15rem 0.1rem 0.35rem;
   -webkit-overflow-scrolling: touch;
+
+  @media (pointer: coarse) {
+    scroll-snap-type: x proximity;
+  }
 
   &::-webkit-scrollbar {
     display: none;
@@ -9191,6 +9623,222 @@ button.uiv2-air-cal__day {
   overflow: hidden;
   overscroll-behavior: contain;
   container-type: size;
+
+  &--desktop {
+    padding: 68px 28px 24px;
+
+    .uiv2-media-lightbox__backdrop {
+      background: rgba(8, 8, 10, 0.84);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .uiv2-media-lightbox__stage {
+      overflow: visible;
+      border-radius: 0;
+    }
+
+    .uiv2-media-lightbox__stage img,
+    .uiv2-media-lightbox__stage canvas {
+      border-radius: 14px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.16s ease;
+      will-change: transform;
+    }
+
+    .uiv2-media-lightbox__a4k {
+      top: 62px;
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+    }
+  }
+
+  &__caption {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    z-index: 4;
+    width: min(76vw, 620px);
+    max-height: min(26vh, 196px);
+    padding: 0.72rem 1rem;
+    border-radius: 16px;
+    background: color-mix(in srgb, $color-surface 88%, #0a0a0c);
+    backdrop-filter: blur(20px) saturate(1.15);
+    -webkit-backdrop-filter: blur(20px) saturate(1.15);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+    color: var(--color-text, rgba(255, 255, 255, 0.92));
+    font-size: 0.86rem;
+    line-height: 1.45;
+    text-align: left;
+    overflow-y: auto;
+    scrollbar-width: none;
+    transform: translate(-50%, 0);
+    transition:
+      opacity 0.18s ease,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+
+    &::-webkit-scrollbar {
+      width: 0;
+      display: none;
+    }
+
+    &--above-strip {
+      transform: translate(-50%, -62px);
+    }
+
+    &--hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  &__caption-headline {
+    margin: 0 0 0.32rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.32;
+    color: var(--color-text, #fff);
+  }
+
+  &__caption-body {
+    color: color-mix(in srgb, var(--color-text, #fff) 86%, transparent);
+
+    .uiv2-article-blocks {
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+
+    p,
+    h1,
+    h2,
+    h3,
+    h4,
+    blockquote,
+    ul,
+    ol {
+      margin: 0;
+    }
+  }
+
+  &__caption-text {
+    margin: 0;
+    white-space: pre-line;
+    color: color-mix(in srgb, var(--color-text, #fff) 86%, transparent);
+  }
+
+  &__caption-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+  }
+
+  &__caption-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.52rem;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--color-text, #fff) 9%, transparent);
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.68));
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  &__filmstrip {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(82vw, 720px);
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: color-mix(in srgb, $color-surface 82%, #0a0a0c);
+    backdrop-filter: blur(18px) saturate(1.15);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+    overflow-x: auto;
+    scrollbar-width: none;
+    opacity: 0;
+    transform: translate(-50%, 10px);
+    pointer-events: none;
+    transition:
+      opacity 0.2s ease,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &--visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+  }
+
+  &__thumb {
+    position: relative;
+    flex: 0 0 auto;
+    width: 58px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+    opacity: 0.48;
+    cursor: pointer;
+    transition: opacity 0.16s ease, box-shadow 0.16s ease;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    &:hover {
+      opacity: 0.85;
+    }
+
+    &--active {
+      opacity: 1;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+    }
+  }
+
+  &__thumb-video {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: 0.8rem;
+    color: #fff;
+  }
+
+  &--zoomed {
+    .uiv2-media-lightbox__stage img,
+    .uiv2-media-lightbox__stage canvas {
+      border-radius: 0;
+      cursor: grab;
+    }
+  }
+
+  &--panning {
+    .uiv2-media-lightbox__stage img,
+    .uiv2-media-lightbox__stage canvas {
+      cursor: grabbing;
+      transition: none;
+    }
+  }
 }
 
 .uiv2-media-lightbox__backdrop {
@@ -9389,13 +10037,13 @@ button.uiv2-air-cal__day {
 
 .uiv2-media-lightbox__upscale {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  margin: auto;
   display: block;
   /* размер задаёт JS (пропорции буфера) — max-* здесь сплющивают canvas */
   max-width: none;
   max-height: none;
+  transform-origin: center center;
   background: #000;
   border-radius: 12px;
   opacity: 0;
@@ -11287,6 +11935,149 @@ $uiv2-comment-thread: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
   }
 }
 
+.uiv2-comment-composer--release {
+  --composer-surface: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  gap: 0.35rem;
+
+  .uiv2-comment-composer__field {
+    gap: 3px;
+  }
+
+  .uiv2-comment-composer__label {
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: 0.8rem 0.4rem;
+    overflow-wrap: anywhere;
+  }
+
+  .uiv2-comment-composer__cancel {
+    padding: 0.35rem 0.5rem;
+    border-radius: 8px;
+
+    &:hover {
+      background: var(--uiv2-hover-bg);
+    }
+  }
+
+  .uiv2-comment-composer__textarea {
+    --composer-input-padding: 0.9rem;
+
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: calc(1lh + 2 * var(--composer-input-padding));
+    max-height: calc(5lh + 2 * var(--composer-input-padding));
+    padding: var(--composer-input-padding) 1rem;
+    border: 0;
+    border-radius: 18px 18px 5px 5px;
+    outline: none;
+    background: var(--composer-surface);
+    color: var(--uikit-v2-text, #{$color-text});
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    field-sizing: content;
+    resize: none;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    &::placeholder {
+      color: var(--uikit-v2-muted, #{$color-text-muted});
+      opacity: 1;
+    }
+  }
+
+  .uiv2-comment-composer__footer {
+    position: relative;
+    flex-wrap: wrap;
+    padding: 0.35rem 0.45rem;
+    border-radius: 5px 5px 18px 18px;
+    background: var(--composer-surface);
+  }
+
+  .uiv2-comment-composer__tools {
+    gap: 2px;
+  }
+
+  .uiv2-comment-composer__rules {
+    position: static;
+  }
+
+  .uiv2-comment-composer__rules-panel {
+    box-sizing: border-box;
+    width: min(22rem, 100%);
+  }
+
+  .uiv2-comment-composer__tool-btn,
+  .uiv2-comment-composer__send {
+    box-sizing: border-box;
+    height: 30px;
+    min-height: 30px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--shell-icon, var(--uiv2-ghost-fg));
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 0.8rem;
+    font-weight: 550;
+    box-shadow: none;
+    backdrop-filter: none;
+    transition: background 0.16s ease, color 0.16s ease;
+
+    &:hover:not(:disabled) {
+      background: var(--uiv2-hover-bg);
+      color: var(--shell-icon-hover, var(--uiv2-chrome-fg-hover));
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: 1px solid currentColor;
+      outline-offset: -2px;
+    }
+
+    &:active:not(:disabled) {
+      background: var(--uiv2-hover-bg);
+      transform: none;
+    }
+  }
+
+  .uiv2-comment-composer__tool-btn {
+    &[aria-pressed="true"] {
+      color: var(--shell-icon-active, var(--uikit-v2-text));
+    }
+  }
+
+  .uiv2-comment-composer__send {
+    margin-left: auto;
+    color: var(--shell-icon-active, var(--uikit-v2-text));
+
+    .uiv2-btn__trailing {
+      flex-basis: var(--uiv2-btn-icon);
+      margin: 0;
+      opacity: 1;
+
+      &,
+      svg {
+        width: var(--uiv2-btn-icon);
+        height: var(--uiv2-btn-icon);
+      }
+    }
+
+    &:disabled {
+      background: transparent;
+      color: var(--shell-icon, var(--uiv2-ghost-fg));
+      opacity: 0.45;
+    }
+  }
+
+  .uiv2-comment-composer__error {
+    margin: 0.1rem 0.8rem 0;
+    color: var(--uikit-v2-danger, #{$color-error});
+    font-size: 0.75rem;
+  }
+}
+
 /* ——— V2 feed person tile (feed strip + search) ——— */
 .uiv2-feed-person__name.feed-subs__name {
   display: flex;
@@ -12605,7 +13396,7 @@ $uiv2-comment-thread: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
 }
 
 .notif-style-live__card {
-  --nsl-accent: #e35454;
+  --nsl-accent: var(--color-accent);
   --nsl-tint: #222226;
   --nsl-scrim: #1c1c1e;
   position: relative;

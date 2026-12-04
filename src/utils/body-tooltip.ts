@@ -10,13 +10,14 @@ let tipEl: HTMLElement | null = null;
 let textEl: HTMLElement | null = null;
 let activeEl: HTMLElement | null = null;
 let savedTitle: string | null = null;
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let listenersBound = false;
 
 function ensureTip(): HTMLElement {
   if (tipEl && textEl && document.body.contains(tipEl)) return tipEl;
 
   const tip = document.createElement('div');
-  tip.className = 'uiv2-tooltip';
+  tip.className = 'uiv2-tooltip uiv2-tooltip--body';
   tip.setAttribute('role', 'tooltip');
   tip.setAttribute('aria-hidden', 'true');
   tip.style.display = 'none';
@@ -50,18 +51,36 @@ function layout(anchor: DOMRect): void {
 }
 
 function show(text: string, anchor: DOMRect): void {
+  if (hideTimer !== null) {
+    clearTimeout(hideTimer);
+    hideTimer = null;
+  }
   const tip = ensureTip();
   if (textEl) textEl.textContent = text;
   tip.style.display = '';
   tip.setAttribute('aria-hidden', 'false');
   layout(anchor);
+  // Trigger CSS scale-in on next frame
+  requestAnimationFrame(() => {
+    if (tipEl === tip && activeEl) {
+      tip.classList.add('uiv2-tooltip--visible');
+    }
+  });
 }
 
 function hide(): void {
   if (!tipEl) return;
-  tipEl.style.display = 'none';
-  tipEl.setAttribute('aria-hidden', 'true');
-  if (textEl) textEl.textContent = '';
+  const tip = tipEl;
+  tip.classList.remove('uiv2-tooltip--visible');
+  tip.setAttribute('aria-hidden', 'true');
+  if (hideTimer !== null) clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    hideTimer = null;
+    if (!tip.classList.contains('uiv2-tooltip--visible')) {
+      tip.style.display = 'none';
+      if (textEl) textEl.textContent = '';
+    }
+  }, 150);
 }
 
 function shouldSkip(el: Element): boolean {

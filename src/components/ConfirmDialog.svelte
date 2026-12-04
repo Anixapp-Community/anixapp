@@ -8,10 +8,21 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       resolveConfirm(false);
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       resolveConfirm(true);
     }
+  }
+  function focusOnOpen(button: HTMLButtonElement) {
+    const previous = document.activeElement;
+    button.focus();
+    return {
+      destroy() {
+        if (document.activeElement === button && previous instanceof HTMLElement && previous.isConnected) {
+          previous.focus();
+        }
+      },
+    };
   }
 </script>
 
@@ -23,6 +34,7 @@
     <div
       class="confirm-dialog uikit-v2"
       role="alertdialog"
+      tabindex="-1"
       aria-modal="true"
       aria-labelledby="confirm-title"
       aria-describedby="confirm-message"
@@ -40,7 +52,7 @@
           type="button"
           class="confirm-dialog__btn confirm-dialog__btn--primary"
           class:confirm-dialog__btn--danger={state.danger}
-          autofocus
+          use:focusOnOpen
           onclick={() => resolveConfirm(true)}
         >{state.confirmLabel ?? 'ОК'}</button>
       </div>

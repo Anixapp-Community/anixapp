@@ -483,6 +483,182 @@ async function fetchRemoteImage(url) {
   };
 }
 
+const VIDEO_THUMB_CACHE = new Map();
+const VIDEO_THUMB_TTL_OK_MS = 30 * 60 * 1000;
+const VIDEO_THUMB_TTL_MISS_MS = 5 * 60 * 1000;
+const VIDEO_THUMB_CACHE_MAX = 300;
+
+function decodeHtmlUrl(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw.trim()
+    .replace(/\\u0026/gi, '&')
+    .replace(/\\&/g, '&')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"');
+  if (s.startsWith('//')) s = `https:${s}`;
+  else if (s.startsWith('http://')) s = `https://${s.slice(7)}`;
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
+function extractThumbFromHtml(html) {
+  if (!html || typeof html !== 'string') return '';
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /"first_frame_800"\s*:\s*"([^"]+)"/i,
+    /"first_frame_640"\s*:\s*"([^"]+)"/i,
+    /"first_frame_320"\s*:\s*"([^"]+)"/i,
+    /"jpg"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/i,
+    /"poster"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/i,
+    /(https?:\\?\/\\?\/i\.mycdn\.me\\?\/getVideoPreview[^"'\\\s<>]+)/i,
+    /(https?:\\?\/\\?\/sun\d+-\d+\.userapi\.com\\?\/[^"'\\\s<>]+\.(?:jpg|jpeg|webp)[^"'\\\s<>]*)/i,
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m && m[1]) {
+      const url = decodeHtmlUrl(m[1]);
+      if (url && !/blank\.gif|pixel\.gif|placeholder/i.test(url)) return url;
+    }
+  }
+  return '';
+}
+
+async function fetchHtmlForThumb(targetUrl, referer) {
+  const { session } = require('electron');
+  const { assertPublicHttpUrl } = require('./lib/net-guard');
+  const fetcher = typeof session?.defaultSession?.fetch === 'function'
+    ? session.defaultSession.fetch.bind(session.defaultSession)
+    : fetch;
+  const headers = {
+    'User-Agent': BROWSER_UA,
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+    ...(referer ? { Referer: referer } : {}),
+  };
+  let current = await assertPublicHttpUrl(targetUrl);
+  let res = await fetcher(current, { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  for (let hop = 0; res.status >= 300 && res.status < 400 && hop < 4; hop += 1) {
+    const loc = res.headers.get('location');
+    if (!loc) break;
+    current = await assertPublicHttpUrl(new URL(loc, current).href);
+    res = await fetcher(current, { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  }
+  if (!res.ok) return '';
+  return await res.text();
+}
+
+/**
+ * Разрешает свежее превью видео (когда сохранённый в БД Anixart URL вроде i.mycdn.me протух и отдаёт 400/401).
+ * @param {string} videoUrl
+ * @returns {Promise<string | null>}
+ */
+async function resolveVideoThumbnail(videoUrl) {
+  const raw = typeof videoUrl === 'string' ? videoUrl.trim() : '';
+  if (!raw || !/^https?:\/\//i.test(raw)) return null;
+
+  const now = Date.now();
+  const cached = VIDEO_THUMB_CACHE.get(raw);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
+  const remember = (value) => {
+    if (VIDEO_THUMB_CACHE.size >= VIDEO_THUMB_CACHE_MAX) {
+      const firstKey = VIDEO_THUMB_CACHE.keys().next().value;
+      if (firstKey !== undefined) VIDEO_THUMB_CACHE.delete(firstKey);
+    }
+    VIDEO_THUMB_CACHE.set(raw, {
+      value,
+      expiresAt: Date.now() + (value ? VIDEO_THUMB_TTL_OK_MS : VIDEO_THUMB_TTL_MISS_MS),
+    });
+    return value;
+  };
+
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+
+    // YouTube — мгновенно без сети
+    if (host.includes('youtube.com') || host === 'youtu.be') {
+      let id = '';
+      if (host === 'youtu.be') id = u.pathname.replace(/^\//, '').split('/')[0];
+      else if (u.pathname.startsWith('/embed/')) id = u.pathname.split('/')[2] || '';
+      else id = u.searchParams.get('v') || '';
+      if (id && /^[\w-]{6,20}$/.test(id)) {
+        return remember(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
+      }
+    }
+
+    // Rutube — официальное JSON API
+    if (host.includes('rutube.ru')) {
+      const m = u.pathname.match(/\/(?:video|play\/embed)\/([a-f0-9]+)/i);
+      if (m && m[1]) {
+        const { assertPublicHttpUrl } = require('./lib/net-guard');
+        const apiUrl = await assertPublicHttpUrl(`https://rutube.ru/api/video/${m[1]}/?format=json`);
+        const res = await fetch(apiUrl, {
+          headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const thumb = decodeHtmlUrl(json?.thumbnail_url || '');
+          if (thumb) return remember(thumb);
+        }
+      }
+    }
+
+    // VK / VK Video / OK.ru — пробуем embed и страницу видео
+    const candidates = [raw];
+    let referer = `${u.origin}/`;
+
+    if (host.includes('vk.com') || host.includes('vk.ru') || host.includes('vkvideo.ru')) {
+      try {
+        const { getVkVideoMeta } = require('./lib/direct-video-link');
+        const item = await getVkVideoMeta(raw);
+        const imgs = Array.isArray(item?.image) ? item.image : [];
+        if (imgs.length > 0) {
+          const best = [...imgs]
+            .filter((x) => typeof x?.url === 'string' && /^https?:\/\//i.test(x.url))
+            .sort((a, b) => Number(b.width ?? 0) - Number(a.width ?? 0))[0];
+          const fresh = decodeHtmlUrl(best?.url || '');
+          if (fresh) return remember(fresh);
+        }
+      } catch {
+        /* fall back to HTML scraping below */
+      }
+      referer = 'https://vk.com/';
+      const m = raw.match(/video(-?\d+)_(\d+)/i);
+      if (m) {
+        const extUrl = `https://vk.com/video_ext.php?oid=${m[1]}&id=${m[2]}`;
+        if (!candidates.includes(extUrl)) candidates.unshift(extUrl);
+      }
+    } else if (host.includes('ok.ru') || host.includes('odnoklassniki.ru')) {
+      referer = 'https://ok.ru/';
+      const m = u.pathname.match(/\/video(?:embed)?\/(\d+)/i);
+      if (m) {
+        const embUrl = `https://ok.ru/videoembed/${m[1]}`;
+        if (!candidates.includes(embUrl)) candidates.unshift(embUrl);
+      }
+    }
+
+    for (const candidate of candidates) {
+      try {
+        const html = await fetchHtmlForThumb(candidate, referer);
+        const thumb = extractThumbFromHtml(html);
+        if (thumb) return remember(thumb);
+      } catch {
+        /* try next candidate */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  return remember(null);
+}
+
 function registerCdnScheme() {
   protocol.registerSchemesAsPrivileged([
     {
@@ -545,6 +721,7 @@ function setupCdnProtocol(logger) {
         headers: {
           'Content-Type': output.mimeType,
           'Cache-Control': 'private, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
         },
       });
     } catch (err) {
@@ -561,6 +738,7 @@ module.exports = {
   setupCdnProtocol,
   fetchCdnJson,
   fetchRemoteImage,
+  resolveVideoThumbnail,
   isAnixartCdnUrl,
   ANIXART_CDN_HOSTS,
   ANIXART_SITE_ORIGIN,

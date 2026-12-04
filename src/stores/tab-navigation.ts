@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { AGENT_ENABLED } from '../constants/sidebar-nav';
 import { getPath, getSearchParams } from '../router';
 import { rendererLogger } from '../services/logger';
 
@@ -64,7 +65,7 @@ export function resolveTabFromPath(path: string): NavigationContextId | null {
   const pathname = path.split('?')[0] || '/';
   if (pathname === '/' || pathname === '') return 'home';
   if (pathname === '/overview') return 'overview';
-  if (pathname === '/agent') return 'agent';
+  if (AGENT_ENABLED && pathname === '/agent') return 'agent';
   if (pathname === '/fluo' || pathname.startsWith('/fluo/')) return 'fluo';
   if (pathname === '/feed' || pathname.startsWith('/feed/')) return 'feed';
   if (pathname === '/overview/popular' || pathname.startsWith('/overview/popular/')) return 'popular';

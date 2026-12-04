@@ -32,11 +32,13 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   left: 0;
   right: 0;
   z-index: 6;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.55rem 0.55rem 0.55rem 0.5rem;
+  padding: 0 0.75rem;
+  box-sizing: border-box;
   pointer-events: none;
 
   > * {
@@ -371,14 +373,14 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   margin-bottom: 0.35rem;
 }
 
-// ПК: баннер — скруглённая карточка ниже строки «ники · закрыть» (52px), как на телефоне,
-// иначе эти кнопки лежали прямо на картинке
-html:not(.mobile-mode):not(.tv-mode) .profile-panel__inner-slide:first-child .profile-panel__top {
-  padding-top: 3.25rem;
+// ПК: баннер со скруглёнными верхними углами и отступом 56px — только когда сверху есть вкладки/крошки
+html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--multi) .profile-panel__inner-slide:first-child .profile-panel__top {
+  padding-top: 56px;
 
-  // На всю ширину — вровень с шапкой профиля под ним
   .profile-panel__banner {
-    border-radius: 1.5rem 1.5rem 0 0;
+    border-radius: 1rem 1rem 0 0;
+    aspect-ratio: 3.1 / 1;
+    min-height: 128px;
   }
 }
 
@@ -1075,9 +1077,14 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel__inner-slide:first-child .pr
   position: sticky;
   top: 0;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  min-height: 56px;
   margin: 0;
-  /* справа место под крестик хрома панели */
-  padding: 0.55rem 3.1rem 0.55rem 0.5rem;
+  /* справа место под крестик хрома панели (выровнено по единой 56px оси) */
+  padding: 0 3.5rem 0 0.75rem;
+  box-sizing: border-box;
   background: transparent;
   pointer-events: none;
 
@@ -2444,7 +2451,7 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel__inner-slide:first-child .pr
 .profile-panel__inner-slide:not(:first-child) .page__scroll > * {
   box-sizing: border-box;
   width: 100%;
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin-inline: auto;
 }
 

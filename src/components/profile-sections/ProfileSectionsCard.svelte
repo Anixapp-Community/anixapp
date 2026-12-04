@@ -19,7 +19,7 @@
   import { fmtDate } from '../../views/Profile/_utils';
   import { mapCollectionCard } from '../../utils/collection';
   import { mapOverviewCommentWeek, type OverviewCommentWeekItem } from '../../utils/overview';
-  import { resolveJacksonEntity } from '../../utils/jackson-refs';
+  import { resolveJacksonEntity, resolveJacksonRefsByKey } from '../../utils/jackson-refs';
   import ProfileStatsSection from '../../views/Profile/v2/components/ProfileStatsSection.svelte';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
@@ -31,7 +31,7 @@
   import ProfileListModal from './ProfileListModal.svelte';
   import ProfileComments from '../../views/ProfileComments.svelte';
   import ProfileVideos from '../../views/ProfileVideos.svelte';
-  import { normalizeVideo } from '../../views/Release/_videoUtils';
+  import { normalizeVideo, type ReleaseVideoItem } from '../../views/Release/_videoUtils';
   import VideoList from '../video/VideoList.svelte';
   import { iconArrowRight, iconGripVertical, iconPalette, iconPin, iconSettings, iconStar } from '../icons';
   import type { ApiBadge } from '../../types/api';
@@ -103,7 +103,54 @@
       .filter((c): c is OverviewCommentWeekItem => !!c),
   );
   // Поле API — release_videos_preview (во множественном числе); старое имя оставлено на всякий случай
-  const videos = $derived(objects(profile.release_videos_preview ?? profile.release_video_preview).map(normalizeVideo));
+  // Внутри видео поле `release` может быть числовой ссылкой Jackson @id или отсутствовать в компактном превью —
+  // разворачиваем по дереву профиля и при открытии вкладки «Видео» догружаем полные метаданные (релиз и т.д.).
+  const previewVideos = $derived(
+    objects(profile.release_videos_preview ?? profile.release_video_preview).map((v) => {
+      const rel = v.release != null && typeof v.release !== 'object'
+        ? resolveJacksonEntity(v.release, profile)
+        : v.release;
+      return normalizeVideo(rel && rel !== v.release ? { ...v, release: rel } : v);
+    }),
+  );
+  let enrichedVideoMap = $state<Map<number, ReleaseVideoItem>>(new Map());
+  let enrichedForProfileId = 0;
+
+  $effect(() => {
+    const pid = profileId;
+    if (pid !== enrichedForProfileId) {
+      enrichedVideoMap = new Map();
+      enrichedForProfileId = 0;
+    }
+    if (current !== 4 || !pid || enrichedForProfileId === pid) return;
+    if (!previewVideos.length || !previewVideos.some((v) => !v.release)) return;
+    if (!window.anixApi?.profile?.getFavoriteVideos) return;
+    enrichedForProfileId = pid;
+    void window.anixApi.profile.getFavoriteVideos(pid, 0).then((raw) => {
+      if (profileId !== pid) return;
+      const data = resolveJacksonRefsByKey(
+        raw as { content?: Record<string, unknown>[] },
+        ['release', 'profile', 'category', 'hosting'],
+      );
+      const list = (data?.content ?? []).map(normalizeVideo);
+      if (!list.length) return;
+      const next = new Map<number, ReleaseVideoItem>();
+      for (const item of list) next.set(item.id, item);
+      enrichedVideoMap = next;
+    }).catch(() => {});
+  });
+
+  const videos = $derived(
+    previewVideos.map((v) => {
+      const full = enrichedVideoMap.get(v.id);
+      if (!full) return v;
+      return {
+        ...v,
+        release: v.release ?? full.release,
+        isFavorite: v.isFavorite || full.isFavorite,
+      };
+    }),
+  );
   const previewBadges = $derived(objects(profile.badges_preview) as unknown as ApiBadge[]);
   /** Порядок витрины после перетаскивания; остальные значки идут следом как пришли */
   let badgeOrder = $state<number[] | null>(null);
@@ -560,6 +607,7 @@
             {#each gridBadges as b, i (b.id)}
               <div
                 class="pp-sections__badge"
+                role="group"
                 class:pp-sections__badge--wiggle={reordering && b.is_showcased && dragId !== b.id}
                 class:pp-sections__badge--dragging={dragId === b.id}
                 data-badge-id={b.is_showcased ? b.id : undefined}

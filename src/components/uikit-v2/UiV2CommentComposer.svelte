@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { iconArrowUp, iconClipboardList, iconEye } from '../icons';
+  import { iconArrowUp, iconClipboardList, iconEye, iconEyeOff } from '../icons';
+  import { shellIconSpoiler, shellIconSpoilerOff, shellIconRules } from '../shell-icons';
   import { requireAuth } from '../../stores/auth';
   import { COMMENT_RULES_FORBIDDEN, COMMENT_RULES_FOOTER_LINK_LABEL, COMMENT_RULES_FOOTER_PREFIX, COMMENT_RULES_URL } from '../../utils/commentRules';
   import { COMMENT_MIN_LENGTH, COMMENT_MAX_LENGTH } from '../../utils/comment';
@@ -14,6 +15,7 @@
   };
 
   type Props = {
+    appearance?: 'default' | 'release';
     fieldLabel?: string;
     busy?: boolean;
     replyToLogin?: string | null;
@@ -29,6 +31,7 @@
   };
 
   let {
+    appearance = 'default',
     fieldLabel = 'Комментарий',
     busy = false,
     replyToLogin = null,
@@ -43,6 +46,8 @@
   }: Props = $props();
 
   const showCancel = $derived(!!onCancel || (!!replyToLogin && !!onCancelReply));
+  const releaseStyle = $derived(appearance === 'release');
+  const submitLabel = $derived(onCancel ? 'Сохранить' : 'Отправить');
   function handleCancel() {
     onCancel?.();
     onCancelReply?.();
@@ -52,6 +57,7 @@
   let isSpoiler = $state(untrack(() => initialIsSpoiler));
   let validationError = $state('');
   let rulesOpen = $state(false);
+  let rulesAnchor = $state<HTMLDivElement | null>(null);
   const fieldId = `uiv2-composer-${Math.random().toString(36).slice(2, 9)}`;
 
   $effect(() => {
@@ -96,7 +102,10 @@
   function onFieldInput() {
     if (requireLogin && !requireAuth()) {
       const el = document.getElementById(fieldId) as HTMLTextAreaElement | null;
-      el?.blur();
+      if (el) {
+        el.value = '';
+        el.blur();
+      }
       message = '';
     }
   }
@@ -108,23 +117,27 @@
     }
     if (e.key === 'Escape' && rulesOpen) {
       rulesOpen = false;
+      rulesAnchor?.querySelector('button')?.focus({ preventScroll: true });
     }
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="uiv2-comment-composer" onkeydown={onKeydown}>
+<div class="uiv2-comment-composer" class:uiv2-comment-composer--release={releaseStyle} onkeydown={onKeydown}>
   {#if replyToLogin || showCancel}
     <div class="uiv2-comment-composer__label">
       {#if replyToLogin}
         <span>
-          Ответ для <span class="uiv2-comment-composer__reply-name">{replyToLogin}</span>
+          {releaseStyle ? 'Ответ пользователю' : 'Ответ для'}
+          <strong class="uiv2-comment-composer__reply-name">{replyToLogin}</strong>
         </span>
       {:else}
         <span>{fieldLabel}</span>
       {/if}
       {#if showCancel}
-        <span class="uiv2-comment-composer__sep" aria-hidden="true">·</span>
+        {#if !releaseStyle}
+          <span class="uiv2-comment-composer__sep" aria-hidden="true">·</span>
+        {/if}
         <button type="button" class="uiv2-comment-composer__cancel" onclick={handleCancel}>
           Отмена
         </button>
@@ -133,26 +146,42 @@
   {/if}
 
   <div class="uiv2-comment-composer__field">
-    <UiV2OutlinedField
-      id={fieldId}
-      class="uiv2-comment-composer__outlined"
-      label={fieldLabel}
-      bind:value={message}
-      multiline={true}
-      rows={2}
-      disabled={busy}
-      error={!!validationError}
-      hint={validationError}
-      hintTone="error"
-      oninput={onFieldInput}
-    />
+    {#if releaseStyle}
+      <textarea
+        id={fieldId}
+        class="uiv2-comment-composer__textarea"
+        rows={1}
+        aria-label={fieldLabel}
+        aria-invalid={!!validationError || undefined}
+        aria-describedby={validationError ? `${fieldId}-error` : undefined}
+        placeholder={replyToLogin ? 'Напишите ответ…' : 'Напишите комментарий…'}
+        bind:value={message}
+        disabled={busy}
+        oninput={onFieldInput}
+      ></textarea>
+    {:else}
+      <UiV2OutlinedField
+        id={fieldId}
+        class="uiv2-comment-composer__outlined"
+        label={fieldLabel}
+        bind:value={message}
+        multiline={true}
+        rows={2}
+        disabled={busy}
+        error={!!validationError}
+        hint={validationError}
+        hintTone="error"
+        oninput={onFieldInput}
+      />
+    {/if}
 
     <div class="uiv2-comment-composer__footer">
       <div class="uiv2-comment-composer__tools">
         <UiV2Button
           size="md"
-          variant={isSpoiler ? 'primary' : 'chrome'}
+          variant={releaseStyle ? 'ghost' : isSpoiler ? 'primary' : 'chrome'}
           label="Спойлер"
+          ariaPressed={isSpoiler}
           disabled={busy}
           class="uiv2-comment-composer__tool-btn"
           onclick={() => {
@@ -160,15 +189,17 @@
           }}
         >
           {#snippet icon()}
-            {@html iconEye(16)}
+            {@html releaseStyle && isSpoiler ? shellIconSpoilerOff(16) : shellIconSpoiler(16)}
           {/snippet}
         </UiV2Button>
 
-        <div class="uiv2-comment-composer__rules">
+        <div class="uiv2-comment-composer__rules" bind:this={rulesAnchor}>
           <UiV2Button
             size="md"
-            variant="chrome"
+            variant={releaseStyle ? 'ghost' : 'chrome'}
             label="Правила"
+            ariaHaspopup="dialog"
+            ariaExpanded={rulesOpen}
             disabled={busy}
             class="uiv2-comment-composer__tool-btn"
             onclick={() => {
@@ -176,7 +207,7 @@
             }}
           >
             {#snippet icon()}
-              {@html iconClipboardList(16)}
+              {@html shellIconRules(16)}
             {/snippet}
           </UiV2Button>
 
@@ -215,24 +246,41 @@
         </div>
       </div>
 
-      <UiV2RoundButton
-        size="md"
-        label="Отправить"
-        disabled={busy || !message.trim()}
-        class="uiv2-comment-composer__submit"
-        onclick={() => void submit()}
-      >
-        {@html iconArrowUp(18)}
-      </UiV2RoundButton>
+      {#if releaseStyle}
+        <UiV2Button
+          size="md"
+          variant="ghost"
+          label={submitLabel}
+          title={`${submitLabel} (Ctrl+Enter)`}
+          disabled={busy || !message.trim()}
+          class="uiv2-comment-composer__send"
+          onclick={() => void submit()}
+        >
+          {#snippet trailing()}{@html iconArrowUp(16)}{/snippet}
+        </UiV2Button>
+      {:else}
+        <UiV2RoundButton
+          size="md"
+          label="Отправить"
+          disabled={busy || !message.trim()}
+          class="uiv2-comment-composer__submit"
+          onclick={() => void submit()}
+        >
+          {@html iconArrowUp(18)}
+        </UiV2RoundButton>
+      {/if}
     </div>
   </div>
+  {#if releaseStyle && validationError}
+    <p id={`${fieldId}-error`} class="uiv2-comment-composer__error" role="status">{validationError}</p>
+  {/if}
 </div>
 
 <svelte:window
   onpointerdown={(e) => {
     if (!rulesOpen) return;
     const t = e.target;
-    if (t instanceof Element && t.closest('.uiv2-comment-composer__rules')) return;
+    if (t instanceof Node && rulesAnchor?.contains(t)) return;
     rulesOpen = false;
   }}
 />

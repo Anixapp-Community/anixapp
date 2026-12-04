@@ -22,13 +22,12 @@
   let friendsTotal = $state(0);
   let checkedCount = $state(0);
   let done = $state(false);
-  let sectionEl = $state<HTMLElement | undefined>();
+  let started = $state(false);
   let startedForId: number | null = null;
   let abortWatch: (() => void) | null = null;
-  let observer: IntersectionObserver | null = null;
   let unsubAuth: (() => void) | null = null;
 
-  const reveal = $derived(auth && (scanning || done));
+  const idle = $derived(!started && !scanning && !done);
 
   function applyState(state: FriendsReleaseLookupState) {
     matches = state.matches;
@@ -48,23 +47,13 @@
     if (!auth || !id || startedForId === id) return;
     stopWatch();
     startedForId = id;
+    started = true;
     done = false;
     matches = [];
     scanning = true;
     friendsTotal = 0;
     checkedCount = 0;
     abortWatch = watchFriendsForRelease(id, applyState).abort;
-  }
-
-  function attachObserver(el: HTMLElement) {
-    observer?.disconnect();
-    observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) startWatch(releaseId);
-      },
-      { root: null, rootMargin: '240px 0px', threshold: 0 },
-    );
-    observer.observe(el);
   }
 
   onMount(() => {
@@ -77,20 +66,19 @@
         friendsTotal = 0;
         checkedCount = 0;
         done = false;
+        started = false;
       }
     });
   });
 
   onDestroy(() => {
     stopWatch();
-    observer?.disconnect();
     unsubAuth?.();
   });
 
   $effect(() => {
-    const id = releaseId;
-    const el = sectionEl;
-    if (!auth || !el) return;
+    void releaseId;
+    if (!auth) return;
 
     stopWatch();
     matches = [];
@@ -98,35 +86,20 @@
     friendsTotal = 0;
     checkedCount = 0;
     done = false;
-
-    attachObserver(el);
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight + 240 && rect.bottom > -240) {
-      startWatch(id);
-    }
-
-    return () => {
-      observer?.disconnect();
-      observer = null;
-    };
+    started = false;
   });
 </script>
 
 {#if auth}
-  <div
-    class="release-page__section release-page__friends"
-    class:release-page__friends--hidden={!reveal}
-    bind:this={sectionEl}
-    aria-hidden={!reveal}
-  >
-    {#if reveal}
-      <UiV2ReleaseFriends
-        friends={matches}
-        {scanning}
-        {checkedCount}
-        {friendsTotal}
-        onFriendClick={(id, event) => handleUserProfileClick(id, event)}
-      />
-    {/if}
+  <div class="release-page__section release-page__friends">
+    <UiV2ReleaseFriends
+      friends={matches}
+      {idle}
+      {scanning}
+      {checkedCount}
+      {friendsTotal}
+      onLoadRequest={() => startWatch(releaseId)}
+      onFriendClick={(id, event) => handleUserProfileClick(id, event)}
+    />
   </div>
 {/if}

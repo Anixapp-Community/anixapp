@@ -5,9 +5,9 @@
   import { portal } from '../actions/portal';
   import { navigate } from '../stores/navigation';
   import { shortcutLabel } from '../utils/platform';
+  import { platformPreview } from '../stores/admin-helper';
   import { getPath, getSearchParams } from '../router';
   import {
-    iconSearch,
     iconX,
     iconClock,
     iconFilm,
@@ -15,6 +15,7 @@
     iconUsers,
     iconArrowRight,
   } from './icons';
+  import { shellIconSearch } from './shell-icons';
   import {
     addSearchHistory,
     getSearchHistory,
@@ -278,18 +279,19 @@
       submit();
     }}
   >
-    <span class="titlebar-island__field-icon" aria-hidden="true">{@html iconSearch(15)}</span>
+    <span class="titlebar-island__field-icon" aria-hidden="true">{@html shellIconSearch(15)}</span>
     <input
       id="titlebar-search-input"
       class="titlebar-island__input"
       type="search"
+      role="combobox"
       placeholder="Поиск тайтлов, коллекций, пользователей"
       autocomplete="off"
       spellcheck="false"
       aria-label="Поиск"
       aria-autocomplete="list"
       aria-expanded={showDrop}
-      aria-controls="titlebar-search-drop"
+      aria-controls={showDrop ? "titlebar-search-drop" : undefined}
       bind:this={inputEl}
       bind:value={query}
       onfocus={onFocus}
@@ -309,7 +311,9 @@
         {@html iconX(13)}
       </button>
     {:else if !focused}
-      <kbd class="titlebar-island__kbd">{shortcutLabel('Ctrl+K')}</kbd>
+      <kbd class="titlebar-island__kbd">
+        {$platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K')}
+      </kbd>
     {/if}
   </form>
 </div>
