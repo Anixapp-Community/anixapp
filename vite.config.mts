@@ -66,7 +66,6 @@ export default defineConfig(({ command, mode }) => {
         : [
             resolve(rootDir, 'index.html'),
             resolve(rootDir, 'player.html'),
-            resolve(rootDir, 'theme-editor.html'),
             resolve(rootDir, 'upscale-tool.html'),
             resolve(rootDir, 'overview-video-editor.html'),
             resolve(rootDir, 'notification-banner.html'),

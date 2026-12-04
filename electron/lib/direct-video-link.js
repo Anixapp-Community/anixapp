@@ -9,9 +9,19 @@ const { RutubeParser, VKVideoParser, OKParser } = require('anixapi');
 const { getDirectVideoLink: getKodikDirectVideoLink } = require('../kodik-direct');
 const { skipFromLibriaEpisode } = require('./skip-marks');
 const { rememberCookies } = require('./playback-cookies');
-
-const BROWSER_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+const {
+  BROWSER_UA,
+  matchesSourceHost,
+} = require('./source-domains.mjs');
+const { fetchPublicProviderUrl } = require('./net-guard');
+const { resolveAniboomStream } = require('./providers/animego.mjs');
+const { resolveDreamCastStream } = require('./providers/dreamcast.mjs');
+const { resolveShizaStream } = require('./providers/shiza.mjs');
+const { resolveAniMauntStream } = require('./providers/animaunt.mjs');
+const { resolveAniStarStream } = require('./providers/anistar.mjs');
+const { resolveAniDubStream } = require('./providers/anidub.mjs');
+const { resolveAnimeJoyStream } = require('./providers/animejoy.mjs');
+const { resolveTelegramStream } = require('./providers/telegram.mjs');
 
 const EMPTY = Object.freeze({
   directUrl: null,
@@ -90,7 +100,7 @@ function isHtmlPlayerPage(url) {
   if (!url) return true;
   if (isSibnetHtmlEmbed(url)) return true;
   if (isLibriaHtmlEmbed(url)) return true;
-  if (/\/(seria|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url)
+  if (/\/(seria|serial|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url)
     && /kodikplayer\.com|kodik\.info|aniqit\.com|anixis\.com|aniqart\.com/i.test(url)) {
     return true;
   }
@@ -102,7 +112,20 @@ function isHtmlPlayerPage(url) {
   if (/myvi\.(tv|top)\/embed/i.test(url)) return true;
   if (/(?:secvideo1|csst|sstrge)\.online\/embed/i.test(url)) return true;
   if (/studiomir\.club/i.test(url) && /tsmplayer|\/embed/i.test(url)) return true;
-  if (/sovetromantica\.com\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'sovetromantica') && /\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'aniboom') && /\/embed/i.test(url)) return true;
+  if (matchesSourceHost(url, 'sameband') && /\/(?:pl\/a|v\/play)\//i.test(url)) return true;
+  if (matchesSourceHost(url, 'dreamcast') && /\/home\/release\//i.test(url)) return true;
+  if (matchesSourceHost(url, 'shiza') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'animaunt') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'anistar') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'anidub') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (matchesSourceHost(url, 'animejoy') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)) return true;
+  if (
+    matchesSourceHost(url, 'telegram')
+    && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url)
+    && !/cdn-telegram\.org\/file\//i.test(url)
+  ) return true;
   return false;
 }
 
@@ -363,9 +386,135 @@ async function getRutubeDirectLink(url) {
   });
 }
 
+const VK_IOS_UA = 'com.vk.vkvideo.prod/822 (iPhone, iOS 16.7.7, iPhone10,4, Scale/2.0) SAK/1.119';
+const VK_CLIENT_ID = '51552953';
+const VK_CLIENT_SECRET = 'qgr0yWwXCrsxA1jnRtRX';
+const VK_MP4_QUALITIES = ['2160', '1440', '1080', '720', '480', '360', '240', '144'];
+
+let vkAnonCache = null; // { token, deviceId, expiresAt }
+
+function parseVkVideoParams(rawUrl) {
+  let str = String(rawUrl || '').trim();
+  if (!str) return null;
+  try {
+    str = decodeURIComponent(str);
+  } catch { /* keep raw */ }
+
+  // 1) video_ext.php?oid=...&id=...(&hash=...)
+  if (/video_ext\.php/i.test(str) || /[?&]oid=/.test(str)) {
+    const oid = str.match(/[?&]oid=(-?\d+)/)?.[1] || null;
+    const id = str.match(/[?&]id=(\d+)/)?.[1] || null;
+    const hash = str.match(/[?&]hash=([a-zA-Z0-9]+)/)?.[1] || null;
+    if (oid && id) return { oid, id, hash };
+  }
+
+  // 2) vk.com/video-OID_ID(_HASH), vkvideo.ru/video-OID_ID, vk.com/clip-OID_ID
+  const directMatch = str.match(/(?:video|clip)(-?\d+)_(\d+)(?:_([a-zA-Z0-9]+))?/i);
+  if (directMatch) {
+    return { oid: directMatch[1], id: directMatch[2], hash: directMatch[3] || null };
+  }
+
+  // 3) ?z=video-OID_ID
+  const zMatch = str.match(/[?&]z=(?:video|clip)(-?\d+)_(\d+)/i);
+  if (zMatch) {
+    return { oid: zMatch[1], id: zMatch[2], hash: null };
+  }
+
+  return null;
+}
+
+async function getVkAnonToken(force = false) {
+  if (!force && vkAnonCache && vkAnonCache.expiresAt > Date.now()) {
+    return vkAnonCache;
+  }
+  const crypto = require('crypto');
+  const deviceId = crypto.randomUUID();
+  const res = await fetch(
+    `https://oauth.vk.com/oauth/get_anonym_token?client_id=${VK_CLIENT_ID}&client_secret=${VK_CLIENT_SECRET}&device_id=${encodeURIComponent(deviceId)}`,
+    {
+      headers: { 'User-Agent': VK_IOS_UA },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data?.token) return null;
+  vkAnonCache = {
+    token: String(data.token),
+    deviceId,
+    expiresAt: Date.now() + 15 * 60 * 1000,
+  };
+  return vkAnonCache;
+}
+
+async function getVkVideoMeta(url) {
+  const params = parseVkVideoParams(url);
+  if (!params) return null;
+
+  const videoKey = params.hash
+    ? `${params.oid}_${params.id}_${params.hash}`
+    : `${params.oid}_${params.id}`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const auth = await getVkAnonToken(attempt > 0);
+    if (!auth) return null;
+    const body = new URLSearchParams({
+      anonymous_token: auth.token,
+      device_id: auth.deviceId,
+      lang: 'ru',
+      v: '5.244',
+      videos: videoKey,
+    }).toString();
+
+    const res = await fetch('https://api.vk.com/method/video.get', {
+      method: 'POST',
+      headers: {
+        'User-Agent': VK_IOS_UA,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (json?.error) {
+      const code = Number(json.error.error_code ?? 0);
+      if (attempt === 0 && (code === 5 || code === 1114 || code === 1116)) {
+        vkAnonCache = null;
+        continue;
+      }
+      return null;
+    }
+    const item = json?.response?.items?.[0];
+    if (!item) return null;
+    return item;
+  }
+  return null;
+}
+
 async function getVkDirectLink(url) {
+  const headers = { Referer: 'https://vk.com/', 'User-Agent': BROWSER_UA };
+  try {
+    const item = await getVkVideoMeta(url);
+    const files = item?.files && typeof item.files === 'object' ? item.files : null;
+    if (files) {
+      const qualityMap = {};
+      for (const q of VK_MP4_QUALITIES) {
+        const link = files[`mp4_${q}`];
+        if (typeof link === 'string' && /^https?:\/\//i.test(link)) {
+          qualityMap[q] = link;
+        }
+      }
+      if (Object.keys(qualityMap).length > 0) {
+        return resultFromMap(qualityMap, headers);
+      }
+      if (typeof files.hls === 'string' && /^https?:\/\//i.test(files.hls)) {
+        return resultFromMap({ '720': files.hls }, headers);
+      }
+    }
+  } catch { /* fallback to anixapi parser below */ }
+
   const links = await VKVideoParser.getDirectLinks(url);
-  const headers = { Referer: url, 'User-Agent': BROWSER_UA };
   return resultFromMap(normalizeParserMap(links), headers);
 }
 
@@ -575,6 +724,26 @@ async function getAllvideoDirectLink(url) {
   });
 }
 
+function providerDirectLink(resolve) {
+  return async (url) => {
+    const result = await resolve(url, { fetcher: fetchPublicProviderUrl });
+    if (!result?.directUrl) return empty(result?.error ? { error: result.error } : {});
+    return resultFromMap(result.qualityMap, result.downloadHeaders);
+  };
+}
+
+function getAniboomDirectLink(url) {
+  return resolveAniboomStream(url, { fetcher: fetchPublicProviderUrl });
+}
+
+const getDreamCastDirectLink = providerDirectLink(resolveDreamCastStream);
+const getShizaDirectLink = providerDirectLink(resolveShizaStream);
+const getAniMauntDirectLink = providerDirectLink(resolveAniMauntStream);
+const getAniStarDirectLink = providerDirectLink(resolveAniStarStream);
+const getAniDubDirectLink = providerDirectLink(resolveAniDubStream);
+const getAnimeJoyDirectLink = providerDirectLink(resolveAnimeJoyStream);
+const getTelegramDirectLink = providerDirectLink(resolveTelegramStream);
+
 async function getSovetRomanticaDirectLink(url) {
   const html = await fetchHtml(url, { Referer: 'https://sovetromantica.com/' });
   const file = html.match(/"file"\s*:\s*"(.*?)"/i)?.[1]?.replace(/\\"/g, '"');
@@ -634,7 +803,7 @@ async function getOkDirectLink(url) {
 
 async function getDirectVideoLink(embedUrl) {
   if (!embedUrl || typeof embedUrl !== 'string') return empty();
-  const url = embedUrl.startsWith('http') ? embedUrl : `https:${embedUrl}`;
+  const url = /^https?:\/\//i.test(embedUrl) ? embedUrl : `https:${embedUrl}`;
   const host = hostOf(url);
 
   try {
@@ -682,11 +851,45 @@ async function getDirectVideoLink(embedUrl) {
       return await getMyviDirectLink(url);
     }
 
-    if (host.includes('secvideo1.online') || host.includes('csst.online') || host.includes('sstrge.online')) {
+    if (/(?:^|\.)(?:secvideo1|csst|sstrge)\.online$/i.test(host)) {
+      const result = await getAniStarDirectLink(url);
+      if (result.directUrl) return result;
       return await getAllvideoDirectLink(url);
     }
 
-    if (host.includes('sovetromantica')) {
+    if (matchesSourceHost(host, 'aniboom') && /\/embed/i.test(url)) {
+      return await getAniboomDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'dreamcast')) {
+      return await getDreamCastDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'shiza')) {
+      return await getShizaDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'animaunt')) {
+      return await getAniMauntDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'anistar')) {
+      return await getAniStarDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'anidub')) {
+      return await getAniDubDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'animejoy')) {
+      return await getAnimeJoyDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'telegram')) {
+      return await getTelegramDirectLink(url);
+    }
+
+    if (matchesSourceHost(host, 'sovetromantica')) {
       return await getSovetRomanticaDirectLink(url);
     }
   } catch (e) {
@@ -698,7 +901,17 @@ async function getDirectVideoLink(embedUrl) {
 
 module.exports = {
   getDirectVideoLink,
+  getVkVideoMeta,
   getSibnetDirectLink,
+  getAniboomDirectLink,
+  getDreamCastDirectLink,
+  getShizaDirectLink,
+  getAniMauntDirectLink,
+  getAniStarDirectLink,
+  getAniDubDirectLink,
+  getAnimeJoyDirectLink,
+  getTelegramDirectLink,
+  getSovetRomanticaDirectLink,
   isHtmlPlayerPage,
   isSibnetHtmlEmbed,
   isLibriaHtmlEmbed,

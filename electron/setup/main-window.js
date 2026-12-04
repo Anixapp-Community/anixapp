@@ -21,7 +21,7 @@ function createMainWindow(deps) {
     minHeight: isTv ? 720 : 600,
     frame: false,
     titleBarStyle: 'hidden',
-    ...macTitleBarOptions(),
+    ...macTitleBarOptions(56, 70),
     backgroundColor: '#0d0d0d',
     webPreferences: {
       preload: path.join(electronDir, 'preload.js'),
@@ -36,7 +36,7 @@ function createMainWindow(deps) {
   };
   if (iconPath) winOpts.icon = iconPath;
   state.mainWindow = new BrowserWindow(winOpts);
-  setupMacWindow(state.mainWindow);
+  setupMacWindow(state.mainWindow, 56, 70);
   logger.info('main', 'window created');
 
   const isHandheld = isDevHandheldWindow();
@@ -86,10 +86,38 @@ function createMainWindow(deps) {
     openExternalUrl(url);
   });
 
+  // Перехватываем Ctrl/⌘ + / − / 0 до стандартного меню Electron, чтобы зум всегда шёл
+  // через наш uiZoom (единый масштаб + синхронизация с ползунком настроек).
+  const { stepUiZoomLevel } = require('../lib/ui-zoom');
+  wc.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.alt) return;
+    const mod = process.platform === 'darwin' ? input.meta : input.control;
+    if (!mod) return;
+    if (isTv || isHandheld) return;
+
+    let next = null;
+    if (input.code === 'Equal' || input.code === 'NumpadAdd' || input.key === '+' || input.key === '=') {
+      next = stepUiZoomLevel(config.getUiZoom(), 1);
+    } else if (input.code === 'Minus' || input.code === 'NumpadSubtract' || input.key === '-') {
+      next = stepUiZoomLevel(config.getUiZoom(), -1);
+    } else if (input.code === 'Digit0' || input.code === 'Numpad0' || input.key === '0') {
+      next = 100;
+    }
+    if (next == null) return;
+
+    event.preventDefault();
+    if (next === config.getUiZoom()) return;
+    config.saveConfig({ uiZoom: next });
+    applyUiZoom(next);
+    if (!wc.isDestroyed()) {
+      wc.send('app:uiZoomChanged', next);
+    }
+  });
+
   state.mainWindow.once('ready-to-show', () => {
     logger.info('main', 'window ready-to-show');
     // Телефону и планшету в dev:all масштаб ПК-версии исказил бы ширину экрана.
-    applyUiZoom(isTv || isHandheld ? 100 : config.getUiZoom());
+    applyUiZoom(isTv || isHandheld ? 100 : config.getUiZoom(), { immediate: true });
     state.mainWindow.show();
     flushPendingDeepLink();
   });

@@ -763,7 +763,11 @@
 
   const busy = $derived(isSubmitting || !!oauthBusy);
   const hasWindowApi = typeof window !== 'undefined' && !!window.electron?.window;
+  const appLogoSrc = typeof window !== 'undefined' && window.location.protocol === 'file:'
+    ? new URL('logo/512x512.png', document.baseURI).href
+    : '/logo/512x512.png';
   let appVersion = $state('');
+  let isMaximized = $state(false);
   let updateInfo: UpdateInfo | null = $state(null);
   let updateDownloading = $state(false);
   let updatePct = $state(0);
@@ -862,6 +866,13 @@
       if (t) installType = t;
     }).catch(() => {});
 
+    window.electron?.window?.isMaximized?.().then((v) => {
+      isMaximized = v === true;
+    }).catch(() => {});
+    const stopMaximizedChanges = window.electron?.window?.onMaximizedChanged?.((v) => {
+      isMaximized = v;
+    });
+
     let aboutTimer: ReturnType<typeof setTimeout> | null = null;
     // При открытии авторизации — сначала «О проекте» (если не скрыто)
     if (!tv && !isAnixappAboutHidden()) {
@@ -892,6 +903,7 @@
     window.addEventListener('app-update-progress', onProgress);
     return () => {
       window.removeEventListener('app-update-progress', onProgress);
+      stopMaximizedChanges?.();
       if (aboutTimer) clearTimeout(aboutTimer);
       stopLan?.();
       stopPair?.();
@@ -903,98 +915,105 @@
 
 <div class="view view-auth view-auth--v2" class:view-auth--overlay={overlay} class:view-auth--fullscreen={!overlay} class:view-auth--exiting={exiting} class:view-auth--tv={tv}>
   <div class="titlebar titlebar--auth" role="banner">
-    <div class="titlebar__drag">
-      <span class="titlebar__logo" aria-hidden="true">
-        <img src="logo/512x512.png" alt="" class="titlebar__logo-img" />
-      </span>
-      <div class="titlebar__brand" title={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}>
-        <span class="titlebar__title">AnixApp</span>
-        {#if appVersion}
-          <span class="titlebar__version">v{appVersion}</span>
-        {/if}
-      </div>
+    <div class="titlebar__left">
+      <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="bottom">
+        <span class="titlebar__brand-logo" aria-label={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}>
+          <img src={appLogoSrc} alt="" class="titlebar__logo-img" />
+        </span>
+      </UiV2Tooltip>
     </div>
 
-    <div class="titlebar__menu">
-      <ConnectionBanner onRetry={onConnectionRetry} />
-      {#if updateInfo}
-        {#if updateState === 'downloading'}
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-            aria-label="Загрузка обновления {updatePct}%"
-          >
-            <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
-            {@html iconDownload(14)}
-            <span class="titlebar__update-label">{updatePct}%</span>
-          </button>
-        {:else if updateState === 'installing'}
-          <UiV2Tooltip text="Введите пароль в диалоге авторизации">
+    <div class="titlebar__space" aria-hidden="true"></div>
+
+    <div class="titlebar__right">
+      <div class="titlebar__menu">
+        <ConnectionBanner onRetry={onConnectionRetry} />
+        {#if updateInfo}
+          {#if updateState === 'downloading'}
             <button
               type="button"
               class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-              aria-label="Установка обновления…"
+              aria-label="Загрузка обновления {updatePct}%"
             >
-              <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
+              <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
               {@html iconDownload(14)}
-              <span class="titlebar__update-label">Установка…</span>
+              <span class="titlebar__update-label">{updatePct}%</span>
             </button>
-          </UiV2Tooltip>
-        {:else if updateState === 'ready'}
-          <UiV2Tooltip text={installTooltip()}>
-            <button
-              type="button"
-              class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading titlebar__menu-item--update-ready"
-              aria-label={installLabel()}
-              onclick={handleStartUpdate}
+          {:else if updateState === 'installing'}
+            <UiV2Tooltip text="Введите пароль в диалоге авторизации">
+              <button
+                type="button"
+                class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
+                aria-label="Установка обновления…"
+              >
+                <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
+                {@html iconDownload(14)}
+                <span class="titlebar__update-label">Установка…</span>
+              </button>
+            </UiV2Tooltip>
+          {:else if updateState === 'ready'}
+            <UiV2Tooltip text={installTooltip()}>
+              <button
+                type="button"
+                class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading titlebar__menu-item--update-ready"
+                aria-label={installLabel()}
+                onclick={handleStartUpdate}
+              >
+                <span class="titlebar__update-fill" style="width:100%"></span>
+                {@html iconDownload(14)}
+                <span class="titlebar__update-label">{installLabel()}</span>
+              </button>
+            </UiV2Tooltip>
+          {:else}
+            <UiV2Tooltip
+              text={updateState === 'error'
+                ? 'Ошибка загрузки. Нажмите для повтора'
+                : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
             >
-              <span class="titlebar__update-fill" style="width:100%"></span>
-              {@html iconDownload(14)}
-              <span class="titlebar__update-label">{installLabel()}</span>
-            </button>
-          </UiV2Tooltip>
-        {:else}
-          <UiV2Tooltip
-            text={updateState === 'error'
-              ? 'Ошибка загрузки. Нажмите для повтора'
-              : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
-          >
-            <button
-              type="button"
-              class="titlebar__menu-item titlebar__menu-item--update"
-              aria-label="Доступно обновление"
-              onclick={handleStartUpdate}
-            >
-              <span class="titlebar__update-icon">{@html iconDownload(18)}</span>
-              <span class="titlebar__update-dot" aria-hidden="true"></span>
-            </button>
-          </UiV2Tooltip>
+              <button
+                type="button"
+                class="titlebar__menu-item titlebar__menu-item--update"
+                aria-label="Доступно обновление"
+                onclick={handleStartUpdate}
+              >
+                <span class="titlebar__update-icon">{@html iconDownload(18)}</span>
+                <span class="titlebar__update-dot" aria-hidden="true"></span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
         {/if}
+      </div>
+
+      {#if hasWindowApi && !mobile}
+        <div class="titlebar__controls">
+          <UiV2Tooltip text="Свернуть">
+            <button
+              type="button"
+              class="titlebar__btn titlebar__btn--min"
+              aria-label="Свернуть"
+              onclick={() => window.electron?.window?.minimize?.()}
+            ></button>
+          </UiV2Tooltip>
+          <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+            <button
+              type="button"
+              class="titlebar__btn titlebar__btn--max"
+              class:titlebar__btn--max-restore={isMaximized}
+              aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
+              onclick={() => window.electron?.window?.maximize?.()}
+            ></button>
+          </UiV2Tooltip>
+          <UiV2Tooltip text="Закрыть">
+            <button
+              type="button"
+              class="titlebar__btn titlebar__btn--close"
+              aria-label="Закрыть"
+              onclick={() => window.electron?.window?.close?.()}
+            ></button>
+          </UiV2Tooltip>
+        </div>
       {/if}
     </div>
-
-    {#if hasWindowApi && !mobile}
-      <div class="titlebar__controls">
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--min"
-          aria-label="Свернуть"
-          onclick={() => window.electron?.window?.minimize?.()}
-        ></button>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--max"
-          aria-label="Развернуть"
-          onclick={() => window.electron?.window?.maximize?.()}
-        ></button>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--close"
-          aria-label="Закрыть"
-          onclick={() => window.electron?.window?.close?.()}
-        ></button>
-      </div>
-    {/if}
   </div>
 
   <div class="view-auth__body">
@@ -1032,7 +1051,7 @@
 
       <div class="auth__stack">
       {#if !tv}
-        <img class="auth__logo" src="logo/512x512.png" alt="" />
+        <img class="auth__logo" src={appLogoSrc} alt="" />
       {/if}
       <h1 class="auth__title">AnixApp</h1>
 

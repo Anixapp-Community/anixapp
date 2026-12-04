@@ -42,6 +42,7 @@ export function normalizeVideo(raw: Record<string, unknown>): ReleaseVideoItem {
   const category = raw.category as Record<string, unknown> | undefined;
   const hosting = raw.hosting as Record<string, unknown> | undefined;
   const release = raw.release && typeof raw.release === 'object' ? raw.release as Record<string, unknown> : undefined;
+  const releaseId = Number(release?.id ?? raw.release_id ?? raw.releaseId ?? 0);
   const releaseTitle = String(release?.title_ru ?? release?.titleRu ?? release?.title_original ?? '').trim();
   return {
     id: Number(raw.id ?? 0),
@@ -63,7 +64,7 @@ export function normalizeVideo(raw: Record<string, unknown>): ReleaseVideoItem {
     profile: profile
       ? { login: profile.login ? String(profile.login) : undefined, nickname: profile.nickname ? String(profile.nickname) : undefined }
       : undefined,
-    release: release && Number(release.id) > 0 ? { id: Number(release.id), title: releaseTitle } : undefined,
+    release: releaseId > 0 ? { id: releaseId, title: releaseTitle } : undefined,
     isFavorite: !!(raw.is_favorite ?? raw.isFavorite),
   };
 }
@@ -142,4 +143,64 @@ export function formatVideoDate(ts?: number): string {
 
 export function videoAuthor(video: ReleaseVideoItem): string {
   return video.profile?.nickname || video.profile?.login || 'Anixart';
+}
+
+const thumbFallbackCache = new Map<string, Promise<string | null>>();
+
+function youtubeFallbackThumb(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    let id = '';
+    if (host === 'youtu.be') id = u.pathname.replace(/^\//, '').split('/')[0] ?? '';
+    else if (host.includes('youtube.com')) {
+      id = u.pathname.startsWith('/embed/')
+        ? (u.pathname.split('/')[2] ?? '')
+        : (u.searchParams.get('v') ?? '');
+    }
+    if (id && /^[\w-]{6,20}$/.test(id)) {
+      return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/**
+ * Когда сохранённое превью видео (например i.mycdn.me) протухло и вернуло 400/401,
+ * пробуем получить свежее превью по URL/embed видео (через YouTube или Electron main).
+ */
+export function resolveFallbackVideoThumb(video: Pick<ReleaseVideoItem, 'image' | 'url' | 'player_url'>): Promise<string | null> {
+  const sourceUrl = (video.player_url || video.url || '').trim();
+  if (!sourceUrl) return Promise.resolve(null);
+
+  const normalizedSource = sourceUrl.startsWith('//')
+    ? `https:${sourceUrl}`
+    : sourceUrl.startsWith('http://')
+      ? `https://${sourceUrl.slice('http://'.length)}`
+      : sourceUrl;
+
+  const yt = youtubeFallbackThumb(normalizedSource);
+  if (yt && yt !== video.image) {
+    return Promise.resolve(yt);
+  }
+
+  const cached = thumbFallbackCache.get(normalizedSource);
+  if (cached) return cached;
+
+  const resolver = window.electron?.resolveVideoThumbnail;
+  if (typeof resolver !== 'function') {
+    return Promise.resolve(null);
+  }
+
+  const p = resolver(normalizedSource)
+    .then((fresh) => {
+      const next = typeof fresh === 'string' ? fresh.trim() : '';
+      return next && next !== video.image ? next : null;
+    })
+    .catch(() => null);
+
+  thumbFallbackCache.set(normalizedSource, p);
+  return p;
 }

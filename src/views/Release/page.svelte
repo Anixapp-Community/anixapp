@@ -1,12 +1,22 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { get } from 'svelte/store';
   import { navigate } from '../../stores/navigation';
   import { requireAuth, isAuthenticated } from '../../stores/auth';
   import { openWatchModal } from '../../stores/modals';
   import { buildPosterUrl, buildScreenshotUrl, toPosterDisplayUrl } from '../../utils/posterUrl';
+  import { extractPosterColors, type PosterThemeColors } from '../../utils/poster-colors';
+  import {
+    applyReleaseDynamicTheme,
+    cancelReleaseDynamicThemeAnimation,
+    clearReleaseDynamicTheme,
+  } from '../../utils/poster-theme-sync';
+  import { getReleaseAdaptiveTheme } from '../../prefs';
   import { setDiscordContext, refreshDiscordPresence } from '../../services/discord-presence';
   import { isTvMode } from '../../platform/tv';
+  import { isMobileMode } from '../../platform/mobile';
+  import { titlebarPageDock } from '../../stores/titlebar-page-dock';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
   import { loadContinueTarget, type ContinueTarget } from '../../services/watch-continue';
   import {
@@ -36,6 +46,7 @@
   import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import { headlineFromLoadError } from '../../utils/content-load-error';
   import ReleaseEpisodeNotifyModal from '../../components/ReleaseEpisodeNotifyModal.svelte';
+  import ReleaseAddToCollectionSheet from './components/ReleaseAddToCollectionSheet.svelte';
   import {
     parseNotificationPrefs,
     parseReleaseTypeIds,
@@ -59,11 +70,16 @@
   let historyResume  = $state<{ episode: string; dubber: string } | null>(null);
   let notifyCount = $state(0);
   let notifyOpen = $state(false);
+  let addToCollectionOpen = $state(false);
   let notifyBusy = $state(false);
   let notifySelected = $state<number[]>([]);
   let notifyCatalog = $state<VoiceoverTypeOption[]>([]);
   /** Колокольчик только в режиме «По выбранным релизам». */
   let showNotifyBell = $state(false);
+  /** Извлечённые цвета обложки (алгоритм PosterColors из Anixart 11). */
+  let posterTheme = $state<PosterThemeColors | null>(null);
+  let adaptiveThemeEnabled = $state(getReleaseAdaptiveTheme());
+  let themeVersion = $state(0);
 
   function readResumeInfo(raw: Record<string, unknown> | null | undefined) {
     if (!raw) return { episode: '', dubber: '' };
@@ -132,6 +148,28 @@
   const posterAnimation = $derived(
     typeof release?.poster_animation === 'string' ? release.poster_animation as string : '',
   );
+  const posterDisplayUrl = $derived(posterUrl ? toPosterDisplayUrl(posterUrl, 'cardVertical') : '');
+
+  $effect(() => {
+    const src = posterDisplayUrl;
+    const enabled = adaptiveThemeEnabled;
+    void themeVersion;
+    if (!enabled || !src || isTvMode()) {
+      posterTheme = null;
+      clearReleaseDynamicTheme();
+      return;
+    }
+    let cancelled = false;
+    void extractPosterColors(src).then((colors) => {
+      if (cancelled) return;
+      posterTheme = colors;
+      if (colors) applyReleaseDynamicTheme(colors);
+      else clearReleaseDynamicTheme();
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   // ── Derived: title / description ──────────────────────────────────────────
   const titleRu       = $derived((release?.title_ru       ?? '') as string);
@@ -194,6 +232,19 @@
   const releaseDate  = $derived((release?.release_date ?? '') as string);
   const airedOnDate  = $derived(release?.aired_on_date as number | null | undefined);
   const broadcast    = $derived(typeof release?.broadcast === 'number' ? release.broadcast as number : null);
+  // На ПК во время загрузки тайтла показываем компактный статус в динамическом островке TitleBar
+  // вместо разворачивания поиска и громоздкой плашки «Загрузка…» на странице.
+  $effect(() => {
+    if (isMobileMode() || isTvMode()) return;
+    if (loadState === 'loading') {
+      titlebarPageDock.set({ pageTitle: 'Загрузка тайтла', loading: true });
+      return () => {
+        titlebarPageDock.set(null);
+      };
+    }
+    titlebarPageDock.set(null);
+  });
+
   const isViewBlocked = $derived(!!(release?.is_view_blocked));
   const hasEpisodesReleased = $derived(typeof episodesReleased === 'number' && episodesReleased > 0);
   const releaseId    = $derived(release?.id as number | undefined);
@@ -295,6 +346,34 @@
 
   /** Фон шапки на телефоне и планшете: только наши кадры, у Anixart они слишком мелкие для всего экрана. */
   const backdropImages = $derived(mediaEnabled ? ($releaseMedia[id]?.screenshots ?? []) : []);
+
+  // Текущий скриншот из каталога AnixApp для верхнего атмосферного фона на ПК
+  let heroShotIndex = $state(0);
+  const currentHeroShot = $derived(
+    backdropImages.length > 0 ? backdropImages[heroShotIndex % backdropImages.length] : ''
+  );
+
+  $effect(() => {
+    const list = backdropImages;
+    heroShotIndex = 0;
+    if (list.length < 2 || typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    let alive = true;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      const next = (heroShotIndex + 1) % list.length;
+      const img = new Image();
+      img.onload = () => {
+        if (alive) heroShotIndex = next;
+      };
+      img.src = list[next];
+    }, 10000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  });
 
   const screenshots   = $derived.by(() => {
     // Our 8 frames from the first episode are sharper than Anixart's; theirs until ours are ready.
@@ -521,21 +600,84 @@
   }
 
   // ── Load ──────────────────────────────────────────────────────────────────
+  function onAdaptiveThemeChanged(e: Event) {
+    const enabled = (e as CustomEvent<{ enabled?: boolean }>).detail?.enabled;
+    adaptiveThemeEnabled = typeof enabled === 'boolean' ? enabled : getReleaseAdaptiveTheme();
+  }
+
+  function onAppThemeChanged() {
+    cancelReleaseDynamicThemeAnimation();
+    themeVersion += 1;
+  }
+
   onMount(() => {
     if (tvOpenTarget) {
       void tick().then(() => runTvReleaseOpenAnimation(id));
     }
 
     window.addEventListener('anix:bookmarksChanged', onBookmarksChanged);
+    window.addEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
+    window.addEventListener('anix:themeChanged', onAppThemeChanged);
     void loadRelease();
+  });
+
+  const releaseBackdropReady = $derived(loadState === 'ready' && (!!posterTheme || !!currentHeroShot));
+
+  $effect(() => {
+    const ready = releaseBackdropReady;
+    window.dispatchEvent(new CustomEvent('anix:releaseBackdropReady', { detail: { ready } }));
   });
 
   onDestroy(() => {
     window.removeEventListener('anix:bookmarksChanged', onBookmarksChanged);
+    window.removeEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
+    window.removeEventListener('anix:themeChanged', onAppThemeChanged);
+    window.dispatchEvent(new CustomEvent('anix:releaseBackdropReady', { detail: { ready: false } }));
+    clearReleaseDynamicTheme();
   });
 </script>
 
-<div class="release-view-wrap">
+<div
+  class="release-view-wrap"
+  class:release-view-wrap--themed={!!posterTheme}
+  style={posterTheme
+    ? `--release-primary-rgb: ${posterTheme.primary.r}, ${posterTheme.primary.g}, ${posterTheme.primary.b}; --release-secondary-rgb: ${posterTheme.secondary.r}, ${posterTheme.secondary.g}, ${posterTheme.secondary.b}; --release-raw-rgb: ${posterTheme.rawPrimary.r}, ${posterTheme.rawPrimary.g}, ${posterTheme.rawPrimary.b};`
+    : undefined}
+>
+  <div
+    class="release-poster-backdrop"
+    class:release-poster-backdrop--ready={releaseBackdropReady}
+    aria-hidden="true"
+  >
+    {#if loadState === 'ready'}
+      {#if currentHeroShot}
+        {#key currentHeroShot}
+          <div
+            class="release-poster-backdrop__shot"
+            style={`background-image: url("${currentHeroShot.replace(/"/g, '\\"')}")`}
+            transition:fade={{ duration: 900 }}
+          ></div>
+        {/key}
+      {:else if posterDisplayUrl}
+        {#key posterDisplayUrl}
+          <div
+            class="release-poster-backdrop__img"
+            style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
+            transition:fade={{ duration: 520 }}
+          ></div>
+        {/key}
+      {/if}
+      {#if posterTheme}
+        <div
+          class="release-poster-backdrop__glow"
+          style={`background-image: ${posterTheme.backdropGradient}`}
+          transition:fade={{ duration: 520 }}
+        ></div>
+      {/if}
+    {/if}
+  </div>
+
+  {#if !(loadState === 'loading' && !tvOpenTarget && !isMobileMode() && !isTvMode())}
   <div class="view view-release" class:view-release--tv-open={!!tvOpenTarget}>
   {#if loadState === 'loading' && tvOpenTarget}
     <section class="release-page release-page--tv-enter">
@@ -554,7 +696,9 @@
     </section>
 
   {:else if loadState === 'loading'}
-    <div class="release-loading">Загрузка…</div>
+    {#if isMobileMode() || isTvMode()}
+      <div class="release-loading">Загрузка…</div>
+    {/if}
 
   {:else if loadState === 'error'}
     <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadRelease()} />
@@ -567,7 +711,7 @@
         {releaseId}
         {posterUrl} {posterAnimation} {title} {titleRu} {titleOriginal} {titleAlt}
         {ageRateText} {ageIsRestricted}
-        {isFavorite} {favoritesCount}
+        {isFavorite} {favoritesCount} {commentCount}
         {isViewBlocked} {noteHtml} {descHtml} {descClean} {descNeedsTruncate} {descCollapsed}
         {metaInfoRows} {playBtnText} {playBtnDisabled} {episodeAddedText}
         {currentStatus} {selectOptions}
@@ -579,6 +723,10 @@
         onSetStatus={setStatus}
         onToggleDesc={() => { descCollapsed = !descCollapsed; }}
         onOpenNotify={() => { void openNotifyModal(); }}
+        onAddToCollection={() => {
+          if (!requireAuth()) return;
+          addToCollectionOpen = true;
+        }}
       >
         {#snippet airDate()}
           <ReleaseAirCalendar
@@ -635,6 +783,7 @@
     </section>
   {/if}
   </div>
+  {/if}
 </div>
 
 <ReleaseEpisodeNotifyModal
@@ -646,3 +795,11 @@
   onClose={() => { notifyOpen = false; }}
   onSave={(ids) => saveNotifyTypes(ids)}
 />
+
+{#if addToCollectionOpen && release}
+  <ReleaseAddToCollectionSheet
+    releaseId={id}
+    {release}
+    onClose={() => { addToCollectionOpen = false; }}
+  />
+{/if}

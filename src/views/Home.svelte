@@ -11,7 +11,8 @@
   import { requireAuth } from '../stores/auth';
   import Tabs, { type TabItem } from '../components/Tabs.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconHome, iconPencil, iconShuffle, iconSlidersHorizontal } from '../components/icons';
+  import { iconShuffle, iconSlidersHorizontal } from '../components/icons';
+  import { shellIconEdit, shellIconShuffle, shellIconSliders, shellNavIcon } from '../components/shell-icons';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { toIpcArgs } from '../utils/ipc-args';
@@ -24,6 +25,7 @@
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import { isMobileMode } from '../platform/mobile';
+  import { titlebarPageDock } from '../stores/titlebar-page-dock';
   import {
     isHomeCustomTabConfigured,
     getMyTabLabel,
@@ -149,6 +151,8 @@
   let tabMenuX = $state(0);
   let tabMenuY = $state(0);
   let tabMenuPlacement = $state<'point' | 'anchor'>('point');
+  let tabMenuAnchor = $state<HTMLElement | null>(null);
+  let tabMenuDropdown = $state(false);
   let tabMenuKind = $state<'my-tab' | 'tab-default' | 'settings' | null>(null);
   let tabMenuTabId = $state<string | null>(null);
   let tabsSettingsBtn = $state<HTMLButtonElement | undefined>();
@@ -159,19 +163,18 @@
     switch (tabMenuKind) {
       case 'my-tab':
         return [
-          { id: 'rename', label: 'Переименовать', icon: iconPencil(18) },
-          { id: 'configure', label: 'Настроить вкладку', icon: iconSlidersHorizontal(18) },
-          { id: 'set-default', label: 'Назначить по умолчанию', icon: iconHome(18) },
+          { id: 'rename', label: 'Переименовать', icon: shellIconEdit(17) },
+          { id: 'configure', label: 'Настроить вкладку', icon: shellIconSliders(17) },
+          { id: 'set-default', label: 'Назначить по умолчанию', icon: shellNavIcon('home', false, 17) },
         ];
       case 'tab-default':
-        return [{ id: 'set-default', label: 'Назначить по умолчанию', icon: iconHome(18) }];
+        return [{ id: 'set-default', label: 'Назначить по умолчанию', icon: shellNavIcon('home', false, 17) }];
       case 'settings':
         return [
           {
             id: 'default-tab',
             label: 'Изменить вкладку по умолч.',
-            icon: iconHome(18),
-            submenuWide: true,
+            icon: shellNavIcon('home', false, 17),
             children: HOME_TAB_DEFS.map((tab) => ({
               id: `home-default-${tab.id}`,
               label: tab.id === 'my' ? getMyTabLabel(customTabData) : tab.label,
@@ -180,7 +183,7 @@
               keepOpen: true,
             })),
           },
-          { id: 'configure-my', label: 'Настроить мою вкладку', icon: iconSlidersHorizontal(18) },
+          { id: 'configure-my', label: 'Настроить мою вкладку', icon: shellIconSliders(17) },
         ];
       default:
         return [];
@@ -193,12 +196,16 @@
     kind: NonNullable<typeof tabMenuKind>;
     tabId?: string;
     placement?: 'point' | 'anchor';
+    anchor?: HTMLElement | null;
+    dropdown?: boolean;
   }) {
     tabMenuX = opts.x;
     tabMenuY = opts.y;
     tabMenuKind = opts.kind;
     tabMenuTabId = opts.tabId ?? null;
     tabMenuPlacement = opts.placement ?? 'point';
+    tabMenuAnchor = opts.anchor ?? null;
+    tabMenuDropdown = opts.dropdown ?? false;
     tabMenuOpen = true;
   }
 
@@ -206,6 +213,8 @@
     tabMenuOpen = false;
     tabMenuKind = null;
     tabMenuTabId = null;
+    tabMenuAnchor = null;
+    tabMenuDropdown = false;
   }
 
   function handleTabMenuSelect(id: string) {
@@ -391,18 +400,20 @@
     renameTabModalOpen = true;
   }
 
-  function handleTabsSettingsClick(e: MouseEvent) {
+  function handleTabsSettingsClick(e: MouseEvent, anchorEl?: HTMLButtonElement) {
     e.preventDefault();
     e.stopPropagation();
     if (!requireAuth()) return;
-    const btn = tabsSettingsBtn;
+    const btn = anchorEl ?? tabsSettingsBtn;
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
     openTabMenu({
-      x: (rect.left + rect.right) / 2,
-      y: (rect.top + rect.bottom) / 2,
+      x: rect.left,
+      y: rect.bottom,
       kind: 'settings',
       placement: 'anchor',
+      anchor: btn,
+      dropdown: true,
     });
   }
 
@@ -535,7 +546,43 @@
     })();
   });
 
+  // Верхняя капсула главной страницы на ПК: название страницы + вкладки + настройки вкладок и случайный релиз
+  $effect(() => {
+    if (isMobileMode()) return;
+    const tabs = homeTabs;
+    const current = activeTab;
+    const loadingRand = randomLoading;
+    titlebarPageDock.set({
+      pageTitle: 'Главная',
+      tabs: tabs.map((t) => ({ id: t.id, label: t.label })),
+      activeTabId: current,
+      onSelectTab: (id) => setActiveTab(id as HomeTabId),
+      onTabContextMenu: (id, e) => {
+        const found = tabs.find((t) => t.id === id);
+        if (found) handleTabContextMenu(found, e);
+      },
+      actions: [
+        {
+          id: 'tabs-settings',
+          label: 'Настройки вкладок',
+          icon: shellIconSliders(16),
+          position: 'left',
+          onClick: (e, el) => handleTabsSettingsClick(e, el),
+        },
+        {
+          id: 'random',
+          label: 'Случайный релиз',
+          icon: shellIconShuffle(16),
+          position: 'right',
+          disabled: loadingRand,
+          onClick: () => void handleRandom(),
+        },
+      ],
+    });
+  });
+
   onDestroy(() => {
+    titlebarPageDock.set(null);
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
     window.removeEventListener('anix:refresh-page', forceRefreshHome);
     unregisterScrollKey?.();
@@ -555,46 +602,47 @@
       {/each}
     </div>
   {/if}
-  <Tabs
-    tabs={homeTabs}
-    activeId={activeTab} swipe={tabSwipe}
-    onChange={(id) => setActiveTab(id as HomeTabId)}
-    onTabContextMenu={handleTabContextMenu}
-    rootClassName="bookmarks__tabs releases-type"
-  >
-    {#snippet leftActions()}
-      <button
-        type="button"
-        class="uiv2-tabs__tool-btn bookmarks__tabs-settings"
-        title="Настройки вкладок"
-        aria-label="Настройки вкладок"
-        aria-haspopup="menu"
-        bind:this={tabsSettingsBtn}
-        onclick={handleTabsSettingsClick}
-      >
-        {@html iconSlidersHorizontal(18)}
-      </button>
-    {/snippet}
-    {#snippet rightActions()}
-      <div class="bookmarks-toolbar">
+  {#if isMobileMode()}
+    <Tabs
+      tabs={homeTabs}
+      activeId={activeTab} swipe={tabSwipe}
+      onChange={(id) => setActiveTab(id as HomeTabId)}
+      onTabContextMenu={handleTabContextMenu}
+      rootClassName="bookmarks__tabs releases-type"
+    >
+      {#snippet leftActions()}
         <button
           type="button"
-          class="uiv2-tabs__tool-btn"
-          title="Случайный релиз"
-          aria-label="Случайный релиз"
-          disabled={randomLoading}
-          onclick={handleRandom}
+          class="uiv2-tabs__tool-btn bookmarks__tabs-settings"
+          title="Настройки вкладок"
+          aria-label="Настройки вкладок"
+          aria-haspopup="menu"
+          bind:this={tabsSettingsBtn}
+          onclick={handleTabsSettingsClick}
         >
-          {@html iconShuffle(18)}
+          {@html iconSlidersHorizontal(18)}
         </button>
-      </div>
-    {/snippet}
-  </Tabs>
+      {/snippet}
+      {#snippet rightActions()}
+        <div class="bookmarks-toolbar">
+          <button
+            type="button"
+            class="uiv2-tabs__tool-btn"
+            title="Случайный релиз"
+            aria-label="Случайный релиз"
+            disabled={randomLoading}
+            onclick={handleRandom}
+          >
+            {@html iconShuffle(18)}
+          </button>
+        </div>
+      {/snippet}
+    </Tabs>
+  {/if}
 
   <!-- На телефоне карточка над перелистываемым списком: она общая для всех вкладок -->
   {#if isMobileMode()}<div class="home-mobile-cards"><HomeMobileUpdate /><HomeContinueWatching /></div>{/if}
   <div class="home-content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
-    {#if !isMobileMode()}<HomeContinueWatching />{/if}
     <div class="home-list">
       {#if loadState === 'unconfigured' || showMyTabEmpty}
         <div class="home-my-tab-empty">
@@ -658,6 +706,8 @@
   x={tabMenuX}
   y={tabMenuY}
   placement={tabMenuPlacement}
+  anchor={tabMenuAnchor}
+  dropdown={tabMenuDropdown}
   items={tabMenuItems}
   onClose={closeTabMenu}
   onSelect={handleTabMenuSelect}
