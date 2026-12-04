@@ -1,6 +1,14 @@
 'use strict';
 
 const { protocol } = require('electron');
+const {
+  getSourceOrigin: getConfiguredSourceOrigin,
+  getDynamicMediaHeaders,
+  getDynamicMediaOrigin,
+  matchesSourceHost,
+} = require('./source-domains.mjs');
+
+const { fetchPublicProviderUrl } = require('./net-guard');
 
 const SCHEME = 'anix-stream';
 
@@ -18,7 +26,18 @@ function getSourceOrigin(host) {
   if (host === 'tut-video.net' || host.endsWith('.tut-video.net')) return 'https://player.aksor.tv';
   if (host.endsWith('.userplay.live')) return 'https://alloha.yani.tv';
   if ((host === 'okcdn.ru' || host.endsWith('.okcdn.ru'))) return 'https://player.cdnvideohub.com';
+  if (matchesSourceHost(host, 'dreamcast')) return getConfiguredSourceOrigin('dreamcast');
   if (isAnimeLibMediaHost(host)) return 'https://animelib.org';
+  if (matchesSourceHost(host, 'aniboom')) return getConfiguredSourceOrigin('aniboom');
+  if (matchesSourceHost(host, 'shiza')) return getConfiguredSourceOrigin('shiza');
+  if (matchesSourceHost(host, 'animaunt')) return getConfiguredSourceOrigin('animaunt');
+  if (/(?:^|\.)(?:secvideo1|csst|sstrge)\.online$/i.test(host)) return `https://${host}`;
+  if (matchesSourceHost(host, 'anistar')) return getConfiguredSourceOrigin('anistar');
+  if (matchesSourceHost(host, 'anidub')) return getConfiguredSourceOrigin('anidub');
+  if (matchesSourceHost(host, 'animejoy')) return getConfiguredSourceOrigin('animejoy');
+  if (matchesSourceHost(host, 'telegram')) return getConfiguredSourceOrigin('telegram');
+  const dynamicOrigin = getDynamicMediaOrigin(host);
+  if (dynamicOrigin) return dynamicOrigin;
   return null;
 }
 
@@ -50,12 +69,14 @@ function fetchSourceStream(raw, options = {}) {
     : {
         Origin: origin,
         Referer: origin + '/',
-        ...(origin === 'https://player.cdnvideohub.com' ? { 'User-Agent': BROWSER_UA } : {}),
+        'User-Agent': BROWSER_UA,
+        ...getDynamicMediaHeaders(url.hostname),
       };
-  return fetch(url, {
+  const fetchStream = matchesSourceHost(url.hostname, 'telegram') ? fetchPublicProviderUrl : fetch;
+  return fetchStream(url, {
     ...options,
     headers: { ...extraHeaders, ...options.headers },
-    redirect: isAnimeLibMediaHost(url.hostname) ? 'follow' : 'error',
+    redirect: isAnimeLibMediaHost(url.hostname) || fetchStream === fetchPublicProviderUrl ? 'follow' : 'error',
   });
 }
 

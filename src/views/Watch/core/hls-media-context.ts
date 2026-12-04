@@ -1,5 +1,6 @@
 import Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
+import { matchesSourceHost } from '../../../../electron/lib/source-domains.mjs';
 
 let embedReferer = '';
 let embedSourceUrl = '';
@@ -42,7 +43,17 @@ function hostNeedsEmbedReferer(host: string): boolean {
     || h.includes('imgsmail')
     || h.includes('myvi')
     || /secvideo1|csst\.online|sstrge/.test(h)
-    || h.includes('sovetromantica');
+    || matchesSourceHost(h, 'aniboom')
+    || matchesSourceHost(h, 'animego')
+    || matchesSourceHost(h, 'dreamcast')
+    || matchesSourceHost(h, 'sameband')
+    || matchesSourceHost(h, 'shiza')
+    || matchesSourceHost(h, 'animaunt')
+    || matchesSourceHost(h, 'anistar')
+    || matchesSourceHost(h, 'anidub')
+    || matchesSourceHost(h, 'animejoy')
+    || matchesSourceHost(h, 'telegram')
+    || matchesSourceHost(h, 'sovetromantica');
 }
 
 export function refererForMediaUrl(url: string): string | undefined {

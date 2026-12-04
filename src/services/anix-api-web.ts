@@ -153,8 +153,8 @@ function buildWebAnixApi(): AnixApi {
       randomProfileList: (profileId, status, extended = true) =>
         invoke('anix:randomProfileList', profileId, status, extended),
       related: (relatedId, page = 0) => invoke('anix:relatedReleases', relatedId, page),
-      getDubbers: (releaseId) => invoke('anix:getDubbers', releaseId),
-      getDubberSources: (releaseId, dubberId) => invoke('anix:getDubberSources', releaseId, dubberId),
+      getDubbers: (releaseId, officialOnly) => invoke('anix:getDubbers', releaseId, officialOnly),
+      getDubberSources: (releaseId, dubberId, officialOnly) => invoke('anix:getDubberSources', releaseId, dubberId, officialOnly),
       getEpisodes: (releaseId, dubberId, sourceId, sort = 1) =>
         invoke('anix:getEpisodes', releaseId, dubberId, sourceId, sort),
       getEpisode: (releaseId, sourceId, episodePosition, preferEmbed) =>

@@ -570,8 +570,8 @@ contextBridge.exposeInMainWorld('anixApi', {
     randomProfileList: (profileId, status, extended = true) =>
       ipcRenderer.invoke('anix:randomProfileList', profileId, status, extended),
     related: (relatedId, page = 0) => ipcRenderer.invoke('anix:relatedReleases', relatedId, page),
-    getDubbers: (releaseId) => ipcRenderer.invoke('anix:getDubbers', releaseId),
-    getDubberSources: (releaseId, dubberId) => ipcRenderer.invoke('anix:getDubberSources', releaseId, dubberId),
+    getDubbers: (releaseId, officialOnly) => ipcRenderer.invoke('anix:getDubbers', releaseId, officialOnly),
+    getDubberSources: (releaseId, dubberId, officialOnly) => ipcRenderer.invoke('anix:getDubberSources', releaseId, dubberId, officialOnly),
     getEpisodes: (releaseId, dubberId, sourceId, sort = 1) => ipcRenderer.invoke('anix:getEpisodes', releaseId, dubberId, sourceId, sort),
     getEpisode: (releaseId, sourceId, episodePosition, preferEmbed) => ipcRenderer.invoke('anix:getEpisode', releaseId, sourceId, episodePosition, preferEmbed),
     getEpisodeUpdates: (releaseId, page = 0) => ipcRenderer.invoke('anix:getEpisodeUpdates', releaseId, page),

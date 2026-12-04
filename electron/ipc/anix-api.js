@@ -102,12 +102,12 @@ ipcMain.handle('anix:getVideoInCategory', async (_, releaseId, categoryId, page 
   }
 });
 
-ipcMain.handle('anix:getDubbers', async (_, releaseId) => {
+ipcMain.handle('anix:getDubbers', async (_, releaseId, officialOnly) => {
   const id = toPositiveInt(releaseId);
   if (id == null) return { types: [] };
   try {
     const client = getAnixart();
-    return await (await getCustomSources()).getDubbers(client.endpoints.release, id);
+    return await (await getCustomSources()).getDubbers(client.endpoints.release, id, officialOnly === true);
   } catch (err) {
     handleAnixError(err, 'getDubbers');
   }
@@ -146,13 +146,13 @@ ipcMain.handle('anix:typeUnpin', async (_, releaseId, typeId) => {
   }
 });
 
-ipcMain.handle('anix:getDubberSources', async (_, releaseId, dubberId) => {
+ipcMain.handle('anix:getDubberSources', async (_, releaseId, dubberId, officialOnly) => {
   const id = toPositiveInt(releaseId);
   const dubId = toPositiveInt(dubberId);
   if (id == null || dubId == null) return { sources: [] };
   try {
     const client = getAnixart();
-    return await (await getCustomSources()).getDubberSources(client.endpoints.release, id, dubId);
+    return await (await getCustomSources()).getDubberSources(client.endpoints.release, id, dubId, officialOnly === true);
   } catch (err) {
     handleAnixError(err, 'getDubberSources');
   }
