@@ -1,0 +1,7 @@
+{
+  "name": "anixauth",
+  "version": "1.0.0",
+  "description": "Anixart X-Media-Session (protected build)",
+  "main": "index.cjs",
+  "license": "UNLICENSED"
+}
