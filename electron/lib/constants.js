@@ -7,8 +7,6 @@ const AUTH_FILE = 'auth.json';
 const DEFAULT_BASE_URL = 'https://api-s.anixsekai.com';
 /** Хост редактора статей (картинки и embed), не основной API. */
 const EDITOR_ORIGIN = 'https://editor.anixsekai.com';
-/** Резервный прокси AnixApp (не выбирать как основной эндпоинт). */
-const BACKUP_API_PROXY = 'https://api.anixapp.com/anixart-api';
 /** Нерезолвящийся хост — только dev, не сохранять в проде. */
 const DEV_DOWN_API_ENDPOINT = 'https://api-down.anixart.invalid';
 const LOG_DIR = 'logs';
@@ -57,7 +55,6 @@ module.exports = {
   AUTH_FILE,
   DEFAULT_BASE_URL,
   EDITOR_ORIGIN,
-  BACKUP_API_PROXY,
   DEV_DOWN_API_ENDPOINT,
   LOG_DIR,
   ANIXART_UA,

@@ -1,7 +1,6 @@
 'use strict';
 
 const { protocol, nativeImage } = require('electron');
-const { fetchAnixartProxy, getProxyAppKey } = require('./lib/anixart-proxy-auth');
 
 const ANIXART_SITE_ORIGIN = 'https://anixart.tv';
 const ANIXART_SITE_REFERER = `${ANIXART_SITE_ORIGIN}/`;
@@ -12,7 +11,7 @@ const ANIXART_CDN_HOSTS = ['anixmirai.com', 'anixart.tv', 'anixsekai.com'];
 const CACHE_MAX = 256;
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** Сколько раз пробовать зеркало / origin / relay при полном провале. */
-const CDN_FETCH_ATTEMPTS = 6;
+const CDN_FETCH_ATTEMPTS = 3;
 const CDN_FETCH_BASE_MS = 280;
 /** После сбоя прямого CDN — не долбить заблокированный хост (zapret/DPI). */
 const CDN_ROUTE_TTL_MS = 15 * 60 * 1000;
@@ -24,6 +23,31 @@ const CDN_ORIGIN_TIMEOUT_MS = 5_000;
 const cache = new Map();
 /** @type {Map<string, { buffer: Buffer, mimeType: string, ts: number }>} */
 const thumbnailCache = new Map();
+
+/** Ограничение параллельных загрузок CDN: сотни обложек разом рвут сокеты и дают 502. */
+const CDN_MAX_CONCURRENCY = Math.max(1, Number(process.env.ANIX_CDN_CONCURRENCY) || 8);
+let cdnActive = 0;
+/** @type {Array<() => void>} */
+const cdnWaiters = [];
+/** @type {Map<string, Promise<any>>} */
+const cdnInflight = new Map();
+/** @type {Map<string, { error: Error, until: number }>} */
+const cdnFailures = new Map();
+const CDN_FAILURE_TTL_MS = 20_000;
+
+function acquireCdnSlot() {
+  if (cdnActive < CDN_MAX_CONCURRENCY) {
+    cdnActive += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => cdnWaiters.push(resolve));
+}
+
+function releaseCdnSlot() {
+  const next = cdnWaiters.shift();
+  if (next) next();
+  else cdnActive = Math.max(0, cdnActive - 1);
+}
 /** @type {'auto' | 'mirror' | 'direct' | 'relay'} */
 let cdnRoute = 'auto';
 let cdnRouteUntil = 0;
@@ -258,35 +282,6 @@ function currentCdnRoute() {
 let originBlockedUntil = 0;
 let mirrorBlockedUntil = 0;
 
-/**
- * Server-side CDN relay via AnixApp backup API.
- * Client only talks to api.anixapp.com — avoids zapret/WinDivert breaking s3.anixmirai.com TLS.
- */
-async function fetchCdnAssetViaRelay(url) {
-  if (!getProxyAppKey()) {
-    throw new Error('CDN relay unavailable: proxy key not set');
-  }
-  const path = `/cdn-asset?u=${encodeURIComponent(url)}`;
-  const response = await fetchAnixartProxy(path, {
-    method: 'GET',
-    redirect: 'follow',
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      Accept: 'image/*,application/octet-stream,*/*',
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`CDN relay HTTP ${response.status}`);
-  }
-  const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() || guessMime(url);
-  if (/json|html|text\/plain/i.test(mimeType)) {
-    throw new Error(`CDN relay returned ${mimeType}`);
-  }
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (isDummyCdnBody(buffer)) throw new Error('Empty CDN relay body');
-  return cacheEntry(url, buffer, mimeType);
-}
-
 async function fetchCdnAssetDirect(url, _httpFetch, headers, timeoutMs) {
   const response = await nodeCdnGet(url, headers, timeoutMs);
   if (isDummyCdnBody(response.buffer)) {
@@ -295,7 +290,7 @@ async function fetchCdnAssetDirect(url, _httpFetch, headers, timeoutMs) {
   return cacheEntry(url, response.buffer, response.mimeType || guessMime(url));
 }
 
-async function fetchCdnAsset(url) {
+async function fetchCdnAssetInner(url) {
   const cached = cache.get(url);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return cached;
@@ -322,16 +317,12 @@ async function fetchCdnAsset(url) {
     }
 
     const route = currentCdnRoute();
-    /** @type {Promise<{ via: 'mirror' | 'direct' | 'relay', value: { buffer: Buffer, mimeType: string, ts: number } }>[]} */
+    /** @type {Promise<{ via: 'mirror' | 'direct', value: { buffer: Buffer, mimeType: string, ts: number } }>[]} */
     const raced = [];
 
     const originBlocked = Date.now() < originBlockedUntil;
     const mirrorBlocked = Date.now() < mirrorBlockedUntil;
 
-    const pushRelay = () => {
-      if (!getProxyAppKey()) return;
-      raced.push(fetchCdnAssetViaRelay(url).then((value) => ({ via: 'relay', value })));
-    };
     const pushMirror = () => {
       if (!hasMirror || mirrorBlocked) return;
       raced.push(
@@ -355,30 +346,27 @@ async function fetchCdnAsset(url) {
             return { via: 'direct', value };
           })
           .catch((err) => {
-            // Любой провал origin (502/DPI/dummy) — дальше предпочитаем зеркало/relay.
+            // Любой провал origin (502/DPI/dummy) — дальше предпочитаем зеркало.
             originBlockedUntil = Date.now() + (isTimeoutErr(err) ? CDN_ROUTE_TTL_MS : 45_000);
             throw err;
           }),
       );
     };
 
-    // auto: сначала origin (быстро). После сбоя — зеркало/relay, иначе все 6 попыток
+    // auto: сначала origin (быстро). После сбоя — зеркало, иначе все 6 попыток
     // долбят мёртвый s.anixmirai.com и отдают 502 в renderer.
     if (route === 'mirror' && !mirrorBlocked) {
       pushMirror();
       pushOrigin();
-      pushRelay();
     } else if (route === 'direct' && !originBlocked) {
       pushOrigin();
       if (attempt > 0) {
         pushMirror();
-        pushRelay();
       }
     } else {
       pushOrigin();
       if (attempt > 0 || originBlocked) {
         pushMirror();
-        pushRelay();
       }
     }
 
@@ -387,7 +375,6 @@ async function fetchCdnAsset(url) {
       mirrorBlockedUntil = 0;
       pushOrigin();
       pushMirror();
-      pushRelay();
     }
 
     try {
@@ -413,6 +400,38 @@ async function fetchCdnAsset(url) {
 }
 
 /** JSON с CDN (Lottie-бейджи) — для IPC, без renderer fetch(anix-cdn://). */
+/** Обёртка: кэш, дедупликация одинаковых обложек, лимит параллельности, негативный кэш. */
+async function fetchCdnAsset(url) {
+  const cached = cache.get(url);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached;
+
+  const failed = cdnFailures.get(url);
+  if (failed && Date.now() < failed.until) throw failed.error;
+
+  const pending = cdnInflight.get(url);
+  if (pending) return pending;
+
+  const task = (async () => {
+    await acquireCdnSlot();
+    try {
+      return await fetchCdnAssetInner(url);
+    } finally {
+      releaseCdnSlot();
+    }
+  })();
+
+  cdnInflight.set(url, task);
+  try {
+    return await task;
+  } catch (err) {
+    const e = err instanceof Error ? err : new Error(String(err));
+    cdnFailures.set(url, { error: e, until: Date.now() + CDN_FAILURE_TTL_MS });
+    throw e;
+  } finally {
+    cdnInflight.delete(url);
+  }
+}
+
 async function fetchCdnJson(url) {
   if (!isAnixartCdnUrl(url)) {
     throw new Error('Forbidden CDN host');

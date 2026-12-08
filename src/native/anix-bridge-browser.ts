@@ -624,13 +624,13 @@ export function createBrowserAnixBridge() {
     },
     'anix:getBackupProxy': async () => ({
       enabled: true,
-      url: 'https://api.anixapp.com/anixart-api',
+      url: '',
       active: false,
       stickyUntil: null,
     }),
     'anix:setBackupProxyEnabled': async (_c, [enabled]) => ({
       enabled: enabled !== false,
-      url: 'https://api.anixapp.com/anixart-api',
+      url: '',
       active: false,
       stickyUntil: null,
     }),

@@ -6,7 +6,7 @@
  * `x-anixapp-proxy-key`, а мобильный клиент его не слал → 403 на каждый запрос, при том что прямые хосты
  * (api-s.anixsekai.com, api.anixart.app, api.anixart.tv) отвечали 200. Автопереключения не было.
  */
-export const PROXY_URL = 'https://api.anixapp.com/anixart-api';
+export const PROXY_URL = '';
 export const DIRECT_HOSTS = [
   'https://api-s.anixsekai.com',
   'https://api.anixart.app',
@@ -25,7 +25,8 @@ export function proxyKey(): string {
 }
 
 export function isProxyUrl(url: string | null | undefined): boolean {
-  return !!url && String(url).replace(/\/$/, '').startsWith(PROXY_URL);
+  void url;
+  return false;
 }
 
 let fetchPatched = false;

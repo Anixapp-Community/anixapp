@@ -8,7 +8,6 @@ const { randomBytes } = require('crypto');
 const {
   AUTH_FILE,
   DEFAULT_BASE_URL,
-  BACKUP_API_PROXY,
   DEV_DOWN_API_ENDPOINT,
   LOG_DIR,
   UI_ZOOM_LEVELS,
@@ -163,18 +162,12 @@ function isDevBuild() {
   return process.env.NODE_ENV === 'development' || !app.isPackaged;
 }
 
-function isBackupApiProxyUrl(url) {
-  const n = String(url || '')
-    .trim()
-    .replace(/\/$/, '');
-  return n === String(BACKUP_API_PROXY).replace(/\/$/, '') || n.includes('api.anixapp.com/anixart-api');
-}
-
 function normalizeBaseUrl(url) {
   if (!url) return DEFAULT_BASE_URL;
   const n = String(url).trim().replace(/\/$/, '');
   if (isDevDownApiEndpointUrl(n) && !isDevBuild()) return DEFAULT_BASE_URL;
-  if (isBackupApiProxyUrl(n)) return String(BACKUP_API_PROXY).replace(/\/$/, '');
+  // Резервный прокси удалён: старый сохранённый адрес откатываем на прямой хост.
+  if (n.includes('/anixart-api')) return DEFAULT_BASE_URL;
   return n || DEFAULT_BASE_URL;
 }
 
@@ -183,7 +176,7 @@ function loadConfig() {
   const cfg = {
     token: raw.token || null,
     baseUrl: normalizeBaseUrl(raw.baseUrl || DEFAULT_BASE_URL),
-    backupProxyEnabled: raw.backupProxyEnabled !== false,
+    backupProxyEnabled: false,
     profileId: raw.profileId ?? null,
     profileLogin: raw.profileLogin || null,
     profileAvatar: raw.profileAvatar || null,

@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * Загрузчик защищённой сборки (генерируется scripts/build-package.mjs).
- *
- * Аддон лежит в payload.bin зашифрованным AES-256-GCM. Ключ собирается из
- * четырёх сегментов, каждый элемент которых смешан с позиционной константой —
- * простой `strings` по файлу ничего не даёт.
- *
- * Честно: это защита «от распаковки из node_modules», а не от отладчика.
- */
-
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -49,7 +39,6 @@ function loadAddon() {
     try {
       fs.unlinkSync(file);
     } catch {
-      // Windows: DLL уже замаплена, файл доживёт до перезагрузки.
     }
   }
   return addon;

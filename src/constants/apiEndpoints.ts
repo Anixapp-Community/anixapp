@@ -7,8 +7,7 @@ export const API_ENDPOINT_OPTIONS: readonly ApiEndpointOption[] = [
   { value: 'https://api.anixart.tv', label: 'api.anixart.tv' },
 ];
 
-/** Резервный прокси AnixApp. */
-export const BACKUP_API_PROXY = 'https://api.anixapp.com/anixart-api';
+export const BACKUP_API_PROXY = '';
 
 export const BACKUP_API_PROXY_LABEL = 'AnixApp proxy';
 
@@ -31,19 +30,13 @@ export const SELECTABLE_API_ENDPOINTS: readonly ApiEndpointOption[] = [
   ...(isViteDev()
     ? [{ value: DEV_DOWN_API_ENDPOINT, label: DEV_DOWN_API_ENDPOINT_LABEL }]
     : []),
-  { value: BACKUP_API_PROXY, label: BACKUP_API_PROXY_LABEL },
 ];
 
 export const DEFAULT_API_ENDPOINT = API_ENDPOINT_OPTIONS[0].value;
 
 export function isBackupApiProxy(url: string | null | undefined): boolean {
-  if (!url) return false;
-  const normalized = String(url).trim().replace(/\/$/, '');
-  return (
-    normalized === BACKUP_API_PROXY ||
-    normalized.startsWith(`${BACKUP_API_PROXY}/`) ||
-    normalized.includes('api.anixapp.com/anixart-api')
-  );
+  void url;
+  return false;
 }
 
 /** Нормализация выбора из селектора — резервный прокси сохраняется. */
@@ -51,7 +44,6 @@ export function normalizeSelectableApiEndpoint(url: string | null | undefined): 
   if (!url) return DEFAULT_API_ENDPOINT;
   const normalized = String(url).trim().replace(/\/$/, '');
   if (!isViteDev() && isDevDownApiEndpoint(normalized)) return DEFAULT_API_ENDPOINT;
-  if (isBackupApiProxy(normalized)) return BACKUP_API_PROXY;
   const match = SELECTABLE_API_ENDPOINTS.find(
     (o) => o.value === normalized || o.value === url,
   );

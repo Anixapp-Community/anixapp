@@ -79,3 +79,8 @@ temp/
 
 dist-mobile/
 .anix-live.json
+
+# local refactor backups
+_proxy-removal-backup/
+*.bak
+*.after-removal

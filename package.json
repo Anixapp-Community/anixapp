@@ -132,7 +132,8 @@
             "public/logo/**/*"
         ],
         "asarUnpack": [
-            "**/node_modules/ffmpeg-static/**"
+            "**/node_modules/ffmpeg-static/**",
+      "**/*.node"
         ],
         "icon": "public/logo/512x512.png",
         "protocols": [

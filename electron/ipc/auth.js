@@ -800,38 +800,27 @@ ipcMain.handle('anix:getBaseUrl', () => {
 
 ipcMain.handle('anix:setBaseUrl', (_, baseUrl) => {
   if (typeof baseUrl !== 'string' || !baseUrl) return;
-  const {
-    isBackupUrl,
-    clearSticky,
-    markSticky,
-    setBackupProxyEnabled,
-    BACKUP_API_PROXY: backupUrl,
-  } = require('../lib/backup-proxy');
-  if (isBackupUrl(baseUrl)) {
-    config.saveConfig({ baseUrl: backupUrl, backupProxyEnabled: true });
-    setBackupProxyEnabled(true);
-    markSticky();
-    state.anixart = null;
-    return undefined;
-  }
   config.saveConfig({ baseUrl });
-  clearSticky();
   state.anixart = null;
   return undefined;
 });
 
-ipcMain.handle('anix:getBackupProxy', async () => {
-  const { getStatusWithConnections } = require('../lib/backup-proxy');
-  return getStatusWithConnections();
-});
+ipcMain.handle('anix:getBackupProxy', async () => ({
+  enabled: false,
+  url: '',
+  active: false,
+  stickyUntil: null,
+  connections: null,
+  tunnel: null,
+}));
 
-ipcMain.handle('anix:setBackupProxyEnabled', (_, enabled) => {
-  const { setBackupProxyEnabled, getStatus } = require('../lib/backup-proxy');
-  setBackupProxyEnabled(enabled !== false);
-  return getStatus();
-});
+ipcMain.handle('anix:setBackupProxyEnabled', () => ({
+  enabled: false,
+  url: '',
+  active: false,
+  stickyUntil: null,
+}));
 
-// Пинг произвольного эндпоинта без изменения глобального baseUrl и без оффлайн‑экрана.
 ipcMain.handle('anix:pingBaseUrl', async (_, baseUrl) => {
   if (typeof baseUrl !== 'string' || !baseUrl) return { ok: false, latencyMs: null };
   if (baseUrl.includes('.invalid')) return { ok: false, latencyMs: null };

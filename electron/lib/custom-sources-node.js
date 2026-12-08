@@ -21,17 +21,12 @@ async function servesVideo(url, fetchStream = fetch) {
 
 async function resolveAnimeLibStream(url) {
   const { fetchSourceStream, sourceStreamUrl } = require('./source-stream-protocol');
-  const { BACKUP_API_PROXY, getBackupProxyEnabled } = require('./backup-proxy');
   const host = new URL(url).hostname;
   if (!/(^|\.)(cdnlibs\.org|imglib\.info)$/.test(host)) return null;
   const direct = sourceStreamUrl(url);
   if (!direct) return null;
   if (await servesVideo(url, fetchSourceStream)) return direct;
-  if (!getBackupProxyEnabled()) return null;
-  const proxy = new URL('/tv/media', BACKUP_API_PROXY);
-  proxy.searchParams.set('u', url);
-  proxy.searchParams.set('ref', 'https://animelib.org/');
-  return await servesVideo(proxy.href) ? proxy.href : null;
+  return null;
 }
 
 function getCustomSources() {

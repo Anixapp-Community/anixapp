@@ -205,20 +205,13 @@ function createAnixBridgeCore(options = {}) {
   }
 
   function createClient({ baseUrl, token, backupFailover = true } = {}) {
+    void backupFailover;
     const cfg = loadConfig();
-    let client = attachLegacyEndpoints(new Anixart({
+    const client = attachLegacyEndpoints(new Anixart({
       baseUrl: baseUrl ?? cfg.baseUrl,
       token: token ?? cfg.token ?? undefined,
       userAgent: ANIXART_UA,
     }));
-    if (backupFailover !== false) {
-      try {
-        const { attachBackupProxyFailover } = require('./lib/backup-proxy');
-        client = attachBackupProxyFailover(client);
-      } catch {
-        /* без failover */
-      }
-    }
     return attachAnixErrorMessages(client);
   }
 
@@ -602,34 +595,8 @@ function createAnixBridgeCore(options = {}) {
       c.saveConfig({ baseUrl });
       c.resetClient();
     },
-    'anix:getBackupProxy': async () => {
-      try {
-        const { getStatusWithConnections } = require('./lib/backup-proxy');
-        return await getStatusWithConnections();
-      } catch {
-        return {
-          enabled: true,
-          url: 'https://api.anixapp.com/anixart-api',
-          active: false,
-          stickyUntil: null,
-          connections: null,
-        };
-      }
-    },
-    'anix:setBackupProxyEnabled': async (_c, [enabled]) => {
-      try {
-        const { setBackupProxyEnabled, getStatus } = require('./lib/backup-proxy');
-        setBackupProxyEnabled(enabled !== false);
-        return getStatus();
-      } catch {
-        return {
-          enabled: enabled !== false,
-          url: 'https://api.anixapp.com/anixart-api',
-          active: false,
-          stickyUntil: null,
-        };
-      }
-    },
+    'anix:getBackupProxy': async () => ({ enabled: false, url: '', active: false, stickyUntil: null, connections: null, tunnel: null }),
+    'anix:setBackupProxyEnabled': async () => ({ enabled: false, url: '', active: false, stickyUntil: null }),
     'anix:pingBaseUrl': async (c, [baseUrl]) => {
       if (typeof baseUrl !== 'string' || !baseUrl) return { ok: false, latencyMs: null };
       if (baseUrl.includes('.invalid')) return { ok: false, latencyMs: null };

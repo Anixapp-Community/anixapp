@@ -13,7 +13,10 @@
 const path = require('path');
 const { loadLocalEnv } = require('./lib/load-dotenv');
 loadLocalEnv();
-require('./lib/anixart-proxy-auth').installAnixartProxyFetchAuth();
+// Аттестация X-Media-Session отключена: сервер Anixart (v11) её больше не требует,
+// а присланное значение неизвестной сборки он встречает HTTP 429. Модуль
+// ./lib/anixart-attestation остаётся в дереве (включается вручную через
+// installAnixartAttestationFetch(), если сервер снова начнёт её спрашивать).
 
 const { app, BrowserWindow, shell } = require('electron');
 
@@ -210,8 +213,7 @@ app.whenReady().then(() => {
   discord.initDiscordRpc();
   flushPendingDeepLink();
   try {
-    require('./lib/backup-proxy').initBackupProxyKeepAlive();
-  } catch (_) {}
+      } catch (_) {}
   // Ранний скан VLC/mpv/PotPlayer — к моменту выбора плеера список уже в кэше.
   setImmediate(() => {
     try {
