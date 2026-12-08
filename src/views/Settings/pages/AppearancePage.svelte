@@ -809,7 +809,7 @@
     padding: 0.85rem 0.95rem;
     border-radius: 14px;
     background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
-    border: 1px solid var(--uiv2-border-subtle, color-mix(in srgb, var(--color-text) 8%, transparent));
+    border: 0;
   }
 
   .theme-palette-grid {
@@ -896,7 +896,7 @@
     padding: 0.85rem 0.95rem;
     border-radius: 14px;
     background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
-    border: 1px solid var(--uiv2-border-subtle, color-mix(in srgb, var(--color-text) 8%, transparent));
+    border: 0;
   }
 
   .custom-bg-card__file-input {

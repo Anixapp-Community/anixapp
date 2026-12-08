@@ -1226,7 +1226,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   max-width: 26rem;
   padding: 2rem 2.25rem;
   border-radius: $radius-lg;
-  border: 1px solid $color-border;
+  border: 0;
   background: $color-surface;
   box-shadow: $shadow;
   text-align: center;
@@ -2000,12 +2000,11 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   background: $color-surface;
   border-radius: $radius-lg;
   overflow: hidden;
-  border: 1px solid $color-border;
-  transition: border-color $transition, transform $transition;
+  border: 0;
+  transition: transform $transition;
   will-change: transform;
 
   &:hover {
-    border-color: $color-accent;
     transform: translateY(-2px);
   }
 }
@@ -3993,7 +3992,6 @@ html.tv-mode .release-poster-backdrop {
   background: color-mix(in srgb, var(--uikit-v2-accent) 7%, var(--uiv2-card-bg));
   border: 0;
   border-radius: 16px;
-  box-shadow: var(--uiv2-chrome-shadow);
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -5415,17 +5413,16 @@ html.tv-mode .release-poster-backdrop {
   border-radius: $radius-md;
   overflow: hidden;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: 0;
   cursor: pointer;
   padding: 0;
   font: inherit;
   color: inherit;
-  transition: border-color $transition, background $transition, transform $transition;
+  transition: background $transition, transform $transition;
   display: block;
   will-change: transform;
 
   &:hover {
-    border-color: $color-accent;
     background: $color-surface-hover;
     transform: translateY(-2px);
     box-shadow: $shadow;

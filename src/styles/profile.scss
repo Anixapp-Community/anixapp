@@ -1032,18 +1032,17 @@
   gap: 0.3rem;
   padding: 0.65rem 0.4rem 0.5rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: 0;
   border-radius: $radius-md;
   cursor: pointer;
   color: inherit;
   text-decoration: none;
-  transition: background $transition, border-color $transition, transform $transition;
+  transition: background $transition, transform $transition;
   position: relative;
   text-align: center;
 
   &:hover {
     background: $color-surface-hover;
-    border-color: rgba(255, 255, 255, 0.12);
     transform: translateY(-2px);
   }
 }

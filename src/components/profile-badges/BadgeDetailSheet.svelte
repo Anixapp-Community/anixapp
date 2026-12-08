@@ -248,7 +248,7 @@
     gap: 0.7rem;
     width: 100%;
     padding: 0.6rem 0.7rem;
-    border: 1px solid var(--uiv2-border-subtle);
+    border: 0;
     border-radius: 12px;
     background: var(--uiv2-surface-subtle);
     color: inherit;

@@ -676,7 +676,7 @@
 
 .feed-sug-modal__card {
   margin: 0;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border: 0;
   border-radius: 16px;
   background: var(--uiv2-surface, #{$color-surface});
   overflow: hidden;
@@ -3187,7 +3187,7 @@
 
 .feed-group__card {
   padding: 0.85rem 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  border: 0;
   border-radius: 16px;
   background: var(--uiv2-surface, #{$color-surface});
 }
@@ -3740,7 +3740,7 @@
   gap: 0.55rem;
   min-width: 0;
   padding: 0.85rem 0.8rem 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border: 0;
   border-radius: 20px;
   background: var(--uiv2-surface, #{$color-surface});
 }
@@ -4297,7 +4297,7 @@
 
 .channel-page__card {
   padding: 0.9rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  border: 0;
   border-radius: 14px;
   background: var(--uiv2-surface, #{$color-surface});
 }
@@ -4476,7 +4476,7 @@
 
 .article-page__main {
   padding-bottom: 0.35rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border: 0;
   border-radius: 20px;
   background: var(--uiv2-surface, #{$color-surface});
   overflow: hidden;

@@ -926,7 +926,7 @@
 .adm-card {
   margin: 0.75rem 1rem 0;
   border-radius: 12px;
-  border: 1px solid var(--uiv2-border-subtle);
+  border: 0;
   background: var(--uikit-v2-surface);
   overflow: hidden;
 }

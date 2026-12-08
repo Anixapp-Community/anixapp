@@ -1369,7 +1369,7 @@
 // ── Account card ──────────────────────────────────────────────────────────────
 .settings-account-card {
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: 0;
   border-radius: $radius-lg;
   overflow: hidden;
   margin-bottom: 16px;
@@ -1778,7 +1778,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   gap: 12px;
   padding: 14px 18px;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: 0;
   border-radius: $radius-lg;
   width: 100%;
   max-width: 400px;

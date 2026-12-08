@@ -645,7 +645,7 @@
     gap: 0.55rem;
     padding: 0.7rem;
     border-radius: var(--uikit-v2-radius, 8px);
-    border: 1px solid var(--uiv2-border-subtle, transparent);
+    border: 0;
     background: var(--uiv2-card-bg, transparent);
   }
 
@@ -705,18 +705,18 @@
     height: 100%;
     text-align: left;
     padding: 0.7rem;
-    border: 1px solid var(--uiv2-border-subtle, var(--color-border, #333));
+    border: 0;
     border-radius: var(--uikit-v2-radius, 8px);
     background: var(--uiv2-card-bg, var(--color-surface, #161616));
     color: inherit;
     font: inherit;
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: background 0.15s ease;
   }
 
   .fluo-room:hover,
   .fluo-room:focus-visible {
-    border-color: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 55%, transparent);
+    background: var(--uiv2-hover-bg, var(--color-surface-hover));
     outline: none;
   }
 

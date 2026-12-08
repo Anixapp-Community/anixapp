@@ -91,7 +91,7 @@
   padding: 2rem 1.75rem;
   border-radius: 20px;
   background: color-mix(in srgb, var(--uikit-v2-surface) 85%, transparent);
-  border: 1px solid var(--uiv2-border-subtle);
+  border: 0;
   box-shadow: var(--uiv2-panel-shadow);
   backdrop-filter: blur(20px);
 }

@@ -125,7 +125,7 @@
     padding: 1.5rem 1.4rem 1.6rem;
     border-radius: 1.1rem;
     background: var(--color-surface, #1a1a1a);
-    border: 1px solid var(--color-border, #212121);
+    border: 0;
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
   }
 
