@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * Подстановка X-Media-Session в globalThis.fetch (как это делает OkHttp-перехватчик
- * в APK). По умолчанию выключено: на 2026-12 сервер логин без заголовка
- * принимает, а присланное значение встречает HTTP 429 — см. docs/DEBUGGING.md.
- *
- *   const { installAnixartAttestationFetch } = require('./attestation.cjs');
- *   installAnixartAttestationFetch({ hosts: ['api.anixart.app'] });
- */
-
 const HEADER = 'x-media-session';
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
@@ -20,7 +11,6 @@ let cached = null;
 
 function loadNative() {
   try {
-    // eslint-disable-next-line global-require
     return require('./index.cjs');
   } catch {
     return null;
@@ -40,7 +30,7 @@ function urlOf(input) {
 function makeMatcher(hosts) {
   return (url) => {
     const raw = String(url || '');
-    if (raw.includes('/anixart-api')) return false; // отдельный прокси, ему заголовок не нужен
+    if (raw.includes('/anixart-api')) return false;
     let host;
     try {
       host = new URL(raw).hostname.toLowerCase();
