@@ -3971,7 +3971,15 @@
   aspect-ratio: 2 / 3;
   border-radius: 12px;
   align-self: flex-start;
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+
+  img {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .uiv2-anime-card--horizontal[role='button']:hover & img {
+    transform: scale(1.03);
+  }
 }
 
 .uiv2-anime-card__poster-fallback {
@@ -4039,14 +4047,13 @@
     bottom: auto;
     width: 100%;
     margin-top: -0.5rem;
-    padding: 0.75rem 0.55rem 0.4rem;
+    padding: 0.72rem 0.55rem 0.38rem;
+    border: 0;
     border-radius: 0 0 14px 14px;
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.02em;
-    box-shadow:
-      0 1px 0 var(--uiv2-surface-raised) inset,
-      0 8px 18px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
   }
 }
 
@@ -4056,8 +4063,8 @@
   left: 0.4rem;
   z-index: 2;
   max-width: calc(100% - 0.8rem);
-  padding: 0.2rem 0.5rem;
-  border-radius: 999px;
+  padding: 0.2rem 0.45rem;
+  border-radius: 7px;
   font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.2;
@@ -4075,8 +4082,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  align-self: flex-start;
   flex-shrink: 0;
-  width: 11rem;
+  width: 8.25rem;
 }
 
 .uiv2-anime-card__favorite {
@@ -4123,6 +4131,10 @@
     transform: none;
     pointer-events: auto;
   }
+}
+
+.uiv2-round-btn.uiv2-anime-card__more {
+  border-radius: 8px;
 }
 
 .uiv2-anime-card__more {
@@ -4182,10 +4194,10 @@
   &--h {
     flex: 1;
     min-width: 0;
-    font-size: 1.05rem;
+    font-size: 1.0625rem;
     font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.3;
+    letter-spacing: -0.015em;
+    line-height: 1.24;
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
@@ -4397,8 +4409,8 @@
 
 .uiv2-anime-card--horizontal {
   display: flex;
-  gap: 0.9rem;
-  align-items: flex-start;
+  gap: 1.05rem;
+  align-items: stretch;
   width: 100%;
   text-align: left;
   padding: 0.85rem 0;
@@ -4409,14 +4421,15 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.05rem 0 0;
+  gap: 0.38rem;
+  padding: 0.05rem 0;
 }
 
 .uiv2-anime-card__title-row {
   display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .uiv2-anime-card__titles {
@@ -4429,22 +4442,171 @@
 
 .uiv2-anime-card__title-orig {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.775rem;
   font-weight: 450;
   line-height: 1.3;
-  color: color-mix(in srgb, var(--uikit-v2-text) 38%, transparent);
+  color: color-mix(in srgb, var(--uikit-v2-text) 42%, transparent);
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.uiv2-anime-card__head-right {
+  --uiv2-more-shift: calc(1.75rem + 0.45rem);
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+html:not(.mobile-mode) {
+  .uiv2-anime-card__head-right:has(.uiv2-anime-card__more-slot) {
+    > :not(.uiv2-anime-card__more-slot) {
+      transform: translateX(var(--uiv2-more-shift));
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    > .uiv2-anime-card__more-slot--inline {
+      opacity: 0;
+      transform: scale(0.84);
+      pointer-events: none;
+      transition:
+        opacity 0.16s ease,
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+
+  .uiv2-anime-card--horizontal:hover,
+  .uiv2-anime-card--horizontal:focus-within,
+  .uiv2-anime-card--horizontal.uiv2-anime-card--menu-open,
+  .related-v2-row:hover,
+  .popular-row:hover {
+    .uiv2-anime-card__head-right:has(.uiv2-anime-card__more-slot) {
+      > :not(.uiv2-anime-card__more-slot) {
+        transform: translateX(0);
+      }
+
+      > .uiv2-anime-card__more-slot--inline {
+        opacity: 1;
+        transform: scale(1);
+        pointer-events: auto;
+      }
+    }
+  }
+}
+
+.uiv2-anime-card__rating-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.08rem;
+  line-height: 1;
+  text-align: right;
+  padding-top: 0.05rem;
+}
+
+.uiv2-anime-card__rating-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  color: var(--uikit-v2-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.uiv2-anime-card__rating-star {
+  display: inline-flex;
+  color: var(--uiv2-anime-rating);
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.uiv2-anime-card__rating-sub {
+  font-size: 0.7rem;
+  font-weight: 450;
+  line-height: 1.2;
+  color: var(--uiv2-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .uiv2-anime-card__stats {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.5rem;
-  min-height: 1.15rem;
+  gap: 0.25rem 0.55rem;
+  min-height: 1.2rem;
+}
+
+.uiv2-anime-card__facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.38rem;
+  font-size: 0.8rem;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--uiv2-fg-muted);
+}
+
+.uiv2-anime-card__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  white-space: nowrap;
+
+  &--ongoing {
+    color: color-mix(in srgb, #6fa873 72%, var(--uikit-v2-text));
+  }
+}
+
+.uiv2-anime-card__fact-sep {
+  color: color-mix(in srgb, var(--uikit-v2-text) 24%, transparent);
+  user-select: none;
+}
+
+.uiv2-anime-card__status-dot {
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 50%;
+  background: #6fa873;
+  flex-shrink: 0;
+}
+
+.uiv2-anime-card__fav-stat {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--uiv2-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &--active {
+    color: var(--uikit-v2-accent, #{$color-accent});
+  }
+}
+
+.uiv2-anime-card__fav-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
 }
 
 .uiv2-anime-card__season-chip {
@@ -4452,10 +4614,10 @@
   align-items: center;
   gap: 0.35rem;
   height: 1.55rem;
-  padding: 0 0.55rem 0 0.4rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-text) 92%, transparent);
+  padding: 0 0.55rem 0 0.42rem;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent);
+  color: color-mix(in srgb, var(--uikit-v2-text) 90%, transparent);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -4466,7 +4628,7 @@
 .uiv2-anime-card__season-chip-icon {
   display: inline-flex;
   flex-shrink: 0;
-  opacity: 0.9;
+  opacity: 0.88;
 
   svg {
     display: block;
@@ -4477,125 +4639,109 @@
   font-variant-numeric: tabular-nums;
 }
 
-// Компактная горизонтальная (топы): небольшой постер, жанры чипами
+// Компактная горизонтальная (топы, связанные): небольшой постер, жанры чипами
 .uiv2-anime-card--compact {
   gap: 1rem;
-  align-items: center;
+  align-items: stretch;
 
   .uiv2-anime-card__media {
     width: 6.25rem;
   }
 
+  .uiv2-anime-card__title--h {
+    font-size: 1rem;
+  }
+
+  .uiv2-anime-card__rating-big {
+    font-size: 1.0625rem;
+  }
+
   .uiv2-anime-card__poster--h {
     border-radius: 10px;
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
   }
 
   .uiv2-anime-card__desc {
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     white-space: normal;
+  }
+
+  .uiv2-anime-card__meta-panel {
+    padding-top: 0.2rem;
   }
 }
 
 .uiv2-anime-card__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.1rem;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  margin-top: 0;
 }
 
 .uiv2-anime-card__chip {
   display: inline-flex;
   align-items: center;
-  height: 1.5rem;
-  padding: 0 0.6rem;
-  border: none;
-  border-radius: 999px;
-  background: var(--uiv2-card-pill-bg);
-  color: var(--uiv2-card-pill-fg);
+  height: 1.45rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--uiv2-surface-subtle);
+  color: var(--uiv2-fg-muted);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 550;
+  font-size: 0.725rem;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+
+  &--more {
+    color: color-mix(in srgb, var(--uikit-v2-text) 45%, transparent);
+    font-variant-numeric: tabular-nums;
+  }
 
   &:is(button) {
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
 
     &:hover {
-      background: var(--uiv2-chrome-bg-hover);
+      background: var(--uiv2-surface-raised);
       color: var(--uikit-v2-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 55%, transparent);
+      outline-offset: 2px;
     }
   }
 }
 
 .uiv2-anime-card__meta-panel {
-  margin-top: 0.15rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: 12px;
-  background: var(--uiv2-surface-subtle);
-}
-
-.uiv2-anime-card__meta-lines {
+  margin-top: auto;
+  padding: 0.3rem 0 0;
+  border-radius: 0;
+  background: transparent;
   display: flex;
-  flex-direction: column;
-  gap: 0.32rem;
-}
-
-.uiv2-anime-card__meta-line {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  color: color-mix(in srgb, var(--uikit-v2-text) 45%, transparent);
-}
-
-.uiv2-anime-card__meta-line-icon {
-  flex-shrink: 0;
-  display: inline-flex;
-  margin-top: 0.1rem;
-  color: color-mix(in srgb, var(--uikit-v2-text) 42%, transparent);
-
-  svg {
-    display: block;
-  }
-}
-
-.uiv2-anime-card__meta-line-body {
-  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem;
-  min-width: 0;
 }
 
-.uiv2-anime-card__meta-line-label {
-  color: color-mix(in srgb, var(--uikit-v2-text) 38%, transparent);
-  text-transform: lowercase;
-  flex-shrink: 0;
-}
-
-.uiv2-anime-card__meta-line--tags {
-  .uiv2-anime-card__meta-line-body {
-    align-items: flex-start;
-  }
-}
-
-.uiv2-anime-card__tags-list {
-  margin: 0;
-  display: inline;
-  font-size: inherit;
-  line-height: inherit;
+.uiv2-anime-card__credits {
+  margin: 0.1rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
   color: var(--uiv2-fg-muted);
+  overflow-wrap: anywhere;
 }
 
-.uiv2-anime-card__tag-sep {
+.uiv2-anime-card__credit-label,
+.uiv2-anime-card__credit-sep {
   color: color-mix(in srgb, var(--uikit-v2-text) 40%, transparent);
 }
 
@@ -4607,16 +4753,19 @@
   font: inherit;
   font-size: inherit;
   line-height: inherit;
-  color: color-mix(in srgb, var(--uikit-v2-text) 72%, transparent);
-  text-decoration: underline;
+  color: var(--uiv2-fg-soft);
+  text-decoration: underline dotted;
   text-decoration-color: color-mix(in srgb, var(--uikit-v2-text) 28%, transparent);
-  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
   cursor: pointer;
-  transition: color 0.12s ease, text-decoration-color 0.12s ease;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
 
-  &:hover {
-    color: var(--uikit-v2-text);
-    text-decoration-color: color-mix(in srgb, var(--uikit-v2-text) 70%, transparent);
+  &:hover,
+  &:focus-visible {
+    color: var(--uikit-v2-accent);
+    text-decoration-style: solid;
+    text-decoration-color: currentColor;
   }
 
   &:focus-visible {
@@ -4628,23 +4777,31 @@
   &--static {
     cursor: default;
     text-decoration: none;
-    color: color-mix(in srgb, var(--uikit-v2-text) 58%, transparent);
+    color: var(--uiv2-fg-soft);
+
+    &:hover {
+      color: var(--uiv2-fg-soft);
+    }
   }
 }
 
 .uiv2-anime-card__desc {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: color-mix(in srgb, var(--uikit-v2-text) 52%, transparent);
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: color-mix(in srgb, var(--uikit-v2-text) 72%, transparent);
   overflow-wrap: break-word;
   word-break: normal;
   white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+html.mobile-mode .uiv2-anime-card__credits {
+  display: none !important;
 }
 
 // ── Popup menu (Yandex Music–like glass) ─────────────────────────────────────

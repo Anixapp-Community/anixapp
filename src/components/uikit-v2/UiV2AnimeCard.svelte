@@ -1,15 +1,10 @@
 <script lang="ts">
   import {
-    iconBookOpen,
     iconCalendar,
     iconChevronRight,
-    iconFilm,
     iconFlag,
     iconMoreHorizontal,
-    iconPalette,
     iconStar,
-    iconTags,
-    iconTv,
   } from '../icons';
   import UiV2RoundButton from './UiV2RoundButton.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './UiV2PopupMenu.svelte';
@@ -335,24 +330,87 @@
 
   const showSiteRating = $derived(!historyMetaParts.length && myVoteValue == null);
 
-  type MetaLink = {
-    kind: UiV2AnimeCardMetaKind;
-    label: string;
-    value: string;
-    icon: string;
-  };
+  const isOngoing = $derived(
+    typeof status === 'string' && /выход|онгоинг|ongoing/i.test(status),
+  );
 
-  const metaLinks = $derived.by((): MetaLink[] => {
-    const rows: MetaLink[] = [];
-    if (category) rows.push({ kind: 'category', label: 'тип', value: category, icon: iconTv(14) });
-    if (source) rows.push({ kind: 'source', label: 'источник', value: source, icon: iconBookOpen(14) });
-    if (studio) rows.push({ kind: 'studio', label: 'студия', value: studio, icon: iconPalette(14) });
-    if (author) rows.push({ kind: 'author', label: 'автор', value: author, icon: iconBookOpen(14) });
-    if (director) rows.push({ kind: 'director', label: 'режиссёр', value: director, icon: iconFilm(14) });
-    return rows;
+  function pluralRu(n: number, one: string, few: string, many: string): string {
+    const abs = Math.abs(n) % 100;
+    const mod10 = abs % 10;
+    if (abs > 10 && abs < 20) return many;
+    if (mod10 > 1 && mod10 < 5) return few;
+    if (mod10 === 1) return one;
+    return many;
+  }
+
+  const ratingCountLabel = $derived.by((): string | null => {
+    if (ratingCount == null || ratingCount === '') return null;
+    if (typeof ratingCount === 'number') {
+      if (ratingCount <= 0) return null;
+      return `${formatCount(ratingCount)} ${pluralRu(ratingCount, 'оценка', 'оценки', 'оценок')}`;
+    }
+    const raw = String(ratingCount).trim();
+    if (!raw) return null;
+    const num = Number(raw.replace(/\s+/g, ''));
+    if (Number.isFinite(num) && /^\d+$/.test(raw.replace(/\s+/g, ''))) {
+      return `${formatCount(num)} ${pluralRu(num, 'оценка', 'оценки', 'оценок')}`;
+    }
+    return `${raw} оценок`;
   });
 
-  const hasMetaLinks = $derived(metaLinks.length > 0);
+  function splitCsv(value: string | null | undefined): string[] {
+    if (!value) return [];
+    return value
+      .split(/,\s*/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  type CreditGroup = {
+    kind: UiV2AnimeCardMetaKind;
+    prefix: string;
+    items: string[];
+  };
+
+  const creditGroups = $derived.by((): CreditGroup[] => {
+    const groups: CreditGroup[] = [];
+    const studios = splitCsv(studio);
+    const authors = splitCsv(author);
+    const directors = splitCsv(director);
+    if (studios.length) {
+      groups.push({ kind: 'studio', prefix: 'Студия', items: studios });
+    }
+    if (authors.length) {
+      groups.push({ kind: 'author', prefix: groups.length ? 'автор' : 'Автор', items: authors });
+    }
+    if (directors.length) {
+      groups.push({ kind: 'director', prefix: groups.length ? 'реж.' : 'Реж.', items: directors });
+    }
+    return groups;
+  });
+
+  const sourceClean = $derived(source?.trim() || null);
+  const hasCreditsOrSource = $derived(creditGroups.length > 0 || !!sourceClean);
+
+  const desktopSpecParts = $derived.by((): string[] => {
+    const parts: string[] = [];
+    if (category?.trim()) parts.push(category.trim());
+    if (ep) parts.push(ep);
+    if (dur) parts.push(dur);
+    if (year != null && year !== '') parts.push(String(year));
+    if (country?.trim()) parts.push(country.trim());
+    return parts;
+  });
+
+  const MAX_WIDE_GENRES = 6;
+  const MAX_COMPACT_GENRES = 4;
+  const visibleGenres = $derived(
+    genres.slice(0, compact ? MAX_COMPACT_GENRES : MAX_WIDE_GENRES),
+  );
+  const hiddenGenres = $derived(
+    genres.slice(compact ? MAX_COMPACT_GENRES : MAX_WIDE_GENRES),
+  );
+
   const favoritesLabel = $derived(
     favoritesCount != null && favoritesCount > 0 ? formatCount(favoritesCount) : null,
   );
@@ -670,7 +728,55 @@
             <p class="uiv2-anime-card__title-orig">{titleOriginal}</p>
           {/if}
         </div>
-        {#if hasMenu}
+        {#if !isMobileMode()}
+          <div class="uiv2-anime-card__head-right">
+            {#if isAnnounce}
+              <span class="uiv2-anime-card__season-chip">
+                <span class="uiv2-anime-card__season-chip-icon" aria-hidden="true">{@html iconCalendar(13)}</span>
+                <span class="uiv2-anime-card__season-chip-text">
+                  Анонс{seasonLabel ? ` ${seasonLabel}` : ''}
+                </span>
+              </span>
+            {:else if myVoteValue != null}
+              <span class="uiv2-anime-card__my-vote uiv2-anime-card__my-vote--h" title="Моя оценка" aria-label="Оценка {myVoteValue} из 5">
+                <span class="uiv2-anime-card__my-vote-stars">
+                  {#each [1, 2, 3, 4, 5] as n (n)}
+                    <span
+                      class="uiv2-anime-card__my-vote-star"
+                      class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                      aria-hidden="true"
+                    >{@html iconStar(12)}</span>
+                  {/each}
+                </span>
+              </span>
+            {:else if showSiteRating && rate}
+              <div class="uiv2-anime-card__rating-col">
+                <span class="uiv2-anime-card__rating-big">
+                  <span class="uiv2-anime-card__rating-star" aria-hidden="true">{@html iconStar(13)}</span>
+                  <span class="uiv2-anime-card__rating-val">{rate}</span>
+                </span>
+                {#if ratingCountLabel}
+                  <span class="uiv2-anime-card__rating-sub">{ratingCountLabel}</span>
+                {/if}
+              </div>
+            {/if}
+
+            {#if hasMenu}
+              <span class="uiv2-anime-card__more-slot uiv2-anime-card__more-slot--inline">
+                <UiV2RoundButton
+                  size="sm"
+                  label={moreLabel}
+                  class="uiv2-anime-card__more uiv2-anime-card__more--plain"
+                  ariaHaspopup="menu"
+                  ariaExpanded={menuOpen}
+                  onclick={stopMore}
+                >
+                  {@html iconMoreHorizontal(16)}
+                </UiV2RoundButton>
+              </span>
+            {/if}
+          </div>
+        {:else if hasMenu}
           <span class="uiv2-anime-card__more-slot uiv2-anime-card__more-slot--inline">
             <UiV2RoundButton
               size="sm"
@@ -686,50 +792,75 @@
         {/if}
       </div>
 
-      <div class="uiv2-anime-card__stats">
-        {#if isAnnounce}
-          <span class="uiv2-anime-card__season-chip">
-            <span class="uiv2-anime-card__season-chip-icon" aria-hidden="true">{@html iconCalendar(13)}</span>
-            <span class="uiv2-anime-card__season-chip-text">
-              Анонс{seasonLabel ? ` ${seasonLabel}` : ''}
-            </span>
-          </span>
-          {#if localFavorite}
-            <span class="uiv2-anime-card__favorite uiv2-anime-card__favorite--h" aria-label="В избранном">{@html iconFlag(16, true)}</span>
-          {/if}
-        {:else}
-          {#if myVoteValue != null}
-            <span class="uiv2-anime-card__my-vote uiv2-anime-card__my-vote--h" title="Моя оценка" aria-label="Оценка {myVoteValue} из 5">
-              <span class="uiv2-anime-card__my-vote-stars">
-                {#each [1, 2, 3, 4, 5] as n (n)}
-                  <span
-                    class="uiv2-anime-card__my-vote-star"
-                    class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
-                    aria-hidden="true"
-                  >{@html iconStar(12)}</span>
-                {/each}
+      {#if isMobileMode()}
+        <div class="uiv2-anime-card__stats">
+          {#if isAnnounce}
+            <span class="uiv2-anime-card__season-chip">
+              <span class="uiv2-anime-card__season-chip-icon" aria-hidden="true">{@html iconCalendar(13)}</span>
+              <span class="uiv2-anime-card__season-chip-text">
+                Анонс{seasonLabel ? ` ${seasonLabel}` : ''}
               </span>
             </span>
-          {:else if showSiteRating && rate}
-            <span class="uiv2-anime-card__score">
-              <span class="uiv2-anime-card__score-star" aria-hidden="true">{@html iconStar(12)}</span>
-              <span class="uiv2-anime-card__score-value">{rate}</span>
-              {#if ratingCount != null && ratingCount !== ''}
-                <span class="uiv2-anime-card__score-count">{ratingCount}</span>
+            {#if localFavorite}
+              <span class="uiv2-anime-card__favorite uiv2-anime-card__favorite--h" aria-label="В избранном">{@html iconFlag(16, true)}</span>
+            {/if}
+          {:else}
+            {#if myVoteValue != null}
+              <span class="uiv2-anime-card__my-vote uiv2-anime-card__my-vote--h" title="Моя оценка" aria-label="Оценка {myVoteValue} из 5">
+                <span class="uiv2-anime-card__my-vote-stars">
+                  {#each [1, 2, 3, 4, 5] as n (n)}
+                    <span
+                      class="uiv2-anime-card__my-vote-star"
+                      class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                      aria-hidden="true"
+                    >{@html iconStar(12)}</span>
+                  {/each}
+                </span>
+              </span>
+            {:else if showSiteRating && rate}
+              <span class="uiv2-anime-card__score">
+                <span class="uiv2-anime-card__score-star" aria-hidden="true">{@html iconStar(12)}</span>
+                <span class="uiv2-anime-card__score-value">{rate}</span>
+                {#if ratingCount != null && ratingCount !== ''}
+                  <span class="uiv2-anime-card__score-count">{ratingCount}</span>
+                {/if}
+              </span>
+            {/if}
+            {#if localFavorite}
+              <span class="uiv2-anime-card__favorite uiv2-anime-card__favorite--h" aria-label="В избранном">{@html iconFlag(16, true)}</span>
+            {/if}
+            {#if horizontalMeta}
+              <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline">{horizontalMeta}</span>
+            {/if}
+          {/if}
+        </div>
+      {:else if historyMetaParts.length}
+        <div class="uiv2-anime-card__stats">
+          <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline uiv2-anime-card__facts">{horizontalMeta}</span>
+        </div>
+      {:else if desktopSpecParts.length || (!isAnnounce && status)}
+        <div class="uiv2-anime-card__stats">
+          <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline uiv2-anime-card__facts">
+            {#each desktopSpecParts as part, idx (part + idx)}
+              {#if idx > 0}
+                <span class="uiv2-anime-card__fact-sep" aria-hidden="true">·</span>
               {/if}
-            </span>
-          {/if}
-          {#if localFavorite}
-            <span class="uiv2-anime-card__favorite uiv2-anime-card__favorite--h" aria-label="В избранном">{@html iconFlag(16, true)}</span>
-          {/if}
-          {#if horizontalMeta}
-            <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline">{horizontalMeta}</span>
-          {/if}
-          {#if favoritesLabel}
-            <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline">избр. {favoritesLabel}</span>
-          {/if}
-        {/if}
-      </div>
+              <span class="uiv2-anime-card__fact">{part}</span>
+            {/each}
+            {#if !isAnnounce && status}
+              {#if desktopSpecParts.length}
+                <span class="uiv2-anime-card__fact-sep" aria-hidden="true">·</span>
+              {/if}
+              <span class="uiv2-anime-card__fact" class:uiv2-anime-card__fact--ongoing={isOngoing}>
+                {#if isOngoing}
+                  <span class="uiv2-anime-card__status-dot" aria-hidden="true"></span>
+                {/if}
+                <span>{status}</span>
+              </span>
+            {/if}
+          </span>
+        </div>
+      {/if}
 
       {#if onVote}{@render votePicker()}{/if}
 
@@ -737,66 +868,78 @@
         <p class="uiv2-anime-card__desc">{descriptionText}</p>
       {/if}
 
-      {#if compact}
-        {#if genres.length}
-          <div class="uiv2-anime-card__chips">
-            {#each genres.slice(0, 4) as genre (genre)}
-              {#if canLinkGenre}
+      {#if !compact && hasCreditsOrSource}
+        <p class="uiv2-anime-card__credits">
+          {#each creditGroups as group, gi (group.kind)}
+            {#if gi > 0}<span class="uiv2-anime-card__credit-sep"> · </span>{/if}
+            <span class="uiv2-anime-card__credit-label">{group.prefix} </span>
+            {#each group.items as item, ii (item)}
+              {#if ii > 0}<span class="uiv2-anime-card__credit-sep">, </span>{/if}
+              {#if canLinkMeta}
                 <button
                   type="button"
-                  class="uiv2-anime-card__chip"
-                  onclick={(e) => stopGenre(genre, e)}
-                >{genre}</button>
+                  class="uiv2-anime-card__link"
+                  onclick={(e) => stopMeta(group.kind, item, e)}
+                >{item}</button>
               {:else}
-                <span class="uiv2-anime-card__chip">{genre}</span>
+                <span class="uiv2-anime-card__link uiv2-anime-card__link--static">{item}</span>
               {/if}
             {/each}
-          </div>
-        {/if}
-      {:else if hasMetaLinks || genres.length}
-        <div class="uiv2-anime-card__meta-panel">
-          <div class="uiv2-anime-card__meta-lines">
-            {#each metaLinks as link (link.kind)}
-              <p class="uiv2-anime-card__meta-line">
-                <span class="uiv2-anime-card__meta-line-icon" aria-hidden="true">{@html link.icon}</span>
-                <span class="uiv2-anime-card__meta-line-body">
-                  <span class="uiv2-anime-card__meta-line-label">{link.label}:</span>
-                  {#if canLinkMeta}
-                    <button
-                      type="button"
-                      class="uiv2-anime-card__link"
-                      onclick={(e) => stopMeta(link.kind, link.value, e)}
-                    >{link.value}</button>
-                  {:else}
-                    <span class="uiv2-anime-card__link uiv2-anime-card__link--static">{link.value}</span>
-                  {/if}
-                </span>
-              </p>
-            {/each}
-
-            {#if genres.length}
-              <div class="uiv2-anime-card__meta-line uiv2-anime-card__meta-line--tags">
-                <span class="uiv2-anime-card__meta-line-icon" aria-hidden="true">{@html iconTags(14)}</span>
-                <div class="uiv2-anime-card__meta-line-body">
-                  <span class="uiv2-anime-card__meta-line-label">жанры:</span>
-                  <p class="uiv2-anime-card__tags-list">
-                    {#each genres as genre, i (genre)}
-                      {#if i > 0}<span class="uiv2-anime-card__tag-sep">, </span>{/if}
-                      {#if canLinkGenre}
-                        <button
-                          type="button"
-                          class="uiv2-anime-card__link"
-                          onclick={(e) => stopGenre(genre, e)}
-                        >{genre}</button>
-                      {:else}
-                        <span class="uiv2-anime-card__link uiv2-anime-card__link--static">{genre}</span>
-                      {/if}
-                    {/each}
-                  </p>
-                </div>
-              </div>
+          {/each}
+          {#if sourceClean}
+            {#if creditGroups.length}<span class="uiv2-anime-card__credit-sep"> · </span>{/if}
+            <span class="uiv2-anime-card__credit-label">источник: </span>
+            {#if canLinkMeta}
+              <button
+                type="button"
+                class="uiv2-anime-card__link"
+                onclick={(e) => stopMeta('source', sourceClean, e)}
+              >{sourceClean}</button>
+            {:else}
+              <span class="uiv2-anime-card__link uiv2-anime-card__link--static">{sourceClean}</span>
             {/if}
-          </div>
+          {/if}
+        </p>
+      {/if}
+
+      {#if genres.length || (!isMobileMode() && (favoritesLabel || localFavorite))}
+        <div class="uiv2-anime-card__meta-panel">
+          {#if genres.length}
+            <div class="uiv2-anime-card__chips">
+              {#each visibleGenres as genre (genre)}
+                {#if canLinkGenre}
+                  <button
+                    type="button"
+                    class="uiv2-anime-card__chip"
+                    onclick={(e) => stopGenre(genre, e)}
+                  >{genre}</button>
+                {:else}
+                  <span class="uiv2-anime-card__chip">{genre}</span>
+                {/if}
+              {/each}
+              {#if hiddenGenres.length}
+                <span
+                  class="uiv2-anime-card__chip uiv2-anime-card__chip--more"
+                  title={hiddenGenres.join(', ')}
+                >+{hiddenGenres.length}</span>
+              {/if}
+            </div>
+          {/if}
+
+          {#if !isMobileMode() && favoritesLabel}
+            <span
+              class="uiv2-anime-card__fav-stat"
+              class:uiv2-anime-card__fav-stat--active={localFavorite}
+              title="В избранном"
+            >
+              <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(13, localFavorite)}</span>
+              <span>{favoritesLabel}</span>
+            </span>
+          {:else if !isMobileMode() && localFavorite}
+            <span class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--active" aria-label="В избранном">
+              <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(13, true)}</span>
+            </span>
+          {/if}
         </div>
       {/if}
     </div>

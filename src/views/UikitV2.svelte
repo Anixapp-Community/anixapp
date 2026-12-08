@@ -1880,7 +1880,7 @@
           <div class="uikit-v2-demo-block">
             <h3 class="uikit-v2-demo-block__title">Horizontal</h3>
             <p class="uikit-v2-demo-block__desc">
-              Список: мета как ссылки, жанры с иконкой и подчёркиванием.
+              Список: рейтинг справа, компактные факты, авторы-ссылки и жанры-чипы.
             </p>
             {#if cardsPending}
               <div class="uikit-v2-anime-list">

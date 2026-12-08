@@ -434,15 +434,12 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 3px;
   margin: 0;
-  padding: 0.45rem;
-  border-radius: 20px;
-  background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   border: 0;
-  overflow: hidden;
 
   & + & {
     margin-top: 0.75rem;
@@ -454,18 +451,50 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  padding: 0 0.85rem 0 0.35rem;
-  border-radius: 14px;
+  padding: 0 1rem 0 0.45rem;
+  border-radius: 6px;
   border: 0;
-  background: transparent;
-  transition: background-color 0.15s ease;
+  background: var(--uiv2-surface-subtle);
+  transition: background-color 0.16s ease;
+
+  &:first-child {
+    border-radius: 20px 20px 6px 6px;
+  }
+
+  &:last-child {
+    border-radius: 6px 6px 20px 20px;
+  }
+
+  &:only-child {
+    border-radius: 20px;
+  }
 
   &:hover {
-    background: color-mix(in srgb, $color-text 4%, transparent);
+    background: var(--uiv2-hover-bg);
+  }
+
+  .uiv2-anime-card__chip {
+    background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+
+    &:is(button):hover {
+      background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+    }
   }
 
   &--skeleton {
-    padding-left: 0.85rem;
+    padding-left: 1rem;
+  }
+}
+
+.layout--custom-bg-active .popular-list {
+  .popular-row {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
+    }
   }
 }
 

@@ -7,8 +7,11 @@
   import { iconTrash2 } from './icons';
   import UiV2AnimeCard, {
     type UiV2AnimeCardListStatus,
+    type UiV2AnimeCardMetaKind,
   } from './uikit-v2/UiV2AnimeCard.svelte';
   import type { UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import { openSearchPage } from '../search-controller';
+  import { RELEASE_SEARCH_BY } from '../views/Release/_metaInfo';
   import { notifyFavoritesChanged } from '../utils/favorites-events';
   import { applyReleaseListStatus } from '../utils/release-list-status';
   import { releaseListStatusOverrides, resolveReleaseListStatus } from '../stores/release-list-status';
@@ -116,6 +119,20 @@
   function handleMenuSelect(menuId: string) {
     if (menuId === 'delete-history' && id) onDeleteFromHistory?.(id);
   }
+
+  function handleMetaClick(kind: UiV2AnimeCardMetaKind, value: string) {
+    if (isTvMode()) return;
+    const searchByMap: Partial<Record<UiV2AnimeCardMetaKind, number>> = {
+      studio: RELEASE_SEARCH_BY.studio,
+      director: RELEASE_SEARCH_BY.director,
+      author: RELEASE_SEARCH_BY.author,
+      genre: RELEASE_SEARCH_BY.genre,
+      source: RELEASE_SEARCH_BY.source,
+    };
+    const searchBy = searchByMap[kind];
+    if (searchBy == null) return;
+    openSearchPage(value, 'releases', searchBy);
+  }
 </script>
 
 <UiV2AnimeCard
@@ -158,4 +175,5 @@
   onFavoriteChange={handleFavoriteChange}
   onListStatusChange={handleListStatusChange}
   onMenuSelect={handleMenuSelect}
+  onMetaClick={isTvMode() ? undefined : handleMetaClick}
 />

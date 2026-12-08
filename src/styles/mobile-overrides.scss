@@ -905,9 +905,10 @@ html.mobile-mode :is(.m-fullscreen--profile, .view-profile-comments, .view-profi
 // ── Связанные релизы, как в Anixart: компактные строки (постер 48×71, название, «год • оценка ★ тип»),
 //    у текущего — «Вы здесь» за вертикальной чертой ──
 html.mobile-mode {
-  .release-page__related-list { gap: var(--m-space-2); padding: var(--m-space-2); background: var(--m-surface-chip); }
+  .release-page__related-list,
+  .release-page__related-list.related__content { gap: var(--m-space-2); padding: var(--m-space-2); border-radius: var(--m-radius-xl); background: var(--m-surface-chip); }
   .release-page__related-row { padding: 0 !important; margin: 0 !important; background: none !important; }
-  .release-page__related-more { padding-inline: var(--m-space-2); }
+  .release-page__related-more { padding-inline: var(--m-space-2); background: transparent; border-radius: var(--m-radius-lg); }
 
   .m-related {
     appearance: none; border: 0; border-radius: var(--m-radius-lg); background: none; color: inherit; font: inherit; padding: var(--m-space-2);

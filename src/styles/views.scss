@@ -2413,25 +2413,34 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .related__content {
-  padding: 0.45rem;
-  border-radius: 20px;
-  background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   border: 0;
-  overflow: hidden;
 }
 
 .related__list {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 3px;
   width: 100%;
   min-width: 0;
 }
 
 .related__row {
   min-width: 0;
+
+  &:nth-child(1 of .related__row) > .related-v2-row {
+    border-radius: 20px 20px 6px 6px;
+  }
+
+  &:nth-last-child(1 of .related__row) > .related-v2-row {
+    border-radius: 6px 6px 20px 20px;
+  }
+
+  &:nth-child(1 of .related__row):nth-last-child(1 of .related__row) > .related-v2-row {
+    border-radius: 20px;
+  }
 }
 
 .related-v2-row {
@@ -2440,22 +2449,51 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   gap: 0.9rem;
   width: 100%;
   min-width: 0;
-  padding: 0 0.85rem;
-  border-radius: 14px;
+  padding: 0 1rem;
+  border-radius: 6px;
+  background: var(--uiv2-surface-subtle);
   position: relative;
   z-index: 1;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.16s ease;
 
   &:hover {
-    background: color-mix(in srgb, $color-text 4%, transparent);
+    background: var(--uiv2-hover-bg);
+  }
+
+  .uiv2-anime-card__chip {
+    background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+
+    &:is(button):hover {
+      background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+    }
   }
 }
 
 .related-v2-row--current {
-  background: color-mix(in srgb, $color-accent 13%, color-mix(in srgb, $color-text 4%, transparent));
+  background: color-mix(in srgb, $color-accent 14%, var(--uiv2-surface-subtle));
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 15%, color-mix(in srgb, $color-text 4%, transparent));
+    background: color-mix(in srgb, $color-accent 16%, var(--uiv2-surface-subtle));
+  }
+}
+
+.layout--custom-bg-active .view-related {
+  .related-v2-row {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
+    }
+  }
+
+  .related-v2-row--current {
+    background: color-mix(in srgb, $color-accent 15%, color-mix(in srgb, $color-bg 82%, transparent));
+
+    &:hover {
+      background: color-mix(in srgb, $color-accent 18%, color-mix(in srgb, $color-bg 82%, transparent));
+    }
   }
 }
 
@@ -2735,11 +2773,41 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   flex-direction: column;
 
   &.related__content {
-    padding: 0.45rem;
-    border-radius: 18px;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    gap: 3px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+
+    .related-v2-row {
+      border-radius: 5px;
+      background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+
+      &:hover {
+        background: color-mix(in srgb, $color-text 5%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+      }
+    }
+
+    .related-v2-row--current {
+      background: color-mix(in srgb, $color-accent 14%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+
+      &:hover {
+        background: color-mix(in srgb, $color-accent 16%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+      }
+    }
+
+    .release-page__related-row:first-child > .related-v2-row {
+      border-radius: 18px 18px 5px 5px;
+    }
+
+    .release-page__related-row:last-child > .related-v2-row {
+      border-radius: 5px 5px 18px 18px;
+    }
+
+    .release-page__related-row:only-child > .related-v2-row {
+      border-radius: 18px;
+    }
   }
 }
 
@@ -2749,13 +2817,13 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.85rem 1rem 0.85rem 3rem;
+  padding: 0.85rem 1rem 0.85rem 3.15rem;
   border: 0;
-  border-radius: 14px;
-  background: transparent;
+  border-radius: 5px 5px 18px 18px;
+  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
   color: $color-text;
   font: inherit;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 600;
   text-align: start;
   cursor: pointer;
@@ -2763,7 +2831,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   &:hover,
   &:focus-visible {
-    background: var(--uiv2-hover-bg);
+    background: color-mix(in srgb, $color-text 5%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
 
     .release-page__related-more-icon {
       color: $color-text;
@@ -5478,29 +5546,71 @@ html.tv-mode .release-poster-backdrop {
 .release-cards-grid-root--wide {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 3px;
   width: 100%;
   min-width: 0;
-  padding: 0.45rem;
-  border-radius: 20px;
-  background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   border: 0;
-  overflow: hidden;
 
-  .uiv2-anime-card--horizontal {
+  .uiv2-anime-card--horizontal,
+  .uiv2-anime-card-skeleton--horizontal {
     width: 100%;
     min-width: 0;
-    padding: 0.85rem 0.95rem;
+    padding: 0.9rem 1.05rem;
     border: 0;
-    border-radius: 14px;
-    background: transparent;
-    transition: background-color 0.15s ease;
+    border-radius: 6px;
+    background: var(--uiv2-surface-subtle);
+    transition: background-color 0.16s ease;
 
-    &:hover {
-      background: color-mix(in srgb, $color-text 4%, transparent);
+    &:first-of-type {
+      border-radius: 20px 20px 6px 6px;
     }
+
+    &:last-of-type {
+      border-radius: 6px 6px 20px 20px;
+    }
+
+    &:only-of-type {
+      border-radius: 20px;
+    }
+  }
+
+  .uiv2-anime-card--horizontal {
+    &:hover {
+      background: var(--uiv2-hover-bg);
+    }
+
+    .uiv2-anime-card__chip {
+      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+
+      &:is(button):hover {
+        background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+      }
+    }
+  }
+
+  .uiv2-anime-card-skeleton--horizontal {
+    gap: 1.05rem;
+
+    .uiv2-anime-card-skeleton__poster-h {
+      width: 8.25rem;
+      border-radius: 12px;
+    }
+  }
+}
+
+.layout--custom-bg-active .release-cards-grid-root--wide {
+  .uiv2-anime-card--horizontal,
+  .uiv2-anime-card-skeleton--horizontal {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .uiv2-anime-card--horizontal:hover {
+    background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
   }
 }
 
