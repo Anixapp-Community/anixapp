@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Anixart, BookmarkSortType, BookmarkType, DefaultResult } from 'anixapi';
 import { attachLegacyEndpoints } from './legacy-endpoints';
-import { attachApiFailover, installProxyKeyFetch, isProxyUrl, proxyKey } from './api-failover';
+import { attachApiFailover, installNoReferrerFetch, installProxyKeyFetch, isProxyUrl, proxyKey } from './api-failover';
 import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-errors';
 import { isTvBuild } from '../platform/tv';
 import { tvBridgeInvokeUrl } from '../constants/tv-bridge';
@@ -233,6 +233,7 @@ export function createBrowserAnixBridge() {
   function createClient({ baseUrl, token }: { baseUrl?: string; token?: string | null } = {}) {
     const cfg = loadConfig();
     installProxyKeyFetch();
+    installNoReferrerFetch();
     const client = attachLegacyEndpoints(new Anixart({
       baseUrl: baseUrl ?? cfg.baseUrl,
       token: token ?? cfg.token ?? undefined,

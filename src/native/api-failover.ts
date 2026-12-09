@@ -46,6 +46,29 @@ export function installProxyKeyFetch(): void {
   };
 }
 
+let referrerPatched = false;
+
+/**
+ * Убирает `Referer: https://localhost/...` у запросов из мобильного WebView.
+ *
+ * Android-сборка живёт на `https://localhost`, и WebView по умолчанию шлёт этот Referer
+ * в кросс-доменных запросах. Антибот API (nginx/DDoS-Guard) отвечает на `Referer`
+ * с localhost голым **403 Forbidden** (nginx 548 байт) — из-за этого на телефоне
+ * падали релиз, лента, история и профиль, хотя на ПК (Electron) тот же токен работал.
+ * `referrerPolicy: 'no-referrer'` сервер принимает штатно (ответ 200).
+ */
+export function installNoReferrerFetch(): void {
+  if (referrerPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  referrerPatched = true;
+  const original = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const next: RequestInit = { ...(init ?? {}) };
+    if (next.referrerPolicy == null) next.referrerPolicy = 'no-referrer';
+    if (next.referrer == null) next.referrer = '';
+    return original(input, next);
+  };
+}
+
 /** Кандидаты для переключения: сначала текущий, потом остальные; прокси — только если есть ключ. */
 export function candidateBases(current: string): string[] {
   const cur = String(current || '').replace(/\/$/, '');
