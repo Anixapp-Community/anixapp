@@ -3,6 +3,7 @@
 
   /** Один запрос профиля на всю ленту, а не на каждую карточку. */
   let selfAvatarPromise: Promise<string | null> | null = null;
+  let cachedSelfAvatar: string | null | undefined = undefined;
   let selfAvatarAt = 0;
   const SELF_AVATAR_TTL_MS = 60_000;
 
@@ -12,17 +13,74 @@
     const request = window.anixApi?.profile?.self?.();
     selfAvatarPromise = request
       ? request
-          .then((data: { profile?: { avatar?: string | null } }) => (
-            channelAvatarUrl(data?.profile?.avatar ?? null) || null
-          ))
+          .then((data: { profile?: { avatar?: string | null } }) => {
+            const url = channelAvatarUrl(data?.profile?.avatar ?? null) || null;
+            cachedSelfAvatar = url;
+            return url;
+          })
           .catch(() => null)
       : Promise.resolve(null);
     return selfAvatarPromise;
+  }
+
+  /** Общие IntersectionObserver на всю ленту вместо 2×N инстансов на каждую карточку. */
+  const topCommentCallbacks = new WeakMap<Element, () => void>();
+  let sharedTopCommentIo: IntersectionObserver | null = null;
+  function observeTopComment(el: Element, onVisible: () => void): () => void {
+    if (typeof IntersectionObserver === 'undefined') return () => {};
+    if (!sharedTopCommentIo) {
+      sharedTopCommentIo = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const cb = topCommentCallbacks.get(entry.target);
+            topCommentCallbacks.delete(entry.target);
+            sharedTopCommentIo?.unobserve(entry.target);
+            cb?.();
+          }
+        },
+        { rootMargin: '240px 0px', threshold: 0.01 },
+      );
+    }
+    topCommentCallbacks.set(el, onVisible);
+    sharedTopCommentIo.observe(el);
+    return () => {
+      topCommentCallbacks.delete(el);
+      sharedTopCommentIo?.unobserve(el);
+    };
+  }
+
+  const viewTrackCallbacks = new WeakMap<Element, () => void>();
+  let sharedViewTrackIo: IntersectionObserver | null = null;
+  function observeViewTrack(el: Element, onVisible: () => void): () => void {
+    if (typeof IntersectionObserver === 'undefined') return () => {};
+    if (!sharedViewTrackIo) {
+      sharedViewTrackIo = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const cb = viewTrackCallbacks.get(entry.target);
+            viewTrackCallbacks.delete(entry.target);
+            sharedViewTrackIo?.unobserve(entry.target);
+            cb?.();
+          }
+        },
+        { threshold: 0.5 },
+      );
+    }
+    viewTrackCallbacks.set(el, onVisible);
+    sharedViewTrackIo.observe(el);
+    return () => {
+      viewTrackCallbacks.delete(el);
+      sharedViewTrackIo?.unobserve(el);
+    };
   }
 </script>
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import type { FeedArticle } from '../../types/feed';
   import UiV2FeedPost, {
     type UiV2FeedPostLastComment,
@@ -64,6 +122,10 @@
     menuMuteAvailable?: boolean;
     /** Откуда показана запись — для статистики просмотров. */
     entryPoint?: ArticleEntryPoint;
+    /** `card` — обычная карточка; `compact` — компактная строка. */
+    density?: 'card' | 'compact';
+    /** Полный режим чтения (открытый пост: выделяемый текст, без обрезки, встроенные комментарии). */
+    readingMode?: boolean;
   }
 
   let {
@@ -82,6 +144,8 @@
     menuPinAvailable = false,
     menuMuteAvailable = true,
     entryPoint = 'unknown',
+    density = 'card',
+    readingMode = false,
   }: Props = $props();
 
   let voteBusy = $state(false);
@@ -92,7 +156,7 @@
   let expandedPayloadArticle = $state<FeedArticle | null>(null);
   let commentsOpen = $state(false);
   let commentsFocusWrite = $state(false);
-  let selfAvatar = $state<string | null>(null);
+  let selfAvatar = $state<string | null>(cachedSelfAvatar ?? null);
   let commentCountOverride = $state<number | null>(null);
 
   const sourceArticle = $derived.by(() => {
@@ -130,18 +194,11 @@
     const existing = mappedPost.lastComment;
     if (!el || !(id > 0) || count <= 0 || existing || topCommentOverride !== undefined) return;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        io.disconnect();
-        void loadArticleTopComment(id).then((comment) => {
-          topCommentOverride = comment;
-        });
-      },
-      { rootMargin: '240px 0px', threshold: 0.01 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    return observeTopComment(el, () => {
+      void loadArticleTopComment(id).then((comment) => {
+        topCommentOverride = comment;
+      });
+    });
   });
 
   $effect(() => {
@@ -149,20 +206,13 @@
     const id = Number(article.id);
     const point = entryPoint;
     if (!el || !(id > 0)) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        io.disconnect();
-        trackArticleEvent('view', id, point);
-      },
-      { threshold: 0.5 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    return observeViewTrack(el, () => {
+      trackArticleEvent('view', id, point);
+    });
   });
 
   $effect(() => {
-    if (selected) {
+    if (readingMode || selected) {
       commentsOpen = true;
       commentsFocusWrite = false;
     } else {
@@ -175,9 +225,11 @@
     void ensureFeedArticleMenuSession().then(() => {
       menuSessionTick += 1;
     });
-    void loadSelfAvatar().then((url) => {
-      selfAvatar = url;
-    });
+    if (cachedSelfAvatar === undefined) {
+      void loadSelfAvatar().then((url) => {
+        selfAvatar = url;
+      });
+    }
   });
 
   function applyPreviewComment(comment: UiV2FeedPostLastComment | null) {
@@ -190,6 +242,10 @@
   }
 
   function openComments(mode: 'view' | 'write' = 'view') {
+    if (!readingMode && commentsOpen) {
+      closeComments();
+      return;
+    }
     commentsFocusWrite = mode === 'write';
     commentsOpen = true;
     queueMicrotask(() => {
@@ -293,19 +349,23 @@
 <div
   class="feed-article-card"
   class:feed-article-card--selected={selected}
+  class:feed-article-card--reading={readingMode}
+  class:feed-article-card--comments-open={commentsOpen}
   bind:this={cardRoot}
   data-feed-article-id={article.id}
 >
   <UiV2FeedPost
     bind:this={postEl}
     data={post}
+    density={readingMode ? 'card' : density}
+    {readingMode}
     {showSubscribe}
     {menuItems}
     voteBusy={voteBusy}
     subscribeBusy={subBusy}
     commentsExpanded={commentsOpen}
     selfAvatar={selfAvatar}
-    onclick={() => openArticle()}
+    onclick={readingMode ? undefined : () => openArticle()}
     onAuthor={openAuthor}
     onSignedAuthor={openSignedAuthor}
     onChannel={onChannel}
@@ -342,17 +402,32 @@
       }
     }}
   />
-  {#if commentsOpen}
+  {#if readingMode}
     <FeedArticleComments
       articleId={Number(article.id)}
       totalCount={displayCommentCount}
       focusComposer={commentsFocusWrite}
-      onClose={closeComments}
       onCountChange={(n) => {
         commentCountOverride = n;
       }}
       onPreviewCommentChange={applyPreviewComment}
     />
+  {:else if commentsOpen}
+    <div
+      class="feed-article-card__comments-wrap"
+      transition:slide={{ duration: 250, easing: cubicOut }}
+    >
+      <FeedArticleComments
+        articleId={Number(article.id)}
+        totalCount={displayCommentCount}
+        focusComposer={commentsFocusWrite}
+        onClose={closeComments}
+        onCountChange={(n) => {
+          commentCountOverride = n;
+        }}
+        onPreviewCommentChange={applyPreviewComment}
+      />
+    </div>
   {/if}
 </div>
 {/key}

@@ -43,6 +43,7 @@
     shellIconTv,
     shellIconUser,
   } from './shell-icons';
+  import { iconVerifiedSeal } from './icons';
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
 
@@ -702,7 +703,7 @@
             </BadgeTip>
           {/if}
           {#if isVerified}
-            <span class="uiv2-sidenav__account-verified" title="Подтверждён">✓</span>
+            <span class="uiv2-sidenav__account-verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(16)}</span>
           {/if}
           {#each appBadges as ab (ab.slug)}
             {#if ab.status !== 'pending'}

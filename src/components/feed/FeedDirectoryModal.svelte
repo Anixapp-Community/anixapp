@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, onDestroy, tick } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
   import AppBadges from '../AppBadges.svelte';
   import { infiniteScroll } from '../../actions/infiniteScroll';
@@ -21,7 +21,7 @@
     type DirectoryPerson,
   } from '../../utils/feed-directory';
   import type { FeedChannel } from '../../types/feed';
-  import { iconSearch, iconX } from '../icons';
+  import { iconSearch, iconVerifiedSeal, iconX } from '../icons';
 
   type Kind = 'subscribers' | 'subscriptions';
   type LoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -32,7 +32,7 @@
     channelId?: number;
     totalCount?: number;
     onClose: () => void;
-    onSelectChannel?: (id: number) => void;
+    onSelectChannel?: (id: number, channel?: DirectoryChannel) => void;
   };
 
   let {
@@ -247,9 +247,9 @@
     openProfilePanel(id);
   }
 
-  function selectChannel(id: number) {
-    if (!(id > 0)) return;
-    onSelectChannel?.(id);
+  function selectChannel(ch: DirectoryChannel) {
+    if (!(ch.id > 0)) return;
+    onSelectChannel?.(ch.id, ch);
     onClose();
   }
 </script>
@@ -275,7 +275,7 @@
     <div
       class="feed-dir-modal__panel"
       bind:this={panelEl}
-      transition:scale={{ duration: 220, start: 0.96, easing: cubicOut }}
+      transition:rightDrawerOrScale
     >
       <header class="feed-dir-modal__header">
         {#if searchOpen}
@@ -353,7 +353,6 @@
                 <button
                   type="button"
                   class="feed-dir-modal__person"
-                  title={person.login}
                   onclick={() => selectPerson(person.id)}
                 >
                   <span class="feed-dir-modal__avatar">
@@ -363,7 +362,7 @@
                     {person.login}
                     <AppBadges userId={person.id} size="xs" />
                     {#if person.verified}
-                      <span class="uiv2-feed-post__verified" title="Подтверждён" aria-hidden="true">✓</span>
+                      <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
                     {/if}
                   </span>
                 </button>
@@ -385,8 +384,7 @@
                 <button
                   type="button"
                   class="feed-dir-modal__person"
-                  title={ch.title}
-                  onclick={() => selectChannel(ch.id)}
+                  onclick={() => selectChannel(ch)}
                 >
                   <span
                     class="feed-dir-modal__avatar"

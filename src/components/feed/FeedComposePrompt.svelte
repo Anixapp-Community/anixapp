@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { iconPencil } from '../icons';
+
   type Props = {
     avatarUrl?: string;
     placeholder?: string;
@@ -27,6 +29,10 @@
     {disabled}
     onclick={() => onOpen?.()}
   >
-    {placeholder}
+    <span class="feed-compose-prompt__text">{placeholder}</span>
+    <span class="feed-compose-prompt__cta" aria-hidden="true">
+      {@html iconPencil(14)}
+      <span>Написать</span>
+    </span>
   </button>
 </div>

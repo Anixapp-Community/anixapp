@@ -1,6 +1,7 @@
 <script lang="ts">
   import UiV2Button from './UiV2Button.svelte';
   import UserAvatar from '../UserAvatar.svelte';
+  import { iconVerifiedSeal } from '../icons';
   import { formatSubscriberLabel } from '../../utils/feed-article';
 
   export type UiV2FeedRecommendedItem = {
@@ -61,7 +62,7 @@
               <span class="uiv2-feed-reco__name">
                 {item.title}
                 {#if item.isVerified}
-                  <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">✓</span>
+                  <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(15)}</span>
                 {/if}
               </span>
               <span class="uiv2-feed-reco__subs">

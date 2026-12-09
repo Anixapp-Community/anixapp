@@ -683,6 +683,11 @@ export function iconRefreshCw(size = 18): string {
   return toSvg(RefreshCw, size);
 }
 
+/** Красная восьмиконечная галочка подтверждения Anixart */
+export function iconVerifiedSeal(size = 16): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" class="anix-verified-svg" aria-hidden="true"><path fill="#f04e4e" d="M12 1.2L15.16 4.36H19.64V8.84L22.8 12L19.64 15.16V19.64H15.16L12 22.8L8.84 19.64H4.36V15.16L1.2 12L4.36 8.84V4.36H8.84L12 1.2Z"/><path fill="none" stroke="#fff" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" d="M8.2 12.2L10.8 14.8L16 9.5"/></svg>`;
+}
+
 function filledPath(d: string, size: number, viewBox = '0 0 20 20'): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 }

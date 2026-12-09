@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import UiV2FeedPostMediaView from './UiV2FeedPostMedia.svelte';
   import UiV2ArticleBlocks from './UiV2ArticleBlocks.svelte';
   import UiV2FeedPostEmbed from './UiV2FeedPostEmbed.svelte';
@@ -11,11 +13,13 @@
   import AppBadges from '../AppBadges.svelte';
   import {
     iconMoreHorizontal,
+    iconMessageCircle,
     iconRepost,
     iconChevronDown,
     iconChevronUp,
     iconPlus,
     iconPin,
+    iconVerifiedSeal,
   } from '../icons';
   import {
     ARTICLE_VOTE_MINUS,
@@ -25,6 +29,7 @@
   } from '../../utils/feed-article';
   import type { ArticleFormatBlock } from '../../utils/article-block-format';
   import { formatCommentsCountShort } from '../../utils/feed-top-comment';
+  import { openFeedMediaLightbox } from '../../utils/feed-media-lightbox';
 
   function ruRepostLabel(count: number): string {
     const n = Math.max(0, Math.floor(Number(count) || 0));
@@ -156,6 +161,10 @@
     onOpenComments?: (mode?: 'view' | 'write') => void;
     /** Только просмотр: без голосов, репоста и комментариев. */
     staticPreview?: boolean;
+    /** `card` — обычная карточка с большим медиа; `compact` — компактная строка. */
+    density?: 'card' | 'compact';
+    /** Полный режим чтения поста (текст выделяется, без обрезки и клика по карточке). */
+    readingMode?: boolean;
     class?: string;
   };
 
@@ -181,6 +190,8 @@
     selfAvatar = null,
     onOpenComments,
     staticPreview = false,
+    density = 'card',
+    readingMode = false,
     class: className = '',
   }: Props = $props();
 
@@ -208,7 +219,7 @@
     showSubscribe && !subscribed && !!channel.id && onSubscribe != null,
   );
   const hasMenu = $derived(menuItems.length > 0 && onMenuSelect != null);
-  const headHasActions = $derived(hasMenu);
+  const headHasActions = $derived(hasMenu || showFollowBadge);
   const preview = $derived((data.preview ?? '').trim());
   const moreText = $derived((data.moreText ?? '').trim());
   const beforeBlocks = $derived(data.beforeBlocks ?? []);
@@ -218,7 +229,71 @@
   const hasStructuredBefore = $derived(beforeBlocks.length > 0);
   const hasStructuredAfter = $derived(afterBlocks.length > 0);
   const signedAuthor = $derived(data.signedAuthor ?? null);
-  const showExpandControl = $derived(!!data.canExpand || moreBusy);
+  function blockPlainLength(block: UiV2FeedPostBodyBlock): number {
+    if (block.kind === 'media' || block.kind === 'embed' || block.kind === 'delimiter') return 0;
+    if (block.kind === 'list') {
+      return block.items.join(' ').replace(/<[^>]+>/g, '').trim().length;
+    }
+    return String(block.text ?? '').replace(/<[^>]+>/g, '').trim().length;
+  }
+
+  const feedBodySlice = $derived.by(() => {
+    if (readingMode || !hasBodyBlocks) {
+      return { blocks: bodyBlocks, truncated: false, clampLastText: false };
+    }
+    const out: UiV2FeedPostBodyBlock[] = [];
+    let textCount = 0;
+    let mediaCount = 0;
+    let charCount = 0;
+    let truncated = false;
+    let clampLastText = false;
+
+    for (let i = 0; i < bodyBlocks.length; i += 1) {
+      const b = bodyBlocks[i];
+      if (b.kind === 'delimiter') {
+        if (out.length > 0) {
+          truncated = true;
+          break;
+        }
+        continue;
+      }
+      if (b.kind === 'media' || b.kind === 'embed') {
+        if (mediaCount >= 1) {
+          truncated = true;
+          break;
+        }
+        out.push(b);
+        mediaCount += 1;
+        continue;
+      }
+      // Текст после уже показанного медиа в ленте убираем в «Читать полностью»
+      if (mediaCount >= 1 && textCount >= 1) {
+        truncated = true;
+        break;
+      }
+      const len = blockPlainLength(b);
+      if (textCount >= 2 || (textCount >= 1 && charCount + len > 340)) {
+        truncated = true;
+        break;
+      }
+      out.push(b);
+      textCount += 1;
+      charCount += len;
+      if (len > 380) {
+        clampLastText = true;
+        if (i + 1 < bodyBlocks.length) truncated = true;
+        else truncated = true;
+        break;
+      }
+    }
+
+    return { blocks: out, truncated, clampLastText };
+  });
+
+  const renderedBodyBlocks = $derived(feedBodySlice.blocks);
+  const showExpandControl = $derived(
+    !readingMode && (!!data.canExpand || feedBodySlice.truncated || (!hasBodyBlocks && (hasStructuredAfter || !!shownMoreText)) || moreBusy),
+  );
   const shownPreview = $derived(hasBodyBlocks || hasStructuredBefore ? '' : preview);
   const shownMoreText = $derived(hasBodyBlocks || hasStructuredAfter ? '' : moreText);
   const lastComment = $derived(data.lastComment ?? null);
@@ -233,6 +308,32 @@
   const repostAfter = $derived(repost?.afterBlocks ?? []);
   const repostBodyBlocks = $derived(repost?.bodyBlocks ?? []);
   const hasRepostBodyBlocks = $derived(repostBodyBlocks.length > 0);
+  const renderedRepostBodyBlocks = $derived.by(() => {
+    if (readingMode || !hasRepostBodyBlocks) return repostBodyBlocks;
+    const out: UiV2FeedPostBodyBlock[] = [];
+    let textCount = 0;
+    let mediaCount = 0;
+    let charCount = 0;
+    for (const b of repostBodyBlocks) {
+      if (b.kind === 'delimiter') {
+        if (out.length > 0) break;
+        continue;
+      }
+      if (b.kind === 'media' || b.kind === 'embed') {
+        if (mediaCount >= 1) break;
+        out.push(b);
+        mediaCount += 1;
+        continue;
+      }
+      if (mediaCount >= 1 && textCount >= 1) break;
+      const len = blockPlainLength(b);
+      if (textCount >= 2 || (textCount >= 1 && charCount + len > 260)) break;
+      out.push(b);
+      textCount += 1;
+      charCount += len;
+    }
+    return out;
+  });
   const hasRepostBlocks = $derived(
     hasRepostBodyBlocks || repostBefore.length > 0 || repostAfter.length > 0,
   );
@@ -288,6 +389,10 @@
 
   async function togglePreview(e: MouseEvent) {
     e.stopPropagation();
+    if (!readingMode && onclick) {
+      openPost();
+      return;
+    }
     if (!onNeedMore || moreBusy) return;
     moreBusy = true;
     fetchedMoreForId = data.id;
@@ -300,7 +405,7 @@
 
   $effect(() => {
     const id = data.id;
-    if (!data.canExpand || !onNeedMore) return;
+    if (!readingMode || !data.canExpand || !onNeedMore) return;
     if (fetchedMoreForId === id) return;
     fetchedMoreForId = id;
     moreBusy = true;
@@ -414,19 +519,269 @@
       text: fallbackText,
     };
   });
+  const isCompact = $derived(density === 'compact' && !staticPreview);
+
+  const compactMediaInfo = $derived.by(() => {
+    const items: UiV2FeedPostMedia[] = [];
+    for (const m of media) {
+      if (m?.url) items.push(m);
+    }
+    if (items.length === 0) {
+      for (const b of bodyBlocks) {
+        if (b.kind === 'media') {
+          for (const m of b.items) {
+            if (m?.url) items.push(m);
+          }
+        }
+      }
+    }
+    if (items.length === 0) {
+      for (const m of repostMedia) {
+        if (m?.url) items.push(m);
+      }
+    }
+    if (items.length === 0) {
+      for (const b of repostBodyBlocks) {
+        if (b.kind === 'media') {
+          for (const m of b.items) {
+            if (m?.url) items.push(m);
+          }
+        }
+      }
+    }
+    if (items.length > 0) {
+      const first = items[0];
+      return {
+        url: first.kind === 'video' ? '' : first.url,
+        count: items.length,
+        badge: first.kind === 'gif' ? 'GIF' : first.kind === 'video' ? 'VIDEO' : '',
+        items,
+      };
+    }
+    for (const b of bodyBlocks) {
+      if (b.kind === 'embed' && b.image) {
+        const embedItem: UiV2FeedPostMedia = { url: b.image, kind: 'image' };
+        return { url: b.image, count: 1, badge: '', items: [embedItem] };
+      }
+    }
+    return { url: '', count: 0, badge: '', items: [] as UiV2FeedPostMedia[] };
+  });
+
+  function openCompactMedia(e: MouseEvent) {
+    if (compactMediaInfo.items.length === 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    openFeedMediaLightbox(
+      compactMediaInfo.items,
+      0,
+      e.currentTarget as HTMLElement,
+      postCaption,
+    );
+  }
+
+  const compactSummary = $derived.by(() => {
+    const h = data.headline?.trim();
+    if (h) return h;
+    const textBlocks = bodyBlocks.length > 0
+      ? onlyTextBlocks(bodyBlocks)
+      : [...beforeBlocks, ...afterBlocks];
+    for (const b of textBlocks) {
+      const s = b.kind === 'list'
+        ? (b.itemsPlain?.find((x) => x.trim()) ?? '').trim()
+        : (b.plain ?? '').trim();
+      if (s) return s;
+    }
+    if (preview) return preview;
+    if (moreText) return moreText;
+    if (repost?.headline?.trim()) return repost.headline.trim();
+    if (repost?.preview?.trim()) return repost.preview.trim();
+    if (compactMediaInfo.count > 0) return 'Медиа-запись';
+    if (hasRepost) return `Репост · ${repostChannelTitle}`;
+    return 'Запись';
+  });
+
+  const compactTags = $derived((data.tags ?? []).slice(0, 3));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
 <article
   class="uiv2-feed-post {className}"
-  class:uiv2-feed-post--openable={!!onclick && !staticPreview}
+  class:uiv2-feed-post--openable={!!onclick && !staticPreview && !readingMode}
   class:uiv2-feed-post--static={staticPreview}
+  class:uiv2-feed-post--compact={isCompact}
+  class:uiv2-feed-post--reading={readingMode}
+  class:uiv2-feed-post--menu-open={menuOpen}
   oncontextmenu={onContextMenu}
-  onclick={onCardClick}
-  onkeydown={onOpenKeydown}
-  tabindex={onclick ? 0 : undefined}
-  role={onclick ? 'link' : undefined}
+  onclick={readingMode ? undefined : onCardClick}
+  onkeydown={readingMode ? undefined : onOpenKeydown}
+  tabindex={onclick && !readingMode ? 0 : undefined}
+  role={onclick && !readingMode ? 'link' : undefined}
 >
+  {#if isCompact}
+    <div class="uiv2-feed-post__compact">
+      {#if compactMediaInfo.items.length > 0}
+        <button
+          type="button"
+          class="uiv2-feed-post__compact-thumb uiv2-feed-post__compact-thumb--interactive"
+          class:uiv2-feed-post__compact-thumb--empty={!compactMediaInfo.url}
+          data-post-action
+          aria-label={compactMediaInfo.count > 1 ? `Открыть медиа (${compactMediaInfo.count})` : 'Открыть медиа'}
+          onclick={openCompactMedia}
+        >
+          {#if compactMediaInfo.url}
+            <img
+              src={compactMediaInfo.url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+            {#if compactMediaInfo.badge}
+              <span class="uiv2-feed-post__compact-thumb-badge">{compactMediaInfo.badge}</span>
+            {:else if compactMediaInfo.count > 1}
+              <span class="uiv2-feed-post__compact-thumb-badge">+{compactMediaInfo.count - 1}</span>
+            {/if}
+          {:else}
+            <span class="uiv2-feed-post__compact-thumb-icon">
+              {@html hasRepost ? iconRepost(18) : iconMessageCircle(18)}
+            </span>
+            {#if compactMediaInfo.badge}
+              <span class="uiv2-feed-post__compact-thumb-badge">{compactMediaInfo.badge}</span>
+            {/if}
+          {/if}
+        </button>
+      {:else}
+        <div
+          class="uiv2-feed-post__compact-thumb uiv2-feed-post__compact-thumb--empty"
+          aria-hidden="true"
+        >
+          <span class="uiv2-feed-post__compact-thumb-icon">
+            {@html hasRepost ? iconRepost(18) : iconMessageCircle(18)}
+          </span>
+        </div>
+      {/if}
+
+      <div class="uiv2-feed-post__compact-main">
+        <div class="uiv2-feed-post__compact-meta">
+          <button
+            type="button"
+            class="uiv2-feed-post__compact-author"
+            onclick={openAuthor}
+          >
+            <span
+              class="uiv2-feed-post__compact-avatar"
+              class:uiv2-feed-post__compact-avatar--channel={!channel.isBlog}
+              aria-hidden="true"
+            >
+              <UserAvatar
+                src={channel.avatar}
+                label={displayName}
+                shape={channel.isBlog ? 'circle' : 'channel'}
+              />
+            </span>
+            <span class="uiv2-feed-post__compact-name">{displayName}</span>
+            {#if channel.isVerified}
+              <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
+            {/if}
+          </button>
+          {#if data.timeStr}
+            <span class="uiv2-feed-post__meta-sep" aria-hidden="true">·</span>
+            <time class="uiv2-feed-post__time">{data.timeStr}</time>
+          {/if}
+          {#if data.isPinned}
+            <span class="uiv2-feed-post__meta-sep" aria-hidden="true">·</span>
+            <span class="uiv2-feed-post__pinned" title="Закреплено">
+              <span class="uiv2-feed-post__pinned-icon" aria-hidden="true">{@html iconPin(11)}</span>
+            </span>
+          {/if}
+          {#if showFollowBadge}
+            <button
+              type="button"
+              class="uiv2-feed-post__compact-follow"
+              title="Подписаться"
+              aria-label="Подписаться"
+              disabled={subscribeBusy}
+              onclick={toggleSubscribe}
+            >
+              {@html iconPlus(13)}
+            </button>
+          {/if}
+        </div>
+
+        <h3 class="uiv2-feed-post__compact-title">{compactSummary}</h3>
+
+        {#if compactTags.length > 0}
+          <div class="uiv2-feed-post__compact-tags">
+            {#each compactTags as tag (tag)}
+              <span class="uiv2-feed-post__compact-tag">#{tag}</span>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="uiv2-feed-post__compact-actions" data-post-action>
+          <div class="uiv2-feed-post__compact-vote">
+            <button
+              type="button"
+              class="uiv2-comment__vote-btn"
+              class:uiv2-comment__vote-btn--down={myVote === ARTICLE_VOTE_MINUS}
+              aria-pressed={myVote === ARTICLE_VOTE_MINUS}
+              aria-label="Минус"
+              disabled={voteBusy}
+              onclick={(e) => setVote(e, ARTICLE_VOTE_MINUS)}
+            >
+              {@html iconChevronDown(15)}
+            </button>
+            <span class="uiv2-comment__vote-count uiv2-comment__vote-count--{votes > 0 ? 'positive' : votes < 0 ? 'negative' : 'neutral'}">
+              {String(votes).replace('-', '–')}
+            </span>
+            <button
+              type="button"
+              class="uiv2-comment__vote-btn"
+              class:uiv2-comment__vote-btn--up={myVote === ARTICLE_VOTE_PLUS}
+              aria-pressed={myVote === ARTICLE_VOTE_PLUS}
+              aria-label="Плюс"
+              disabled={voteBusy}
+              onclick={(e) => setVote(e, ARTICLE_VOTE_PLUS)}
+            >
+              {@html iconChevronUp(15)}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="uiv2-feed-post__compact-act"
+            aria-expanded={commentsExpanded}
+            onclick={(e) => openComments(e, comments > 0 ? 'view' : 'write')}
+          >
+            {@html iconMessageCircle(13)}
+            <span>{comments > 0 ? formatCommentsCountShort(comments) : '0'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="uiv2-feed-post__compact-act"
+            aria-label={ruRepostLabel(shares)}
+            onclick={sharePost}
+          >
+            {@html iconRepost(13)}
+            {#if shares > 0}<span>{shares}</span>{/if}
+          </button>
+
+          {#if hasMenu}
+            <button
+              type="button"
+              class="uiv2-feed-post__compact-act uiv2-feed-post__compact-act--more"
+              aria-label="Ещё"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onclick={openMenu}
+            >
+              {@html iconMoreHorizontal(14)}
+            </button>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {:else}
   <header
     class="uiv2-feed-post__head"
     class:uiv2-feed-post__head--with-menu={hasMenu}
@@ -468,7 +823,7 @@
 
     <div class="uiv2-feed-post__head-start">
       <button type="button" class="uiv2-feed-post__author" onclick={openAuthor}>
-        {displayName}
+        <span class="uiv2-feed-post__author-name">{displayName}</span>
         <UserBadge
           url={channel.badgeUrl}
           name={channel.badgeName}
@@ -479,7 +834,7 @@
           <AppBadges userId={channel.profileId} size="sm" class="uiv2-feed-post__badge" />
         {/if}
         {#if channel.isVerified}
-          <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">✓</span>
+          <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(16)}</span>
         {/if}
       </button>
       {#if data.isPinned || data.timeStr}
@@ -502,17 +857,29 @@
 
     {#if headHasActions}
       <div class="uiv2-feed-post__head-actions" data-post-action>
-        {#if hasMenu}
-          <UiV2RoundButton
-            size="sm"
-            label="Ещё"
-            class="uiv2-feed-post__more"
-            ariaHaspopup="menu"
-            ariaExpanded={menuOpen}
-            onclick={openMenu}
+        {#if showFollowBadge}
+          <button
+            type="button"
+            class="uiv2-feed-post__head-follow"
+            disabled={subscribeBusy}
+            onclick={toggleSubscribe}
           >
-            {@html iconMoreHorizontal(16)}
-          </UiV2RoundButton>
+            Подписаться
+          </button>
+        {/if}
+        {#if hasMenu}
+          <span class="uiv2-feed-post__more-slot">
+            <UiV2RoundButton
+              size="sm"
+              label="Ещё"
+              class="uiv2-feed-post__more"
+              ariaHaspopup="menu"
+              ariaExpanded={menuOpen}
+              onclick={openMenu}
+            >
+              {@html iconMoreHorizontal(16)}
+            </UiV2RoundButton>
+          </span>
         {/if}
       </div>
     {/if}
@@ -525,7 +892,7 @@
           <p class="uiv2-feed-post__headline">{data.headline}</p>
         </div>
       {/if}
-      {#each bodyBlocks as block, i (i)}
+      {#each renderedBodyBlocks as block, i (i)}
         {#if block.kind === 'media'}
           <UiV2FeedPostMediaView items={block.items} caption={postCaption} />
         {:else if block.kind === 'embed'}
@@ -539,7 +906,10 @@
             />
           </div>
         {:else}
-          <div class="uiv2-feed-post__text-copy">
+          <div
+            class="uiv2-feed-post__text-copy"
+            class:uiv2-feed-post__text-copy--clamped={feedBodySlice.clampLastText && i === renderedBodyBlocks.length - 1}
+          >
             <UiV2ArticleBlocks blocks={[block]} />
           </div>
         {/if}
@@ -552,7 +922,7 @@
             disabled={moreBusy}
             onclick={togglePreview}
           >
-            {moreBusy ? 'Загрузка…' : 'Показать ещё'}
+            {moreBusy ? 'Загрузка…' : 'Читать полностью'}
           </button>
         </div>
       {/if}
@@ -574,7 +944,7 @@
               disabled={moreBusy}
               onclick={togglePreview}
             >
-              {moreBusy ? 'Загрузка…' : 'Показать ещё'}
+              {moreBusy ? 'Загрузка…' : 'Читать полностью'}
             </button>
           {/if}
         </div>
@@ -584,14 +954,16 @@
         <UiV2FeedPostMediaView items={media} caption={postCaption} />
       {/if}
 
-      {#if hasStructuredAfter}
-        <div class="uiv2-feed-post__text-copy">
-          <UiV2ArticleBlocks blocks={afterBlocks} />
-        </div>
-      {:else if shownMoreText}
-        <div class="uiv2-feed-post__text-copy">
-          <p class="uiv2-feed-post__text">{shownMoreText}</p>
-        </div>
+      {#if readingMode}
+        {#if hasStructuredAfter}
+          <div class="uiv2-feed-post__text-copy">
+            <UiV2ArticleBlocks blocks={afterBlocks} />
+          </div>
+        {:else if shownMoreText}
+          <div class="uiv2-feed-post__text-copy">
+            <p class="uiv2-feed-post__text">{shownMoreText}</p>
+          </div>
+        {/if}
       {/if}
     {/if}
 
@@ -610,7 +982,6 @@
       <div class="uiv2-feed-post__repost">
         {#if repost && !repost.missing}
           <button type="button" class="uiv2-feed-post__repost-meta" onclick={openRepostChannel}>
-            <span class="uiv2-feed-post__repost-icon" aria-hidden="true">{@html iconRepost(14)}</span>
             <span
               class="uiv2-feed-post__repost-avatar"
               class:uiv2-feed-post__repost-avatar--channel={!repostChannel?.isBlog}
@@ -619,13 +990,21 @@
               aria-hidden="true"
             ></span>
             <span class="uiv2-feed-post__repost-title">{repostChannelTitle}</span>
+            {#if repostChannel?.isVerified}
+              <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
+            {/if}
             {#if repost.timeStr}
+              <span class="uiv2-feed-post__repost-dot" aria-hidden="true">·</span>
               <span class="uiv2-feed-post__repost-time">{repost.timeStr}</span>
             {/if}
+            <span class="uiv2-feed-post__repost-pill" aria-hidden="true">
+              {@html iconRepost(12)}
+              <span>Репост</span>
+            </span>
           </button>
           <div class="uiv2-feed-post__repost-body">
             {#if hasRepostBodyBlocks}
-              {#each repostBodyBlocks as block, i (i)}
+              {#each renderedRepostBodyBlocks as block, i (i)}
                 {#if block.kind === 'media'}
                   <UiV2FeedPostMediaView items={block.items} caption={repostCaption} />
                 {:else if block.kind === 'embed'}
@@ -676,15 +1055,7 @@
 
   {#if !staticPreview}
   <footer class="uiv2-feed-post__foot" data-post-action>
-    <button
-      type="button"
-      class="uiv2-feed-post__repost-count"
-      onclick={sharePost}
-    >
-      {@html iconRepost(16)}
-      <span>{ruRepostLabel(shares)}</span>
-    </button>
-    <!-- Голоса — как у комментариев: стрелки «вниз · счёт · вверх» без подложки -->
+    <!-- Голоса — как у комментариев: стрелки «вниз · счёт · вверх» -->
     <div class="uiv2-comment__vote uiv2-feed-post__arrows">
       <button
         type="button"
@@ -695,7 +1066,7 @@
         disabled={voteBusy}
         onclick={(e) => setVote(e, ARTICLE_VOTE_MINUS)}
       >
-        {@html iconChevronDown(18)}
+        {@html iconChevronDown(17)}
       </button>
       <span class="uiv2-comment__vote-count uiv2-comment__vote-count--{votes > 0 ? 'positive' : votes < 0 ? 'negative' : 'neutral'}">
         {String(votes).replace('-', '–')}
@@ -709,17 +1080,48 @@
         disabled={voteBusy}
         onclick={(e) => setVote(e, ARTICLE_VOTE_PLUS)}
       >
-        {@html iconChevronUp(18)}
+        {@html iconChevronUp(17)}
       </button>
     </div>
+
+    <button
+      type="button"
+      class="uiv2-feed-post__foot-comments"
+      aria-expanded={commentsExpanded}
+      aria-label={comments > 0 ? `Комментарии: ${comments}` : 'Написать комментарий'}
+      title={comments > 0 ? `Комментарии (${comments})` : 'Написать комментарий'}
+      onclick={(e) => openComments(e, comments > 0 ? 'view' : 'write')}
+    >
+      {@html iconMessageCircle(15)}
+      {#if comments > 0}
+        <span>{formatCommentsCountShort(comments)}</span>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      class="uiv2-feed-post__repost-count"
+      title={ruRepostLabel(shares)}
+      aria-label={ruRepostLabel(shares)}
+      onclick={sharePost}
+    >
+      {@html iconRepost(15)}
+      {#if shares > 0}
+        <span class="uiv2-feed-post__repost-num">{shares}</span>
+      {/if}
+      <span class="uiv2-feed-post__repost-word">{ruRepostLabel(shares)}</span>
+    </button>
   </footer>
 
   {#if !commentsExpanded}
     <button
       type="button"
       class="uiv2-feed-post__comments-teaser"
+      class:uiv2-feed-post__comments-teaser--has-preview={!!(lastComment && comments > 0)}
+      class:uiv2-feed-post__comments-teaser--empty={!(lastComment && comments > 0)}
       data-post-action
       aria-expanded="false"
+      transition:slide={{ duration: 180, easing: cubicOut }}
       onclick={(e) => openComments(e, lastComment && comments > 0 ? 'view' : 'write')}
     >
       <span class="uiv2-feed-post__comments-teaser-head">
@@ -733,6 +1135,9 @@
           <span class="uiv2-feed-post__comments-teaser-avatar" aria-hidden="true">
             <UserAvatar src={lastComment.avatar} label={lastComment.author} />
           </span>
+          {#if lastComment.author}
+            <span class="uiv2-feed-post__comments-teaser-author">{lastComment.author}</span>
+          {/if}
           <span class="uiv2-feed-post__comments-teaser-text" class:is-spoiler={lastComment.isSpoiler}>
             {lastComment.text}
           </span>
@@ -750,6 +1155,7 @@
         </span>
       {/if}
     </button>
+  {/if}
   {/if}
   {/if}
 </article>

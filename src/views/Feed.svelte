@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
+  import { fly, slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
   import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
   import AppBadges from '../components/AppBadges.svelte';
   import UiV2Select, { type UiV2SelectOption } from '../components/uikit-v2/UiV2Select.svelte';
+  import UiV2ScrollArea from '../components/uikit-v2/UiV2ScrollArea.svelte';
+  import ReleaseCarouselNav from './Release/components/ReleaseCarouselNav.svelte';
+  import type { DirectoryChannel } from '../utils/feed-directory';
   import FeedArticleCard from '../components/feed/FeedArticleCard.svelte';
   import UiV2FeedPostSkeleton from '../components/uikit-v2/UiV2FeedPostSkeleton.svelte';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
@@ -37,6 +42,10 @@
   } from '../types/feed';
   import {
     applyArticleVote,
+    applyChannelSubscribe,
+    articleHeadline,
+    articlePreviewText,
+    articleTags,
     channelAvatarUrl,
     channelSubscriberCount,
     formatFeedRelativeTime,
@@ -67,7 +76,6 @@
     pushFeedBrowsePost,
     type FeedBrowseHistoryItem,
   } from '../utils/feed-browse-history';
-  import UiV2FeedRecommended from '../components/uikit-v2/UiV2FeedRecommended.svelte';
   import FeedComposePrompt from '../components/feed/FeedComposePrompt.svelte';
   import FeedArticleComposer from '../components/feed/FeedArticleComposer.svelte';
   import FeedSuggestionsNav from '../components/feed/FeedSuggestionsNav.svelte';
@@ -83,6 +91,8 @@
   import FeedSubsStrip from '../components/feed/FeedSubsStrip.svelte';
   import FeedHistoryMoment from '../components/feed/FeedHistoryMoment.svelte';
   import FeedChannelPanel from '../components/feed/FeedChannelPanel.svelte';
+  import FeedUserPanel from '../components/feed/FeedUserPanel.svelte';
+  import FeedManagedPopover from '../components/feed/FeedManagedPopover.svelte';
   import FeedDirectoryModal from '../components/feed/FeedDirectoryModal.svelte';
   import {
     findSelfBlogChannelId,
@@ -92,24 +102,88 @@
   import { openProfilePanel } from '../stores/profile-panel';
   import {
     iconArrowLeft,
+    iconArrowUpDown,
+    iconCheck,
+    iconChevronDown,
     iconChevronRight,
     iconClock,
     iconClipboardList,
     iconFlame,
+    iconLayoutGrid,
+    iconLayoutList,
     iconNewspaper,
     iconPencil,
+    iconPin,
     iconPlus,
     iconPopular,
     iconSearch,
     iconUsers,
+    iconVerifiedSeal,
     iconX,
   } from '../components/icons';
+  import { shellIconBack, shellIconSearch } from '../components/shell-icons';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  import { isMobileMode } from '../platform/mobile';
+  import { shortcutLabel } from '../utils/platform';
+  import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { infiniteScroll } from '../actions/infiniteScroll';
   import { trackArticleEvent, type ArticleEntryPoint } from '../utils/feed-article-events';
 
   type FeedTab = 'my' | 'latest' | 'managed' | 'history' | 'drafts' | 'search';
+  type FeedSearchFilter = 'all' | 'articles' | 'channels' | 'blogs';
+  type FeedPostDensity = 'card' | 'compact';
   type LoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'need-auth';
+
+  const FEED_POST_DENSITY_KEY = 'anix:feed-post-density';
+  const FEED_SEARCH_HISTORY_KEY = 'anix:feed-search-history';
+  const FEED_SEARCH_HISTORY_MAX = 10;
+
+  function loadFeedPostDensity(): FeedPostDensity {
+    try {
+      return localStorage.getItem(FEED_POST_DENSITY_KEY) === 'compact' ? 'compact' : 'card';
+    } catch {
+      return 'card';
+    }
+  }
+
+  function saveFeedPostDensity(val: FeedPostDensity) {
+    try {
+      localStorage.setItem(FEED_POST_DENSITY_KEY, val);
+    } catch { /* ignore */ }
+  }
+
+  function loadFeedSearchHistory(): string[] {
+    try {
+      const raw = localStorage.getItem(FEED_SEARCH_HISTORY_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((s) => String(s ?? '').trim())
+        .filter(Boolean)
+        .slice(0, FEED_SEARCH_HISTORY_MAX);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveFeedSearchHistory(list: string[]) {
+    try {
+      localStorage.setItem(FEED_SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, FEED_SEARCH_HISTORY_MAX)));
+    } catch { /* ignore */ }
+  }
+
+  function dedupeArticles(list: FeedArticle[]): FeedArticle[] {
+    const seen = new Set<number>();
+    const out: FeedArticle[] = [];
+    for (const a of list) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      out.push(a);
+    }
+    return out;
+  }
 
   type FeedPostViewSnapshot = {
     article: FeedArticle;
@@ -193,15 +267,50 @@
   let searchBusy = $state(false);
   let searchLoadState = $state<LoadState>('idle');
   let searchError = $state('');
+  let searchFilter = $state<FeedSearchFilter>('all');
+  let searchHistory = $state<string[]>(loadFeedSearchHistory());
+  let searchHistoryTimer: ReturnType<typeof setTimeout> | null = null;
   let searchRequestId = 0;
   let lastSearchFetchedQuery = '';
+  /** Десктопный динамический островок, плотность постов и адаптивная сетка */
+  const desktopLayout = $derived(!isMobileMode());
+  let postDensity = $state<FeedPostDensity>(loadFeedPostDensity());
+  let feedRootEl = $state<HTMLDivElement | null>(null);
+  let feedContainerWidth = $state(0);
+  let feedPageWidth = $state(0);
+  let channelsRailQuery = $state('');
+  let peerArticles = $state<FeedArticle[]>([]);
+  let peerPage = $state(0);
+  let peerHasMore = $state(false);
+  let peerLoadState = $state<LoadState>('idle');
+  let peerLoadingMore = $state(false);
+  let peerErrorMsg = $state('');
+  let peerLoadedKey = '';
+  let peerRequestId = 0;
+  let dockSearchOpen = $state(false);
+  let tabBeforeSearch = $state<FeedTab>('latest');
+  let dockDateMenuOpen = $state(false);
+  let dockDateMenuX = $state(0);
+  let dockDateMenuY = $state(0);
+  let dockManagedOpen = $state(false);
+  let dockManagedX = $state(0);
+  let dockManagedY = $state(0);
+  let dockManagedAnchor = $state<HTMLElement | null>(null);
+  let revealedBadgeTab = $state<FeedTab | null>('latest');
+  let badgeRevealTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function togglePostDensity() {
+    postDensity = postDensity === 'card' ? 'compact' : 'card';
+    saveFeedPostDensity(postDensity);
+  }
   /** Инкремент после mark-seen — чтобы точки обновились. */
   let lastSeenTick = $state(0);
   /** Инкремент после pin/unpin. */
   let pinTick = $state(0);
   /** Инкремент после записи в историю сайдбара. */
   let historyTick = $state(0);
-  let historyVisibleCount = $state(10);
+  const HISTORY_PAGE_SIZE = 15;
+  let historyVisibleCount = $state(HISTORY_PAGE_SIZE);
   /** Модалка всех подписок. */
   let allSubsOpen = $state(false);
   let historyArticles = $state<Record<number, FeedArticle>>({});
@@ -453,7 +562,17 @@
     return null;
   });
   const showGroupAside = $derived(groupAsideChannel != null);
-  const hidePostSubscribe = $derived(showGroupAside);
+  const userAsideChannel = $derived.by((): FeedChannel | null => {
+    if (searchMode) return null;
+    if (postViewActive && focusChannel?.is_blog) return focusChannel;
+    return null;
+  });
+  const userAsideProfileId = $derived(
+    Number(userAsideChannel?.blog_profile_id ?? focusArticle?.author?.id ?? 0),
+  );
+  const showUserAside = $derived(userAsideChannel != null);
+  const showRightAside = $derived(showGroupAside || showUserAside);
+  const hidePostSubscribe = $derived(showRightAside);
 
   function pageableContent(raw: unknown): unknown[] {
     if (!raw || typeof raw !== 'object') return [];
@@ -480,6 +599,48 @@
     return out;
   }
 
+  function recordSearchHistory(raw: string) {
+    const q = raw.trim();
+    if (q.length < 2) return;
+    const lower = q.toLowerCase();
+    const next = [q, ...searchHistory.filter((item) => item.toLowerCase() !== lower)]
+      .slice(0, FEED_SEARCH_HISTORY_MAX);
+    searchHistory = next;
+    saveFeedSearchHistory(next);
+  }
+
+  function removeSearchHistoryItem(item: string) {
+    const lower = item.toLowerCase();
+    const next = searchHistory.filter((q) => q.toLowerCase() !== lower);
+    searchHistory = next;
+    saveFeedSearchHistory(next);
+  }
+
+  function clearSearchHistory() {
+    searchHistory = [];
+    saveFeedSearchHistory([]);
+  }
+
+  function scheduleRecordSearchHistory(raw: string) {
+    if (searchHistoryTimer) clearTimeout(searchHistoryTimer);
+    const q = raw.trim();
+    if (q.length < 2) return;
+    searchHistoryTimer = setTimeout(() => {
+      searchHistoryTimer = null;
+      if (tab === 'search' && searchQuery.trim() === q && searchLoadState === 'ready') {
+        recordSearchHistory(q);
+      }
+    }, 1100);
+  }
+
+  function formatCompactSubs(n: number): string {
+    const val = Math.max(0, Math.floor(Number(n) || 0));
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (val >= 10_000) return `${Math.round(val / 1_000)}K`;
+    if (val >= 1_000) return `${(val / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(val);
+  }
+
   async function fetchSearch(query: string, nextPage: number, append: boolean): Promise<void> {
     const api = window.anixApi?.search?.feed;
     if (!api) {
@@ -493,14 +654,16 @@
     else {
       if (searchLoadState !== 'error') searchLoadState = 'loading';
       searchError = searchLoadState === 'error' ? searchError : '';
+      searchFilter = 'all';
     }
 
+    const apiQuery = query.replace(/^#+/, '').trim() || query;
     try {
-      const res = await api(query, nextPage, 0);
+      const res = await api(apiQuery, nextPage, 0);
       if (requestId !== searchRequestId) return;
       const list = withLocalSubscribeFlags(normalizeArticles(pageableContent(res?.articles)));
       if (!append) lastSearchFetchedQuery = query;
-      searchArticles = append ? [...searchArticles, ...list] : list;
+      searchArticles = append ? dedupeArticles([...searchArticles, ...list]) : dedupeArticles(list);
       searchChannels = nextPage === 0 ? normalizeChannels(pageableContent(res?.channels)) : searchChannels;
       searchBlogs = nextPage === 0 ? normalizeChannels(pageableContent(res?.blogs)) : searchBlogs;
       searchTags = nextPage === 0 ? normalizeTags(res?.tags) : searchTags;
@@ -513,6 +676,9 @@
         && searchBlogs.length === 0
         && searchTags.length === 0;
       searchLoadState = empty ? 'empty' : 'ready';
+      if (!empty && !append) {
+        scheduleRecordSearchHistory(query);
+      }
     } catch (err) {
       if (requestId !== searchRequestId) return;
       searchError = headlineFromLoadError(err);
@@ -530,6 +696,10 @@
 
   function clearSearchResults() {
     searchRequestId += 1;
+    if (searchHistoryTimer) {
+      clearTimeout(searchHistoryTimer);
+      searchHistoryTimer = null;
+    }
     searchArticles = [];
     searchChannels = [];
     searchBlogs = [];
@@ -539,6 +709,7 @@
     searchBusy = false;
     searchLoadState = 'idle';
     searchError = '';
+    searchFilter = 'all';
     lastSearchFetchedQuery = '';
   }
 
@@ -678,10 +849,45 @@
     return out;
   });
 
+  function historyArticleSearchText(article: FeedArticle): string {
+    const parts: string[] = [];
+    if (article.channel?.title) parts.push(article.channel.title);
+    if (article.author?.login) parts.push(article.author.login);
+    const h = articleHeadline(article);
+    if (h) parts.push(h);
+    const preview = articlePreviewText(article, 1200);
+    if (preview) parts.push(preview);
+    const tags = articleTags(article, 20);
+    for (const t of tags) {
+      parts.push(t, `#${t}`);
+    }
+    const rp = article.repost_article;
+    if (rp) {
+      if (rp.channel?.title) parts.push(rp.channel.title);
+      const rph = articleHeadline(rp);
+      if (rph) parts.push(rph);
+      const rpp = articlePreviewText(rp, 600);
+      if (rpp) parts.push(rpp);
+    }
+    return parts.join(' ').toLowerCase();
+  }
+
+  function historyItemMatches(item: FeedBrowseHistoryItem, tokens: string[]): boolean {
+    let haystack = (item.title ?? '').toLowerCase();
+    if (item.kind === 'post') {
+      const article = historyArticles[item.id];
+      if (article) {
+        haystack = `${haystack} ${historyArticleSearchText(article)}`;
+      }
+    }
+    return tokens.every((tok) => haystack.includes(tok));
+  }
+
   const historyItems = $derived.by(() => {
     const q = listFilterNeedle;
-    const list = q
-      ? browseHistory.filter((item) => item.title.toLowerCase().includes(q))
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const list = tokens.length > 0
+      ? browseHistory.filter((item) => historyItemMatches(item, tokens))
       : browseHistory;
     return [...list].sort((a, b) => (b.at || 0) - (a.at || 0));
   });
@@ -754,8 +960,43 @@
     && (canWriteChannel || canSuggestChannel),
   );
 
+  const isMainFeed = $derived(
+    (tab === 'latest' || tab === 'my')
+    && channelFilterId == null
+    && !postViewActive
+    && !searchMode,
+  );
+
+  const outerRightSpace = $derived(Math.max(0, (feedPageWidth - feedContainerWidth) / 2));
+
+  /** Хватает ли ширины контейнера показывать «Свежее» + «Моя лента» вместе на одном экране. */
+  const canTriMode = $derived(
+    desktopLayout && authed && feedContainerWidth >= 780,
+  );
+
+  /** Главная ширина показывает «Свежее» + «Моя лента» рядом, если контейнер >= 780px. */
+  const isTriMode = $derived(canTriMode && isMainFeed);
+
+  /** «Каналы» вынесены за пределы основного контейнера справа, только когда хватает места вместе с обоими колёсами скролла. */
+  const showChannelsRail = $derived(
+    desktopLayout && isMainFeed && authed && outerRightSpace >= 324,
+  );
+
+  const isGroupPage = $derived(
+    desktopLayout
+    && tab === 'my'
+    && channelFilterId != null
+    && !postViewActive
+    && !searchMode
+    && asideChannel != null
+    && !asideChannel.is_blog,
+  );
+
   const showFeedSubs = $derived(
-    tab === 'my' && !postViewActive && !searchMode,
+    tab === 'my'
+    && !postViewActive
+    && !searchMode
+    && !(desktopLayout && (showChannelsRail || isGroupPage)),
   );
 
   const feedSubsItems = $derived.by(() =>
@@ -767,6 +1008,30 @@
       fresh: subscriptionIsFresh(ch),
       pinned: pinnedIdSet.has(ch.id),
     })),
+  );
+
+  const filteredRailSubs = $derived.by(() => {
+    const q = channelsRailQuery.trim().toLowerCase();
+    if (!q) return feedSubsItems;
+    return feedSubsItems.filter((item) => item.title.toLowerCase().includes(q));
+  });
+
+  const peerFeedKind = $derived<'my' | 'latest'>(tab === 'latest' ? 'my' : 'latest');
+
+  const latestColArticles = $derived(tab === 'latest' ? visibleArticles : peerArticles);
+  const latestColState = $derived(tab === 'latest' ? loadState : peerLoadState);
+  const latestColError = $derived(tab === 'latest' ? errorMsg : peerErrorMsg);
+  const latestColHasMore = $derived(tab === 'latest' ? hasMore : peerHasMore);
+  const latestColLoadingMore = $derived(tab === 'latest' ? loadingMore : peerLoadingMore);
+
+  const myColArticles = $derived(tab === 'my' ? visibleArticles : peerArticles);
+  const myColState = $derived(tab === 'my' ? loadState : peerLoadState);
+  const myColError = $derived(tab === 'my' ? errorMsg : peerErrorMsg);
+  const myColHasMore = $derived(tab === 'my' ? hasMore : peerHasMore);
+  const myColLoadingMore = $derived(tab === 'my' ? loadingMore : peerLoadingMore);
+
+  const currentDateLabel = $derived(
+    FEED_DATE_OPTIONS.find((o) => o.id === dateFilter)?.label ?? 'Последнее',
   );
 
   const subsLoading = $derived(
@@ -829,7 +1094,7 @@
   }
 
   function loadMoreHistory() {
-    historyVisibleCount += 10;
+    historyVisibleCount = Math.min(historyItems.length, historyVisibleCount + HISTORY_PAGE_SIZE);
   }
 
   function markSubscriptionSeen(ch: FeedChannel | undefined | null) {
@@ -978,7 +1243,7 @@
         if (!nextPost) discardPostView();
         tab = nextTab;
         channelFilterId = nextChannel;
-        if (nextTab === 'history') historyVisibleCount = 10;
+        if (nextTab === 'history') historyVisibleCount = HISTORY_PAGE_SIZE;
         if (nextTab === 'search') {
           searchQuery = nextSearch;
         } else {
@@ -1156,6 +1421,13 @@
       sidebarChannel = ch?.id
         ? mergeChannelSubscribeFlag(ch)
         : (subscriptions.find((c) => c.id === channelId) ?? null);
+      if (desktopLayout && sidebarChannel?.is_blog && channelFilterId === channelId) {
+        const blogTarget = sidebarChannel;
+        channelFilterId = null;
+        sidebarChannel = null;
+        void openChannelDestination(blogTarget);
+        void reload();
+      }
     } catch {
       sidebarSuggestionCount = 0;
       sidebarChannel = subscriptions.find((c) => c.id === channelId) ?? null;
@@ -1326,7 +1598,7 @@
             }
           : a
       ));
-      articles = append ? [...articles, ...list] : list;
+      articles = append ? dedupeArticles([...articles, ...list]) : dedupeArticles(list);
       page = nextPage;
       const totalPages = Number(res?.total_page_count ?? 0);
       hasMore = totalPages > 0
@@ -1343,6 +1615,69 @@
       loadingMore = false;
     }
   }
+
+  async function fetchPeerPage(kind: 'my' | 'latest', nextPage: number, append: boolean): Promise<void> {
+    const api = window.anixApi?.feed;
+    if (!api) {
+      peerLoadState = 'error';
+      peerErrorMsg = 'API недоступно';
+      return;
+    }
+    const reqId = ++peerRequestId;
+    if (append) peerLoadingMore = true;
+    else {
+      peerLoadState = 'loading';
+      peerErrorMsg = '';
+    }
+    try {
+      const res = kind === 'my'
+        ? await api.my(nextPage, { date: dateFilter })
+        : await api.latest(nextPage);
+      if (reqId !== peerRequestId) return;
+      const list = withLocalSubscribeFlags(normalizeArticles(res?.content));
+      peerArticles = append ? dedupeArticles([...peerArticles, ...list]) : dedupeArticles(list);
+      peerPage = nextPage;
+      const totalPages = Number(res?.total_page_count ?? 0);
+      peerHasMore = totalPages > 0 ? nextPage + 1 < totalPages : list.length >= 10;
+      peerLoadState = peerArticles.length === 0 ? 'empty' : 'ready';
+      peerLoadedKey = `${kind}|${kind === 'my' ? dateFilter : 0}`;
+    } catch (err) {
+      if (reqId !== peerRequestId) return;
+      peerErrorMsg = headlineFromLoadError(err);
+      if (!append) {
+        peerArticles = [];
+        peerLoadState = 'error';
+      }
+    } finally {
+      if (reqId === peerRequestId) peerLoadingMore = false;
+    }
+  }
+
+  function loadMorePeer() {
+    if (!peerHasMore || peerLoadingMore || peerLoadState === 'loading') return;
+    void fetchPeerPage(peerFeedKind, peerPage + 1, true);
+  }
+
+  function loadMoreLatestCol() {
+    if (tab === 'latest') loadMore();
+    else loadMorePeer();
+  }
+
+  function loadMoreMyCol() {
+    if (tab === 'my') loadMore();
+    else loadMorePeer();
+  }
+
+  $effect(() => {
+    if (!isTriMode || !authed) return;
+    const kind = peerFeedKind;
+    const key = `${kind}|${kind === 'my' ? dateFilter : 0}`;
+    if (peerLoadedKey === key && (peerLoadState === 'ready' || peerLoadState === 'empty' || peerLoadState === 'loading')) {
+      return;
+    }
+    peerLoadedKey = key;
+    void fetchPeerPage(kind, 0, false);
+  });
 
   function loadMore() {
     if (searchMode) {
@@ -1373,9 +1708,7 @@
       return;
     }
     if (tab === 'history') {
-      historyArticles = {};
-      historyArticleBusy = {};
-      historyVisibleCount = 10;
+      historyVisibleCount = HISTORY_PAGE_SIZE;
       scrollFeedToTop();
       loadState = historyItems.length === 0 ? 'empty' : 'ready';
       return;
@@ -1487,6 +1820,12 @@
     if (id === 'my' && !authed && !requireAuth()) return;
     if (id === 'managed' && !authed && !requireAuth()) return;
     if (allSubsOpen) allSubsOpen = false;
+    dockDateMenuOpen = false;
+    dockManagedOpen = false;
+    if (id !== 'search') {
+      tabBeforeSearch = id;
+      dockSearchOpen = false;
+    }
     if (id === tab && postViewActive) {
       exitPostViewToFeed();
       return;
@@ -1504,7 +1843,7 @@
     const leavingSearch = tab === 'search' && id !== 'search';
     tab = id;
     channelFilterId = null;
-    if (id === 'history') historyVisibleCount = 10;
+    if (id === 'history') historyVisibleCount = HISTORY_PAGE_SIZE;
     if (leavingSearch) {
       searchQuery = '';
       clearSearchResults();
@@ -1516,6 +1855,7 @@
     scrollFeedToTop();
     void reload();
     if (id === 'search') {
+      if (desktopLayout) dockSearchOpen = true;
       void tick().then(() => focusSearchInput());
     }
     commitFeedHistory('push');
@@ -1525,8 +1865,17 @@
     searchInputEl?.focus();
   }
 
-  function enterSearchTab() {
+  function enterSearchTab(initialQuery?: string) {
+    dockDateMenuOpen = false;
+    dockManagedOpen = false;
+    if (tab !== 'search') {
+      tabBeforeSearch = tab;
+    }
+    if (typeof initialQuery === 'string') {
+      searchQuery = initialQuery;
+    }
     if (tab === 'search') {
+      if (desktopLayout) dockSearchOpen = true;
       focusSearchInput();
       return;
     }
@@ -1537,10 +1886,64 @@
     }
     tab = 'search';
     channelFilterId = null;
+    if (desktopLayout) dockSearchOpen = true;
     void loadSidebarChannel(null);
     scrollFeedToTop();
     void tick().then(() => focusSearchInput());
     commitFeedHistory('push');
+  }
+
+  function openDockDateMenu(e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.stopPropagation();
+    dockManagedOpen = false;
+    if (dockDateMenuOpen) {
+      dockDateMenuOpen = false;
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    dockDateMenuX = r.left + r.width / 2;
+    dockDateMenuY = r.bottom + 8;
+    dockDateMenuOpen = true;
+  }
+
+  function toggleDockManagedMenu(e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.stopPropagation();
+    if (!authed && !requireAuth()) return;
+    dockDateMenuOpen = false;
+    if (dockManagedOpen) {
+      dockManagedOpen = false;
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    dockManagedX = r.left + r.width / 2;
+    dockManagedY = r.bottom + 8;
+    dockManagedAnchor = anchorEl;
+    dockManagedOpen = true;
+    void ensureManagedLoaded();
+  }
+
+  const dockDateMenuItems = $derived<UiV2PopupMenuItem[]>(
+    FEED_DATE_OPTIONS.map((o) => ({
+      id: String(o.id),
+      label: o.label,
+      icon: o.popular ? popularIconHtml : undefined,
+      type: 'radio',
+      checked: dateFilter === o.id,
+    })),
+  );
+
+  function handleFeedKeydown(e: KeyboardEvent) {
+    if (!desktopLayout) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyF') {
+      if (composerOpen || allSubsOpen || suggestionsModalOpen || blogCreateOpen || channelCreateOpen) return;
+      e.preventDefault();
+      dockDateMenuOpen = false;
+      if ((tab === 'managed' || tab === 'history' || tab === 'drafts') && !postViewActive) {
+        dockSearchOpen = true;
+      } else {
+        enterSearchTab();
+      }
+    }
   }
 
   function onDateChange(value: string) {
@@ -1549,8 +1952,23 @@
     clearArticleFocus();
     allSubsOpen = false;
     dateFilter = n;
+    if (tab === 'my') {
+      scrollFeedToTop();
+      void reload();
+    } else if (isTriMode) {
+      peerLoadedKey = '';
+      void fetchPeerPage('my', 0, false);
+    }
+  }
+
+  function exitGroupView() {
+    if (channelFilterId == null) return;
+    stampCurrentFeedScroll();
+    channelFilterId = null;
+    void loadSidebarChannel(null);
     scrollFeedToTop();
     void reload();
+    commitFeedHistory('push');
   }
 
   function openAllSubscriptions() {
@@ -1562,14 +1980,51 @@
     allSubsOpen = false;
   }
 
-  function selectSubscription(channelId: number | null, toggle = true) {
+  async function selectSubscription(
+    channelId: number | null,
+    toggle = true,
+    hint?: DirectoryChannel,
+  ) {
     if (!authed && !requireAuth()) return;
+    allSubsOpen = false;
+    if (channelId != null) {
+      let known: FeedChannel | null =
+        subscriptions.find((c) => c.id === channelId)
+        ?? (sidebarChannel?.id === channelId ? sidebarChannel : null)
+        ?? searchBlogs.find((c) => c.id === channelId)
+        ?? searchChannels.find((c) => c.id === channelId)
+        ?? (managed.find((c) => c.id === channelId) as FeedChannel | undefined)
+        ?? null;
+      if (!known && hint) {
+        known = {
+          id: hint.id,
+          title: hint.title,
+          avatar: hint.avatar ?? undefined,
+          is_blog: !!hint.isBlog,
+          blog_profile_id: hint.blogProfileId ?? undefined,
+        };
+      }
+      if (!known) {
+        try {
+          const res = await window.anixApi?.channel?.info?.(channelId);
+          const info = (res?.channel ?? null) as FeedChannel | null;
+          if (info?.id) known = mergeChannelSubscribeFlag(info);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (known?.is_blog) {
+        markSubscriptionSeen(known);
+        rememberBrowseChannel(known);
+        void openChannelDestination(known);
+        return;
+      }
+    }
     stampCurrentFeedScroll();
     if (postViewActive) {
       discardPostView();
       persistFeedSnapshot();
     }
-    allSubsOpen = false;
     tab = 'my';
     if (channelId == null) {
       channelFilterId = null;
@@ -1597,9 +2052,33 @@
     commitFeedHistory('push');
   }
 
-  /** Открыть ленту канала/блога на этой же странице (без /channel/:id). */
-  function openChannelFeed(channelId: number) {
+  /** Открыть ленту канала/блога на этой же странице (блог пользователя — сразу профиль на первом посте). */
+  async function openChannelFeed(channelId: number, forceInline = false) {
     if (!(channelId > 0)) return;
+    if (!forceInline) {
+      let known: FeedChannel | null =
+        subscriptions.find((c) => c.id === channelId)
+        ?? (sidebarChannel?.id === channelId ? sidebarChannel : null)
+        ?? searchBlogs.find((c) => c.id === channelId)
+        ?? searchChannels.find((c) => c.id === channelId)
+        ?? (managed.find((c) => c.id === channelId) as FeedChannel | undefined)
+        ?? null;
+      if (!known) {
+        try {
+          const res = await window.anixApi?.channel?.info?.(channelId);
+          const info = (res?.channel ?? null) as FeedChannel | null;
+          if (info?.id) known = mergeChannelSubscribeFlag(info);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (known?.is_blog) {
+        markSubscriptionSeen(known);
+        rememberBrowseChannel(known);
+        void openChannelDestination(known);
+        return;
+      }
+    }
     if (!feedHistoryApplying) stampCurrentFeedScroll();
     if (postViewActive) {
       discardPostView();
@@ -1642,7 +2121,7 @@
         }
       }
       if (profileId > 0) {
-        openProfilePanel(profileId, { login: ch.title });
+        openProfilePanel(profileId, { login: ch.title, scrollToPosts: true });
         return;
       }
       showToast('Профиль блога недоступен', 'err');
@@ -1659,6 +2138,7 @@
   function onOpenChannel(channelId: number) {
     const fromArticles =
       articles.find((a) => a.channel?.id === channelId)?.channel
+      ?? peerArticles.find((a) => a.channel?.id === channelId)?.channel
       ?? searchArticles.find((a) => a.channel?.id === channelId)?.channel
       ?? moreArticles.find((a) => a.channel?.id === channelId)?.channel
       ?? null;
@@ -1686,6 +2166,7 @@
     const unpatch = (list: FeedArticle[]) =>
       list.map((a) => (a.id === article.id ? applyArticleVote(a, prevVote) : a));
     articles = patch(articles);
+    peerArticles = patch(peerArticles);
     searchArticles = patch(searchArticles);
     moreArticles = patch(moreArticles);
     if (focusArticle?.id === article.id) focusArticle = applyArticleVote(focusArticle, nextVote);
@@ -1694,6 +2175,7 @@
       await window.anixApi.article.vote(article.id, nextVote);
     } catch (err) {
       articles = unpatch(articles);
+      peerArticles = unpatch(peerArticles);
       searchArticles = unpatch(searchArticles);
       moreArticles = unpatch(moreArticles);
       if (focusArticle?.id === article.id) focusArticle = applyArticleVote(focusArticle, prevVote);
@@ -1709,6 +2191,7 @@
     if (!api?.subscribe || !api.unsubscribe) return;
 
     const prevArticles = articles;
+    const prevPeerArticles = peerArticles;
     const prevSearch = searchArticles;
     const prevSearchChannels = searchChannels;
     const prevSearchBlogs = searchBlogs;
@@ -1722,48 +2205,51 @@
 
     const patchArticleChannel = (a: FeedArticle): FeedArticle => {
       if (a.channel?.id !== channelId) return a;
-      return { ...a, channel: { ...a.channel, is_subscribed: nextSubscribed } };
+      return { ...a, channel: applyChannelSubscribe(a.channel, nextSubscribed) };
     };
 
+    const prevSubEntry = subscriptions.find((c) => c.id === channelId) ?? null;
+
     articles = articles.map(patchArticleChannel);
+    peerArticles = peerArticles.map(patchArticleChannel);
     searchArticles = searchArticles.map(patchArticleChannel);
     moreArticles = moreArticles.map(patchArticleChannel);
     if (focusArticle?.channel?.id === channelId) {
       focusArticle = {
         ...focusArticle,
-        channel: { ...focusArticle.channel!, is_subscribed: nextSubscribed },
+        channel: applyChannelSubscribe(focusArticle.channel!, nextSubscribed),
       };
     }
     if (spotlightArticle) spotlightArticle = patchArticleChannel(spotlightArticle);
-    searchChannels = patchChannelSubscribe(searchChannels, channelId, nextSubscribed);
-    searchBlogs = patchChannelSubscribe(searchBlogs, channelId, nextSubscribed);
+    searchChannels = searchChannels.map((c) => (c.id === channelId ? applyChannelSubscribe(c, nextSubscribed) : c));
+    searchBlogs = searchBlogs.map((c) => (c.id === channelId ? applyChannelSubscribe(c, nextSubscribed) : c));
     if (sidebarChannel?.id === channelId) {
-      sidebarChannel = { ...sidebarChannel, is_subscribed: nextSubscribed };
+      sidebarChannel = applyChannelSubscribe(sidebarChannel, nextSubscribed);
+    } else if (channelFilterId === channelId && prevSubEntry) {
+      sidebarChannel = applyChannelSubscribe(prevSubEntry, nextSubscribed);
     }
     if (focusChannel?.id === channelId) {
-      focusChannel = { ...focusChannel, is_subscribed: nextSubscribed };
+      focusChannel = applyChannelSubscribe(focusChannel, nextSubscribed);
     }
     if (nextSubscribed) {
       const fromArticle =
-        articles.find((a) => a.channel?.id === channelId)?.channel
+        (sidebarChannel?.id === channelId ? sidebarChannel : null)
+        ?? (focusChannel?.id === channelId ? focusChannel : null)
+        ?? articles.find((a) => a.channel?.id === channelId)?.channel
+        ?? peerArticles.find((a) => a.channel?.id === channelId)?.channel
         ?? searchArticles.find((a) => a.channel?.id === channelId)?.channel
         ?? moreArticles.find((a) => a.channel?.id === channelId)?.channel
-        ?? focusChannel
         ?? searchChannels.find((c) => c.id === channelId)
         ?? searchBlogs.find((c) => c.id === channelId);
       if (fromArticle && !subscriptions.some((c) => c.id === channelId)) {
         subscriptions = [...subscriptions, { ...fromArticle, is_subscribed: true }];
       } else {
         subscriptions = subscriptions.map((c) =>
-          c.id === channelId ? { ...c, is_subscribed: true } : c,
+          c.id === channelId ? applyChannelSubscribe(c, true) : c,
         );
       }
     } else {
       subscriptions = subscriptions.filter((c) => c.id !== channelId);
-      if (channelFilterId === channelId) {
-        channelFilterId = null;
-        commitFeedHistory('replace');
-      }
       const fromContext =
         sidebarChannel?.id === channelId
           ? sidebarChannel
@@ -1807,6 +2293,7 @@
       }
     } catch (err) {
       articles = prevArticles;
+      peerArticles = prevPeerArticles;
       searchArticles = prevSearch;
       searchChannels = prevSearchChannels;
       searchBlogs = prevSearchBlogs;
@@ -1826,6 +2313,7 @@
 
   function onArticleRemove(articleId: number) {
     articles = articles.filter((a) => a.id !== articleId);
+    peerArticles = peerArticles.filter((a) => a.id !== articleId);
     searchArticles = searchArticles.filter((a) => a.id !== articleId);
     moreArticles = moreArticles.filter((a) => a.id !== articleId);
     if (spotlightArticle?.id === articleId) spotlightArticle = null;
@@ -1838,6 +2326,7 @@
 
   function onArticleChange(next: FeedArticle) {
     articles = articles.map((a) => (a.id === next.id ? next : a));
+    peerArticles = peerArticles.map((a) => (a.id === next.id ? next : a));
     searchArticles = searchArticles.map((a) => (a.id === next.id ? next : a));
     moreArticles = moreArticles.map((a) => (a.id === next.id ? next : a));
     if (spotlightArticle?.id === next.id) spotlightArticle = next;
@@ -2082,9 +2571,22 @@
 
   function applySearchTag(tag: string) {
     const q = tag.replace(/^#/, '').trim();
+    if (!q) return;
     stampCurrentFeedScroll();
+    recordSearchHistory(q);
     searchQuery = q;
-    if (tab !== 'search') enterSearchTab();
+    if (desktopLayout) dockSearchOpen = true;
+    if (tab !== 'search') enterSearchTab(q);
+    else commitFeedHistory('push');
+  }
+
+  function applySearchHistoryQuery(q: string) {
+    const clean = q.trim();
+    if (!clean) return;
+    recordSearchHistory(clean);
+    searchQuery = clean;
+    if (desktopLayout) dockSearchOpen = true;
+    if (tab !== 'search') enterSearchTab(clean);
     else commitFeedHistory('push');
   }
 
@@ -2093,26 +2595,311 @@
     if (!q) return;
     const wasSearch = tab === 'search';
     const sameQuery = searchQuery.trim() === q;
-    if (wasSearch && sameQuery) return;
+    if (wasSearch && sameQuery) {
+      if (desktopLayout) dockSearchOpen = true;
+      return;
+    }
     stampCurrentFeedScroll();
     if (postViewActive) {
       discardPostView();
       persistFeedSnapshot();
     }
+    if (tab !== 'search') tabBeforeSearch = tab;
     tab = 'search';
     channelFilterId = null;
     searchQuery = q;
+    if (desktopLayout) dockSearchOpen = true;
     void loadSidebarChannel(null);
     scrollFeedToTop();
     const urlQ = String(getSearchParams().get('q') ?? '').trim();
     commitFeedHistory(urlQ === q ? 'replace' : 'push');
   }
 
+  const quickSearchChannels = $derived.by((): Array<{
+    id: number;
+    title: string;
+    avatar: string;
+    is_blog: boolean;
+  }> => {
+    const seen = new Set<number>();
+    const out: Array<{ id: number; title: string; avatar: string; is_blog: boolean }> = [];
+    for (const ch of displaySubscriptions) {
+      if (out.length >= 8) break;
+      if (seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      out.push({
+        id: ch.id,
+        title: ch.title || (ch.is_blog ? `Блог #${ch.id}` : `Канал #${ch.id}`),
+        avatar: channelAvatarUrl(ch.avatar),
+        is_blog: !!ch.is_blog,
+      });
+    }
+    if (out.length < 8) {
+      void historyTick;
+      for (const h of getFeedBrowseHistory()) {
+        if (out.length >= 8) break;
+        if (h.kind !== 'channel' || seen.has(h.id)) continue;
+        seen.add(h.id);
+        out.push({
+          id: h.id,
+          title: h.title,
+          avatar: channelAvatarUrl(h.avatar),
+          is_blog: !!h.is_blog,
+        });
+      }
+    }
+    return out;
+  });
+
+  const searchFilterCounts = $derived({
+    all: searchArticles.length + searchChannels.length + searchBlogs.length,
+    articles: searchArticles.length,
+    channels: searchChannels.length,
+    blogs: searchBlogs.length,
+  });
+
+  $effect(() => {
+    const cur = tab;
+    if (badgeRevealTimer) {
+      clearTimeout(badgeRevealTimer);
+      badgeRevealTimer = null;
+    }
+    if (revealedBadgeTab === cur) return;
+    revealedBadgeTab = null;
+    badgeRevealTimer = setTimeout(() => {
+      revealedBadgeTab = cur;
+      badgeRevealTimer = null;
+    }, 240);
+  });
+
+  $effect(() => {
+    if (!desktopLayout) {
+      titlebarPageDock.set(null);
+      return;
+    }
+    const currentTab = tab;
+    const inPost = postViewActive;
+    const inGroup = isGroupPage;
+    const tri = isTriMode;
+    const unifiedFeedTab = canTriMode;
+    const channelsRailOn = showChannelsRail;
+    const density = postDensity;
+    const isAuthed = authed;
+    const isLocalFilter = (currentTab === 'managed' || currentTab === 'history' || currentTab === 'drafts') && !inPost;
+    const searchOpen = dockSearchOpen;
+    const curQuery = isLocalFilter ? listFilterQuery : searchQuery;
+    const hasQuery = !!curQuery.trim();
+    const curDateFilter = dateFilter;
+    const curDateAria = dateFilterAria;
+    const dateMenuOpen = dockDateMenuOpen;
+    const managedMenuOpen = dockManagedOpen;
+    const draftsCount = drafts.length;
+    const showDraftsBadge = revealedBadgeTab === 'drafts' && draftsCount > 0;
+
+    if (currentTab === 'managed') {
+      tab = 'latest';
+      return;
+    }
+
+    const dockTabs: Array<{
+      id: string;
+      label: string;
+      badge?: number;
+      dividerBefore?: boolean;
+    }> = unifiedFeedTab
+      ? [
+          { id: 'feed', label: 'Лента' },
+          { id: 'history', label: 'История', dividerBefore: true },
+          { id: 'drafts', label: 'Черновики', badge: showDraftsBadge ? draftsCount : undefined },
+        ]
+      : [
+          { id: 'latest', label: 'Свежее' },
+          { id: 'my', label: 'Моя лента' },
+          { id: 'history', label: 'История', dividerBefore: true },
+          { id: 'drafts', label: 'Черновики', badge: showDraftsBadge ? draftsCount : undefined },
+        ];
+
+    const searchShortcut = shortcutLabel('F');
+    const searchPlaceholder = isLocalFilter
+      ? (currentTab === 'managed'
+        ? 'Поиск среди управляемых каналов…'
+        : currentTab === 'drafts'
+          ? 'Поиск среди черновиков…'
+          : 'Поиск в истории просмотров…')
+      : 'Поиск записей, каналов, блогов и #тегов…';
+
+    const actions: TitleBarPageDockAction[] = [];
+
+    if (inPost) {
+      actions.push({
+        id: 'back',
+        label: 'Назад к ленте',
+        icon: shellIconBack(16),
+        position: 'left',
+        onClick: () => exitPostViewToFeed(),
+      });
+    } else if (inGroup) {
+      actions.push({
+        id: 'back-group',
+        label: 'Назад к ленте',
+        icon: shellIconBack(16),
+        position: 'left',
+        onClick: () => exitGroupView(),
+      });
+    }
+
+    actions.push({
+      id: 'search',
+      label: isLocalFilter
+        ? `Фильтр списка (${searchShortcut})`
+        : `Поиск по ленте (${searchShortcut})`,
+      icon: shellIconSearch(15),
+      position: 'left',
+      active: currentTab === 'search' || hasQuery,
+      accentDot: hasQuery || currentTab === 'search',
+      onClick: () => {
+        dockDateMenuOpen = false;
+        dockManagedOpen = false;
+        if (isLocalFilter) {
+          dockSearchOpen = true;
+        } else {
+          enterSearchTab();
+        }
+      },
+    });
+
+    if (isLocalFilter && hasQuery) {
+      actions.push({
+        id: 'search-global',
+        label: `Искать «${curQuery.trim()}» по всей ленте`,
+        icon: iconFlame(15),
+        position: 'right',
+        keepInSearch: true,
+        onClick: () => {
+          const q = listFilterQuery.trim();
+          listFilterQuery = '';
+          enterSearchTab(q);
+        },
+      });
+    }
+
+    const canToggleDensity = !inPost && (
+      currentTab === 'latest'
+      || currentTab === 'my'
+      || currentTab === 'search'
+      || currentTab === 'history'
+    );
+    if (canToggleDensity) {
+      actions.push({
+        id: 'density',
+        label: density === 'compact' ? 'Обычный вид' : 'Компактный вид',
+        icon: density === 'compact' ? iconLayoutGrid(15) : iconLayoutList(15),
+        position: 'right',
+        active: density === 'compact',
+        onClick: () => togglePostDensity(),
+      });
+    }
+
+    if (currentTab === 'my' && !tri && !inPost && !inGroup) {
+      actions.push({
+        id: 'date-filter',
+        label: curDateAria,
+        icon: iconArrowUpDown(15),
+        position: 'right',
+        active: dateMenuOpen || curDateFilter !== 0,
+        accentDot: curDateFilter !== 0,
+        ariaHaspopup: 'menu',
+        ariaExpanded: dateMenuOpen,
+        onClick: (e, el) => openDockDateMenu(e, el),
+      });
+    }
+
+    if (isAuthed) {
+      actions.push({
+        id: 'managed',
+        label: 'Мои каналы и блоги',
+        icon: iconUsers(15),
+        position: 'right',
+        active: managedMenuOpen,
+        ariaHaspopup: 'menu',
+        ariaExpanded: managedMenuOpen,
+        onClick: (e, el) => toggleDockManagedMenu(e, el),
+      });
+    }
+
+    if (isAuthed && !inPost && !inGroup && (currentTab === 'latest' || currentTab === 'my')) {
+      actions.push({
+        id: 'compose',
+        label: canSuggestChannel ? 'Предложить запись' : 'Написать запись',
+        icon: iconPencil(15),
+        position: 'right',
+        onClick: () => void openComposer(
+          channelFilterId,
+          null,
+          null,
+          { isSuggestion: canSuggestChannel },
+        ),
+      });
+    }
+
+    const activeDockTab = currentTab === 'search'
+      ? undefined
+      : unifiedFeedTab && (currentTab === 'latest' || currentTab === 'my')
+        ? 'feed'
+        : currentTab;
+
+    titlebarPageDock.set({
+      pageTitle: 'Лента',
+      search: {
+        open: searchOpen,
+        value: curQuery,
+        placeholder: searchPlaceholder,
+        onOpenChange: (open) => {
+          dockSearchOpen = open;
+          if (!open && tab === 'search' && !searchQuery.trim()) {
+            const target = tabBeforeSearch === 'search' ? 'latest' : tabBeforeSearch;
+            onTabChange(target);
+          }
+        },
+        onInput: (val) => {
+          if (isLocalFilter) {
+            listFilterQuery = val;
+          } else {
+            searchQuery = val;
+            if (tab !== 'search') enterSearchTab(val);
+          }
+        },
+        onClear: () => {
+          if (isLocalFilter) {
+            listFilterQuery = '';
+          } else {
+            searchQuery = '';
+            clearSearchResults();
+          }
+        },
+      },
+      tabs: dockTabs,
+      activeTabId: activeDockTab,
+      onSelectTab: (id) => {
+        dockDateMenuOpen = false;
+        dockManagedOpen = false;
+        if (id === 'feed') {
+          if (postViewActive) exitPostViewToFeed();
+          else if (tab !== 'latest' && tab !== 'my') onTabChange('latest');
+          else if (channelFilterId != null) exitGroupView();
+          else scrollFeedToTop();
+          return;
+        }
+        onTabChange(id as FeedTab);
+      },
+      actions,
+    });
+  });
+
   $effect(() => {
     const q = searchQuery.trim();
     const currentTab = tab;
     if (currentTab !== 'search') {
-      if (currentTab === 'history') historyVisibleCount = 10;
       clearSearchResults();
       return;
     }
@@ -2135,7 +2922,8 @@
 
   $effect(() => {
     if (tab !== 'history') return;
-    const ids = shownHistory
+    const source = listFilterNeedle ? browseHistory : shownHistory;
+    const ids = source
       .filter((item) => item.kind === 'post')
       .map((item) => item.id);
     void loadHistoryArticles(ids);
@@ -2255,6 +3043,7 @@
     }) as EventListener;
     window.addEventListener('anix:sidebarTabReset', onSidebarTabReset);
     window.addEventListener('anix:historyBack', onHistoryBack);
+    window.addEventListener('keydown', handleFeedKeydown);
 
     const cached = getViewState<FeedListSnapshot>(FEED_VIEW_KEY());
     const cachedData = cached?.data;
@@ -2284,7 +3073,7 @@
         || (tab === 'search' ? searchQuery.trim() : '') !== histSearch;
       tab = histTab;
       channelFilterId = histChannel;
-      if (histTab === 'history') historyVisibleCount = 10;
+      if (histTab === 'history') historyVisibleCount = HISTORY_PAGE_SIZE;
       if (histTab === 'search') {
         searchQuery = histSearch;
       } else {
@@ -2372,6 +3161,7 @@
       window.removeEventListener('popstate', onFeedPopState);
       window.removeEventListener('anix:sidebarTabReset', onSidebarTabReset);
       window.removeEventListener('anix:historyBack', onHistoryBack);
+      window.removeEventListener('keydown', handleFeedKeydown);
       window.removeEventListener('anix:feed-drafts-changed', refreshDrafts);
       window.removeEventListener('anix:composer-published', onComposerPublished);
       window.removeEventListener('storage', refreshDrafts);
@@ -2379,16 +3169,417 @@
       stopFeedAutoRefresh();
       unregisterScrollKey?.();
       unregisterScrollKey = null;
+      if (searchHistoryTimer) {
+        clearTimeout(searchHistoryTimer);
+        searchHistoryTimer = null;
+      }
+      if (badgeRevealTimer) {
+        clearTimeout(badgeRevealTimer);
+        badgeRevealTimer = null;
+      }
+    };
+  });
+
+  $effect(() => {
+    const el = feedRootEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const pageEl = (el.closest('.page__scroll') as HTMLElement | null) ?? el.parentElement;
+    const sync = () => {
+      feedContainerWidth = el.clientWidth;
+      feedPageWidth = pageEl?.clientWidth ?? window.innerWidth;
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    if (pageEl) ro.observe(pageEl);
+    window.addEventListener('resize', sync);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', sync);
     };
   });
 
   onDestroy(() => {
+    if (desktopLayout) titlebarPageDock.set(null);
     saveViewStateData(FEED_VIEW_KEY(), feedListSnapshot());
   });
 </script>
 
-<div class="view view-feed">
-  <div class="view-feed__layout" class:view-feed__layout--no-aside={!showGroupAside}>
+{#snippet channelsRail()}
+  <section class="feed-channels-rail" aria-label="Каналы и блоги">
+    <div class="feed-channels-rail__head">
+      <h2 class="feed-channels-rail__title">
+        <span>Каналы</span>
+        {#if displaySubscriptions.length > 0}
+          <span class="feed-channels-rail__count">{displaySubscriptions.length}</span>
+        {/if}
+      </h2>
+      <button
+        type="button"
+        class="feed-channels-rail__all"
+        onclick={openAllSubscriptions}
+      >
+        Все
+      </button>
+    </div>
+
+    {#if displaySubscriptions.length > 6}
+      <label class="feed-channels-rail__search">
+        <span class="feed-channels-rail__search-ico" aria-hidden="true">{@html iconSearch(13)}</span>
+        <input
+          type="search"
+          class="feed-channels-rail__search-input"
+          placeholder="Фильтр каналов…"
+          aria-label="Фильтр каналов"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={channelsRailQuery}
+        />
+        {#if channelsRailQuery}
+          <button
+            type="button"
+            class="feed-channels-rail__search-clear"
+            aria-label="Очистить"
+            onclick={() => { channelsRailQuery = ''; }}
+          >
+            {@html iconX(12)}
+          </button>
+        {/if}
+      </label>
+    {/if}
+
+    {#if subsLoading}
+      <div class="feed-channels-rail__list" aria-busy="true">
+        {#each Array.from({ length: 6 }) as _, i (i)}
+          <div class="feed-channels-rail__skel">
+            <span class="feed-channels-rail__skel-av"></span>
+            <span class="feed-channels-rail__skel-line"></span>
+          </div>
+        {/each}
+      </div>
+    {:else if filteredRailSubs.length === 0}
+      <p class="feed-channels-rail__empty">
+        {channelsRailQuery.trim() ? 'Ничего не найдено' : 'Подписок пока нет'}
+      </p>
+    {:else}
+      <UiV2ScrollArea
+        class="feed-channels-rail__scroll"
+        viewportClass="feed-channels-rail__viewport"
+        axis="y"
+        fade
+      >
+      <ul class="feed-channels-rail__list">
+        {#each filteredRailSubs as item (item.id)}
+          <li class="feed-channels-rail__row">
+            <button
+              type="button"
+              class="feed-channels-rail__item"
+              class:feed-channels-rail__item--active={channelFilterId === item.id}
+              onclick={() => void selectSubscription(item.id, false)}
+            >
+              <span class="feed-channels-rail__av-wrap" aria-hidden="true">
+                <span
+                  class="feed-channels-rail__av"
+                  class:feed-channels-rail__av--channel={!item.isBlog}
+                >
+                  <UserAvatar
+                    src={item.avatar}
+                    label={item.title}
+                    shape={item.isBlog ? 'circle' : 'channel'}
+                  />
+                </span>
+                {#if item.fresh}
+                  <span class="feed-channels-rail__dot"></span>
+                {/if}
+              </span>
+              <span class="feed-channels-rail__name">{item.title}</span>
+            </button>
+            <button
+              type="button"
+              class="feed-channels-rail__pin"
+              class:feed-channels-rail__pin--on={item.pinned}
+              aria-label={item.pinned ? 'Открепить' : 'Закрепить'}
+              title={item.pinned ? 'Открепить' : 'Закрепить'}
+              onclick={(e) => {
+                e.stopPropagation();
+                toggleSubscriptionPin(item.id);
+                pinTick += 1;
+              }}
+            >
+              {@html iconPin(12)}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      </UiV2ScrollArea>
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet channelsStrip()}
+  <section class="feed-channels-strip" aria-label="Каналы и блоги">
+    <div class="feed-channels-strip__head">
+      <h2 class="feed-channels-strip__title">
+        <span>Каналы</span>
+        {#if displaySubscriptions.length > 0}
+          <span class="feed-channels-strip__count">{displaySubscriptions.length}</span>
+        {/if}
+      </h2>
+      <button
+        type="button"
+        class="feed-channels-rail__all"
+        onclick={openAllSubscriptions}
+      >
+        Все
+      </button>
+    </div>
+
+    {#if subsLoading}
+      <div class="feed-channels-strip__skel-row" aria-busy="true">
+        {#each Array.from({ length: 6 }) as _, i (i)}
+          <div class="feed-channels-strip__skel-tile">
+            <span class="feed-channels-strip__skel-av"></span>
+            <span class="feed-channels-strip__skel-lbl"></span>
+          </div>
+        {/each}
+      </div>
+    {:else if feedSubsItems.length === 0}
+      <p class="feed-channels-rail__empty">Подписок пока нет</p>
+    {:else}
+      <ReleaseCarouselNav
+        measureKey={feedSubsItems.length}
+        navClass="feed-channels-strip__nav"
+        scrollClass="feed-channels-strip__scroll"
+      >
+        {#each feedSubsItems as item (item.id)}
+          <button
+            type="button"
+            class="feed-channels-strip__tile"
+            class:feed-channels-strip__tile--active={channelFilterId === item.id}
+            onclick={() => void selectSubscription(item.id, false)}
+          >
+            <span
+              class="feed-channels-strip__av-wrap"
+              class:feed-channels-strip__av-wrap--channel={!item.isBlog}
+              aria-hidden="true"
+            >
+              <span
+                class="feed-channels-strip__av"
+                class:feed-channels-strip__av--channel={!item.isBlog}
+              >
+                <UserAvatar
+                  src={item.avatar}
+                  label={item.title}
+                  shape={item.isBlog ? 'circle' : 'channel'}
+                />
+              </span>
+              {#if item.fresh}
+                <span class="feed-channels-strip__dot"></span>
+              {/if}
+            </span>
+            <span class="feed-channels-strip__name">{item.title}</span>
+          </button>
+        {/each}
+      </ReleaseCarouselNav>
+    {/if}
+  </section>
+{/snippet}
+
+<div
+  bind:this={feedRootEl}
+  class="view view-feed"
+  class:view-feed--desktop={desktopLayout}
+  class:view-feed--tri={isTriMode}
+  class:view-feed--group={isGroupPage}
+  class:view-feed--compact={desktopLayout && postDensity === 'compact'}
+>
+  {#if showChannelsRail}
+    <div
+      class="feed-outer-rail-track"
+      in:fly={{ x: 24, duration: 240, easing: cubicOut }}
+      out:fly={{ x: 24, duration: 190, easing: cubicOut }}
+    >
+      <aside class="feed-outer-rail feed-channels-rail-host" aria-label="Каналы">
+        {@render channelsRail()}
+      </aside>
+    </div>
+  {/if}
+  {#if isGroupPage && asideChannel}
+    <div class="feed-group-hero-wrap">
+      <FeedChannelPanel
+        mode="hero"
+        channel={asideChannel}
+        canWrite={canWriteChannel}
+        canSuggest={canSuggestChannel}
+        subscribeBusy={subscribeBusyId === asideChannel.id}
+        onSubscribe={onSubscribeChannel}
+        onWrite={() => void openComposer(asideChannel.id)}
+        onSuggest={() => void openComposer(asideChannel.id, null, null, { isSuggestion: true })}
+        onMuted={(channelId) => patchChannelMuted(channelId, true)}
+        onUnmuted={(channelId) => patchChannelMuted(channelId, false)}
+        onUpdated={patchChannelInfo}
+      />
+    </div>
+  {/if}
+
+  {#if isTriMode}
+    <div class="feed-tri">
+      {#if authed}
+        <div class="feed-tri__compose">
+          <FeedComposePrompt
+            avatarUrl={selfAvatarUrl}
+            placeholder="Расскажите о чём-нибудь…"
+            onOpen={() => void openComposer(null)}
+          />
+        </div>
+      {/if}
+
+      <section class="feed-tri__col feed-tri__col--latest" aria-label="Свежее">
+        <div class="feed-tri__col-head">
+          <span class="feed-tri__col-icon" aria-hidden="true">{@html iconFlame(15)}</span>
+          <h2 class="feed-tri__col-title">Свежее</h2>
+        </div>
+
+        {#if latestColState === 'loading' && latestColArticles.length === 0}
+          <div class="feed-page__list" aria-busy="true">
+            <UiV2FeedPostSkeleton count={3} />
+          </div>
+        {:else if latestColState === 'error' && latestColArticles.length === 0}
+          <UiV2ContentRetryOverlay
+            message={latestColError}
+            onRetry={() => {
+              if (tab === 'latest') void reload();
+              else void fetchPeerPage('latest', 0, false);
+            }}
+          />
+        {:else if latestColState === 'empty'}
+          <UiV2Card title="Похоже, нет ни одной записи">
+            <p class="feed-page__hint">В свежей ленте пока пусто. Загляните позже.</p>
+          </UiV2Card>
+        {:else}
+          <div class="feed-page__list">
+            {#each latestColArticles as article (article.id)}
+              <FeedArticleCard
+                {article}
+                density={postDensity}
+                selected={selectedArticleId === article.id}
+                onOpen={onOpenArticle}
+                onDeselect={collapseSelectedComments}
+                onChannel={onOpenChannel}
+                onVote={onVoteArticle}
+                onSubscribe={onSubscribeChannel}
+                onArticleRemove={onArticleRemove}
+                onArticleChange={onArticleChange}
+                entryPoint="latest"
+                onRepost={(a) => void openComposer(null, a)}
+                onEdit={(a) => void openComposer(null, null, null, { editArticle: a })}
+              />
+            {/each}
+          </div>
+          {#if latestColHasMore}
+            {#if latestColLoadingMore}
+              <div class="feed-page__list" aria-busy="true">
+                <UiV2FeedPostSkeleton count={1} />
+              </div>
+            {/if}
+            <div
+              class="feed-page__sentinel"
+              aria-hidden="true"
+              use:infiniteScroll={{
+                onLoad: loadMoreLatestCol,
+                enabled: () => latestColHasMore && !latestColLoadingMore && latestColState === 'ready',
+                rootMargin: '600px',
+              }}
+            ></div>
+          {/if}
+        {/if}
+      </section>
+
+      <section class="feed-tri__col feed-tri__col--my" aria-label="Моя лента">
+        <div class="feed-tri__col-head">
+          <span class="feed-tri__col-icon" aria-hidden="true">{@html iconNewspaper(15)}</span>
+          <h2 class="feed-tri__col-title">Моя лента</h2>
+          <button
+            type="button"
+            class="feed-tri__col-filter"
+            class:feed-tri__col-filter--active={dateFilter !== 0}
+            aria-haspopup="menu"
+            aria-expanded={dockDateMenuOpen}
+            onclick={(e) => openDockDateMenu(e, e.currentTarget as HTMLButtonElement)}
+          >
+            <span>{currentDateLabel}</span>
+            <span class="feed-tri__col-filter-chev" aria-hidden="true">{@html iconChevronDown(13)}</span>
+          </button>
+        </div>
+
+        {#if !showChannelsRail}
+          <div class="feed-channels-strip-wrap" transition:slide={{ duration: 240, easing: cubicOut }}>
+            {@render channelsStrip()}
+          </div>
+        {/if}
+
+        {#if myColState === 'loading' && myColArticles.length === 0}
+          <div class="feed-page__list" aria-busy="true">
+            <UiV2FeedPostSkeleton count={3} />
+          </div>
+        {:else if myColState === 'error' && myColArticles.length === 0}
+          <UiV2ContentRetryOverlay
+            message={myColError}
+            onRetry={() => {
+              if (tab === 'my') void reload();
+              else void fetchPeerPage('my', 0, false);
+            }}
+          />
+        {:else if myColState === 'empty'}
+          <UiV2Card title="Ой, а подписок-то нет!">
+            <p class="feed-page__hint">
+              Подпишитесь на каналы в Anixart — тогда их записи появятся здесь.
+            </p>
+          </UiV2Card>
+        {:else}
+          <div class="feed-page__list">
+            {#each myColArticles as article (article.id)}
+              <FeedArticleCard
+                {article}
+                density={postDensity}
+                selected={selectedArticleId === article.id}
+                onOpen={onOpenArticle}
+                onDeselect={collapseSelectedComments}
+                onChannel={onOpenChannel}
+                onVote={onVoteArticle}
+                onSubscribe={onSubscribeChannel}
+                onArticleRemove={onArticleRemove}
+                onArticleChange={onArticleChange}
+                entryPoint="feed"
+                onRepost={(a) => void openComposer(null, a)}
+                onEdit={(a) => void openComposer(null, null, null, { editArticle: a })}
+              />
+            {/each}
+          </div>
+          {#if myColHasMore}
+            {#if myColLoadingMore}
+              <div class="feed-page__list" aria-busy="true">
+                <UiV2FeedPostSkeleton count={1} />
+              </div>
+            {/if}
+            <div
+              class="feed-page__sentinel"
+              aria-hidden="true"
+              use:infiniteScroll={{
+                onLoad: loadMoreMyCol,
+                enabled: () => myColHasMore && !myColLoadingMore && myColState === 'ready',
+                rootMargin: '600px',
+              }}
+            ></div>
+          {/if}
+        {/if}
+      </section>
+    </div>
+  {:else}
+  <div
+    class="view-feed__layout"
+    class:view-feed__layout--no-aside={!showRightAside}
+  >
   <aside class="feed-side" aria-label="Навигация ленты">
     <nav class="feed-side__nav" aria-label="Разделы ленты">
       <button
@@ -2594,19 +3785,25 @@
     {/if}
 
     {#if showFeedSubs}
-      <FeedSubsStrip
-        items={feedSubsItems}
-        selectedId={channelFilterId}
-        loading={subsLoading}
-        onSelect={selectSubscription}
-        onPin={(id) => {
-          toggleSubscriptionPin(id);
-          pinTick += 1;
-        }}
-      />
+      {#if desktopLayout}
+        <div class="feed-channels-strip-wrap" transition:slide={{ duration: 240, easing: cubicOut }}>
+          {@render channelsStrip()}
+        </div>
+      {:else}
+        <FeedSubsStrip
+          items={feedSubsItems}
+          selectedId={channelFilterId}
+          loading={subsLoading}
+          onSelect={selectSubscription}
+          onPin={(id) => {
+            toggleSubscriptionPin(id);
+            pinTick += 1;
+          }}
+        />
+      {/if}
     {/if}
 
-    {#if channelFilterId != null && tab === 'my' && !postViewActive && !searchMode && asideChannel}
+    {#if channelFilterId != null && tab === 'my' && !postViewActive && !searchMode && asideChannel && !isGroupPage}
       <div class="feed-channel-bar">
         <div class="feed-channel-bar__info">
           <span
@@ -2829,8 +4026,9 @@
         <div class="feed-page__list feed-page__list--post-view">
           <FeedArticleCard
             article={focusArticle}
+            readingMode={desktopLayout}
             selected={selectedArticleId === focusArticle.id}
-            onOpen={onOpenArticle}
+            onOpen={desktopLayout ? undefined : onOpenArticle}
             onDeselect={collapseSelectedComments}
             onChannel={onOpenChannel}
             onVote={onVoteArticle}
@@ -2838,7 +4036,7 @@
             hideSubscribe={hidePostSubscribe}
             onArticleRemove={onArticleRemove}
             onArticleChange={onArticleChange}
-              entryPoint={viewEntryPoint}
+            entryPoint={viewEntryPoint}
             onRepost={(article) => void openComposer(null, article)}
             onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
           />
@@ -2881,25 +4079,159 @@
         {/if}
       {:else if searchMode}
         {#if !searchNeedle}
-          <UiV2Card title="Поиск по ленте">
-            <p class="feed-page__hint">
-              Введите запрос в поле выше — найдём записи, каналы и блоги.
-            </p>
-          </UiV2Card>
+          <div class="feed-search-hub">
+            {#if searchHistory.length > 0}
+              <section class="feed-search-panel" aria-label="Недавние запросы">
+                <div class="feed-search-panel__head">
+                  <h2 class="feed-search-panel__title">Недавние запросы</h2>
+                  <button
+                    type="button"
+                    class="feed-search-panel__action"
+                    onclick={clearSearchHistory}
+                  >
+                    Очистить
+                  </button>
+                </div>
+                <div class="feed-search-chips">
+                  {#each searchHistory as item (item)}
+                    <span class="feed-search-chip">
+                      <button
+                        type="button"
+                        class="feed-search-chip__btn"
+                        onclick={() => applySearchHistoryQuery(item)}
+                      >
+                        <span class="feed-search-chip__ico" aria-hidden="true">{@html iconClock(13)}</span>
+                        <span>{item}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="feed-search-chip__rm"
+                        aria-label={`Убрать «${item}»`}
+                        onclick={() => removeSearchHistoryItem(item)}
+                      >
+                        {@html iconX(12)}
+                      </button>
+                    </span>
+                  {/each}
+                </div>
+              </section>
+            {/if}
+
+            {#if quickSearchChannels.length > 0}
+              <section class="feed-search-panel" aria-label="Быстрый переход">
+                <div class="feed-search-panel__head">
+                  <h2 class="feed-search-panel__title">Быстрый переход</h2>
+                </div>
+                <div class="feed-search-quick-grid">
+                  {#each quickSearchChannels as ch (ch.id)}
+                    <button
+                      type="button"
+                      class="feed-search-quick"
+                      onclick={() => openChannelFeed(ch.id)}
+                    >
+                      <span
+                        class="feed-search-quick__avatar"
+                        class:feed-search-quick__avatar--channel={!ch.is_blog}
+                        aria-hidden="true"
+                      >
+                        <UserAvatar
+                          src={ch.avatar}
+                          label={ch.title}
+                          shape={ch.is_blog ? 'circle' : 'channel'}
+                        />
+                      </span>
+                      <span class="feed-search-quick__name">{ch.title}</span>
+                    </button>
+                  {/each}
+                </div>
+              </section>
+            {/if}
+
+            <div class="feed-search-panel feed-search-panel--hint">
+              <span class="feed-search-panel__hint-ico" aria-hidden="true">{@html iconSearch(16)}</span>
+              <p class="feed-search-panel__hint-text">
+                Введите запрос сверху — найдём записи, каналы, блоги и #хештеги.
+              </p>
+            </div>
+          </div>
         {:else if searchLoadState === 'error' && searchArticles.length === 0 && searchChannels.length === 0}
           <UiV2ContentRetryOverlay message={searchError} onRetry={() => void reload()} />
         {:else if (searchLoadState === 'loading' || searchLoadState === 'idle') && searchArticles.length === 0 && searchChannels.length === 0 && searchBlogs.length === 0 && searchTags.length === 0}
-          <UiV2FeedPostSkeleton count={4} />
+          <div class="feed-page__list" aria-busy="true">
+            <UiV2FeedPostSkeleton count={4} />
+          </div>
         {:else if searchLoadState === 'empty'}
-          <UiV2Card title="Ничего не найдено">
-            <p class="feed-page__hint">
+          <div class="feed-search-panel feed-search-panel--empty">
+            <h2 class="feed-search-panel__empty-title">Ничего не найдено</h2>
+            <p class="feed-search-panel__empty-text">
               По запросу «{searchQuery.trim()}» нет записей, каналов и блогов.
             </p>
-          </UiV2Card>
+          </div>
         {:else}
-          {#if searchTags.length > 0}
-            <section class="feed-search-section" aria-label="Актуальное">
-              <h2 class="feed-search-section__title">Актуальное</h2>
+          {@const activeGroups =
+            (searchArticles.length > 0 ? 1 : 0)
+            + (searchChannels.length > 0 ? 1 : 0)
+            + (searchBlogs.length > 0 ? 1 : 0)}
+          {#if activeGroups > 1}
+            <div class="feed-search-filters" role="tablist" aria-label="Категории результатов">
+              <button
+                type="button"
+                role="tab"
+                class="feed-search-filter"
+                class:feed-search-filter--active={searchFilter === 'all'}
+                aria-selected={searchFilter === 'all'}
+                onclick={() => { searchFilter = 'all'; }}
+              >
+                <span>Всё</span>
+                <span class="feed-search-filter__count">{searchFilterCounts.all}</span>
+              </button>
+              {#if searchArticles.length > 0}
+                <button
+                  type="button"
+                  role="tab"
+                  class="feed-search-filter"
+                  class:feed-search-filter--active={searchFilter === 'articles'}
+                  aria-selected={searchFilter === 'articles'}
+                  onclick={() => { searchFilter = 'articles'; }}
+                >
+                  <span>Записи</span>
+                  <span class="feed-search-filter__count">{searchFilterCounts.articles}</span>
+                </button>
+              {/if}
+              {#if searchChannels.length > 0}
+                <button
+                  type="button"
+                  role="tab"
+                  class="feed-search-filter"
+                  class:feed-search-filter--active={searchFilter === 'channels'}
+                  aria-selected={searchFilter === 'channels'}
+                  onclick={() => { searchFilter = 'channels'; }}
+                >
+                  <span>Каналы</span>
+                  <span class="feed-search-filter__count">{searchFilterCounts.channels}</span>
+                </button>
+              {/if}
+              {#if searchBlogs.length > 0}
+                <button
+                  type="button"
+                  role="tab"
+                  class="feed-search-filter"
+                  class:feed-search-filter--active={searchFilter === 'blogs'}
+                  aria-selected={searchFilter === 'blogs'}
+                  onclick={() => { searchFilter = 'blogs'; }}
+                >
+                  <span>Блоги</span>
+                  <span class="feed-search-filter__count">{searchFilterCounts.blogs}</span>
+                </button>
+              {/if}
+            </div>
+          {/if}
+
+          {#if searchTags.length > 0 && (searchFilter === 'all' || searchFilter === 'articles')}
+            <section class="feed-search-panel" aria-label="Актуальное">
+              <div class="feed-search-panel__head">
+                <h2 class="feed-search-panel__title">Теги</h2>
+              </div>
               <div class="feed-search-tags">
                 {#each searchTags as tag (tag)}
                   <button
@@ -2913,61 +4245,179 @@
               </div>
             </section>
           {/if}
-          {#if searchChannels.length > 0}
-            <UiV2FeedRecommended
-              title="Каналы"
-              avatarShape="channel"
-              items={searchChannels.map((ch) => ({
-                id: ch.id,
-                title: ch.title || `Канал #${ch.id}`,
-                avatar: channelAvatarUrl(ch.avatar),
-                isVerified: !!ch.is_verified,
-                subscriberCount: channelSubscriberCount(ch),
-              }))}
-              onOpen={onOpenChannel}
-            />
+
+          {#if searchChannels.length > 0 && (searchFilter === 'all' || searchFilter === 'channels')}
+            {@const shownChannels = searchFilter === 'all' ? searchChannels.slice(0, 4) : searchChannels}
+            <section class="feed-search-panel" aria-label="Каналы">
+              <div class="feed-search-panel__head">
+                <h2 class="feed-search-panel__title">
+                  Каналы
+                  <span class="feed-search-panel__count">{searchChannels.length}</span>
+                </h2>
+                {#if searchFilter === 'all' && searchChannels.length > 4}
+                  <button
+                    type="button"
+                    class="feed-search-panel__action"
+                    onclick={() => { searchFilter = 'channels'; }}
+                  >
+                    Показать все
+                  </button>
+                {/if}
+              </div>
+              <div class="feed-search-channels-grid">
+                {#each shownChannels as ch (ch.id)}
+                  <div class="feed-search-channel">
+                    <button
+                      type="button"
+                      class="feed-search-channel__main"
+                      onclick={() => {
+                        recordSearchHistory(searchQuery);
+                        onOpenChannel(ch.id);
+                      }}
+                    >
+                      <span class="feed-search-channel__avatar feed-search-channel__avatar--channel" aria-hidden="true">
+                        <UserAvatar
+                          src={channelAvatarUrl(ch.avatar)}
+                          label={ch.title || `Канал #${ch.id}`}
+                          shape="channel"
+                        />
+                      </span>
+                      <span class="feed-search-channel__meta">
+                        <span class="feed-search-channel__name">
+                          <span class="feed-search-channel__name-text">{ch.title || `Канал #${ch.id}`}</span>
+                          {#if ch.is_verified}
+                            <span class="feed-search-channel__verified" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(15)}</span>
+                          {/if}
+                        </span>
+                        <span class="feed-search-channel__subs">{formatCompactSubs(channelSubscriberCount(ch))} подп.</span>
+                      </span>
+                    </button>
+                    {#if authed}
+                      <button
+                        type="button"
+                        class="feed-search-channel__sub"
+                        class:feed-search-channel__sub--on={!!ch.is_subscribed}
+                        disabled={subscribeBusyId === ch.id}
+                        aria-label={ch.is_subscribed ? 'Отписаться' : 'Подписаться'}
+                        onclick={() => void onSubscribeChannel(ch.id, !ch.is_subscribed)}
+                      >
+                        {#if ch.is_subscribed}
+                          {@html iconCheck(13)}
+                        {:else}
+                          {@html iconPlus(13)}
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            </section>
           {/if}
-          {#if searchBlogs.length > 0}
-            <UiV2FeedRecommended
-              title="Блоги"
-              avatarShape="circle"
-              items={searchBlogs.map((ch) => ({
-                id: ch.id,
-                title: ch.title || `Блог #${ch.id}`,
-                avatar: channelAvatarUrl(ch.avatar),
-                isVerified: !!ch.is_verified,
-                subscriberCount: channelSubscriberCount(ch),
-              }))}
-              onOpen={onOpenChannel}
-            />
+
+          {#if searchBlogs.length > 0 && (searchFilter === 'all' || searchFilter === 'blogs')}
+            {@const shownBlogs = searchFilter === 'all' ? searchBlogs.slice(0, 4) : searchBlogs}
+            <section class="feed-search-panel" aria-label="Блоги">
+              <div class="feed-search-panel__head">
+                <h2 class="feed-search-panel__title">
+                  Блоги
+                  <span class="feed-search-panel__count">{searchBlogs.length}</span>
+                </h2>
+                {#if searchFilter === 'all' && searchBlogs.length > 4}
+                  <button
+                    type="button"
+                    class="feed-search-panel__action"
+                    onclick={() => { searchFilter = 'blogs'; }}
+                  >
+                    Показать все
+                  </button>
+                {/if}
+              </div>
+              <div class="feed-search-channels-grid">
+                {#each shownBlogs as ch (ch.id)}
+                  <div class="feed-search-channel">
+                    <button
+                      type="button"
+                      class="feed-search-channel__main"
+                      onclick={() => {
+                        recordSearchHistory(searchQuery);
+                        onOpenChannel(ch.id);
+                      }}
+                    >
+                      <span class="feed-search-channel__avatar" aria-hidden="true">
+                        <UserAvatar
+                          src={channelAvatarUrl(ch.avatar)}
+                          label={ch.title || `Блог #${ch.id}`}
+                          shape="circle"
+                        />
+                      </span>
+                      <span class="feed-search-channel__meta">
+                        <span class="feed-search-channel__name">
+                          <span class="feed-search-channel__name-text">{ch.title || `Блог #${ch.id}`}</span>
+                          {#if ch.is_verified}
+                            <span class="feed-search-channel__verified" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(15)}</span>
+                          {/if}
+                        </span>
+                        <span class="feed-search-channel__subs">{formatCompactSubs(channelSubscriberCount(ch))} подп.</span>
+                      </span>
+                    </button>
+                    {#if authed}
+                      <button
+                        type="button"
+                        class="feed-search-channel__sub"
+                        class:feed-search-channel__sub--on={!!ch.is_subscribed}
+                        disabled={subscribeBusyId === ch.id}
+                        aria-label={ch.is_subscribed ? 'Отписаться' : 'Подписаться'}
+                        onclick={() => void onSubscribeChannel(ch.id, !ch.is_subscribed)}
+                      >
+                        {#if ch.is_subscribed}
+                          {@html iconCheck(13)}
+                        {:else}
+                          {@html iconPlus(13)}
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            </section>
           {/if}
-          {#if searchArticles.length > 0}
+
+          {#if searchArticles.length > 0 && (searchFilter === 'all' || searchFilter === 'articles')}
             <section class="feed-search-section" aria-label="Записи">
-              <h2 class="feed-search-section__title">Записи</h2>
               <div class="feed-page__list">
                 {#each visibleArticles as article (article.id)}
                   <FeedArticleCard
                     {article}
+                    density={desktopLayout ? postDensity : 'card'}
                     selected={selectedArticleId === article.id}
-                    onOpen={onOpenArticle}
+                    onOpen={(a) => {
+                      recordSearchHistory(searchQuery);
+                      onOpenArticle(a);
+                    }}
                     onDeselect={collapseSelectedComments}
-                    onChannel={onOpenChannel}
+                    onChannel={(cid) => {
+                      recordSearchHistory(searchQuery);
+                      onOpenChannel(cid);
+                    }}
                     onVote={onVoteArticle}
                     onSubscribe={onSubscribeChannel}
-            hideSubscribe={hidePostSubscribe}
+                    hideSubscribe={hidePostSubscribe}
                     onArticleRemove={onArticleRemove}
                     onArticleChange={onArticleChange}
-              entryPoint={viewEntryPoint}
+                    entryPoint={viewEntryPoint}
                     onRepost={(article) => void openComposer(null, article)}
-            onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
+                    onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
                   />
                 {/each}
               </div>
             </section>
           {/if}
-          {#if searchHasMore}
+
+          {#if searchHasMore && (searchFilter === 'all' || searchFilter === 'articles')}
             {#if searchBusy}
-              <UiV2FeedPostSkeleton count={1} />
+              <div class="feed-page__list" aria-busy="true">
+                <UiV2FeedPostSkeleton count={1} />
+              </div>
             {/if}
             <div
               class="feed-page__sentinel"
@@ -3007,6 +4457,7 @@
                     {#if article}
                       <FeedArticleCard
                         {article}
+                        density={desktopLayout ? postDensity : 'card'}
                         selected={selectedArticleId === article.id}
                         onOpen={onOpenArticle}
                         onDeselect={collapseSelectedComments}
@@ -3040,13 +4491,15 @@
             {/each}
           </div>
           {#if historyHasMore}
-            <div class="feed-page__more">
-              <UiV2Button
-                variant="chrome"
-                label="Ещё"
-                onclick={loadMoreHistory}
-              />
-            </div>
+            <div
+              class="feed-page__sentinel"
+              aria-hidden="true"
+              use:infiniteScroll={{
+                onLoad: loadMoreHistory,
+                enabled: () => historyHasMore,
+                rootMargin: '500px',
+              }}
+            ></div>
           {/if}
         {/if}
       {:else if loadState === 'need-auth'}
@@ -3057,7 +4510,9 @@
           <UiV2Button variant="primary" label="Войти" onclick={() => requireAuth()} />
         </UiV2Card>
       {:else if loadState === 'loading'}
-        <UiV2FeedPostSkeleton count={4} />
+        <div class="feed-page__list" aria-busy="true">
+          <UiV2FeedPostSkeleton count={4} />
+        </div>
       {:else if loadState === 'error'}
         <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void reload()} />
       {:else if loadState === 'empty'}
@@ -3079,24 +4534,27 @@
           {#each visibleArticles as article (article.id)}
             <FeedArticleCard
               {article}
+              density={desktopLayout ? postDensity : 'card'}
               selected={selectedArticleId === article.id}
               onOpen={onOpenArticle}
               onDeselect={collapseSelectedComments}
               onChannel={onOpenChannel}
               onVote={onVoteArticle}
               onSubscribe={onSubscribeChannel}
-            hideSubscribe={hidePostSubscribe}
+              hideSubscribe={hidePostSubscribe}
               onArticleRemove={onArticleRemove}
               onArticleChange={onArticleChange}
               entryPoint={viewEntryPoint}
               onRepost={(article) => void openComposer(null, article)}
-            onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
+              onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
             />
           {/each}
         </div>
         {#if hasMore}
           {#if loadingMore}
-            <UiV2FeedPostSkeleton count={1} />
+            <div class="feed-page__list" aria-busy="true">
+              <UiV2FeedPostSkeleton count={1} />
+            </div>
           {/if}
           <div
             class="feed-page__sentinel"
@@ -3107,8 +4565,6 @@
               rootMargin: '600px',
             }}
           ></div>
-        {:else if visibleArticles.length > 0}
-          <p class="feed-page__end">Вы всё посмотрели</p>
         {/if}
       {/if}
     </div>
@@ -3117,25 +4573,39 @@
   {#if showGroupAside && groupAsideChannel}
     <aside class="feed-aside" aria-label="О группе">
       <FeedChannelPanel
+        mode={isGroupPage ? 'aside' : 'full'}
         channel={groupAsideChannel}
         canWrite={managed.some((c) => c.id === groupAsideChannel.id)}
+        canSuggest={canSuggestChannel}
         subscribeBusy={subscribeBusyId === groupAsideChannel.id}
         onSubscribe={onSubscribeChannel}
         onWrite={() => void openComposer(groupAsideChannel.id)}
+        onSuggest={() => void openComposer(groupAsideChannel.id, null, null, { isSuggestion: true })}
         onMuted={(channelId) => patchChannelMuted(channelId, true)}
         onUnmuted={(channelId) => patchChannelMuted(channelId, false)}
         onUpdated={patchChannelInfo}
       />
     </aside>
+  {:else if showUserAside && userAsideChannel}
+    <aside class="feed-aside" aria-label="О пользователе">
+      <FeedUserPanel
+        channel={userAsideChannel}
+        profileId={userAsideProfileId}
+        authorHint={focusArticle?.author ?? null}
+        onMuted={(channelId) => patchChannelMuted(channelId, true)}
+        onUnmuted={(channelId) => patchChannelMuted(channelId, false)}
+      />
+    </aside>
   {/if}
 
   </div>
+  {/if}
 
   <FeedDirectoryModal
     open={allSubsOpen}
     kind="subscriptions"
     onClose={closeAllSubscriptions}
-    onSelectChannel={(id) => selectSubscription(id, false)}
+    onSelectChannel={(id, ch) => void selectSubscription(id, false, ch)}
   />
 
   {#if channelFilterId != null && asideChannel}
@@ -3188,5 +4658,35 @@
     open={channelCreateOpen}
     onClose={() => { channelCreateOpen = false; }}
     onCreated={onChannelCreated}
+  />
+
+  <FeedManagedPopover
+    open={dockManagedOpen}
+    x={dockManagedX}
+    y={dockManagedY}
+    anchorEl={dockManagedAnchor}
+    channels={managed}
+    loading={managedBusy}
+    hasBlog={!!managedBlog}
+    createBusy={createBusy}
+    onClose={() => { dockManagedOpen = false; }}
+    onOpenChannel={(id) => openChannelFeed(id)}
+    onWriteChannel={(id) => void openComposer(id)}
+    onCreateChannel={openChannelCreate}
+    onCreateBlog={openBlogCreate}
+  />
+
+  <UiV2PopupMenu
+    open={dockDateMenuOpen}
+    x={dockDateMenuX}
+    y={dockDateMenuY}
+    placement="anchor"
+    dropdown={true}
+    items={dockDateMenuItems}
+    onClose={() => { dockDateMenuOpen = false; }}
+    onCheckedChange={(id) => {
+      dockDateMenuOpen = false;
+      onDateChange(id);
+    }}
   />
 </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import UiV2Button from './UiV2Button.svelte';
   import UserAvatar from '../UserAvatar.svelte';
-  import { iconCheck } from '../icons';
+  import { iconCheck, iconVerifiedSeal } from '../icons';
   import { channelCoverUrl, formatCompactCount, ruSubscribersWord } from '../../utils/feed-article';
 
   export type UiV2FeedChannelCardData = {
@@ -78,7 +78,7 @@
     <button type="button" class="uiv2-feed-channel-card__title" onclick={open}>
       {title}
       {#if data.isVerified}
-        <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">✓</span>
+        <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(16)}</span>
       {/if}
     </button>
 

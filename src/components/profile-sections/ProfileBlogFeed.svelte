@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Записи блога в конце профиля, как в Android 11: подгружаются по мере прокрутки. */
+  import { tick } from 'svelte';
   import FeedArticleCard from '../feed/FeedArticleCard.svelte';
   import FeedArticleComposer from '../feed/FeedArticleComposer.svelte';
   import FeedComposePrompt from '../feed/FeedComposePrompt.svelte';
@@ -7,17 +8,19 @@
   import { navigate } from '../../stores/navigation';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
+  import { profilePanelScrollToPosts } from '../../stores/profile-panel';
   import { applyArticleVote, normalizeArticleVote } from '../../utils/feed-article';
   import { openFeedComposerWindow, resolveFeedArticleForEdit } from '../../utils/feed-composer-open';
   import type { FeedArticle, FeedChannel } from '../../types/feed';
 
   interface Props {
     channel: FeedChannel;
+    profileUserId?: number | null;
     isMyProfile: boolean;
     avatarUrl?: string;
   }
 
-  let { channel, isMyProfile, avatarUrl = '' }: Props = $props();
+  let { channel, profileUserId = null, isMyProfile, avatarUrl = '' }: Props = $props();
 
   let articles = $state<FeedArticle[]>([]);
   let page = $state(0);
@@ -28,6 +31,7 @@
   let composerRepost = $state<FeedArticle | null>(null);
   let composerEdit = $state<FeedArticle | null>(null);
   let sentinel = $state<HTMLElement | null>(null);
+  let sectionEl = $state<HTMLElement | null>(null);
 
   const composerChannels = $derived([
     { id: channel.id, title: channel.title ?? 'Блог', avatar: channel.avatar, is_blog: channel.is_blog },
@@ -102,6 +106,22 @@
   });
 
   $effect(() => {
+    const targetId = $profilePanelScrollToPosts;
+    const ownerId = profileUserId ?? channel.blog_profile_id ?? null;
+    if (!targetId || !ownerId || targetId !== ownerId) return;
+    if (loading) return;
+    const root = sectionEl;
+    if (!root) return;
+    profilePanelScrollToPosts.set(null);
+    void tick().then(() => {
+      requestAnimationFrame(() => {
+        const firstPost = root.querySelector<HTMLElement>('.feed-article-card') ?? root;
+        firstPost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  });
+
+  $effect(() => {
     // Новый наблюдатель после каждой страницы: если метка осталась на экране, повторного события не будет
     void articles.length;
     const el = sentinel;
@@ -117,7 +137,7 @@
   });
 </script>
 
-<section class="profile-feed" aria-label="Записи">
+<section class="profile-feed" aria-label="Записи" bind:this={sectionEl}>
   {#if isMyProfile}
     <FeedComposePrompt {avatarUrl} placeholder="Добавить запись…" onOpen={() => void openComposer(null)} />
   {/if}

@@ -86,7 +86,7 @@
 
   const targetId = $derived(collectionId ?? releaseId);
   const source = $derived<'release' | 'collection'>(collectionId != null ? 'collection' : 'release');
-  const composerAppearance = $derived(source === 'release' ? 'release' : 'default');
+  const composerAppearance = 'release' as const;
   const api = () => (collectionId != null ? window.anixApi?.comments?.collection : window.anixApi?.comments?.release);
 
   let nodes = $state<UiV2CommentNode[]>([]);

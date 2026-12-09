@@ -27,7 +27,7 @@
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
   import UserBadge from '../UserBadge.svelte';
-  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal } from '../icons';
+  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal } from '../icons';
 
   interface Props {
     kind: ProfileMediaKind;
@@ -363,7 +363,7 @@
                       <UserBadge url={preview.badgeUrl} name={preview.badgeName} size="md" />
                     {/if}
                     {#if preview.verified}
-                      <span class="profile-panel__verified">✓</span>
+                      <span class="profile-panel__verified" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(18)}</span>
                     {/if}
                   </h2>
                   {#if preview.status}

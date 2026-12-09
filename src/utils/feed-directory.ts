@@ -13,6 +13,7 @@ export type DirectoryChannel = {
   title: string;
   avatar?: string | null;
   isBlog?: boolean;
+  blogProfileId?: number | null;
   subscriberCount?: number;
 };
 
@@ -83,6 +84,7 @@ export function directoryChannelsFromFeed(list: FeedChannel[]): DirectoryChannel
     title: ch.title || `Канал #${ch.id}`,
     avatar: channelAvatarUrl(ch.avatar),
     isBlog: !!ch.is_blog,
+    blogProfileId: ch.blog_profile_id ?? null,
     subscriberCount: channelSubscriberCount(ch),
   }));
 }

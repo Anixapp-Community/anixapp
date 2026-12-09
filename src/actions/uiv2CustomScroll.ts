@@ -89,10 +89,92 @@ export function uiv2CustomScroll(
   let jogCurrentShift = 0;
   let jogCurrentIntensity = 0;
   let jogDrawerHost: HTMLElement | null = null;
+  let jogRailHost: HTMLElement | null = null;
+  let jogRailPage: HTMLElement | null = null;
+  let jogRailTight = false;
+  let jogRailHovered = false;
+  let jogRailLeaveTimer: ReturnType<typeof setTimeout> | null = null;
   let jogOutsideSide: 'right' | 'left' | null = null;
+
+  function onRailEnter() {
+    if (jogRailLeaveTimer) {
+      clearTimeout(jogRailLeaveTimer);
+      jogRailLeaveTimer = null;
+    }
+    jogRailHovered = true;
+    setScrollbarsVisible(true);
+  }
+
+  function onRailLeave(e: MouseEvent) {
+    const related = e.relatedTarget as Node | null;
+    const stillInside =
+      related != null
+      && ((jogRailHost?.contains(related) ?? false) || (vTrack?.contains(related) ?? false));
+    if (stillInside) return;
+    if (jogRailLeaveTimer) clearTimeout(jogRailLeaveTimer);
+    jogRailLeaveTimer = setTimeout(() => {
+      jogRailLeaveTimer = null;
+      jogRailHovered = false;
+      if (!isDraggingV) setScrollbarsVisible(false);
+    }, 240);
+  }
+
+  function detachRailHoverListeners() {
+    if (jogRailLeaveTimer) {
+      clearTimeout(jogRailLeaveTimer);
+      jogRailLeaveTimer = null;
+    }
+    if (jogRailHost) {
+      jogRailHost.removeEventListener('mouseenter', onRailEnter);
+      jogRailHost.removeEventListener('mouseleave', onRailLeave);
+    }
+    if (vTrack) {
+      vTrack.removeEventListener('mouseenter', onRailEnter);
+      vTrack.removeEventListener('mouseleave', onRailLeave);
+    }
+    if (jogRailPage) {
+      jogRailPage.classList.remove('uiv2-scroll-area--nested-jog-active');
+    }
+    jogRailHost = null;
+    jogRailPage = null;
+    jogRailTight = false;
+    jogRailHovered = false;
+  }
 
   function mountVTrackToDrawerIfNeeded() {
     if (!vTrack) return;
+    const railHost = root.closest<HTMLElement>('.feed-channels-rail-host');
+    if (railHost) {
+      if (vTrack.parentElement !== railHost) {
+        railHost.appendChild(vTrack);
+      }
+      if (jogRailHost !== railHost) {
+        detachRailHoverListeners();
+        jogRailHost = railHost;
+        railHost.addEventListener('mouseenter', onRailEnter);
+        railHost.addEventListener('mouseleave', onRailLeave);
+        vTrack.addEventListener('mouseenter', onRailEnter);
+        vTrack.addEventListener('mouseleave', onRailLeave);
+      }
+      jogDrawerHost = railHost;
+      jogRailPage = railHost.closest<HTMLElement>('.page.uiv2-scroll-area');
+      const pageRight = jogRailPage
+        ? jogRailPage.getBoundingClientRect().right
+        : window.innerWidth;
+      const rect = railHost.getBoundingClientRect();
+      const spaceRight = pageRight - rect.right;
+      jogRailTight = spaceRight < 84;
+      jogOutsideSide = 'right';
+      vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--drawer-outside',
+        'uiv2-scroll-area__v-track--popup-outside',
+        'uiv2-scroll-area__v-track--popup-outside-left',
+      );
+      vTrack.classList.add('uiv2-scroll-area__v-track--rail-outside');
+      vTrack.classList.toggle('uiv2-scroll-area__v-track--rail-tight', jogRailTight);
+      return;
+    }
+
     const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
     if (drawer) {
       if (vTrack.parentElement !== drawer) {
@@ -101,6 +183,8 @@ export function uiv2CustomScroll(
       jogDrawerHost = drawer;
       jogOutsideSide = 'right';
       vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--rail-outside',
+        'uiv2-scroll-area__v-track--rail-tight',
         'uiv2-scroll-area__v-track--popup-outside',
         'uiv2-scroll-area__v-track--popup-outside-left',
       );
@@ -120,6 +204,8 @@ export function uiv2CustomScroll(
       const flipLeft = (spaceRight < 48 || hasRightSubmenu) && rect.left >= 48;
       jogOutsideSide = flipLeft ? 'left' : 'right';
       vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--rail-outside',
+        'uiv2-scroll-area__v-track--rail-tight',
         'uiv2-scroll-area__v-track--drawer-outside',
         'uiv2-scroll-area__v-track--popup-outside',
         'uiv2-scroll-area__v-track--popup-outside-left',
@@ -133,8 +219,11 @@ export function uiv2CustomScroll(
   }
 
   function restoreVTrackFromDrawer() {
+    detachRailHoverListeners();
     if (!vTrack) return;
     vTrack.classList.remove(
+      'uiv2-scroll-area__v-track--rail-outside',
+      'uiv2-scroll-area__v-track--rail-tight',
       'uiv2-scroll-area__v-track--drawer-outside',
       'uiv2-scroll-area__v-track--popup-outside',
       'uiv2-scroll-area__v-track--popup-outside-left',
@@ -472,9 +561,18 @@ export function uiv2CustomScroll(
   function setScrollbarsVisible(visible: boolean) {
     const shouldShow = visible || isDraggingV || isDraggingH;
     scrollbarsVisible = shouldShow;
-    const showV = (jogMode || scrollbarsVisible) && vVisible;
+    const railActive = jogRailHost
+      ? (jogRailTight ? (shouldShow || jogRailHovered) : true)
+      : true;
+    const showV = (jogMode ? railActive : scrollbarsVisible) && vVisible;
     root.classList.toggle('uiv2-scroll-area--v-visible', showV);
     vTrack?.classList.toggle('uiv2-scroll-area__v-track--visible', showV);
+    if (jogRailPage) {
+      jogRailPage.classList.toggle(
+        'uiv2-scroll-area--nested-jog-active',
+        Boolean(jogRailHost && jogRailTight && showV),
+      );
+    }
     root.classList.toggle('uiv2-scroll-area--h-visible', scrollbarsVisible && hVisible);
   }
 

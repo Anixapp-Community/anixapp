@@ -494,6 +494,7 @@
         class:uiv2-comment--nested={depth > 0}
         class:uiv2-comment--thread={count > 0}
         class:uiv2-comment--thread-open={count > 0 && open}
+        class:uiv2-comment--menu-open={menuOpen && menuNode?.id === node.id}
         role="listitem"
         oncontextmenu={(e) => onContextMenu(node, e)}
       >
@@ -534,6 +535,7 @@
                 {/if}
               </div>
               {#if node.timestamp}
+                <span class="uiv2-comment__head-sep" aria-hidden="true">·</span>
                 <time class="uiv2-comment__time" datetime={String(node.timestamp)}>
                   {formatCommentTimestamp(node.timestamp)}
                 </time>
@@ -646,7 +648,8 @@
           {#if !node.isDeleted}
             <div class="uiv2-comment__footer">
               <button type="button" class="uiv2-comment__reply" onclick={() => startReply(node)}>
-                Ответить
+                <span class="uiv2-comment__reply-icon" aria-hidden="true">{@html iconReply(13)}</span>
+                <span>Ответить</span>
               </button>
 
               <div class="uiv2-comment__vote">
@@ -657,7 +660,7 @@
                   aria-label="Дизлайк"
                   onclick={() => handleVote(node, 'down')}
                 >
-                  {@html iconChevronDown(18)}
+                  {@html iconChevronDown(16)}
                 </button>
                 <span class="uiv2-comment__vote-count uiv2-comment__vote-count--{voteClass}">
                   {formatVoteCountDisplay(node.voteCount)}
@@ -669,7 +672,7 @@
                   aria-label="Лайк"
                   onclick={() => handleVote(node, 'up')}
                 >
-                  {@html iconChevronUp(18)}
+                  {@html iconChevronUp(16)}
                 </button>
               </div>
             </div>

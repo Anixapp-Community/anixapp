@@ -30,6 +30,8 @@ export type ProfilePanelEditScreen =
   | 'email'
   | 'password';
 export const profilePanelPendingEditScreen = writable<ProfilePanelEditScreen | null>(null);
+/** Если задан userId — после загрузки блога профиля прокрутить к началу первого поста. */
+export const profilePanelScrollToPosts = writable<number | null>(null);
 
 export const profilePanelCanBack = derived(
   [profilePanelHistory, profilePanelHistoryIndex],
@@ -63,9 +65,19 @@ export function resetProfilePanelHistory(): void {
  * Открыть профиль в панели.
  * Если этот id уже есть в истории — переключает на него (без дубля в крошках).
  */
-export function openProfilePanel(userId?: number, opts?: { login?: string }): void {
+export function openProfilePanel(
+  userId?: number,
+  opts?: { login?: string; scrollToPosts?: boolean },
+): void {
   const id = userId ?? Number((window as { __anixProfile?: { id?: number } }).__anixProfile?.id ?? 0);
   if (!Number.isFinite(id) || id <= 0) return;
+
+  if (opts?.scrollToPosts) {
+    profilePanelInnerView.set('overview');
+    profilePanelScrollToPosts.set(id);
+  } else {
+    profilePanelScrollToPosts.set(null);
+  }
 
   const login = (opts?.login ?? '').trim();
   const open = get(profilePanelOpen);
@@ -175,6 +187,7 @@ export function closeProfilePanel(): void {
   profilePanelOpen.set(false);
   profilePanelUserId.set(null);
   profilePanelPendingEditScreen.set(null);
+  profilePanelScrollToPosts.set(null);
   resetProfilePanelHistory();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('anix:profilePanelClose'));

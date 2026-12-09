@@ -330,10 +330,11 @@
 
   <div class="feed-article-comments__composer" id="feed-article-comments-composer">
     <UiV2CommentComposer
+      appearance="release"
       busy={submitting}
       requireLogin={true}
       autofocus={focusComposer}
-      fieldLabel="Введите текст комментария"
+      fieldLabel="Напишите комментарий…"
       onSubmit={submitTop}
     />
   </div>
@@ -347,6 +348,7 @@
       {nodes}
       {selfProfileId}
       enableInlineReply={true}
+      composerAppearance="release"
       reactionsSource="article"
       onAuthorClick={openAuthor}
       onLoadReplies={loadReplies}

@@ -1,3 +1,57 @@
+<script lang="ts" module>
+  /** Общий наблюдатель для всех видео в ленте: пауза за пределами экрана и при сворачивании окна. */
+  const videoVisibleMap = new WeakMap<HTMLVideoElement, boolean>();
+  const activeVideos = new Set<HTMLVideoElement>();
+  let sharedVideoIo: IntersectionObserver | null = null;
+  let visibilityBound = false;
+
+  function syncVideoPlayback(video: HTMLVideoElement) {
+    const visible = videoVisibleMap.get(video) ?? false;
+    if (visible && !document.hidden) {
+      if (video.paused) void video.play().catch(() => {});
+    } else if (!video.paused) {
+      video.pause();
+    }
+  }
+
+  function ensureVideoObservers() {
+    if (typeof window === 'undefined') return;
+    if (!sharedVideoIo && typeof IntersectionObserver !== 'undefined') {
+      sharedVideoIo = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const video = entry.target as HTMLVideoElement;
+            videoVisibleMap.set(video, entry.isIntersecting);
+            syncVideoPlayback(video);
+          }
+        },
+        { rootMargin: '80px 0px', threshold: 0.01 },
+      );
+    }
+    if (!visibilityBound) {
+      visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        for (const video of activeVideos) syncVideoPlayback(video);
+      });
+    }
+  }
+
+  function playWhenVisible(video: HTMLVideoElement) {
+    ensureVideoObservers();
+    activeVideos.add(video);
+    videoVisibleMap.set(video, false);
+    sharedVideoIo?.observe(video);
+    return {
+      destroy() {
+        sharedVideoIo?.unobserve(video);
+        videoVisibleMap.delete(video);
+        activeVideos.delete(video);
+        video.pause();
+      },
+    };
+  }
+</script>
+
 <script lang="ts">
   import { iconChevronLeft, iconChevronRight } from '../icons';
   import type { UiV2FeedPostMedia } from './UiV2FeedPost.svelte';
@@ -68,8 +122,12 @@
 
   $effect(() => {
     items;
-    scroller;
+    const el = scroller;
+    if (!useCarousel || !el) return;
     queueMicrotask(updateScrollState);
+    const onResize = () => updateScrollState();
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
   });
 </script>
 
@@ -82,8 +140,8 @@
       muted
       playsinline
       loop
-      autoplay
       preload="metadata"
+      use:playWhenVisible
     ></video>
   {:else}
     <img
@@ -107,20 +165,7 @@
     aria-label="Открыть изображение"
     onclick={(e) => previewAt(0, e)}
   >
-    {#if item.kind === 'video'}
-      <!-- svelte-ignore a11y_media_has_caption -->
-      <video
-        class="uiv2-feed-post__media-blur"
-        src={toCdnProxyUrl(item.url) || item.url}
-        muted
-        playsinline
-        loop
-        autoplay
-        preload="metadata"
-        aria-hidden="true"
-        tabindex="-1"
-      ></video>
-    {:else}
+    {#if item.kind !== 'video'}
       <img
         class="uiv2-feed-post__media-blur"
         src={toFeedImageUrl(item.url, 'tile')}
@@ -210,5 +255,3 @@
     {/if}
   </div>
 {/if}
-
-<svelte:window onresize={updateScrollState} />

@@ -22,6 +22,7 @@
   import type { FeedArticle, FeedChannel } from '../types/feed';
   import {
     applyArticleVote,
+    applyChannelSubscribe,
     channelAvatarUrl,
     channelCoverUrl,
     channelSubscriberCount,
@@ -31,6 +32,7 @@
     ruSubscribersWord,
   } from '../utils/feed-article';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
+  import { openFeedMediaLightbox } from '../utils/feed-media-lightbox';
   import {
     normalizeDirectoryPeople,
     pageableContent,
@@ -41,6 +43,7 @@
     iconChevronDown,
     iconInfo,
     iconPencil,
+    iconVerifiedSeal,
   } from '../components/icons';
   import {
     buildFeedChannelMenuItems,
@@ -287,11 +290,11 @@
     const prev = channel;
     subscribeBusy = true;
     if (channel?.id === channelId) {
-      channel = { ...channel, is_subscribed: next };
+      channel = applyChannelSubscribe(channel, next);
     }
     articles = articles.map((a) =>
       a.channel?.id === channelId
-        ? { ...a, channel: { ...a.channel, is_subscribed: next } }
+        ? { ...a, channel: applyChannelSubscribe(a.channel, next) }
         : a,
     );
     try {
@@ -349,25 +352,49 @@
   </div>
 
   <header class="channel-page__hero">
-    <div
-      class="channel-page__cover"
-      class:channel-page__cover--empty={!cover}
-      style={cover ? `background-image:url('${cover}')` : undefined}
-      aria-hidden="true"
-    >{#if cover}<AnimatedMediaOverlay src={coverAnimation} />{/if}</div>
+    {#if cover}
+      <button
+        type="button"
+        class="channel-page__cover channel-page__cover--clickable"
+        style={`background-image:url('${cover}')`}
+        aria-label={`Открыть обложку ${title}`}
+        onclick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openFeedMediaLightbox([{ url: cover, kind: 'image' }], 0, e.currentTarget as HTMLElement);
+        }}
+      ><AnimatedMediaOverlay src={coverAnimation} /></button>
+    {:else}
+      <div
+        class="channel-page__cover channel-page__cover--empty"
+        aria-hidden="true"
+      ></div>
+    {/if}
     <div class="channel-page__toolbar">
       <div class="channel-page__identity">
-        <span
-          class="channel-page__avatar"
-          class:channel-page__avatar--empty={!avatar}
-          style={avatar ? `background-image:url('${avatar}')` : undefined}
-          aria-hidden="true"
-        >{#if avatar}<AnimatedMediaOverlay src={avatarAnimation} />{/if}</span>
+        {#if avatar}
+          <button
+            type="button"
+            class="channel-page__avatar channel-page__avatar--clickable"
+            style={`background-image:url('${avatar}')`}
+            aria-label={`Открыть аватарку ${title}`}
+            onclick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openFeedMediaLightbox([{ url: avatar, kind: 'image' }], 0, e.currentTarget as HTMLElement);
+            }}
+          ><AnimatedMediaOverlay src={avatarAnimation} /></button>
+        {:else}
+          <span
+            class="channel-page__avatar channel-page__avatar--empty"
+            aria-hidden="true"
+          ></span>
+        {/if}
         <div class="channel-page__hero-meta">
           <h1 class="channel-page__title">
             {title}
             {#if channel?.is_verified}
-              <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">✓</span>
+              <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(18)}</span>
             {/if}
           </h1>
           <p class="channel-page__status">

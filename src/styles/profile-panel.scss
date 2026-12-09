@@ -265,7 +265,6 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   display: flex;
   height: 100%;
   width: 100%;
-  will-change: transform;
   // Не даём GPU-слою «размывать» текст относительно UI Kit
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -316,7 +315,6 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   display: flex;
   height: 100%;
   width: 100%;
-  will-change: transform;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
@@ -577,14 +575,12 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: #3b82f6;
-  color: #fff;
-  font-size: 0.6rem;
-  font-weight: 800;
   flex-shrink: 0;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
 }
 
 .profile-panel__bio {
@@ -2386,10 +2382,17 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   font: inherit;
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 
   &:hover {
     background: $color-surface;
   }
+}
+
+.profile-panel__tab-body .profile-v2__recent-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 .profile-panel__friend-av {

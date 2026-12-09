@@ -11,6 +11,7 @@
     iconPlus,
     iconChevronDown,
     iconUser,
+    iconVerifiedSeal,
   } from './icons';
   import { get } from 'svelte/store';
   import {
@@ -100,7 +101,10 @@
   let editStartScreen = $state<ProfilePanelEditScreen>('menu');
 
   let badgeLottieEl = $state<HTMLElement | undefined>();
-  let badgeAnim: { destroy?: () => void } | null = null;
+  let badgeAnim: { destroy?: () => void; play?: () => void; pause?: () => void } | null = null;
+  let badgeInView = $state(true);
+  let docHidden = $state(typeof document !== 'undefined' ? document.hidden : false);
+  const overviewPaused = $derived(!active || panelView !== 'overview');
 
   const login = $derived(String(profile?.login ?? 'Профиль'));
   const avatarUrl = $derived(profile?.avatar ? posterUrl(String(profile.avatar)) : '');
@@ -293,14 +297,16 @@
       const json = await fetchCdnJson(url);
       if (!json || typeof json !== 'object') return;
       const mod: { default?: unknown } = await import('lottie-web/build/player/lottie_light');
-      const lottie = (mod?.default ?? mod) as { loadAnimation?: (opts: object) => { destroy?: () => void } };
+      const lottie = (mod?.default ?? mod) as {
+        loadAnimation?: (opts: object) => { destroy?: () => void; play?: () => void; pause?: () => void };
+      };
       if (!lottie?.loadAnimation) return;
       destroyBadgeAnim();
       badgeAnim = lottie.loadAnimation({
         container: target,
         renderer: 'svg',
         loop: true,
-        autoplay: true,
+        autoplay: !overviewPaused && badgeInView && !docHidden,
         animationData: json,
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });
@@ -700,10 +706,37 @@
   }
 
   $effect(() => {
+    const onVis = () => {
+      docHidden = document.hidden;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  });
+
+  $effect(() => {
+    const el = badgeLottieEl;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        badgeInView = entries.some((entry) => entry.isIntersecting);
+      },
+      { rootMargin: '80px 0px', threshold: 0.01 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  });
+
+  $effect(() => {
     const url = badge?.image_url;
     if (badgeLottieEl && url && isLottieBadgeUrl(url)) {
       void loadBadgeLottie(url, badgeLottieEl);
     }
+  });
+
+  $effect(() => {
+    if (!badgeAnim) return;
+    if (!overviewPaused && badgeInView && !docHidden) badgeAnim.play?.();
+    else badgeAnim.pause?.();
   });
 
   $effect(() => {
@@ -771,7 +804,7 @@
                   style={bannerStyle}
                   aria-label="Смотреть обложку"
                   onclick={previewCover}
-                ><AnimatedMediaOverlay src={coverAnimation} /></button>
+                ><AnimatedMediaOverlay src={coverAnimation} paused={overviewPaused} /></button>
               {:else}
                 <div
                   class="profile-panel__banner"
@@ -790,7 +823,7 @@
                         style={`background-image:url('${avatarUrl}')`}
                         aria-label="Смотреть аватар"
                         onclick={previewAvatar}
-                      ><AnimatedMediaOverlay src={avatarAnimation} /></button>
+                      ><AnimatedMediaOverlay src={avatarAnimation} paused={overviewPaused} /></button>
                     {:else}
                       <div
                         class="profile-panel__avatar profile-panel__avatar--empty"
@@ -835,13 +868,15 @@
                               class="profile-panel__badge-img"
                               src={toCdnProxyUrl(badge.image_url)}
                               alt={badge.name ?? ''}
+                              loading="lazy"
+                              decoding="async"
                             />
                           {/if}
                         </span>
                         </BadgeTip>
                       {/if}
                       {#if profile.is_verified}
-                        <span class="profile-panel__verified" title="Подтверждён">✓</span>
+                        <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
                       {/if}
                       {#if appBadgesLoaded}
                         {#each appBadges as ab (ab.slug)}
@@ -861,6 +896,7 @@
                                   src={resolveAnixbackUploadUrl(ab.image_url)}
                                   alt={ab.name}
                                   loading="lazy"
+                                  decoding="async"
                                 />
                               </span>
                             {:else}
@@ -869,6 +905,7 @@
                                 src={resolveAnixbackUploadUrl(ab.image_url)}
                                 alt={ab.name}
                                 loading="lazy"
+                                decoding="async"
                               />
                             {/if}
                             </BadgeTip>
@@ -1074,6 +1111,7 @@
                   {profile}
                   profileId={userId}
                   {isMyProfile}
+                  paused={overviewPaused}
                   onOpenBadges={openBadgesView}
                   {onProfilePatched}
                 />
@@ -1085,7 +1123,7 @@
               {/if}
               {#if !blockedByUser && blogChannel}
                 {#key blogChannel.id}
-                  <ProfileBlogFeed channel={blogChannel} {isMyProfile} {avatarUrl} />
+                  <ProfileBlogFeed channel={blogChannel} profileUserId={userId} {isMyProfile} {avatarUrl} />
                 {/key}
               {/if}
             </div>
