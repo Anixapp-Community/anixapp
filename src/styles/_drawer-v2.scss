@@ -1,0 +1,402 @@
+@use 'variables' as *;
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Desktop V2: Единый дизайн всех выдвижных боковых панелей и табов-островков.
+// Подключается в main.scss ПОСЛЕ layout, notifications-modal, uikit-v2,
+// comments-panel и feed, чтобы каскад всегда был предсказуемым и единым.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ── Табы в стиле верхнего динамического островка (1:1 с TitleBar) ────────────
+.uiv2-island-tabs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 36px;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, #{$color-text} 6%, transparent);
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.uiv2-island-tabs__track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  height: 30px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &--fade-left:not(&--fade-right) {
+    mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 100%);
+  }
+
+  &--fade-right:not(&--fade-left) {
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
+  }
+
+  &--fade-left.uiv2-island-tabs__track--fade-right {
+    mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+  }
+}
+
+.uiv2-island-tabs__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #{$color-text} 13%, transparent);
+  pointer-events: none;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.uiv2-island-tabs__item {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 0.72rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--shell-icon, color-mix(in srgb, #{$color-text} 64%, transparent));
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+
+  &:hover:not(&--active) {
+    color: var(--shell-icon-hover, color-mix(in srgb, #{$color-text} 90%, transparent));
+    background: color-mix(in srgb, #{$color-text} 6%, transparent);
+  }
+
+  &--active {
+    color: var(--shell-icon-active, color-mix(in srgb, #{$color-text} 100%, #fff));
+    font-weight: 600;
+  }
+}
+
+.uiv2-island-tabs__content {
+  display: inline-flex;
+  align-items: baseline;
+  line-height: 1;
+}
+
+.uiv2-island-tabs__label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.uiv2-island-tabs__sep {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: color-mix(in srgb, #{$color-text} 13%, transparent);
+}
+
+.uiv2-island-tabs__badge {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  align-items: baseline;
+  margin-left: 0;
+  opacity: 0;
+  transform: translateX(-2px) scale(0.92);
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, #{$color-text} 50%, transparent);
+  pointer-events: none;
+  transition:
+    grid-template-columns 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--visible {
+    grid-template-columns: 1fr;
+    margin-left: 0.36rem;
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.uiv2-island-tabs__badge-inner {
+  min-width: 0;
+  overflow: clip;
+  white-space: nowrap;
+}
+
+// ── Единый хром всех выдвижных панелей на Desktop V2 ─────────────────────────
+html:not(.mobile-mode):not(.tv-mode) {
+  // 1. Единая поверхность (как у левых панелей Профиля, Расписания и Уведомлений)
+  .schedule-panel-shell--comments {
+    --schedule-panel-edge: color-mix(in srgb, #{$color-text} 8%, transparent);
+    --drawer-bg: color-mix(in srgb, #{$color-surface} 56%, #{$color-bg});
+  }
+
+  .channel-create-modal__panel,
+  .blog-create-modal__panel,
+  .feed-dir-modal__panel,
+  .feed-sug-modal__panel,
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__panel,
+  .uiv2-choice-sheet--drawer .uiv2-choice-sheet__panel {
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, #{$color-text} 8%, transparent);
+    border-radius: 18px 0 0 18px;
+    background: color-mix(in srgb, #{$color-surface} 56%, #{$color-bg});
+    backdrop-filter: blur(28px) saturate(1.25);
+    -webkit-backdrop-filter: blur(28px) saturate(1.25);
+    box-shadow: -20px 0 48px rgba(0, 0, 0, 0.52);
+  }
+
+  // 2. Единая шапка без разделителей: 56px, одинаковые отступы и типографика
+  .sidebar-schedule__head,
+  .notifications-drawer .notifications-modal__header,
+  .notifications-modal-panel .notifications-modal__header,
+  .channel-create-modal__head,
+  .blog-create-modal__head,
+  .feed-dir-modal__header,
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__head,
+  .uiv2-choice-sheet--drawer .add-collection__head,
+  .uiv2-choice-sheet--drawer .release-badges__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    height: 56px;
+    min-height: 56px;
+    padding: 0 0.75rem 0 1.05rem;
+    border-bottom: 0;
+    background: transparent;
+    box-sizing: border-box;
+    flex-shrink: 0;
+  }
+
+  // Шапки с подзаголовком (Комментарии, Предложенные записи) — та же сетка, но flex-height
+  .comments-panel__head,
+  .feed-sug-modal__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 56px;
+    padding: 0.82rem 0.75rem 0.45rem 1.05rem;
+    border-bottom: 0;
+    background: transparent;
+    box-sizing: border-box;
+    flex-shrink: 0;
+  }
+
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    padding: 0;
+  }
+
+  // Единый заголовок всех боковых панелей
+  .sidebar-schedule__title,
+  .notifications-drawer .notifications-modal__heading,
+  .notifications-modal-panel .notifications-modal__heading,
+  .comments-panel__title,
+  .channel-create-modal__title,
+  .blog-create-modal__head-title,
+  .feed-dir-modal__title,
+  .feed-sug-modal__title,
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__title,
+  .uiv2-choice-sheet--drawer .uiv2-choice-sheet__title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    color: color-mix(in srgb, #{$color-text} 100%, #fff);
+  }
+
+  // 3. ОДНА единая кнопка закрытия и действий в шапке на всех всплывашках
+  // (32x32, скверкл 9px, прозрачная в покое, мягкий hover 9%, active 14%)
+  .sidebar-schedule__head .uiv2-round-btn,
+  .notifications-drawer .notifications-modal__header-actions .uiv2-round-btn,
+  .notifications-modal-panel .notifications-modal__header-actions .uiv2-round-btn,
+  .comments-panel__head .comments-panel__close,
+  .channel-create-modal__head .channel-create-modal__close,
+  .blog-create-modal__head .blog-create-modal__head-close,
+  .feed-dir-modal__header .feed-dir-modal__icon-btn,
+  .feed-sug-modal__header .feed-sug-modal__icon-btn,
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__back,
+  .uiv2-choice-sheet--drawer .add-collection__close,
+  .uiv2-choice-sheet--drawer .release-badges__toggle,
+  .uiv2-choice-sheet--drawer .release-badges__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: color-mix(in srgb, #{$color-text} 68%, transparent);
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+
+    &:hover:not(:disabled),
+    &:focus-visible:not(:disabled) {
+      background: color-mix(in srgb, #{$color-text} 9%, transparent);
+      color: color-mix(in srgb, #{$color-text} 96%, #fff);
+    }
+
+    &:active:not(:disabled) {
+      background: color-mix(in srgb, #{$color-text} 14%, transparent);
+      transform: scale(0.95);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    svg {
+      display: block;
+    }
+  }
+
+  .feed-dir-modal__header .feed-dir-modal__icon-btn--on {
+    background: color-mix(in srgb, #{$color-text} 11%, transparent);
+    color: color-mix(in srgb, #{$color-text} 96%, #fff);
+  }
+
+  .notifications-drawer .notifications-modal__header-actions,
+  .notifications-modal-panel .notifications-modal__header-actions,
+  .feed-dir-modal__tools,
+  .feed-sug-modal__tools,
+  .release-badges__head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  // 4. Никаких лишних горизонтальных перегородок в шапках, тулбарах и футерах
+  .comments-panel__tools {
+    padding: 0.05rem 0.75rem 0.55rem 1.05rem;
+    border-bottom: 0;
+  }
+
+  .comments-panel .anix-comments__dock {
+    padding: 0.5rem 1.05rem 0.85rem;
+    border-top: 0;
+    background: transparent;
+  }
+
+  .channel-create-modal__foot,
+  .uiv2-menu-sheet.release-filter .release-filter__foot {
+    padding: 0.65rem 1.05rem 1rem;
+    border-top: 0;
+  }
+
+  .channel-create-modal__body {
+    padding: 0.4rem 1.05rem 0.9rem;
+  }
+
+  .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__inner {
+    padding: 0.2rem 1.05rem 0.95rem;
+  }
+
+  // 5. Уведомления: таб-островок прямо под шапкой, без перегородок и двойных рамок
+  .notifications-drawer__tabs-wrap {
+    flex-shrink: 0;
+    padding: 0 0.75rem 0.55rem;
+  }
+
+  // 6. Улучшение профиля (BlogCreateModal): стандартная шапка вместо плавающего крестика
+  .blog-create-modal__close {
+    display: none;
+  }
+
+  .blog-create-modal__title {
+    display: none;
+  }
+
+  .blog-create-modal__actions {
+    padding: 0.65rem 1.05rem 1rem;
+    border-top: 0;
+
+    .uiv2-btn {
+      border-radius: 10px;
+    }
+  }
+
+  // 7. «Добавить в коллекцию» и «Значки»: обнуляем внешний padding панели, чтобы шапка была ровно 56px
+  .uiv2-choice-sheet--drawer .uiv2-choice-sheet__panel {
+    gap: 0;
+    padding: 0;
+  }
+
+  .uiv2-choice-sheet--drawer .add-collection__content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 0.55rem;
+    min-height: 0;
+    padding: 0.15rem 1.05rem 1rem;
+  }
+
+  .uiv2-choice-sheet--drawer .add-collection__cancel-mobile,
+  .uiv2-choice-sheet--drawer .release-badges__close-mobile {
+    display: none;
+  }
+
+  .uiv2-choice-sheet--drawer .release-badges__hint {
+    padding: 0 1.05rem 0.65rem;
+  }
+
+  .uiv2-choice-sheet--drawer .release-badges__scroll {
+    margin: 0;
+    padding: 0.2rem 1.05rem 1.05rem;
+  }
+}
+
+// На мобильном/TV скрываем десктопную шапку BlogCreateModal и десктопные крестики sheet-ов
+html.mobile-mode,
+html.tv-mode {
+  .blog-create-modal__head,
+  .add-collection__close,
+  .release-badges__close {
+    display: none;
+  }
+}

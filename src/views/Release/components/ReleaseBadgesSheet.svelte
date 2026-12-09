@@ -4,15 +4,15 @@
    * переключатель «Раскрыть / Скрыть неполученные», лист значка с установкой и витриной.
    */
   import { onMount } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../../utils/drawer-transition';
   import { portal } from '../../../actions/portal';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Skeleton from '../../../components/uikit-v2/UiV2Skeleton.svelte';
   import BadgeTile from '../../../components/profile-badges/BadgeTile.svelte';
   import BadgeDetailSheet from '../../../components/profile-badges/BadgeDetailSheet.svelte';
-  import { iconEye, iconEyeOff } from '../../../components/icons';
+  import { iconEye, iconEyeOff, iconX } from '../../../components/icons';
   import type { ApiBadge } from '../../../types/api';
   import { resolveJacksonRefs } from '../../../utils/jackson-refs';
   import { rememberRecentBadge } from '../../../utils/badge-collection';
@@ -186,7 +186,7 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="uiv2-choice-sheet uiv2-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
     class="uiv2-choice-sheet__backdrop"
@@ -197,23 +197,28 @@
 
   <div
     class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form release-badges"
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    transition:rightDrawerOrScale
   >
     <header class="release-badges__head">
       <h3 id={titleId} class="uiv2-choice-sheet__title">Значки</h3>
       {#if count > 0}
         <span class="uiv2-card__pill">{loadState === 'ready' && items.length ? `${ownedCount} из ${count}` : count}</span>
       {/if}
-      {#if hasUnearned}
-        <UiV2RoundButton
-          size="sm"
-          class="release-badges__toggle"
-          label={showUnearned ? 'Скрыть неполученные значки' : 'Раскрыть неполученные значки'}
-          onclick={toggleUnearned}
-        >
-          {@html showUnearned ? iconEyeOff(16) : iconEye(16)}
-        </UiV2RoundButton>
-      {/if}
+      <div class="release-badges__head-actions">
+        {#if hasUnearned}
+          <UiV2RoundButton
+            size="sm"
+            class="release-badges__toggle"
+            label={showUnearned ? 'Скрыть неполученные значки' : 'Раскрыть неполученные значки'}
+            onclick={toggleUnearned}
+          >
+            {@html showUnearned ? iconEyeOff(17) : iconEye(17)}
+          </UiV2RoundButton>
+        {/if}
+        <button type="button" class="release-badges__close" aria-label="Закрыть" onclick={onClose}>
+          {@html iconX(17)}
+        </button>
+      </div>
     </header>
 
     <p class="release-badges__hint">
@@ -255,7 +260,9 @@
       {/if}
     </div>
 
-    <UiV2Button label="Закрыть" size="lg" block variant="chrome" onclick={onClose} />
+    <div class="release-badges__close-mobile">
+      <UiV2Button label="Закрыть" size="lg" block variant="chrome" onclick={onClose} />
+    </div>
   </div>
 </div>
 
@@ -284,10 +291,14 @@
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
+  }
 
-    :global(.release-badges__toggle) {
-      margin-left: auto;
-    }
+  .release-badges__head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
   }
 
   .release-badges__hint {

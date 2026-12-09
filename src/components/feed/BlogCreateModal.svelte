@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
@@ -175,7 +175,6 @@
     aria-modal="true"
     aria-labelledby="blog-create-modal-title"
     use:portal
-    transition:fade={{ duration: 140 }}
   >
     <button
       type="button"
@@ -183,12 +182,26 @@
       aria-label="Закрыть"
       disabled={createBusy}
       onclick={() => { if (!createBusy) onClose(); }}
+      transition:fade={{ duration: 180 }}
     ></button>
 
     <div
       class="blog-create-modal__panel"
-      transition:scale={{ duration: 180, start: 0.96, opacity: 0, easing: cubicOut }}
+      transition:rightDrawerOrScale
     >
+      <header class="blog-create-modal__head">
+        <h2 class="blog-create-modal__head-title">Улучшить профиль</h2>
+        <button
+          type="button"
+          class="blog-create-modal__head-close"
+          aria-label="Закрыть"
+          disabled={createBusy}
+          onclick={onClose}
+        >
+          {@html iconX(17)}
+        </button>
+      </header>
+
       <button
         type="button"
         class="blog-create-modal__close"
@@ -196,7 +209,7 @@
         disabled={createBusy}
         onclick={onClose}
       >
-        {@html iconX(16)}
+        {@html iconX(17)}
       </button>
 
       <div class="blog-create-modal__scroll-wrap">

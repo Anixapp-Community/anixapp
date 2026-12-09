@@ -1,7 +1,7 @@
 /** История открытых каналов / блогов / постов в сайдбаре ленты (localStorage). */
 
 import type { FeedArticle, FeedChannel } from '../types/feed';
-import { articlePreviewText, channelAvatarUrl } from './feed-article';
+import { articleHeadline, articlePreviewText, channelAvatarUrl } from './feed-article';
 
 const STORAGE_KEY = 'anixapp.feedBrowseHistory';
 const COLLAPSE_KEY = 'anixapp.feedSideCollapse';
@@ -121,10 +121,12 @@ export function pushFeedBrowseChannel(channel: FeedChannel | null | undefined): 
 export function pushFeedBrowsePost(article: FeedArticle | null | undefined): FeedBrowseHistoryItem[] {
   const id = Number(article?.id ?? 0);
   if (!(id > 0)) return readList();
+  const headline = articleHeadline(article)?.trim();
   const preview = articlePreviewText(article)?.trim();
   const channelTitle = article?.channel?.title?.trim();
   const title =
-    (preview && preview.slice(0, 56))
+    (headline && headline.slice(0, 120))
+    || (preview && preview.slice(0, 120))
     || (channelTitle ? `Пост · ${channelTitle}` : `Пост #${id}`);
   const channelId = Number(article?.channel?.id ?? 0);
   return upsert({

@@ -1,3 +1,31 @@
+<script lang="ts" module>
+  /** Общий наблюдатель для Lottie-значков: ленивая загрузка + пауза за пределами экрана и при сворачивании. */
+  const lottieBadgeCallbacks = new WeakMap<Element, (visible: boolean) => void>();
+  const lottieBadgeVisCallbacks = new Set<() => void>();
+  let sharedLottieBadgeIo: IntersectionObserver | null = null;
+  let sharedLottieVisBound = false;
+
+  function ensureLottieBadgeObservers() {
+    if (typeof window === 'undefined') return;
+    if (!sharedLottieBadgeIo && typeof IntersectionObserver !== 'undefined') {
+      sharedLottieBadgeIo = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            lottieBadgeCallbacks.get(entry.target)?.(entry.isIntersecting);
+          }
+        },
+        { rootMargin: '120px 0px', threshold: 0.01 },
+      );
+    }
+    if (!sharedLottieVisBound) {
+      sharedLottieVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        for (const cb of lottieBadgeVisCallbacks) cb();
+      });
+    }
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { fetchCdnJson, toCdnProxyUrl } from '../utils/posterUrl';
@@ -5,6 +33,7 @@
   import BadgeTip from './BadgeTip.svelte';
 
   type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  type LottieAnimHandle = { destroy?: () => void; play?: () => void; pause?: () => void };
 
   type Props = {
     url?: string | null;
@@ -27,7 +56,10 @@
   }: Props = $props();
 
   let lottieEl = $state<HTMLElement | undefined>();
-  let anim: { destroy?: () => void } | null = null;
+  let inView = $state(false);
+  let loadedOnce = $state(false);
+  let anim: LottieAnimHandle | null = null;
+  let loadSeq = 0;
 
   const src = $derived(url?.trim() ? url.trim() : '');
   const isLottie = $derived(!!src && isLottieBadgeUrl(src));
@@ -39,6 +71,7 @@
   $effect(() => {
     void src;
     loadedName = '';
+    loadedOnce = false;
   });
 
   function onHover() {
@@ -55,37 +88,75 @@
     if (src && name?.trim()) rememberBadgeName(src, name);
   });
 
+  function syncAnimState() {
+    if (!anim) return;
+    if (inView && !document.hidden) anim.play?.();
+    else anim.pause?.();
+  }
+
   function destroyAnim() {
+    loadSeq += 1;
     if (anim?.destroy) anim.destroy();
     anim = null;
   }
 
   async function loadLottie(badgeUrl: string, target: HTMLElement) {
+    const seq = ++loadSeq;
     try {
       const json = await fetchCdnJson(badgeUrl);
-      if (!json || typeof json !== 'object') return;
+      if (seq !== loadSeq || !json || typeof json !== 'object') return;
       const mod: any = await import('lottie-web/build/player/lottie_light');
+      if (seq !== loadSeq) return;
       const lottie = mod?.default ?? mod;
       if (!lottie?.loadAnimation) return;
-      destroyAnim();
+      if (anim?.destroy) anim.destroy();
       anim = lottie.loadAnimation({
         container: target,
         renderer: 'svg',
         loop: true,
-        autoplay: true,
+        autoplay: inView && !document.hidden,
         animationData: json,
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });
+      syncAnimState();
     } catch {
       /* ignore */
     }
   }
 
   $effect(() => {
-    destroyAnim();
-    if (isLottie && lottieEl && src) {
-      void loadLottie(src, lottieEl);
+    const el = lottieEl;
+    if (!isLottie || !el) return;
+    ensureLottieBadgeObservers();
+    lottieBadgeCallbacks.set(el, (visible) => {
+      inView = visible;
+      if (visible) loadedOnce = true;
+    });
+    lottieBadgeVisCallbacks.add(syncAnimState);
+    sharedLottieBadgeIo?.observe(el);
+    return () => {
+      sharedLottieBadgeIo?.unobserve(el);
+      lottieBadgeCallbacks.delete(el);
+      lottieBadgeVisCallbacks.delete(syncAnimState);
+      inView = false;
+    };
+  });
+
+  $effect(() => {
+    const target = lottieEl;
+    const urlToLoad = src;
+    if (!isLottie || !target || !urlToLoad) {
+      destroyAnim();
+      return;
     }
+    if (!loadedOnce) return;
+    void loadLottie(urlToLoad, target);
+    return () => destroyAnim();
+  });
+
+  $effect(() => {
+    void inView;
+    syncAnimState();
   });
 
   onDestroy(() => destroyAnim());

@@ -8,9 +8,11 @@
 
   interface Props {
     profile: ProfileThemeFields;
+    /** Принудительная пауза анимации витрины (скрытый слайд профиля / другой экран). */
+    paused?: boolean;
   }
 
-  let { profile }: Props = $props();
+  let { profile, paused = false }: Props = $props();
 
   const ANDROID_DPR = 2.75;
   const DENSITY: Record<string, number> = { low: 0.02, medium: 0.04, high: 0.07 };
@@ -32,6 +34,13 @@
   const hasIcons = $derived(!!profile?.theme_enabled && !!(profile.theme_icon_url || profile.theme_icon_res_name));
 
   let canvas = $state<HTMLCanvasElement | null>(null);
+  let resumeCanvas: (() => void) | null = null;
+  let pauseCanvas: (() => void) | null = null;
+
+  $effect(() => {
+    if (paused) pauseCanvas?.();
+    else resumeCanvas?.();
+  });
 
   function tinted(source: CanvasImageSource, size: number, color: string | null): HTMLCanvasElement {
     const sprite = document.createElement('canvas');
@@ -126,6 +135,7 @@
     const g = el.getContext('2d');
     if (!g) return;
     const animated = !!profile.theme_animation_enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isPaused = () => paused || document.hidden;
 
     let sprite: HTMLCanvasElement | null = null;
     let gif = '';
@@ -160,7 +170,7 @@
         return;
       }
       if (!sprite || !width || !height || !g) return;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, width, height);
       for (const icon of icons) {
@@ -174,7 +184,7 @@
     }
 
     function step(now: number) {
-      if (stopped || !visible) {
+      if (stopped || !visible || isPaused()) {
         frame = 0;
         return;
       }
@@ -196,7 +206,7 @@
     }
 
     function run() {
-      if (animated && !frame && (sprite || gif) && width && height) {
+      if (animated && visible && !isPaused() && !frame && (sprite || gif) && width && height) {
         last = 0;
         frame = requestAnimationFrame(step);
       }
@@ -206,7 +216,7 @@
       const canvasEl = el!;
       width = canvasEl.clientWidth;
       height = canvasEl.clientHeight;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvasEl.width = Math.round(width * dpr);
       canvasEl.height = Math.round(height * dpr);
       if (!icons.length && height) icons = makeIcons(height);
@@ -214,11 +224,27 @@
       run();
     }
 
+    function stopFrame() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.hidden) stopFrame();
+      else run();
+    };
+    resumeCanvas = run;
+    pauseCanvas = stopFrame;
+    document.addEventListener('visibilitychange', onVisibility);
+
     const sizeObserver = new ResizeObserver(resize);
     sizeObserver.observe(el);
     const viewObserver = new IntersectionObserver((entries) => {
       visible = entries.some((e) => e.isIntersecting);
       if (visible) run();
+      else stopFrame();
     });
     viewObserver.observe(el);
 
@@ -231,8 +257,11 @@
 
     return () => {
       stopped = true;
+      resumeCanvas = null;
+      pauseCanvas = null;
+      document.removeEventListener('visibilitychange', onVisibility);
       for (const img of gifEls) img.remove();
-      cancelAnimationFrame(frame);
+      stopFrame();
       sizeObserver.disconnect();
       viewObserver.disconnect();
     };

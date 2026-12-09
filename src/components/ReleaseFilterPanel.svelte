@@ -8,6 +8,7 @@
   import { cubicOut } from 'svelte/easing';
   import { revealFilterList } from '../utils/revealFilterList';
   import { fade, fly } from 'svelte/transition';
+  import { rightDrawerOrSheet } from '../utils/drawer-transition';
   import { portal } from '../actions/portal';
   import { sheetDrag, sheetPage } from '../actions/sheet';
   import { uiv2CustomScroll } from '../actions/uiv2CustomScroll';
@@ -372,9 +373,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={level?.label ?? title}
-    transition:fly|global={mobile
-      ? { y: '100%', duration: 280, easing: cubicOut, opacity: 1 }
-      : { y: 16, duration: 200, easing: cubicOut }}
+    transition:rightDrawerOrSheet
   >
     {@render panelContents(level ?? undefined)}
   </div>
@@ -516,7 +515,7 @@
       <div class="uiv2-menu-sheet__bar">
         {#if activeLevel && !floatingDetail}
           <button type="button" class="uiv2-menu-sheet__back" aria-label="Назад" onclick={() => back()}>
-            {@html iconArrowLeft(22)}
+            {@html iconArrowLeft(18)}
           </button>
         {/if}
         <span class="uiv2-menu-sheet__title release-filter__title">{activeLevel?.label ?? title}</span>
@@ -543,7 +542,7 @@
         {/if}
         {#if !floatingDetail && onClose && (!mobile || presentation !== 'sheet')}
           <button type="button" class="uiv2-menu-sheet__back" aria-label="Закрыть" onclick={onClose}>
-            {@html iconX(20)}
+            {@html iconX(17)}
           </button>
         {/if}
       </div>

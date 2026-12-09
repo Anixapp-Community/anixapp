@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2FeedPost from '../uikit-v2/UiV2FeedPost.svelte';
@@ -167,7 +167,7 @@
 
     <div
       class="feed-sug-modal__panel"
-      transition:scale={{ duration: 220, start: 0.96, easing: cubicOut }}
+      transition:rightDrawerOrScale
     >
       <header class="feed-sug-modal__header">
         <div class="feed-sug-modal__heading">
@@ -185,7 +185,7 @@
             aria-label="Закрыть"
             onclick={() => onClose?.()}
           >
-            {@html iconX(16)}
+            {@html iconX(17)}
           </button>
         </div>
       </header>

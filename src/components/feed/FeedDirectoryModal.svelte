@@ -309,7 +309,7 @@
             aria-pressed={searchOpen}
             onclick={toggleSearch}
           >
-            {@html iconSearch(16)}
+            {@html iconSearch(17)}
           </button>
           <button
             type="button"
@@ -317,7 +317,7 @@
             aria-label="Закрыть"
             onclick={onClose}
           >
-            {@html iconX(16)}
+            {@html iconX(17)}
           </button>
         </div>
       </header>

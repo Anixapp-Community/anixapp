@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2OutlinedField from '../uikit-v2/UiV2OutlinedField.svelte';
@@ -114,7 +114,6 @@
     aria-modal="true"
     aria-labelledby="channel-create-modal-title"
     use:portal
-    transition:fade={{ duration: 140 }}
   >
     <button
       type="button"
@@ -122,11 +121,12 @@
       aria-label="Закрыть"
       disabled={busy}
       onclick={() => { if (!busy) onClose(); }}
+      transition:fade={{ duration: 180 }}
     ></button>
 
     <div
       class="channel-create-modal__panel"
-      transition:scale={{ duration: 180, start: 0.96, opacity: 0, easing: cubicOut }}
+      transition:rightDrawerOrScale
     >
       <header class="channel-create-modal__head">
         <h2 id="channel-create-modal-title" class="channel-create-modal__title">Создание канала</h2>
@@ -137,7 +137,7 @@
           disabled={busy}
           onclick={onClose}
         >
-          {@html iconX(16)}
+          {@html iconX(17)}
         </button>
       </header>
 

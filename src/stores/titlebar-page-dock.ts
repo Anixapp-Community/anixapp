@@ -62,3 +62,13 @@ export interface TitleBarPageDock {
 }
 
 export const titlebarPageDock = writable<TitleBarPageDock | null>(null);
+
+export interface TitleBarSearchFilterAction {
+  active: boolean;
+  hasFilters: boolean;
+  label?: string;
+  onClick: () => void;
+}
+
+/** Кнопка фильтров справа внутри островка глобального поиска (на странице /search). */
+export const titlebarSearchFilterAction = writable<TitleBarSearchFilterAction | null>(null);

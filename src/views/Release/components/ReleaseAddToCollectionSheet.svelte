@@ -4,12 +4,12 @@
    * свои коллекции → collectionMy/release/add, либо новая коллекция с этим релизом.
    */
   import { onMount } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import { rightDrawerOrScale } from '../../../utils/drawer-transition';
   import { portal } from '../../../actions/portal';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import UiV2Skeleton from '../../../components/uikit-v2/UiV2Skeleton.svelte';
-  import { iconLock, iconPlus } from '../../../components/icons';
+  import { iconLock, iconPlus, iconX } from '../../../components/icons';
   import { resolveJacksonRefs } from '../../../utils/jackson-refs';
   import { ensureProfileId } from '../../../utils/profile';
   import {
@@ -130,7 +130,7 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="uiv2-choice-sheet uiv2-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
     class="uiv2-choice-sheet__backdrop"
@@ -141,19 +141,25 @@
 
   <div
     class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form add-collection"
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    transition:rightDrawerOrScale
   >
-    <h3 id={titleId} class="uiv2-choice-sheet__title">Добавить в коллекцию</h3>
+    <header class="add-collection__head">
+      <h3 id={titleId} class="uiv2-choice-sheet__title">Добавить в коллекцию</h3>
+      <button type="button" class="add-collection__close" aria-label="Закрыть" onclick={onClose}>
+        {@html iconX(17)}
+      </button>
+    </header>
 
-    <button type="button" class="add-collection__row add-collection__row--create" onclick={createNew}>
-      <span class="add-collection__cover add-collection__cover--create" aria-hidden="true">{@html iconPlus(20)}</span>
-      <span class="add-collection__body">
-        <span class="add-collection__name">Новая коллекция</span>
-        <span class="add-collection__meta">С этим релизом</span>
-      </span>
-    </button>
+    <div class="add-collection__content">
+      <button type="button" class="add-collection__row add-collection__row--create" onclick={createNew}>
+        <span class="add-collection__cover add-collection__cover--create" aria-hidden="true">{@html iconPlus(20)}</span>
+        <span class="add-collection__body">
+          <span class="add-collection__name">Новая коллекция</span>
+          <span class="add-collection__meta">С этим релизом</span>
+        </span>
+      </button>
 
-    <div class="add-collection__scroll" onscroll={onListScroll}>
+      <div class="add-collection__scroll" onscroll={onListScroll}>
       {#if loadState === 'loading'}
         {#each Array(3) as _, i (i)}
           <div class="add-collection__row" aria-hidden="true">
@@ -210,15 +216,34 @@
           <p class="add-collection__more">Загрузка…</p>
         {/if}
       {/if}
+      </div>
     </div>
 
-    <UiV2Button label="Отмена" size="lg" block variant="chrome" onclick={onClose} />
+    <div class="add-collection__cancel-mobile">
+      <UiV2Button label="Отмена" size="lg" block variant="chrome" onclick={onClose} />
+    </div>
   </div>
 </div>
 
 <style lang="scss">
   .add-collection {
     overflow: hidden;
+  }
+
+  .add-collection__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .add-collection__content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 0.55rem;
+    min-height: 0;
   }
 
   .add-collection__scroll {

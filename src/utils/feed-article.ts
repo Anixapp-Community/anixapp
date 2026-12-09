@@ -156,6 +156,25 @@ export function channelSubscriberCount(channel: object | null | undefined): numb
   return fallback;
 }
 
+/** Оптимистично обновляет статус подписки и счётчик подписчиков канала. */
+export function applyChannelSubscribe<T extends { is_subscribed?: boolean }>(
+  channel: T,
+  nextSubscribed: boolean,
+): T {
+  const wasSubscribed = !!channel.is_subscribed;
+  const delta = wasSubscribed === nextSubscribed ? 0 : (nextSubscribed ? 1 : -1);
+  const nextCount = Math.max(0, channelSubscriberCount(channel) + delta);
+  const out: Record<string, unknown> = {
+    ...channel,
+    is_subscribed: nextSubscribed,
+    subscriber_count: nextCount,
+  };
+  if ('subscriberCount' in out) out.subscriberCount = nextCount;
+  if ('subscribers_count' in out) out.subscribers_count = nextCount;
+  if ('subscribersCount' in out) out.subscribersCount = nextCount;
+  return out as T;
+}
+
 function pushUniqueTag(out: string[], seen: Set<string>, raw: string): void {
   const tag = raw.replace(/^#/, '').trim();
   if (!tag) return;

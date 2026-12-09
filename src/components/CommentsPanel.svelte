@@ -126,7 +126,7 @@
       {/if}
     </div>
     <UiV2RoundButton size="md" label="Закрыть" class="comments-panel__close" onclick={closeCommentsPanel}>
-      {@html iconX(18)}
+      {@html iconX(17)}
     </UiV2RoundButton>
   </header>
 

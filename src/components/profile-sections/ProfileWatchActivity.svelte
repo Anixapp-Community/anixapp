@@ -289,6 +289,8 @@
     gap: 0.75rem;
     margin-top: 0.75rem;
     padding: 1.25rem;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
   }
 
   .watch-activity__head {

@@ -15,7 +15,9 @@
     iconUsers,
     iconArrowRight,
   } from './icons';
-  import { shellIconSearch } from './shell-icons';
+  import { shellIconSearch, shellIconSliders } from './shell-icons';
+  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import { titlebarSearchFilterAction } from '../stores/titlebar-page-dock';
   import {
     addSearchHistory,
     getSearchHistory,
@@ -314,6 +316,26 @@
       <kbd class="titlebar-island__kbd">
         {$platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K')}
       </kbd>
+    {/if}
+    {#if $titlebarSearchFilterAction}
+      {@const filterAct = $titlebarSearchFilterAction}
+      <span class="titlebar-island__sep" aria-hidden="true"></span>
+      <UiV2Tooltip text={filterAct.label || 'Фильтры'}>
+        <button
+          type="button"
+          class="titlebar-island__filter-btn"
+          class:titlebar-island__filter-btn--active={filterAct.active}
+          aria-label={filterAct.label || 'Фильтры'}
+          aria-pressed={filterAct.active}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => filterAct.onClick()}
+        >
+          {@html shellIconSliders(15)}
+          {#if filterAct.hasFilters}
+            <span class="titlebar-island__filter-dot" aria-hidden="true"></span>
+          {/if}
+        </button>
+      </UiV2Tooltip>
     {/if}
   </form>
 </div>

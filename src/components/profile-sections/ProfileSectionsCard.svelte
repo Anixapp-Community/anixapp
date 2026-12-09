@@ -42,13 +42,15 @@
     profile: Record<string, unknown>;
     profileId: number;
     isMyProfile: boolean;
+    /** Приостановить фоновые анимации витрины, когда профиль не активен. */
+    paused?: boolean;
     /** Все значки: свой профиль — экран «Установка значка», чужой — коллекция для просмотра */
     onOpenBadges?: () => void;
     /** Сервер прислал новую тему витрины */
     onProfilePatched?: (patch: Record<string, unknown>) => void;
   }
 
-  let { profile, profileId, isMyProfile, onOpenBadges, onProfilePatched }: Props = $props();
+  let { profile, profileId, isMyProfile, paused = false, onOpenBadges, onProfilePatched }: Props = $props();
 
   const LABELS: Record<SectionId, string> = {
     0: 'Статистика',
@@ -637,7 +639,7 @@
 
 {#if sections.length && current != null}
   <section class="pp-sections uiv2-card" class:pp-sections--themed={themed} aria-label="Разделы профиля">
-    <ShowcaseThemeLayer profile={profile as ProfileThemeFields} />
+    <ShowcaseThemeLayer profile={profile as ProfileThemeFields} {paused} />
     <div class="pp-sections__head">
       <div class="pp-sections__chips" role="tablist" bind:this={chipsEl}>
         {#each sections as id (id)}
@@ -667,8 +669,8 @@
 
     <div class="pp-sections__body" role="tabpanel" use:swipeTabs={{ onSwipe: swipeToSection, enabled: isMobileMode() && !reordering, activeId: String(current), followHeight: true, onSwipeProgress }}>
       {@render sectionBody(current)}
-      {#if peekSections.prev != null && !reordering}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev)}</TabPeek>{/if}
-      {#if peekSections.next != null && !reordering}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
+      {#if isMobileMode() && !reordering && peekSections.prev != null}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev)}</TabPeek>{/if}
+      {#if isMobileMode() && !reordering && peekSections.next != null}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
     </div>
 
     <div class="pp-sections__foot" style={footStyle} inert={footVisible === 0 ? true : undefined}>

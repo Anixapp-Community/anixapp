@@ -10,16 +10,17 @@
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
-  import { toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
-  import { loadSearchFilter, matchesSearchRelease, saveSearchFilter } from '../utils/searchFilter';
+  import { DEFAULT_CUSTOM_FILTER, toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
+  import { describeFilter, loadSearchFilter, matchesSearchRelease, saveSearchFilter } from '../utils/searchFilter';
   import FilteredReleases from './FilteredReleases.svelte';
-  import DiscoverHero from '../components/DiscoverHero.svelte';
   import { replacePath } from '../stores/navigation';
   import { isMobileMode } from '../platform/mobile';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import { iconX } from '../components/icons';
+  import { shellIconSliders } from '../components/shell-icons';
+  import { titlebarPageDock, titlebarSearchFilterAction, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { handleUserProfileClick } from '../stores/user-profile';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
   import { mapReleaseRawToCard } from '../utils/release-card';
@@ -78,9 +79,12 @@
   // svelte-ignore state_referenced_locally
   let activeTab = $state<SearchTab>(tab);
 
+  const desktopLayout = $derived(!isMobileMode());
+  let filterDrawerOpen = $state(false);
   let appliedFilter = $state(loadSearchFilter());
   const filterArgs = $derived(toFilterRequest(appliedFilter));
   const filtering = $derived(Object.keys(filterArgs).length > 1 || appliedFilter.selected_sort !== 0);
+  const filterSummary = $derived(describeFilter(appliedFilter));
   const addedDates = new Map<number, number>();
 
   const viewKey = () => buildViewStateKey('/search', { q: query, tab: activeTab, by: searchBy, ...(activeTab === 'releases' && filtering ? { filter: JSON.stringify(filterArgs) } : {}) });
@@ -451,7 +455,52 @@
     else loadState = 'empty';
   });
 
+  $effect(() => {
+    if (!desktopLayout) {
+      titlebarPageDock.set(null);
+      return;
+    }
+    const qVal = query;
+    const curTab = activeTab;
+    const isFiltering = filtering;
+    const drawerOpen = filterDrawerOpen;
+    if (!qVal) {
+      titlebarPageDock.set(null);
+      filterDrawerOpen = false;
+      return;
+    }
+    titlebarSearchFilterAction.set(null);
+    const actions: TitleBarPageDockAction[] = [];
+    if (curTab === 'releases') {
+      actions.push({
+        id: 'search-filters',
+        label: isFiltering && filterSummary ? `Фильтры · ${filterSummary}` : 'Фильтры',
+        icon: shellIconSliders(15),
+        position: 'right',
+        active: drawerOpen,
+        accentDot: isFiltering,
+        onClick: () => {
+          filterDrawerOpen = !filterDrawerOpen;
+        },
+      });
+    }
+    titlebarPageDock.set({
+      pageTitle: qVal,
+      tabs: SEARCH_TABS.map((t) => ({ id: t.id, label: t.label })),
+      activeTabId: curTab,
+      onSelectTab: (id) => {
+        filterDrawerOpen = false;
+        switchTab(id);
+      },
+      actions,
+    });
+  });
+
   onDestroy(() => {
+    if (desktopLayout) {
+      titlebarPageDock.set(null);
+      titlebarSearchFilterAction.set(null);
+    }
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
     unregisterScrollKey?.();
     if (loadState === 'ready') saveViewStateData(viewKey(), snapshot());
@@ -487,26 +536,42 @@
       />
       {#if showByFilter}{@render releaseActions()}{/if}
     {/if}
-  {:else if query}
-    <DiscoverHero
-      title={query}
-      subtitle="Результаты поиска"
-    >
-      {#if query}
-        <!-- Пустой слот справа съедал бы ширину капсулы — передаём его только для тайтлов -->
-        <UiV2Tabs
-          class="uiv2-tabs--static search-v2__tabs"
-          tabs={SEARCH_TABS}
-          activeId={activeTab} swipe={tabSwipe}
-          onChange={switchTab}
-          rightActions={showByFilter ? releaseActions : undefined}
-        />
-
+  {:else if query && (showByFilter || (activeTab === 'releases' && filtering && filterSummary))}
+    <div class="search-v2__desktop-chips">
+      {#if showByFilter}
+        <button
+          type="button"
+          class="search-v2__chip"
+          aria-label="Сбросить поиск по полю"
+          onclick={() => switchSearchBy('0')}
+        >
+          <span>по полю «{byLabel.toLowerCase()}»</span>
+          <span aria-hidden="true">{@html iconX(12)}</span>
+        </button>
       {/if}
-    </DiscoverHero>
+      {#if activeTab === 'releases' && filtering && filterSummary}
+        <button
+          type="button"
+          class="search-v2__chip"
+          onclick={() => { filterDrawerOpen = true; }}
+        >
+          <span class="search-v2__chip-ic" aria-hidden="true">{@html shellIconSliders(13)}</span>
+          <span>{filterSummary}</span>
+        </button>
+        <button
+          type="button"
+          class="search-v2__chip search-v2__chip--muted"
+          aria-label="Сбросить фильтры"
+          onclick={() => applySearchFilter({ ...DEFAULT_CUSTOM_FILTER })}
+        >
+          {@html iconX(12)}
+          <span>Сбросить</span>
+        </button>
+      {/if}
+    </div>
   {/if}
 
-  {#if query && activeTab === 'releases'}
+  {#if query && activeTab === 'releases' && isMobileMode()}
     <div class="search-filter-spacing">
       <ReleaseFilterPanel title="Фильтры" presentation="inline" gridLayout initial={appliedFilter} onApply={applySearchFilter} />
     </div>
@@ -520,6 +585,19 @@
     </div>
   {:else}
     <FilteredReleases embedded />
+  {/if}
+
+  {#if desktopLayout && query && activeTab === 'releases' && filterDrawerOpen}
+    <ReleaseFilterPanel
+      title="Фильтры"
+      presentation="sheet"
+      initial={appliedFilter}
+      onApply={(next) => {
+        applySearchFilter(next);
+        filterDrawerOpen = false;
+      }}
+      onClose={() => { filterDrawerOpen = false; }}
+    />
   {/if}
 </div>
 
@@ -625,6 +703,39 @@
   :global(html.mobile-mode) .search-filter-spacing {
     margin-block: 0.7rem 0.9rem;
     padding-inline: var(--m-gutter);
+  }
+  .search-v2__desktop-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-block-end: 0.85rem;
+  }
+  .search-v2__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.9rem;
+    padding: 0 0.65rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--uiv2-surface-subtle);
+    color: var(--uikit-v2-text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+  .search-v2__chip:hover {
+    background: var(--uiv2-hover-bg);
+  }
+  .search-v2__chip--muted {
+    color: var(--uiv2-fg-muted);
+  }
+  .search-v2__chip-ic {
+    display: inline-flex;
+    color: var(--uikit-v2-accent);
   }
   .view-search-v2 :global(.search-v2__franchise + .release-cards-grid-root) { margin-block-start: 0.85rem; }
 </style>

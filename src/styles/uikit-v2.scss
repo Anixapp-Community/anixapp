@@ -17262,41 +17262,14 @@ html:not(.mobile-mode):not(.tv-mode) {
       display: none;
     }
 
-    .uiv2-menu-sheet__head {
-      padding: 0.9rem 0.95rem 0.72rem 1.1rem;
-      border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
-    }
-
-    .uiv2-menu-sheet__bar {
-      padding: 0;
-    }
-
-    .uiv2-menu-sheet__back {
-      width: 2rem;
-      height: 2rem;
-      border-radius: 9px;
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
-
-      &:hover,
-      &:focus-visible {
-        background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 13%, transparent);
-      }
-    }
-
     .uiv2-menu-sheet__body {
       flex: 1 1 auto;
       height: auto !important;
       max-height: none;
     }
 
-    .uiv2-menu-sheet__inner {
-      padding: 0.55rem 0.95rem 1rem;
-    }
-
     .release-filter__foot {
       flex: 0 0 auto;
-      padding: 0.8rem 1.05rem 1rem;
-      border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
 
       .uiv2-btn {
         border-radius: 10px;

@@ -1015,6 +1015,54 @@
   line-height: 1.45;
 }
 
+.titlebar-island__sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 1px;
+  background: color-mix(in srgb, #{$color-text} 14%, transparent);
+}
+
+.titlebar-island__filter-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--shell-icon);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, #{$color-text} 10%, transparent);
+    color: var(--shell-icon-hover);
+    outline: none;
+  }
+
+  &--active {
+    background: color-mix(in srgb, #{$color-text} 14%, transparent);
+    color: var(--shell-icon-active);
+  }
+}
+
+.titlebar-island__filter-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--uikit-v2-accent, #{$color-accent});
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, #{$color-bg} 85%, transparent);
+}
+
 .titlebar-island__clear {
   display: inline-flex;
   align-items: center;

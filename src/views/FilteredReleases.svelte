@@ -6,16 +6,21 @@
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
-  import { iconFilm } from '../components/icons';
+  import { iconFilm, iconX } from '../components/icons';
+  import { shellIconSliders } from '../components/shell-icons';
+  import { isMobileMode } from '../platform/mobile';
+  import { titlebarPageDock, titlebarSearchFilterAction } from '../stores/titlebar-page-dock';
   import type { ReleaseCardData } from '../types/release';
   import { headlineFromLoadError } from '../utils/content-load-error';
-  import { toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
+  import { DEFAULT_CUSTOM_FILTER, toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
   import { toIpcArgs } from '../utils/ipc-args';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { describeFilter, FILTER_SEARCH_EVENT, loadSearchFilter, saveSearchFilter } from '../utils/searchFilter';
 
   let filter = $state<CustomFilterStorage>(loadSearchFilter());
   let { embedded = false }: { embedded?: boolean } = $props();
+  const desktopLayout = $derived(!isMobileMode());
+  let filterDrawerOpen = $state(false);
   let filterRevision = $state(0);
   let items = $state<ReleaseCardData[]>([]);
   let page = 0;
@@ -29,6 +34,9 @@
   let scrollEl: HTMLElement | null = null;
 
   const summary = $derived(describeFilter(filter));
+  const hasActiveFilters = $derived(
+    Object.keys(toFilterRequest(filter)).length > 1 || filter.selected_sort !== 0,
+  );
 
   async function loadPage() {
     if (isLoading || !hasMore || !window.anixApi) return;
@@ -80,6 +88,50 @@
     restart();
   }
 
+  function resetFilters() {
+    applyFilter({ ...DEFAULT_CUSTOM_FILTER });
+    filterRevision += 1;
+  }
+
+  $effect(() => {
+    if (!desktopLayout) {
+      if (embedded) titlebarSearchFilterAction.set(null);
+      else titlebarPageDock.set(null);
+      return;
+    }
+    const open = filterDrawerOpen;
+    const active = hasActiveFilters;
+    const curSummary = summary;
+    if (embedded) {
+      titlebarSearchFilterAction.set({
+        active: open,
+        hasFilters: active,
+        label: active ? `Фильтры · ${curSummary}` : 'Фильтры каталога',
+        onClick: () => {
+          filterDrawerOpen = !filterDrawerOpen;
+        },
+      });
+    } else {
+      titlebarPageDock.set({
+        pageTitle: 'Каталог',
+        subtitle: curSummary || 'Все релизы',
+        actions: [
+          {
+            id: 'filters',
+            label: 'Фильтры',
+            icon: shellIconSliders(15),
+            position: 'right',
+            active: open,
+            accentDot: active,
+            onClick: () => {
+              filterDrawerOpen = !filterDrawerOpen;
+            },
+          },
+        ],
+      });
+    }
+  });
+
   onMount(() => {
     scrollEl = wrapEl?.closest<HTMLElement>('.page__scroll') ?? document.getElementById('content');
     scrollEl?.addEventListener('scroll', checkIfNeedsMore, { passive: true });
@@ -94,25 +146,55 @@
   });
 
   onDestroy(() => {
+    if (desktopLayout) {
+      if (embedded) titlebarSearchFilterAction.set(null);
+      else titlebarPageDock.set(null);
+    }
     requestSeq += 1;
     scrollEl?.removeEventListener('scroll', checkIfNeedsMore);
   });
 </script>
 
 <div class="filtered-catalog" class:discover-page={!embedded} class:view={!embedded} bind:this={wrapEl}>
-  {#if !embedded}
+  {#if !embedded && !desktopLayout}
     <DiscoverHero title="Результаты фильтра" subtitle={summary || 'Все релизы'} />
   {/if}
 
   <div class="filtered-catalog__layout">
-    <aside class="filtered-catalog__filters" aria-label="Фильтры каталога">
-      {#key filterRevision}
-        <ReleaseFilterPanel title="Фильтры" presentation="inline" gridLayout initial={filter} onApply={applyFilter} />
-      {/key}
-    </aside>
+    {#if !desktopLayout}
+      <aside class="filtered-catalog__filters" aria-label="Фильтры каталога">
+        {#key filterRevision}
+          <ReleaseFilterPanel title="Фильтры" presentation="inline" gridLayout initial={filter} onApply={applyFilter} />
+        {/key}
+      </aside>
+    {:else if hasActiveFilters && summary}
+      <div class="filtered-catalog__active-bar">
+        <button
+          type="button"
+          class="filtered-catalog__active-pill"
+          onclick={() => { filterDrawerOpen = true; }}
+        >
+          <span class="filtered-catalog__active-ic" aria-hidden="true">{@html shellIconSliders(14)}</span>
+          <span class="filtered-catalog__active-text">{summary}</span>
+        </button>
+        <button
+          type="button"
+          class="filtered-catalog__reset-btn"
+          aria-label="Сбросить фильтры"
+          onclick={resetFilters}
+        >
+          {@html iconX(13)}
+          <span>Сбросить</span>
+        </button>
+      </div>
+    {/if}
 
     <section class="filtered-catalog__results" aria-labelledby="filtered-catalog-heading">
-      <h2 id="filtered-catalog-heading">Поиск</h2>
+      {#if !desktopLayout}
+        <h2 id="filtered-catalog-heading">Поиск</h2>
+      {:else}
+        <h2 id="filtered-catalog-heading" class="filtered-catalog__sr-heading">Поиск</h2>
+      {/if}
 
       {#if loadState === 'loading'}
         <div class="bookmarks__grid"><ReleaseCardsGridSkeleton /></div>
@@ -132,6 +214,21 @@
       {/if}
     </section>
   </div>
+
+  {#if desktopLayout && filterDrawerOpen}
+    {#key filterRevision}
+      <ReleaseFilterPanel
+        title="Фильтры"
+        presentation="sheet"
+        initial={filter}
+        onApply={(next) => {
+          applyFilter(next);
+          filterDrawerOpen = false;
+        }}
+        onClose={() => { filterDrawerOpen = false; }}
+      />
+    {/key}
+  {/if}
 </div>
 
 <style>
@@ -143,6 +240,54 @@
   }
   :global(html.mobile-mode) .filtered-catalog:not(.view) .filtered-catalog__filters {
     padding-inline: var(--m-gutter);
+  }
+
+  .filtered-catalog__active-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .filtered-catalog__active-pill,
+  .filtered-catalog__reset-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.9rem;
+    padding: 0 0.65rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--uiv2-surface-subtle);
+    color: var(--uikit-v2-text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .filtered-catalog__active-pill:hover,
+  .filtered-catalog__reset-btn:hover {
+    background: var(--uiv2-hover-bg);
+  }
+
+  .filtered-catalog__active-ic {
+    display: inline-flex;
+    color: var(--uikit-v2-accent);
+  }
+
+  .filtered-catalog__reset-btn {
+    color: var(--uiv2-fg-muted);
+  }
+
+  .filtered-catalog__sr-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .filtered-catalog__results {

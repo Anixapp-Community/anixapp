@@ -12,7 +12,7 @@
   height: 100%;
   min-height: 0;
   color: var(--uikit-v2-text);
-  background: var(--uikit-v2-bg);
+  background: transparent;
   // Как у остальных панелей: grayscale AA поверх translate3d
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -21,9 +21,9 @@
 .comments-panel__head {
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
+  gap: 0.65rem;
   flex-shrink: 0;
-  padding: 0.95rem 0.85rem 0.55rem 1rem;
+  padding: 0.95rem 0.95rem 0.5rem 1.15rem;
 }
 
 .comments-panel__heading {
@@ -36,17 +36,17 @@
   font-size: 1.0625rem;
   font-weight: 700;
   line-height: 1.25;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--uikit-v2-text);
 }
 
 // Название тайтла — целиком, переносом строк: без обрезки и без тултипа.
 .comments-panel__subject {
-  margin: 0.3rem 0 0;
-  font-size: 0.875rem;
+  margin: 0.24rem 0 0;
+  font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--uiv2-fg-soft);
+  color: var(--uiv2-fg-muted);
   overflow-wrap: break-word;
 }
 
@@ -63,26 +63,38 @@
   flex-wrap: wrap;
   gap: 0.5rem 0.75rem;
   flex-shrink: 0;
-  padding: 0 0.85rem 0.7rem 1rem;
-  border-bottom: 1px solid var(--uiv2-border-subtle);
-  background: var(--uikit-v2-bg);
-  // Мягкая тень, чтобы список уходил под шапку, как на странице комментариев
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--uikit-v2-bg) 62%, transparent);
+  padding: 0.05rem 0.75rem 0.55rem 1.05rem;
+  border-bottom: 0;
+  background: transparent;
 }
 
 .comments-panel__count {
   min-height: 1.15rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--uiv2-fg-muted);
   white-space: nowrap;
 }
 
-// Пилюля сортировки — как фильтры в закладках/каталоге
+// Компактный скверкл сортировки в общем стиле Desktop V2
 .comments-sort-field {
   max-width: min(100%, 16rem);
   margin-left: auto;
-  font-weight: 500;
+  height: 1.9rem !important;
+  min-height: 1.9rem !important;
+  padding: 0 0.62rem !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent) !important;
+  box-shadow: none !important;
+  font-size: 0.78rem !important;
+  font-weight: 600;
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 13%, transparent) !important;
+  }
 
   .uiv2-btn__label {
     overflow: hidden;
@@ -128,7 +140,7 @@
 
   // Панель сама отдаёт отступы — тред и композер ближе к краям
   .anix-comments__scroll-body {
-    padding: 0.35rem 0.85rem 1.25rem 1rem;
+    padding: 0.45rem 0.95rem 1.25rem 1.15rem;
   }
 
   .anix-comments__dock {
@@ -136,9 +148,9 @@
     // Ниже линии-обводки шелла (z-index 4): глобальный z-index 20 у дока
     // перекрывал её и «обрезал» левую полоску панели.
     z-index: 1;
-    padding: 0.65rem 1rem 0.7rem;
-    border-top: 1px solid var(--uiv2-border-subtle);
-    background: var(--uikit-v2-bg);
+    padding: 0.5rem 1.05rem 0.85rem;
+    border-top: 0;
+    background: transparent;
   }
 
   .anix-comments__empty {
@@ -151,14 +163,14 @@
 
   // В узкой панели лишний воздух у аватара только мешает
   .uiv2-comment {
-    --uiv2-avatar-size: 2.35rem;
-    --uiv2-thread-col-gap: 0.6rem;
-    padding: 0.75rem 0;
+    --uiv2-avatar-size: 2.15rem;
+    --uiv2-thread-col-gap: 0.58rem;
+    padding: 0.65rem 0;
 
     &--nested {
-      --uiv2-avatar-size: 2rem;
-      --uiv2-thread-col-gap: 0.5rem;
-      padding: 0.5rem 0;
+      --uiv2-avatar-size: 1.85rem;
+      --uiv2-thread-col-gap: 0.48rem;
+      padding: 0.45rem 0;
     }
   }
 }

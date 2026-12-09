@@ -35,6 +35,7 @@
   import Page from './Page.svelte';
   import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tabs, { type UiV2TabItem } from './uikit-v2/UiV2Tabs.svelte';
+  import UiV2IslandTabs, { type UiV2IslandTabItem } from './uikit-v2/UiV2IslandTabs.svelte';
   import {
     parseNotification,
     notificationFilterId,
@@ -111,7 +112,9 @@
   /** Другая вкладка всегда открывается с начала списка. */
   function selectFilter(id: NotificationFilterId) {
     filter = id;
-    const scroller = document.querySelector('.notifications-modal__tabs')?.closest('[data-page-scroll]');
+    const scroller = document.querySelector(
+      '.notifications-drawer [data-page-scroll], .notifications-modal-panel [data-page-scroll], .notifications-page [data-page-scroll]',
+    );
     if (scroller) scroller.scrollTop = 0;
   }
 
@@ -122,6 +125,16 @@
       badge: filterCounts[f.id],
     })),
   );
+
+  const islandFilterTabs = $derived.by((): UiV2IslandTabItem[] =>
+    FILTERS.map((f) => ({
+      id: f.id,
+      label: f.label,
+      badge: filterCounts[f.id] > 0 ? filterCounts[f.id] : undefined,
+    })),
+  );
+
+  const useIslandTabs = $derived(!page && !isMobileMode() && !isTvMode());
 
   const hasUnread = $derived(
     notifications.some((raw) => !!(raw as { is_new?: boolean })?.is_new),
@@ -385,6 +398,18 @@
       </div>
     </header>
 
+    {#if useIslandTabs && loadState === 'loaded'}
+      <div class="notifications-drawer__tabs-wrap">
+        <UiV2IslandTabs
+          tabs={islandFilterTabs}
+          activeId={filter}
+          ariaLabel="Категории уведомлений"
+          activeOnlyBadge={true}
+          onChange={(id) => selectFilter(id as NotificationFilterId)}
+        />
+      </div>
+    {/if}
+
     <Page noPadding={true} extraClass="notifications-modal__page">
       <div class="notifications-modal__body">
         {#if updateCard}
@@ -504,12 +529,14 @@
         {:else if loadState === 'error'}
           <p class="notifications-modal__state notifications-modal__state--error">Ошибка: {errorMsg}</p>
         {:else if loadState === 'loaded'}
-          <UiV2Tabs
-            class="uiv2-tabs--static notifications-modal__tabs"
-            tabs={filterTabs}
-            activeId={filter} swipe={tabSwipe}
-            onChange={(id) => selectFilter(id as NotificationFilterId)}
-          />
+          {#if !useIslandTabs}
+            <UiV2Tabs
+              class="uiv2-tabs--static notifications-modal__tabs"
+              tabs={filterTabs}
+              activeId={filter} swipe={tabSwipe}
+              onChange={(id) => selectFilter(id as NotificationFilterId)}
+            />
+          {/if}
 
           <div use:swipeTabs={{ onSwipe: swipeToFilter, enabled: page && isMobileMode(), activeId: filter, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
             {@render notificationRows(filteredNotifications)}

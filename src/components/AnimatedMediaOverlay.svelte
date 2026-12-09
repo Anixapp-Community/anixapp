@@ -1,3 +1,31 @@
+<script lang="ts" module>
+  /** Общий наблюдатель для анимированных обложек/аватаров/постеров: пауза за пределами окна. */
+  const animatedMediaCallbacks = new WeakMap<Element, (visible: boolean) => void>();
+  const animatedMediaSyncSet = new Set<() => void>();
+  let animatedMediaIo: IntersectionObserver | null = null;
+  let animatedMediaVisBound = false;
+
+  function ensureAnimatedMediaObservers() {
+    if (typeof window === 'undefined') return;
+    if (!animatedMediaIo && typeof IntersectionObserver !== 'undefined') {
+      animatedMediaIo = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            animatedMediaCallbacks.get(entry.target)?.(entry.isIntersecting);
+          }
+        },
+        { rootMargin: '80px 0px', threshold: 0.01 },
+      );
+    }
+    if (!animatedMediaVisBound) {
+      animatedMediaVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        for (const sync of animatedMediaSyncSet) sync();
+      });
+    }
+  }
+</script>
+
 <script lang="ts">
   /**
    * Анимированная версия картинки (Anixart 11+: poster_animation, avatar_animation,
@@ -9,11 +37,13 @@
   interface Props {
     src?: string | null;
     class?: string;
+    /** Принудительная пауза (например, скрытый слайд профиля или открытый подэкран). */
+    paused?: boolean;
     /** Видео впервые готово к показу (длительность уже известна) */
     onReady?: (video: HTMLVideoElement) => void;
   }
 
-  let { src, class: className = '', onReady }: Props = $props();
+  let { src, class: className = '', paused = false, onReady }: Props = $props();
 
   const reducedMotion = typeof window !== 'undefined'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,6 +53,8 @@
   /** Прокси CDN может не отдать видео — тогда пробуем прямую ссылку, потом сдаёмся. */
   let attempt = $state(0);
   let ready = $state(false);
+  let videoEl = $state<HTMLVideoElement | null>(null);
+  let inView = $state(false);
 
   $effect(() => {
     void raw;
@@ -37,10 +69,46 @@
     return '';
   });
 
+  function syncPlay() {
+    const el = videoEl;
+    if (!el) return;
+    if (inView && !paused && !document.hidden) {
+      if (el.paused) void el.play().catch(() => {});
+    } else if (!el.paused) {
+      el.pause();
+    }
+  }
+
+  $effect(() => {
+    const el = videoEl;
+    if (!el) return;
+    ensureAnimatedMediaObservers();
+    animatedMediaCallbacks.set(el, (visible) => {
+      inView = visible;
+    });
+    animatedMediaSyncSet.add(syncPlay);
+    animatedMediaIo?.observe(el);
+    return () => {
+      animatedMediaIo?.unobserve(el);
+      animatedMediaCallbacks.delete(el);
+      animatedMediaSyncSet.delete(syncPlay);
+      el.pause();
+    };
+  });
+
+  $effect(() => {
+    void inView;
+    void paused;
+    void videoSrc;
+    syncPlay();
+  });
+
   function onCanPlay(e: Event) {
-    if (ready) return;
-    ready = true;
-    onReady?.(e.currentTarget as HTMLVideoElement);
+    if (!ready) {
+      ready = true;
+      onReady?.(e.currentTarget as HTMLVideoElement);
+    }
+    syncPlay();
   }
 
   function onError() {
@@ -51,15 +119,15 @@
 
 {#if videoSrc}
   <video
+    bind:this={videoEl}
     class="animated-media {className}"
     class:animated-media--ready={ready}
     src={videoSrc}
-    autoplay
     muted
     loop
     playsinline
     disablepictureinpicture
-    preload="auto"
+    preload="metadata"
     aria-hidden="true"
     tabindex="-1"
     oncanplay={onCanPlay}
