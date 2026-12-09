@@ -39,9 +39,16 @@
           : typeof releaseRaw.my_vote === 'number'
             ? releaseRaw.my_vote
             : undefined;
+    const votedAtRaw =
+      typeof raw?.voted_at === 'number'
+        ? raw.voted_at
+        : typeof releaseRaw.voted_at === 'number'
+          ? releaseRaw.voted_at
+          : undefined;
     return {
       ...mapReleaseRawToCard(releaseRaw),
       myVote: typeof voteRaw === 'number' && voteRaw > 0 ? voteRaw : undefined,
+      votedAt: typeof votedAtRaw === 'number' && votedAtRaw > 0 ? votedAtRaw : undefined,
     };
   }
 
@@ -190,9 +197,7 @@
         </div>
       {/if}
 
-      {#if showEnd && loadState === 'ready'}
-        <div class="search-page__end">это всё :)</div>
-      {:else if isLoading && loadState === 'ready'}
+      {#if isLoading && loadState === 'ready'}
         <div class="search-page__loading">Загрузка…</div>
       {/if}
     </div>

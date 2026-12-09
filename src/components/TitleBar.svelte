@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
@@ -248,10 +248,15 @@
         const tcs = getComputedStyle(kid);
         const tPad = (parseFloat(tcs.paddingLeft) || 0) + (parseFloat(tcs.paddingRight) || 0);
         const tGap = parseFloat(tcs.columnGap || tcs.gap) || 0;
-        const tabs = Array.from(kid.querySelectorAll<HTMLElement>('.titlebar__page-tab-item'));
-        total += tPad + Math.max(0, tabs.length - 1) * tGap;
-        for (const tab of tabs) {
-          total += Math.ceil(tab.getBoundingClientRect().width);
+        const items = Array.from(kid.children).filter(
+          (el): el is HTMLElement =>
+            el instanceof HTMLElement && !el.classList.contains('titlebar__page-tabs-indicator'),
+        );
+        total += tPad + Math.max(0, items.length - 1) * tGap;
+        for (const item of items) {
+          const ics = getComputedStyle(item);
+          const imX = (parseFloat(ics.marginLeft) || 0) + (parseFloat(ics.marginRight) || 0);
+          total += imX + Math.ceil(item.getBoundingClientRect().width);
         }
       } else {
         total += Math.ceil(kid.getBoundingClientRect().width);
@@ -273,9 +278,14 @@
         next = Math.min(avail, natural + 2);
       }
     } else if (islandMode === 'page' && pagePaneEl) {
-      const natural = measureChildrenNaturalWidth(pagePaneEl);
-      if (natural > 0) {
-        next = Math.min(avail, 896, natural + 2);
+      if (pageDock?.search?.open) {
+        const target = pageDockSearchRightActions.length > 0 ? 496 : 420;
+        next = Math.min(avail, target);
+      } else {
+        const natural = measureChildrenNaturalWidth(pagePaneEl);
+        if (natural > 0) {
+          next = Math.min(avail, 1080, natural + 2);
+        }
       }
     } else if (islandMode === 'release' && releasePaneEl) {
       const natural = measureChildrenNaturalWidth(releasePaneEl);
@@ -315,12 +325,15 @@
     void releaseActions;
     void pageDock;
     void pageDock?.tabs;
+    void pageDock?.actions;
+    void pageDock?.profile;
+    void pageDock?.search?.open;
     void tick().then(() => {
       measureIslandWidth();
       scheduleLuminanceUpdate();
       requestAnimationFrame(() => {
         measureIslandWidth();
-        if (showPageDock) {
+        if (showPageDock && !pageDock?.search?.open) {
           syncPageTabIndicator(false);
           updatePageTabsFade();
         }
@@ -389,9 +402,45 @@
   let statusMenuOpen = $state(false);
   let statusBtnEl = $state<HTMLButtonElement | null>(null);
   let pageTabsEl = $state<HTMLDivElement | null>(null);
+  let pageSearchInputEl = $state<HTMLInputElement | null>(null);
   let pageTabIndicator = $state<{ left: number; width: number; ready: boolean }>({ left: 0, width: 0, ready: false });
   let pageTabsFadeLeft = $state(false);
   let pageTabsFadeRight = $state(false);
+  let lastPageTabBadges = $state<Record<string, string | number>>({});
+
+  $effect(() => {
+    const tabs = pageDock?.tabs;
+    const prev = untrack(() => lastPageTabBadges);
+    if (!tabs) {
+      if (Object.keys(prev).length > 0) lastPageTabBadges = {};
+      return;
+    }
+    let changed = false;
+    const next = { ...prev };
+    for (const tab of tabs) {
+      if (tab.badge != null && tab.badge !== '' && next[tab.id] !== tab.badge) {
+        next[tab.id] = tab.badge;
+        changed = true;
+      }
+    }
+    if (changed) lastPageTabBadges = next;
+  });
+
+  $effect(() => {
+    const el = pageTabsEl;
+    const _tabs = pageDock?.tabs;
+    void _tabs;
+    if (!el || !showPageDock || pageDockSearchOpen) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      syncPageTabIndicator(false);
+      measureIslandWidth();
+    });
+    for (const btn of el.querySelectorAll<HTMLElement>('.titlebar__page-tab-item')) {
+      ro.observe(btn);
+    }
+    return () => ro.disconnect();
+  });
 
   const pageDockLeftActions = $derived(
     (pageDock?.actions ?? []).filter((a) => a.position === 'left')
@@ -399,6 +448,27 @@
   const pageDockRightActions = $derived(
     (pageDock?.actions ?? []).filter((a) => a.position !== 'left')
   );
+  const pageDockSearchRightActions = $derived(
+    pageDockRightActions.filter((a) => a.keepInSearch)
+  );
+  const pageDockSearchOpen = $derived(!!pageDock?.search?.open);
+
+  $effect(() => {
+    if (!showPageDock || !pageDockSearchOpen) return;
+    void tick().then(() => {
+      pageSearchInputEl?.focus();
+    });
+  });
+
+  function handlePageSearchKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const search = pageDock?.search;
+    if (!search) return;
+    if (search.value) search.onClear();
+    search.onOpenChange(false);
+  }
 
   function updatePageTabsFade() {
     const el = pageTabsEl;
@@ -435,9 +505,10 @@
     const _tabs = pageDock?.tabs;
     const _active = pageDock?.activeTabId;
     const _show = showPageDock;
+    const _searchOpen = pageDockSearchOpen;
     void _tabs;
     void _active;
-    if (!_show) return;
+    if (!_show || _searchOpen) return;
     void tick().then(() => {
       syncPageTabIndicator(true);
       requestAnimationFrame(() => syncPageTabIndicator(false));
@@ -1056,98 +1127,201 @@
         <div
           bind:this={pagePaneEl}
           class="titlebar__island-pane titlebar__release-dock titlebar__page-dock"
+          class:titlebar__page-dock--search={pageDockSearchOpen}
           role="group"
           aria-label={pageDock.pageTitle}
           in:fade={{ duration: 200, delay: 45 }}
           out:fade={{ duration: 120 }}
         >
-          {#if pageDockLeftActions.length > 0}
-            {#each pageDockLeftActions as act (act.id)}
-              <UiV2Tooltip text={act.label}>
-                <button
-                  type="button"
-                  class="titlebar__release-btn"
-                  class:titlebar__release-btn--active={!!act.active}
-                  aria-label={act.label}
-                  disabled={!!act.disabled}
-                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
-                >
-                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
-                </button>
-              </UiV2Tooltip>
-            {/each}
+          {#if pageDockSearchOpen && pageDock.search}
+            <UiV2Tooltip text="К вкладкам (Esc)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Закрыть поиск по списку"
+                onclick={() => pageDock.search?.onOpenChange(false)}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html shellIconBack(16)}</span>
+              </button>
+            </UiV2Tooltip>
             <span class="titlebar__release-sep" aria-hidden="true"></span>
-          {/if}
-
-          {#if pageDock.tabs && pageDock.tabs.length > 0}
-            <div
-              bind:this={pageTabsEl}
-              class="titlebar__page-tabs"
-              class:titlebar__page-tabs--fade-left={pageTabsFadeLeft}
-              class:titlebar__page-tabs--fade-right={pageTabsFadeRight}
-              role="tablist"
-              aria-label={pageDock.pageTitle}
-              onscroll={updatePageTabsFade}
-              onwheel={handlePageTabsWheel}
-            >
-              {#if pageTabIndicator.ready}
-                <span
-                  class="titlebar__page-tabs-indicator"
-                  style={`transform:translate3d(${pageTabIndicator.left}px, 0, 0);width:${pageTabIndicator.width}px;`}
-                  aria-hidden="true"
-                ></span>
-              {/if}
-              {#each pageDock.tabs as tab (tab.id)}
-                {@const isOn = tab.id === pageDock.activeTabId}
+            <label class="titlebar__page-search">
+              <span class="titlebar__page-search-icon" aria-hidden="true">{@html shellIconSearch(15)}</span>
+              <input
+                bind:this={pageSearchInputEl}
+                type="search"
+                class="titlebar__page-search-input"
+                placeholder={pageDock.search.placeholder}
+                aria-label={pageDock.search.placeholder}
+                value={pageDock.search.value}
+                autocomplete="off"
+                spellcheck={false}
+                oninput={(e) => pageDock.search?.onInput((e.currentTarget as HTMLInputElement).value)}
+                onkeydown={handlePageSearchKeydown}
+              />
+              {#if pageDock.search.value}
                 <button
                   type="button"
-                  role="tab"
-                  class="titlebar__page-tab-item"
-                  class:titlebar__page-tab-item--active={isOn}
-                  aria-selected={isOn}
-                  onclick={() => pageDock.onSelectTab?.(tab.id)}
-                  oncontextmenu={(e) => {
-                    if (pageDock.onTabContextMenu) {
-                      e.preventDefault();
-                      pageDock.onTabContextMenu(tab.id, e);
-                    }
+                  class="titlebar__page-search-clear"
+                  aria-label="Очистить поиск"
+                  onclick={() => {
+                    pageDock.search?.onClear();
+                    pageSearchInputEl?.focus();
                   }}
                 >
-                  {tab.label}
+                  {@html iconX(13)}
                 </button>
-              {/each}
-            </div>
-          {:else if pageDock.loading}
-            <span class="titlebar__page-loading" role="status" aria-live="polite">
-              <span class="titlebar__page-spinner" aria-hidden="true"></span>
-              <span class="titlebar__page-loading-text">{pageDock.pageTitle}</span>
-            </span>
-          {:else}
-            <span class="titlebar__page-title-only">
-              <span class="titlebar__page-title-main">{pageDock.pageTitle}</span>
-              {#if pageDock.subtitle}
-                <span class="titlebar__page-title-sep" aria-hidden="true">·</span>
-                <span class="titlebar__page-title-sub">{pageDock.subtitle}</span>
               {/if}
-            </span>
-          {/if}
-
-          {#if pageDockRightActions.length > 0}
-            <span class="titlebar__release-sep" aria-hidden="true"></span>
-            {#each pageDockRightActions as act (act.id)}
-              <UiV2Tooltip text={act.label}>
+            </label>
+            {#if pageDockSearchRightActions.length > 0}
+              <span class="titlebar__release-sep" aria-hidden="true"></span>
+              {#each pageDockSearchRightActions as act (act.id)}
+                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
+                  <button
+                    type="button"
+                    class="titlebar__release-btn"
+                    class:titlebar__release-btn--active={!!act.active}
+                    class:titlebar__release-btn--dot={!!act.accentDot}
+                    aria-label={act.label}
+                    aria-haspopup={act.ariaHaspopup}
+                    aria-expanded={act.ariaExpanded}
+                    disabled={!!act.disabled}
+                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                  >
+                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                  </button>
+                </UiV2Tooltip>
+              {/each}
+            {/if}
+          {:else}
+            {#if pageDock.profile}
+              <UiV2Tooltip text={pageDock.profile.title ?? pageDock.profile.label}>
                 <button
                   type="button"
-                  class="titlebar__release-btn"
-                  class:titlebar__release-btn--active={!!act.active}
-                  aria-label={act.label}
-                  disabled={!!act.disabled}
-                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                  class="titlebar__page-profile"
+                  onclick={(e) => pageDock.profile?.onClick(e)}
                 >
-                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                  <span
+                    class="titlebar__page-profile-avatar"
+                    style={pageDock.profile.avatarUrl ? `background-image:url('${pageDock.profile.avatarUrl}')` : undefined}
+                    aria-hidden="true"
+                  ></span>
+                  <span class="titlebar__page-profile-name">{pageDock.profile.label}</span>
                 </button>
               </UiV2Tooltip>
-            {/each}
+              <span class="titlebar__release-sep" aria-hidden="true"></span>
+            {/if}
+
+            {#if pageDockLeftActions.length > 0}
+              {#each pageDockLeftActions as act (act.id)}
+                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
+                  <button
+                    type="button"
+                    class="titlebar__release-btn"
+                    class:titlebar__release-btn--active={!!act.active}
+                    class:titlebar__release-btn--dot={!!act.accentDot}
+                    aria-label={act.label}
+                    aria-haspopup={act.ariaHaspopup}
+                    aria-expanded={act.ariaExpanded}
+                    disabled={!!act.disabled}
+                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                  >
+                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                  </button>
+                </UiV2Tooltip>
+              {/each}
+              <span class="titlebar__release-sep" aria-hidden="true"></span>
+            {/if}
+
+            {#if pageDock.tabs && pageDock.tabs.length > 0}
+              <div
+                bind:this={pageTabsEl}
+                class="titlebar__page-tabs"
+                class:titlebar__page-tabs--fade-left={pageTabsFadeLeft}
+                class:titlebar__page-tabs--fade-right={pageTabsFadeRight}
+                role="tablist"
+                aria-label={pageDock.pageTitle}
+                onscroll={updatePageTabsFade}
+                onwheel={handlePageTabsWheel}
+              >
+                {#if pageTabIndicator.ready}
+                  <span
+                    class="titlebar__page-tabs-indicator"
+                    style={`transform:translate3d(${pageTabIndicator.left}px, 0, 0);width:${pageTabIndicator.width}px;`}
+                    aria-hidden="true"
+                  ></span>
+                {/if}
+                {#each pageDock.tabs as tab (tab.id)}
+                  {@const isOn = tab.id === pageDock.activeTabId}
+                  {@const hasBadge = tab.badge != null && tab.badge !== ''}
+                  {@const shownBadge = hasBadge ? tab.badge : lastPageTabBadges[tab.id]}
+                  {#if tab.dividerBefore}
+                    <span class="titlebar__page-tab-sep" aria-hidden="true"></span>
+                  {/if}
+                  <button
+                    type="button"
+                    role="tab"
+                    class="titlebar__page-tab-item"
+                    class:titlebar__page-tab-item--active={isOn}
+                    aria-selected={isOn}
+                    onclick={() => pageDock.onSelectTab?.(tab.id)}
+                    oncontextmenu={(e) => {
+                      if (pageDock.onTabContextMenu) {
+                        e.preventDefault();
+                        pageDock.onTabContextMenu(tab.id, e);
+                      }
+                    }}
+                  >
+                    <span class="titlebar__page-tab-content">
+                      <span class="titlebar__page-tab-label">{tab.label}</span>
+                      {#if shownBadge != null && shownBadge !== ''}
+                        <span
+                          class="titlebar__page-tab-badge"
+                          class:titlebar__page-tab-badge--visible={hasBadge}
+                          aria-hidden={!hasBadge}
+                        >
+                          <span class="titlebar__page-tab-badge-inner">{shownBadge}</span>
+                        </span>
+                      {/if}
+                    </span>
+                  </button>
+                {/each}
+              </div>
+            {:else if pageDock.loading}
+              <span class="titlebar__page-loading" role="status" aria-live="polite">
+                <span class="titlebar__page-spinner" aria-hidden="true"></span>
+                <span class="titlebar__page-loading-text">{pageDock.pageTitle}</span>
+              </span>
+            {:else}
+              <span class="titlebar__page-title-only">
+                <span class="titlebar__page-title-main">{pageDock.pageTitle}</span>
+                {#if pageDock.subtitle}
+                  <span class="titlebar__page-title-sep" aria-hidden="true">·</span>
+                  <span class="titlebar__page-title-sub">{pageDock.subtitle}</span>
+                {/if}
+              </span>
+            {/if}
+
+            {#if pageDockRightActions.length > 0}
+              <span class="titlebar__release-sep" aria-hidden="true"></span>
+              {#each pageDockRightActions as act (act.id)}
+                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
+                  <button
+                    type="button"
+                    class="titlebar__release-btn"
+                    class:titlebar__release-btn--active={!!act.active}
+                    class:titlebar__release-btn--dot={!!act.accentDot}
+                    aria-label={act.label}
+                    aria-haspopup={act.ariaHaspopup}
+                    aria-expanded={act.ariaExpanded}
+                    disabled={!!act.disabled}
+                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                  >
+                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                  </button>
+                </UiV2Tooltip>
+              {/each}
+            {/if}
           {/if}
         </div>
       {:else}

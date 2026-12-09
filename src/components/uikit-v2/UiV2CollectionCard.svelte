@@ -159,10 +159,14 @@
   });
 
   const hasCaptionCount = $derived(typeof data.releaseCount === 'number');
+  const hasDesktopAuthorRow = $derived(!isCompact && (!!data.creatorLogin || matchPercent != null));
   const hasCaptionMeta = $derived(
     !isCompact
       ? !!data.creatorLogin || matchPercent != null || hasCaptionCount
       : hasCaptionCount,
+  );
+  const hasDesktopFooter = $derived(
+    hasCaptionCount || hasCounters || (isCompact && matchPercent != null),
   );
 
   function formatCount(value: number): string {
@@ -363,29 +367,73 @@
 
     <div class="uiv2-collection__caption">
       <h3 class="uiv2-collection__caption-title">{data.title}</h3>
-      {#if hasCaptionMeta}
-        <p class="uiv2-collection__caption-meta">
-          {#if !isCompact && data.creatorLogin}
-            <span class="uiv2-collection__author">
-              {#if data.creatorAvatar}
-                <span
-                  class="uiv2-collection__author-avatar"
-                  style:background-image={`url('${data.creatorAvatar}')`}
-                  aria-hidden="true"
-                ></span>
+      {#if hasCaptionMeta || hasDesktopFooter}
+        <div class="uiv2-collection__v-bottom">
+          {#if hasCaptionMeta}
+            <p
+              class="uiv2-collection__caption-meta"
+              class:uiv2-collection__caption-meta--count-only={!hasDesktopAuthorRow}
+            >
+              {#if !isCompact && data.creatorLogin}
+                <span class="uiv2-collection__author">
+                  {#if data.creatorAvatar}
+                    <span
+                      class="uiv2-collection__author-avatar"
+                      style:background-image={`url('${data.creatorAvatar}')`}
+                      aria-hidden="true"
+                    ></span>
+                  {/if}
+                  <span class="uiv2-collection__author-login">{data.creatorLogin}</span>
+                </span>
+                {#if matchPercent != null}
+                  <span class="uiv2-collection__caption-dot" aria-hidden="true">·</span>
+                {:else if hasCaptionCount}
+                  <span class="uiv2-collection__caption-dot uiv2-collection__caption-dot--count" aria-hidden="true">·</span>
+                {/if}
               {/if}
-              <span class="uiv2-collection__author-login">{data.creatorLogin}</span>
-            </span>
-            {#if matchPercent != null || hasCaptionCount}
-              <span class="uiv2-collection__caption-dot" aria-hidden="true">·</span>
-            {/if}
+              {#if !isCompact && matchPercent != null}
+                <span class="uiv2-collection__match">Совпадение {matchPercent}%</span>
+              {:else if hasCaptionCount}
+                <span class="uiv2-collection__caption-count">{data.releaseCount} {releaseWord(data.releaseCount ?? 0)}</span>
+              {/if}
+            </p>
           {/if}
-          {#if !isCompact && matchPercent != null}
-            <span class="uiv2-collection__match">Совпадение {matchPercent}%</span>
-          {:else if hasCaptionCount}
-            <span class="uiv2-collection__caption-count">{data.releaseCount} {releaseWord(data.releaseCount ?? 0)}</span>
+
+          {#if hasDesktopFooter}
+            <div class="uiv2-collection__v-footer">
+              {#if hasCaptionCount}
+                <span class="uiv2-collection__v-pill">
+                  {data.releaseCount} {releaseWord(data.releaseCount ?? 0)}
+                </span>
+              {:else if isCompact && matchPercent != null}
+                <span class="uiv2-collection__v-pill uiv2-collection__v-pill--match">
+                  Совпадение {matchPercent}%
+                </span>
+              {/if}
+
+              {#if hasCounters}
+                <div class="uiv2-collection__v-stats">
+                  {#if localFavoritesCount > 0 || localFavorite}
+                    <span
+                      class="uiv2-collection__v-stat"
+                      class:uiv2-collection__v-stat--fav={localFavorite}
+                      title="В избранном"
+                    >
+                      <span class="uiv2-collection__v-stat-icon" aria-hidden="true">{@html iconFlag(12, localFavorite)}</span>
+                      <span>{formatCount(localFavoritesCount)}</span>
+                    </span>
+                  {/if}
+                  {#if (commentCount ?? 0) > 0}
+                    <span class="uiv2-collection__v-stat" title="Комментарии">
+                      <span class="uiv2-collection__v-stat-icon" aria-hidden="true">{@html iconMessageCircle(12)}</span>
+                      <span>{formatCount(commentCount ?? 0)}</span>
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+            </div>
           {/if}
-        </p>
+        </div>
       {/if}
     </div>
   {:else}

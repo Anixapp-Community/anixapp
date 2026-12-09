@@ -9,6 +9,7 @@
   import { isMobileMode } from '../platform/mobile';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
   import CollectionCard from '../components/CollectionCard.svelte';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import { onMount, onDestroy, untrack } from 'svelte';
   import Tabs, { type TabItem } from '../components/Tabs.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
@@ -21,8 +22,19 @@
   import { getSearchParams } from '../router';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { mapCollectionCard } from '../utils/collection';
-  import { getBookmarksSort, setBookmarksSort, VOTE_SORT_OPTIONS } from '../constants/bookmarkSort';
-  import { getBookmarksAnnounceFilter, setBookmarksAnnounceFilter } from '../constants/bookmarkFilter';
+  import {
+    BOOKMARK_SORT_OPTIONS,
+    getBookmarksSort,
+    setBookmarksSort,
+    VOTE_SORT_OPTIONS,
+    type BookmarkSortOption,
+  } from '../constants/bookmarkSort';
+  import {
+    BOOKMARK_ANNOUNCE_FILTERS,
+    bookmarkAnnounceFilterLabel,
+    getBookmarksAnnounceFilter,
+    setBookmarksAnnounceFilter,
+  } from '../constants/bookmarkFilter';
   import BookmarksDesktopHead from '../components/bookmarks/BookmarksDesktopHead.svelte';
   import BookmarksDesktopTools from '../components/bookmarks/BookmarksDesktopTools.svelte';
   import BookmarksExportSheet from '../components/bookmarks/BookmarksExportSheet.svelte';
@@ -30,7 +42,23 @@
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { mapHistoryRawToReleaseCard } from '../utils/historyCard';
-  import { iconHome } from '../components/icons';
+  import {
+    iconArrowLeft,
+    iconArrowRight,
+    iconArrowUpDown,
+    iconDownload,
+    iconFolder,
+    iconHome,
+    iconStar,
+  } from '../components/icons';
+  import {
+    shellIconMore,
+    shellIconSearch,
+    shellIconShuffle,
+    shellIconSliders,
+  } from '../components/shell-icons';
+  import { shortcutLabel } from '../utils/platform';
+  import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { openRandomRelease } from '../stores/random-release';
   import { bookmarksForeign, bookmarksSearchLabel, bookmarksSearchQuery, closeBookmarksSearch } from '../stores/mobile-bookmarks-search';
   import {
@@ -41,7 +69,6 @@
   } from '../prefs';
   import type { CollectionCardData } from '../components/CollectionCard.svelte';
   import {
-    buildViewStateKey,
     getViewState,
     saveViewStateWithScroll,
     restoreScrollTop,
@@ -51,6 +78,8 @@
     flushActiveViewState,
     saveViewStateData,
     beginScrollRestore,
+    isViewStatePersistBlocked,
+    type ViewStateEntry,
   } from '../stores/view-state';
 
   type TabId = BookmarksTabId;
@@ -103,6 +132,7 @@
     announceFilter?: number;
     voteSort?: number;
     votesMode?: VotesMode;
+    searchQuery?: string;
     totalCount: number;
     cachedProfileId: number | null;
     profileLogin: string;
@@ -121,6 +151,7 @@
   };
 
   const SELF_TABS: { id: TabId; label: string; desc: string; type: number | null }[] = [
+    { id: 'favorites',   label: 'Избранное',   desc: 'Релизы в избранном', type: null },
     { id: 'watching',    label: 'Смотрю',      desc: 'Сейчас в просмотре', type: 1 },
     { id: 'planned',     label: 'В планах',    desc: 'Запланированные релизы', type: 2 },
     { id: 'completed',   label: 'Просмотрено', desc: 'Завершённые релизы', type: 3 },
@@ -129,7 +160,6 @@
     { id: 'collections', label: 'Коллекции',   desc: 'Избранные коллекции', type: null },
     { id: 'history',     label: 'История',     desc: 'Недавно просмотренные релизы', type: null },
     { id: 'votes',       label: 'Оценки',      desc: 'Релизы с вашей оценкой', type: null },
-    { id: 'favorites',   label: 'Избранное',   desc: 'Релизы в избранном', type: null },
   ];
 
   const OTHER_TABS = SELF_TABS.filter((t) =>
@@ -141,14 +171,24 @@
   const isListsPage = $derived(listsOnly || isOtherProfile);
   const TABS = $derived(isListsPage ? OTHER_TABS : SELF_TABS);
 
-  const BOOKMARKS_VIEW_KEY = () =>
-    buildViewStateKey(
-      isOtherProfile
-        ? `/bookmarks?user=${listUserId}`
-        : listsOnly
-          ? '/profile/lists'
-          : '/bookmarks',
-    );
+  const BOOKMARKS_VIEW_KEY = (tab: TabId = activeTab) => {
+    const base = isOtherProfile
+      ? `/bookmarks?user=${listUserId}`
+      : listsOnly
+        ? '/profile/lists'
+        : '/bookmarks';
+    return `${base}|btab=${tab}`;
+  };
+
+  function findBestBookmarksCache(): ViewStateEntry<BookmarksViewState> | null {
+    let best: ViewStateEntry<BookmarksViewState> | null = null;
+    for (const tab of TABS) {
+      const entry = getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY(tab.id));
+      if (!entry?.data || !hasBookmarkItems(entry.data) || !snapshotMatchesCurrentSort(entry.data, true)) continue;
+      if (!best || entry.savedAt >= best.savedAt) best = entry;
+    }
+    return best;
+  }
 
   function bookmarksSnapshot(): BookmarksViewState {
     return {
@@ -164,6 +204,7 @@
       announceFilter,
       voteSort,
       votesMode,
+      searchQuery,
       totalCount,
       cachedProfileId,
       profileLogin,
@@ -180,8 +221,9 @@
       || tabId === 'dropped';
   }
 
-  function snapshotMatchesCurrentSort(s: BookmarksViewState): boolean {
+  function snapshotMatchesCurrentSort(s: BookmarksViewState, fromMount = false): boolean {
     if (s.activeTab === 'votes') {
+      if (fromMount) return true;
       return (s.voteSort ?? 1) === voteSort && (s.votesMode ?? 'voted') === votesMode;
     }
     if (!tabUsesSort(s.activeTab)) return true;
@@ -200,6 +242,10 @@
     errorMsg = s.errorMsg;
     selectedSort = tabUsesSort(s.activeTab) ? getBookmarksSort() : s.selectedSort;
     announceFilter = getBookmarksAnnounceFilter();
+    if (typeof s.voteSort === 'number') voteSort = s.voteSort;
+    if (s.votesMode === 'voted' || s.votesMode === 'unvoted') votesMode = s.votesMode;
+    searchQuery = s.searchQuery ?? '';
+    searchInput = s.searchQuery ?? '';
     totalCount = s.totalCount;
     cachedProfileId = s.cachedProfileId;
     profileLogin = s.profileLogin;
@@ -239,9 +285,17 @@
             ? releaseRaw.my_vote
             : undefined;
     const myVote = typeof voteRaw === 'number' && voteRaw > 0 ? voteRaw : undefined;
+    const votedAtRaw =
+      typeof raw.voted_at === 'number'
+        ? raw.voted_at
+        : typeof releaseRaw.voted_at === 'number'
+          ? releaseRaw.voted_at
+          : undefined;
+    const votedAt = typeof votedAtRaw === 'number' && votedAtRaw > 0 ? votedAtRaw : undefined;
     return {
       ...mapReleaseRawToCard(releaseRaw),
       myVote,
+      votedAt,
     };
   }
 
@@ -260,6 +314,9 @@
       raw.release && typeof raw.release === 'object'
         ? (raw.release as Record<string, unknown>)
         : raw;
+    const lastEp = raw.last_view_episode as Record<string, unknown> | undefined;
+    const lastSource = lastEp?.source as Record<string, unknown> | undefined;
+    const lastType = lastSource?.type as { name?: string } | undefined;
     return [
       release.title_ru,
       release.title_original,
@@ -269,6 +326,8 @@
       release.titleEn,
       raw.title,
       raw.name,
+      lastType?.name,
+      lastSource?.name,
     ]
       .filter((v) => typeof v === 'string' && v.trim())
       .join(' ')
@@ -351,6 +410,162 @@
   let searchInput = $state('');
   let searchQuery = $state('');
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  let dockSearchOpen = $state(false);
+  type DockMenuKind = 'sort' | 'filter' | 'more';
+  let dockMenuKind = $state<DockMenuKind | null>(null);
+  let dockMenuAnchor = $state<HTMLElement | null>(null);
+  let dockMenuX = $state(0);
+  let dockMenuY = $state(0);
+  let badgeReadyTab = $state<TabId | null>(null);
+  let badgeRevealTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastBadgeTab: TabId | null = null;
+
+  function scheduleBadgeReveal(tabId: TabId, delayMs = 230) {
+    if (badgeRevealTimer) {
+      clearTimeout(badgeRevealTimer);
+      badgeRevealTimer = null;
+    }
+    badgeReadyTab = null;
+    badgeRevealTimer = setTimeout(() => {
+      badgeRevealTimer = null;
+      if (activeTab === tabId) badgeReadyTab = tabId;
+    }, delayMs);
+  }
+
+  $effect(() => {
+    const current = activeTab;
+    if (current === lastBadgeTab) return;
+    const isInitial = lastBadgeTab === null;
+    lastBadgeTab = current;
+    if (!desktopLayout) return;
+    scheduleBadgeReveal(current, isInitial ? 140 : 240);
+  });
+
+  const SORT_SHORT: Record<number, string> = {
+    1: 'новые',
+    2: 'старые',
+    3: 'новые',
+    4: 'старые',
+    5: 'А–Я',
+    6: 'Я–А',
+    7: 'высокий',
+    8: 'низкий',
+  };
+
+  const dockSortOptions = $derived<readonly BookmarkSortOption[]>(
+    isVotesTab ? VOTE_SORT_OPTIONS : BOOKMARK_SORT_OPTIONS,
+  );
+  const dockSortValue = $derived(isVotesTab ? voteSort : selectedSort);
+  const dockSortLabel = $derived.by(() => {
+    const meta = dockSortOptions.find((o) => o.value === dockSortValue) ?? dockSortOptions[0];
+    return isVotesTab ? meta.desc : `${meta.label} · ${SORT_SHORT[meta.value] ?? ''}`;
+  });
+
+  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (dockMenuKind === 'sort') {
+      const out: UiV2PopupMenuItem[] = [];
+      let prev = '';
+      for (const o of dockSortOptions) {
+        if (o.label !== prev) {
+          out.push({ id: `label:${o.label}`, label: o.label, type: 'label', dividerBefore: out.length > 0 });
+          prev = o.label;
+        }
+        out.push({
+          id: `sort:${o.value}`,
+          label: o.desc,
+          type: 'radio',
+          checked: o.value === dockSortValue,
+          keepOpen: false,
+        });
+      }
+      return out;
+    }
+
+    if (dockMenuKind === 'filter') {
+      return BOOKMARK_ANNOUNCE_FILTERS.map((o) => ({
+        id: `filter:${o.value}`,
+        label: o.label,
+        type: 'radio' as const,
+        checked: o.value === announceFilter,
+        keepOpen: false,
+      }));
+    }
+
+    if (dockMenuKind === 'more') {
+      return [
+        { id: 'export', label: 'Экспорт закладок', icon: iconDownload(18) },
+        { id: 'import', label: 'Импорт из Shikimori', icon: iconFolder(18) },
+        {
+          id: 'default-tab',
+          label: 'Вкладка по умолчанию',
+          icon: iconHome(18),
+          dividerBefore: true,
+          children: SELF_TABS.map((t) => ({
+            id: `default:${t.id}`,
+            label: t.label,
+            type: 'radio' as const,
+            checked: t.id === defaultBookmarksTab,
+            keepOpen: false,
+          })),
+        },
+      ];
+    }
+
+    return [];
+  });
+
+  function openDockMenu(kind: DockMenuKind, e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dockMenuKind === kind) {
+      dockMenuKind = null;
+      return;
+    }
+    const rect = anchorEl.getBoundingClientRect();
+    dockMenuX = (rect.left + rect.right) / 2;
+    dockMenuY = rect.bottom;
+    dockMenuAnchor = anchorEl;
+    dockMenuKind = kind;
+  }
+
+  function handleDockMenuSelect(id: string) {
+    if (id.startsWith('sort:')) {
+      const value = Number(id.slice('sort:'.length));
+      if (isVotesTab) onVoteSortChange(value);
+      else onSortChange(value);
+    } else if (id.startsWith('filter:')) {
+      onFilterChange(Number(id.slice('filter:'.length)));
+    } else if (id === 'export') {
+      exportOpen = true;
+    } else if (id === 'import') {
+      importOpen = true;
+    } else if (id.startsWith('default:')) {
+      onSetDefaultTab(id.slice('default:'.length));
+    }
+    dockMenuKind = null;
+  }
+
+  function onDockSearchInput(value: string) {
+    searchInput = value;
+    clearSearchTimer();
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      applySearchQuery(value, true);
+    }, 320);
+  }
+
+  const searchShortcut = shortcutLabel('Ctrl+F');
+
+  function handleBookmarksKeydown(e: KeyboardEvent) {
+    if (!desktopLayout || e.defaultPrevented) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyF' || e.key.toLowerCase() === 'f')) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[role="dialog"], .settings-modal')) return;
+      e.preventDefault();
+      dockMenuKind = null;
+      dockSearchOpen = true;
+    }
+  }
 
   const tabMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
     if (tabMenuKind === 'context' && tabMenuTabId) {
@@ -655,6 +870,19 @@
     return { content, total: extractTotalCount(data, content.length) };
   }
 
+  function dedupeById<T extends { id?: number }>(list: T[]): T[] {
+    const seen = new Set<number>();
+    const out: T[] = [];
+    for (const entry of list) {
+      if (typeof entry.id === 'number') {
+        if (seen.has(entry.id)) continue;
+        seen.add(entry.id);
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
   async function loadMore() {
     if (!window.anixApi || !hasMore || isLoadingMore) return;
     isLoadingMore = true;
@@ -663,15 +891,22 @@
     try {
       const { content, total, exhaustive } = await fetchPage(nextPage);
       if (gen !== loadGen) return;
+      let addedCount = 0;
       if (isCollectionsTab) {
-        collectionItems = [...collectionItems, ...content.map(mapCollectionCard)];
+        const next = dedupeById([...collectionItems, ...content.map(mapCollectionCard)]);
+        addedCount = next.length - collectionItems.length;
+        collectionItems = next;
       } else if (isHistoryTab) {
-        items = [...items, ...content.map(mapHistoryToReleaseCard)];
+        const next = dedupeById([...items, ...content.map(mapHistoryToReleaseCard)]);
+        addedCount = next.length - items.length;
+        items = next;
       } else {
-        items = [...items, ...content.map(mapReleaseToCardData)];
+        const next = dedupeById([...items, ...content.map(mapReleaseToCardData)]);
+        addedCount = next.length - items.length;
+        items = next;
       }
       if (typeof total === 'number' && total > 0) totalCount = total;
-      hasMore = exhaustive
+      hasMore = exhaustive || addedCount === 0
         ? false
         : isVotesTab
           ? content.length >= 25 && !(total > 0 && (nextPage + 1) * 25 >= total)
@@ -825,16 +1060,15 @@
     const gen = ++loadGen;
     isLoadingMore = false;
 
-    if (tabId !== activeTab && (items.length > 0 || collectionItems.length > 0)) {
-      saveViewStateWithScroll(BOOKMARKS_VIEW_KEY(), bookmarksSnapshot());
+    const prevTab = activeTab;
+    const tabChanged = tabId !== prevTab;
+    if (tabChanged && (items.length > 0 || collectionItems.length > 0)) {
+      saveViewStateWithScroll(BOOKMARKS_VIEW_KEY(prevTab), bookmarksSnapshot());
     }
 
-    const keepErrorOverlay = tabId === activeTab && loadState === 'error';
-    const tabChanged = tabId !== activeTab;
+    const keepErrorOverlay = tabId === prevTab && loadState === 'error';
     if (tabChanged) votesMode = 'voted';
     activeTab = tabId;
-    // Другая вкладка всегда открывается с начала страницы
-    if (tabChanged) resetScrollTop();
     syncTabToUrl(tabId);
 
     // На телефоне запрос остаётся при смене вкладки: ищем в каждой, куда перешли
@@ -842,10 +1076,12 @@
       clearSearchTimer();
       searchInput = '';
       searchQuery = '';
+      dockSearchOpen = false;
     }
 
     const seed = !resetSort && !force && isMobileMode() && !searchQuery ? tabPrefetch.get(tabId) : undefined;
     if (seed && (seed.items.length > 0 || seed.collectionItems.length > 0)) {
+      if (tabChanged) resetScrollTop();
       if (tabUsesSort(tabId)) {
         selectedSort = getBookmarksSort();
         announceFilter = getBookmarksAnnounceFilter();
@@ -862,19 +1098,22 @@
       return;
     }
 
-    if (!resetSort && !force) {
-      const cached = getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY());
+    if (!resetSort && !force && !isViewStatePersistBlocked()) {
+      const cached = getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY(tabId));
       if (
         cached?.data
         && hasBookmarkItems(cached.data)
         && cached.data.activeTab === tabId
-        && snapshotMatchesCurrentSort(cached.data)
+        && !cached.data.searchQuery
+        && snapshotMatchesCurrentSort(cached.data, true)
       ) {
         applyBookmarksSnapshot(cached.data);
-        restoreBookmarksScroll(tabChanged ? 0 : cached.scrollTop);
+        restoreBookmarksScroll(cached.scrollTop);
         return;
       }
     }
+
+    if (tabChanged) resetScrollTop();
 
     if (force) {
       invalidateViewStatePrefix(listsBasePath());
@@ -911,11 +1150,11 @@
       }
 
       if (tabId === 'collections') {
-        collectionItems = content.map(mapCollectionCard);
+        collectionItems = dedupeById(content.map(mapCollectionCard));
       } else if (tabId === 'history') {
-        items = content.map(mapHistoryToReleaseCard);
+        items = dedupeById(content.map(mapHistoryToReleaseCard));
       } else {
-        items = content.map(mapReleaseToCardData);
+        items = dedupeById(content.map(mapReleaseToCardData));
       }
       totalCount = total;
       hasMore = exhaustive
@@ -957,15 +1196,20 @@
 
   /** Есть просмотренные, но не оценённые релизы (баннер «Оценить» во вкладке «Оценки») */
   let hasUnvoted = $state(false);
+  let unvotedCount = $state(0);
+  const inlineVoteIds = new Set<number>();
 
   async function checkUnvoted() {
     const api = window.anixApi?.profile;
     if (isOtherProfile || !api?.getUnvotedReleases) return;
     try {
       const data = await api.getUnvotedReleases(-1) as Record<string, unknown> | null;
-      hasUnvoted = Array.isArray(data?.content) && data.content.length > 0;
+      const list = Array.isArray(data?.content) ? data.content : [];
+      unvotedCount = extractTotalCount(data, list.length);
+      hasUnvoted = list.length > 0 || unvotedCount > 0;
     } catch {
       hasUnvoted = false;
+      unvotedCount = 0;
     }
   }
 
@@ -984,7 +1228,15 @@
     }
 
     if (!detail.kind || detail.kind === 'votes' || detail.kind === 'history') void checkUnvoted();
-    // Оценку из «Оцените релизы» уже убрали из списка сами — без перезагрузки.
+    // Локальное изменение/удаление оценки из карточки уже применено — без перезагрузки списка.
+    if (
+      detail.kind === 'votes'
+      && typeof detail.releaseId === 'number'
+      && inlineVoteIds.has(detail.releaseId)
+    ) {
+      inlineVoteIds.delete(detail.releaseId);
+      return;
+    }
     if (
       detail.kind === 'votes'
       && votesMode === 'unvoted'
@@ -1017,19 +1269,68 @@
     if (!requireAuth() || voteBusyIds.has(id) || !window.anixApi) return;
     voteBusyIds = new Set([...voteBusyIds, id]);
     try {
+      const existing = items.find((i) => i.id === id);
+      if (votesMode === 'voted' && existing?.myVote && window.anixApi.release.deleteVote) {
+        const delRes = (await window.anixApi.release.deleteVote(id)) as { code?: number } | undefined;
+        const delCode = Number(delRes?.code ?? 0);
+        if (delCode !== 0 && handleBanCode(delCode, 'votes')) return;
+      }
       const res = (await window.anixApi.release.vote(id, stars)) as { code?: number } | undefined;
       const code = Number(res?.code ?? 0);
       if (code !== 0 && handleBanCode(code, 'votes')) return;
+
+      inlineVoteIds.add(id);
+      if (votesMode === 'unvoted') {
+        items = items.filter((i) => i.id !== id);
+        totalCount = Math.max(0, totalCount - 1);
+        unvotedCount = Math.max(0, unvotedCount - 1);
+        hasUnvoted = unvotedCount > 0 || items.length > 0;
+        if (!items.length) {
+          if (hasMore) void loadTab('votes', false, true);
+          else loadState = 'empty';
+        }
+      } else {
+        // Фильтр по конкретной оценке (sort 3..7 соответствует 5..1 звёзд)
+        const expectedStar = voteSort >= 3 && voteSort <= 7 ? 8 - voteSort : null;
+        if (expectedStar != null && stars !== expectedStar) {
+          items = items.filter((i) => i.id !== id);
+          totalCount = Math.max(0, totalCount - 1);
+          if (!items.length) loadState = 'empty';
+        } else {
+          const nowSec = Math.floor(Date.now() / 1000);
+          items = items.map((i) => (i.id === id ? { ...i, myVote: stars, votedAt: nowSec } : i));
+        }
+        saveViewStateData(BOOKMARKS_VIEW_KEY(), bookmarksSnapshot());
+      }
+      notifyVotesChanged({ releaseId: id });
+    } catch (err) {
+      handleBanError(err, 'votes');
+      /* оценка не сохранилась — звёзды остаются */
+    } finally {
+      const next = new Set(voteBusyIds);
+      next.delete(id);
+      voteBusyIds = next;
+    }
+  }
+
+  async function onDeleteVote(id: number) {
+    if (!requireAuth() || voteBusyIds.has(id) || !window.anixApi?.release?.deleteVote) return;
+    voteBusyIds = new Set([...voteBusyIds, id]);
+    try {
+      const delRes = (await window.anixApi.release.deleteVote(id)) as { code?: number } | undefined;
+      const delCode = Number(delRes?.code ?? 0);
+      if (delCode !== 0 && handleBanCode(delCode, 'votes')) return;
+      inlineVoteIds.add(id);
       items = items.filter((i) => i.id !== id);
       totalCount = Math.max(0, totalCount - 1);
       if (!items.length) {
         if (hasMore) void loadTab('votes', false, true);
         else loadState = 'empty';
       }
+      saveViewStateData(BOOKMARKS_VIEW_KEY(), bookmarksSnapshot());
       notifyVotesChanged({ releaseId: id });
     } catch (err) {
       handleBanError(err, 'votes');
-      /* оценка не сохранилась — звёзды остаются */
     } finally {
       const next = new Set(voteBusyIds);
       next.delete(id);
@@ -1139,11 +1440,165 @@
     return resolveBookmarksTab(getDefaultBookmarksTab());
   }
 
+  $effect(() => {
+    if (!desktopLayout) return;
+    const tabsList = TABS;
+    const currentTab = activeTab;
+    const count =
+      loadState === 'ready' && totalCount > 0 && badgeReadyTab === currentTab
+        ? totalCount
+        : undefined;
+    const showControls = listControlsShown;
+    const releaseList = isReleaseListTab;
+    const isSelfBookmarks = !isListsPage;
+    const otherProfile = isOtherProfile;
+    const login = profileLogin;
+    const avatar = headerAvatarUrl;
+    const query = searchQuery;
+    const inputVal = searchInput;
+    const placeholder = searchPlaceholder;
+    const searchOpen = dockSearchOpen;
+    const sortLbl = dockSortLabel;
+    const filterVal = announceFilter;
+    const menuKind = dockMenuKind;
+    const randDisabled = randomLoading || totalCount === 0 || loadState !== 'ready';
+    const votesTab = isVotesTab;
+    const curVotesMode = votesMode;
+    const showUnvotedToggle = votesTab && !otherProfile && (hasUnvoted || curVotesMode === 'unvoted');
+    const unvotedCnt = unvotedCount;
+
+    const actions: TitleBarPageDockAction[] = [
+      {
+        id: 'search',
+        label: query ? `Поиск: «${query}» (${searchShortcut})` : `${placeholder} (${searchShortcut})`,
+        icon: shellIconSearch(15),
+        position: 'left',
+        active: !!query,
+        accentDot: !!query,
+        onClick: () => {
+          dockMenuKind = null;
+          dockSearchOpen = true;
+        },
+      },
+    ];
+
+    if (showUnvotedToggle) {
+      actions.push({
+        id: 'unvoted-toggle',
+        label:
+          curVotesMode === 'unvoted'
+            ? 'Вернуться к оценкам'
+            : unvotedCnt > 0
+              ? `Оценить просмотренные (${unvotedCnt})`
+              : 'Оценить просмотренные',
+        icon: iconStar(15, curVotesMode === 'unvoted'),
+        position: 'right',
+        active: curVotesMode === 'unvoted',
+        accentDot: curVotesMode === 'voted' && hasUnvoted,
+        onClick: () => {
+          dockMenuKind = null;
+          setVotesMode(curVotesMode === 'unvoted' ? 'voted' : 'unvoted');
+        },
+      });
+    }
+
+    if (showControls) {
+      actions.push({
+        id: 'sort',
+        label: `Сортировка: ${sortLbl}`,
+        icon: iconArrowUpDown(15),
+        position: 'right',
+        active: menuKind === 'sort',
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'sort',
+        keepInSearch: true,
+        onClick: (e, el) => openDockMenu('sort', e, el),
+      });
+    }
+
+    if (releaseList) {
+      actions.push({
+        id: 'filter',
+        label: `Фильтр: ${bookmarkAnnounceFilterLabel(filterVal)}`,
+        icon: shellIconSliders(16),
+        position: 'right',
+        active: menuKind === 'filter' || filterVal !== 0,
+        accentDot: filterVal !== 0,
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'filter',
+        keepInSearch: true,
+        onClick: (e, el) => openDockMenu('filter', e, el),
+      });
+      actions.push({
+        id: 'random',
+        label: 'Случайный тайтл из списка',
+        icon: shellIconShuffle(16),
+        position: 'right',
+        disabled: randDisabled,
+        onClick: () => void onRandom(),
+      });
+    }
+
+    if (isSelfBookmarks) {
+      actions.push({
+        id: 'more',
+        label: 'Ещё',
+        icon: shellIconMore(16),
+        position: 'right',
+        active: menuKind === 'more',
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'more',
+        onClick: (e, el) => openDockMenu('more', e, el),
+      });
+    }
+
+    titlebarPageDock.set({
+      pageTitle: otherProfile ? (login ? `Списки · ${login}` : 'Списки') : listsOnly ? 'Мои списки' : 'Закладки',
+      profile: otherProfile && login
+        ? {
+            label: login,
+            avatarUrl: avatar || undefined,
+            title: `Открыть профиль ${login}`,
+            onClick: (e) => handleUserProfileClick(profileIdForPanel, e),
+          }
+        : undefined,
+      search: {
+        open: searchOpen,
+        value: inputVal,
+        placeholder,
+        onOpenChange: (open) => {
+          dockSearchOpen = open;
+        },
+        onInput: onDockSearchInput,
+        onClear: clearSearch,
+      },
+      tabs: tabsList.map((t) => ({
+        id: t.id,
+        label: t.label,
+        dividerBefore: isListsPage ? t.id === 'votes' : t.id === 'collections',
+        badge: t.id === currentTab ? count : undefined,
+      })),
+      activeTabId: currentTab,
+      onSelectTab: (id) => {
+        dockMenuKind = null;
+        void loadTab(id as TabId);
+      },
+      onTabContextMenu: isListsPage
+        ? undefined
+        : (id, e) => {
+            const found = tabsList.find((t) => t.id === id);
+            if (found) handleTabContextMenu({ id: found.id, label: found.label }, e);
+          },
+      actions,
+    });
+  });
+
   onMount(() => {
     unregisterScrollKey = registerActiveScrollKey(() => BOOKMARKS_VIEW_KEY());
     window.addEventListener('anix:beforeNavigate', onBeforeNavigate);
     window.addEventListener('anix:bookmarksChanged', onBookmarksChanged);
     window.addEventListener('anix:navigate', onExternalNavigate);
+    window.addEventListener('keydown', handleBookmarksKeydown);
     defaultBookmarksTab = getDefaultBookmarksTab();
 
     void loadProfileHeader();
@@ -1157,35 +1612,51 @@
       || (tabParam && TABS.some((t) => t.id === tabParam))
       || (statusParam && STATUS_TO_TAB[statusParam])
     );
-    const cached = getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY());
+    const targetTab = resolveInitialBookmarksTab();
+    const cached = isViewStatePersistBlocked()
+      ? null
+      : hasExplicitTab
+        ? getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY(targetTab))
+        : (!isListsPage ? findBestBookmarksCache() : null)
+          ?? getViewState<BookmarksViewState>(BOOKMARKS_VIEW_KEY(targetTab));
 
-    if (!hasExplicitTab && !isListsPage && cached?.data && hasBookmarkItems(cached.data) && snapshotMatchesCurrentSort(cached.data)) {
+    if (cached?.data && hasBookmarkItems(cached.data) && snapshotMatchesCurrentSort(cached.data, true)) {
       applyBookmarksSnapshot(cached.data);
+      syncTabToUrl(cached.data.activeTab);
       restoreBookmarksScroll(cached.scrollTop);
       window.addEventListener('anix:cardLayoutChanged', onLayoutChanged);
       return;
     }
 
     requestAnimationFrame(attachScroll);
-    void loadTab(resolveInitialBookmarksTab());
+    void loadTab(targetTab);
     window.addEventListener('anix:cardLayoutChanged', onLayoutChanged);
   });
 
   onDestroy(() => {
+    if (desktopLayout) titlebarPageDock.set(null);
     closeBookmarksSearch();
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
     window.removeEventListener('anix:bookmarksChanged', onBookmarksChanged);
     window.removeEventListener('anix:navigate', onExternalNavigate);
+    window.removeEventListener('keydown', handleBookmarksKeydown);
     unregisterScrollKey?.();
     unregisterScrollKey = null;
-    saveViewStateData(BOOKMARKS_VIEW_KEY(), bookmarksSnapshot());
+    if (items.length > 0 || collectionItems.length > 0) {
+      saveViewStateData(BOOKMARKS_VIEW_KEY(activeTab), bookmarksSnapshot());
+    }
     detachScroll();
     window.removeEventListener('anix:cardLayoutChanged', onLayoutChanged);
     clearSearchTimer();
+    if (badgeRevealTimer) {
+      clearTimeout(badgeRevealTimer);
+      badgeRevealTimer = null;
+    }
   });
 </script>
 
 <div class="view view-bookmarks" bind:this={wrapEl}>
+  {#if !desktopLayout}
     <BookmarksDesktopHead
       title={isOtherProfile ? 'Списки' : listsOnly ? 'Мои списки' : 'Закладки'}
       login={profileLogin}
@@ -1200,16 +1671,16 @@
       onImport={() => (importOpen = true)}
     />
 
-  <Tabs
-    tabs={TABS.map((t) => ({
-      id: t.id,
-      label: t.label,
-      dividerBefore: isListsPage ? t.id === 'votes' : t.id === 'collections',
-    }))}
-    activeId={activeTab} swipe={tabSwipe}
-    onChange={(tabId) => loadTab(tabId as TabId)}
-    onTabContextMenu={isListsPage ? undefined : handleTabContextMenu}
-  />
+    <Tabs
+      tabs={TABS.map((t) => ({
+        id: t.id,
+        label: t.label,
+        dividerBefore: isListsPage ? t.id === 'votes' : t.id === 'collections',
+      }))}
+      activeId={activeTab} swipe={tabSwipe}
+      onChange={(tabId) => loadTab(tabId as TabId)}
+      onTabContextMenu={isListsPage ? undefined : handleTabContextMenu}
+    />
 
     <BookmarksDesktopTools
       hideSearch={!desktopLayout}
@@ -1229,26 +1700,63 @@
       {onFilterChange}
       {onRandom}
     />
+  {/if}
 
   <div class="bookmarks__content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
     <!-- Подсказка про оценки — часть вкладки: меняется вместе со списком и не сдвигает его скачком -->
     {#if isVotesTab && !isOtherProfile}
       {#if votesMode === 'unvoted'}
-        <UiV2Card class="bookmarks__unvoted" label="Оцените релизы">
-          <p class="bookmarks__unvoted-text">Оцените просмотренные релизы — оценка сохраняется сразу</p>
-          <UiV2Button label="К оценкам" onclick={() => setVotesMode('voted')} />
-        </UiV2Card>
+        <div class="bookmarks__votes-banner bookmarks__votes-banner--unvoted" role="region" aria-label="Оцените релизы">
+          <div class="bookmarks__votes-banner-lead">
+            <span class="bookmarks__votes-banner-icon" aria-hidden="true">{@html iconStar(16, true)}</span>
+            <div class="bookmarks__votes-banner-copy">
+              <div class="bookmarks__votes-banner-title">
+                <span>Оцените просмотренные релизы</span>
+                {#if totalCount > 0}
+                  <span class="bookmarks__votes-banner-count">{totalCount}</span>
+                {/if}
+              </div>
+              <p class="bookmarks__votes-banner-sub">Нажмите на звёзды на карточке — оценка сохранится сразу</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="bookmarks__votes-banner-btn"
+            onclick={() => setVotesMode('voted')}
+          >
+            <span class="bookmarks__votes-banner-btn-ico" aria-hidden="true">{@html iconArrowLeft(14)}</span>
+            <span>К оценкам</span>
+          </button>
+        </div>
       {:else if hasUnvoted && !searchQuery}
-        <UiV2Card class="bookmarks__unvoted" label="Неоценённые релизы">
-          <p class="bookmarks__unvoted-text">У вас есть просмотренные, но ещё не оценённые релизы</p>
-          <UiV2Button label="Оценить" variant="light" onclick={() => setVotesMode('unvoted')} />
-        </UiV2Card>
+        <div class="bookmarks__votes-banner" role="region" aria-label="Неоценённые релизы">
+          <div class="bookmarks__votes-banner-lead">
+            <span class="bookmarks__votes-banner-icon" aria-hidden="true">{@html iconStar(16, true)}</span>
+            <div class="bookmarks__votes-banner-copy">
+              <div class="bookmarks__votes-banner-title">
+                <span>Есть неоценённые релизы</span>
+                {#if unvotedCount > 0}
+                  <span class="bookmarks__votes-banner-count">{unvotedCount}</span>
+                {/if}
+              </div>
+              <p class="bookmarks__votes-banner-sub">Просмотренные тайтлы, которым ещё не поставлена оценка</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="bookmarks__votes-banner-btn bookmarks__votes-banner-btn--accent"
+            onclick={() => setVotesMode('unvoted')}
+          >
+            <span>Оценить</span>
+            <span class="bookmarks__votes-banner-btn-ico" aria-hidden="true">{@html iconArrowRight(14)}</span>
+          </button>
+        </div>
       {/if}
     {/if}
     <div class="bookmarks__grid">
       {#if loadState === 'loading'}
         {#if isCollectionsTab}
-          <div class="bookmarks__collections">
+          <div class="bookmarks__collections" use:segmentedGrid={{ active: true, centerFew: false }}>
             <UiV2CollectionCardSkeleton count={6} />
           </div>
         {:else}
@@ -1257,19 +1765,26 @@
       {:else if loadState === 'error'}
         <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadTab(activeTab)} />
       {:else if loadState === 'empty'}
-        <p class="bookmarks__empty">
-          {searchQuery
-            ? 'Ничего не найдено.'
-            : isReleaseListTab && announceFilter !== 0
-              ? 'Под выбранный фильтр ничего не подходит.'
-              : isVotesTab
-                ? (votesMode === 'unvoted' ? 'Все релизы оценены.' : 'Оценённых релизов нет.')
-                : 'Здесь пока ничего нет.'}
-        </p>
+        <div class="bookmarks__empty-wrap">
+          <p class="bookmarks__empty">
+            {searchQuery
+              ? 'Ничего не найдено.'
+              : isReleaseListTab && announceFilter !== 0
+                ? 'Под выбранный фильтр ничего не подходит.'
+                : isVotesTab
+                  ? (votesMode === 'unvoted' ? 'Все релизы оценены.' : 'Оценённых релизов нет.')
+                  : 'Здесь пока ничего нет.'}
+          </p>
+          {#if searchQuery}
+            <UiV2Button label="Сбросить поиск" variant="light" size="sm" onclick={clearSearch} />
+          {:else if isReleaseListTab && announceFilter !== 0}
+            <UiV2Button label="Сбросить фильтр" variant="light" size="sm" onclick={() => onFilterChange(0)} />
+          {/if}
+        </div>
       {:else if isHistoryTab}
         <ReleaseCardsGrid items={items} variant="history" onDeleteFromHistory={onDeleteFromHistory} />
       {:else if isCollectionsTab}
-        <div class="bookmarks__collections">
+        <div class="bookmarks__collections" use:segmentedGrid>
           {#each collectionItems as c (c.id)}
             <CollectionCard data={c} />
           {/each}
@@ -1277,17 +1792,16 @@
       {:else}
         <ReleaseCardsGrid
           {items}
-          onVote={isVotesTab && votesMode === 'unvoted' ? onVote : undefined}
+          onVote={isVotesTab && !isOtherProfile ? onVote : undefined}
+          onDeleteVote={isVotesTab && !isOtherProfile && votesMode === 'voted' ? onDeleteVote : undefined}
           {voteBusyIds}
         />
       {/if}
     </div>
-    {#if showEnd}
-      <div class="bookmarks__more">это всё :)</div>
-    {:else if isLoadingMore}
+    {#if isLoadingMore}
       {#if isCollectionsTab}
-        <div class="bookmarks__collections">
-          <UiV2CollectionCardSkeleton count={2} />
+        <div class="bookmarks__collections" use:segmentedGrid={{ active: true, centerFew: false }}>
+          <UiV2CollectionCardSkeleton count={3} />
         </div>
       {:else}
         <ReleaseCardsGridSkeleton count={4} />
@@ -1330,6 +1844,18 @@
   onClose={closeTabMenu}
   onSelect={handleTabMenuSelect}
   onCheckedChange={handleTabMenuCheckedChange}
+/>
+
+<UiV2PopupMenu
+  open={dockMenuKind !== null}
+  x={dockMenuX}
+  y={dockMenuY}
+  placement="anchor"
+  dropdown
+  anchor={dockMenuAnchor}
+  items={dockMenuItems}
+  onClose={() => { dockMenuKind = null; }}
+  onSelect={handleDockMenuSelect}
 />
 
 {#if exportOpen}

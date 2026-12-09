@@ -84,14 +84,20 @@ export function bindSearchHotkeys(): void {
   hotkeysBound = true;
 
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
       e.preventDefault();
       openSearch();
       return;
     }
 
     // Ctrl+/ занят списком страниц (App.svelte)
-    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
+    if (
+      ((e.code === 'Slash' && !e.shiftKey) || e.key === '/')
+      && !e.ctrlKey
+      && !e.metaKey
+      && !e.altKey
+      && !isInputFocused()
+    ) {
       e.preventDefault();
       openSearch();
     }

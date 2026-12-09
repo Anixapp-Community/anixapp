@@ -14,6 +14,7 @@
   import type { CommentData } from '../types/comment';
   import { navigate } from '../stores/navigation';
   import type { ReleaseCardData } from '../types/release';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import { iconMoreHorizontal } from '../components/icons';
 
   const SAMPLE_CARD: ReleaseCardData = {
@@ -359,7 +360,7 @@
   <section class="uikit-section">
     <h2 class="uikit-section__title">Карточка мини (сетка, V2)</h2>
     <p class="uikit-section__desc">Вертикальная компактная карточка для режима сетки</p>
-    <div class="release-cards-grid">
+    <div class="release-cards-grid" use:segmentedGrid>
       {#each MINI_SAMPLES as item (item.id)}
         <ReleaseCardUiV2 data={item} variant="vertical" />
       {/each}

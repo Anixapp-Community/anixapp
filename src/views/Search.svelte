@@ -6,6 +6,7 @@
   import UiV2FeedPersonTile from '../components/uikit-v2/UiV2FeedPersonTile.svelte';
   import UiV2AnimeCardSkeleton from '../components/uikit-v2/UiV2AnimeCardSkeleton.svelte';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
@@ -527,7 +528,7 @@
 
     {#if loadState === 'loading'}
       {#if activeTab === 'collections'}
-        <div class="collections-feed" aria-busy="true">
+        <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
           <UiV2CollectionCardSkeleton count={6} />
         </div>
       {:else if activeTab === 'profiles'}
@@ -557,7 +558,7 @@
         <ReleaseCardsGrid items={releases} />
       {/if}
     {:else if activeTab === 'collections'}
-      <div class="collections-feed">
+      <div class="collections-feed" use:segmentedGrid>
         {#each collections as item (item.id)}
           <CollectionCard data={item} />
         {/each}

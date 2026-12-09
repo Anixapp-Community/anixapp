@@ -3,6 +3,26 @@ import { writable } from 'svelte/store';
 export interface TitleBarPageDockTab {
   id: string;
   label: string;
+  /** Компактный счётчик справа от подписи (например, число тайтлов во вкладке). */
+  badge?: string | number;
+  /** Визуальный разделитель перед вкладкой (разделяет группы вкладок). */
+  dividerBefore?: boolean;
+}
+
+export interface TitleBarPageDockProfile {
+  label: string;
+  avatarUrl?: string;
+  title?: string;
+  onClick: (event: MouseEvent) => void;
+}
+
+export interface TitleBarPageDockSearch {
+  open: boolean;
+  value: string;
+  placeholder: string;
+  onOpenChange: (open: boolean) => void;
+  onInput: (value: string) => void;
+  onClear: () => void;
 }
 
 export interface TitleBarPageDockAction {
@@ -11,7 +31,13 @@ export interface TitleBarPageDockAction {
   icon: string;
   position?: 'left' | 'right';
   active?: boolean;
+  /** Компактная акцентная точка-индикатор (например, при активном фильтре или скрытом поиске). */
+  accentDot?: boolean;
   disabled?: boolean;
+  ariaHaspopup?: 'menu';
+  ariaExpanded?: boolean;
+  /** Оставлять кнопку доступной справа при открытом встроенном поиске островка. */
+  keepInSearch?: boolean;
   onClick: (event: MouseEvent, anchorEl: HTMLButtonElement) => void;
 }
 
@@ -22,6 +48,10 @@ export interface TitleBarPageDock {
   subtitle?: string;
   /** Компактный индикатор загрузки в динамическом островке (например, «Загрузка тайтла»). */
   loading?: boolean;
+  /** Компактный профиль-переключатель слева (например, для чужих закладок). */
+  profile?: TitleBarPageDockProfile;
+  /** Встроенный поиск по текущей странице прямо в островке. */
+  search?: TitleBarPageDockSearch;
   /** Вкладки текущей страницы — рендерятся кликабельной полосой прямо в верхней капсуле. */
   tabs?: TitleBarPageDockTab[];
   activeTabId?: string;

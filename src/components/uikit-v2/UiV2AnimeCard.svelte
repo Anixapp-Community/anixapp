@@ -1,10 +1,17 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import {
     iconCalendar,
     iconChevronRight,
+    iconClock,
     iconFlag,
     iconMoreHorizontal,
+    iconPencil,
+    iconPlay,
     iconStar,
+    iconTags,
+    iconTrash2,
+    iconX,
   } from '../icons';
   import UiV2RoundButton from './UiV2RoundButton.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './UiV2PopupMenu.svelte';
@@ -17,7 +24,7 @@
     type ReleaseMenuListStatus,
   } from '../../utils/release-menu-v2';
   import { parseAltTitles } from '../../utils/titleInfo';
-  import { formatHistoryViewTime } from '../../utils/historyFormat';
+  import { formatHistoryViewTime, formatHistoryViewTimeShort } from '../../utils/historyFormat';
   import { isReleaseAnnounce } from '../../utils/release-card';
   import { toPosterDisplayUrl, type PosterThumbPreset } from '../../utils/posterUrl';
   import { isTvMode } from '../../platform/tv';
@@ -81,8 +88,12 @@
     listStatus?: UiV2AnimeCardListStatus | null;
     /** Личная оценка 1–5 — для вкладки «Оценки» */
     myVote?: number | null;
-    /** Выбор оценки звёздами прямо в карточке («Оцените релизы») */
+    /** Дата оценки (unix sec, voted_at из API) */
+    votedAt?: number | null;
+    /** Выбор или изменение оценки звёздами прямо в карточке */
     onVote?: (stars: number) => void;
+    /** Удаление личной оценки прямо в карточке */
+    onDeleteVote?: () => void;
     voteBusy?: boolean;
     /** Последний просмотр — для вкладки «История» */
     historyView?: {
@@ -90,6 +101,8 @@
       dubberLabel?: string | null;
       viewedAt?: number | null;
     } | null;
+    /** Быстрое удаление записи из истории */
+    onDeleteHistory?: () => void;
     moreLabel?: string;
     /** Показывать ⋯ / ПКМ. По умолчанию да. */
     showMenu?: boolean;
@@ -141,9 +154,12 @@
     isFavorite = false,
     listStatus = null,
     myVote = null,
+    votedAt = null,
     onVote,
+    onDeleteVote,
     voteBusy = false,
     historyView = null,
+    onDeleteHistory,
     moreLabel = 'Ещё',
     showMenu = true,
     menuItems,
@@ -168,6 +184,39 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let localFavorite = $state(false);
   let localListStatus = $state<UiV2AnimeCardListStatus | null>(null);
+
+  let moreGenresOpen = $state(false);
+  let moreGenresTriggerEl = $state<HTMLElement | null>(null);
+  let moreGenresX = $state(0);
+  let moreGenresY = $state(0);
+
+  function toggleMoreGenres(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (moreGenresOpen) {
+      moreGenresOpen = false;
+      return;
+    }
+    const el = (e.currentTarget as HTMLElement) ?? moreGenresTriggerEl;
+    if (el) {
+      moreGenresTriggerEl = el;
+      const r = el.getBoundingClientRect();
+      moreGenresX = r.left + r.width / 2;
+      moreGenresY = r.bottom;
+    }
+    moreGenresOpen = true;
+  }
+
+  function handleHiddenGenreSelect(genre: string) {
+    moreGenresOpen = false;
+    const synthetic = new MouseEvent('click');
+    onGenreClick?.(genre, synthetic);
+    onMetaClick?.('genre', genre, synthetic);
+  }
+
+  onDestroy(() => {
+    if (copyTimer) clearTimeout(copyTimer);
+  });
 
   $effect(() => {
     localFavorite = !!isFavorite;
@@ -293,24 +342,46 @@
     posterUrl ? toPosterDisplayUrl(posterUrl, posterThumb) : null,
   );
   const deferPoster = isTvMode();
+  const useDesktopVertical = $derived(!isMobileMode() && !isTvMode());
   const myVoteValue = $derived(
     typeof myVote === 'number' && myVote > 0 ? Math.min(5, Math.round(myVote)) : null,
   );
 
+  const historyEpisode = $derived(historyView?.episodeLabel?.trim() || null);
+  const historyDubber = $derived(historyView?.dubberLabel?.trim() || null);
+  const historyTimeFull = $derived(
+    typeof historyView?.viewedAt === 'number' && historyView.viewedAt > 0
+      ? formatHistoryViewTime(historyView.viewedAt)
+      : null,
+  );
+  const historyTimeShort = $derived(
+    typeof historyView?.viewedAt === 'number' && historyView.viewedAt > 0
+      ? formatHistoryViewTimeShort(historyView.viewedAt)
+      : null,
+  );
   const historyMetaParts = $derived.by((): string[] => {
     if (!historyView) return [];
     const parts: string[] = [];
-    if (historyView.episodeLabel?.trim()) parts.push(historyView.episodeLabel.trim());
-    if (historyView.dubberLabel?.trim()) parts.push(historyView.dubberLabel.trim());
-    if (typeof historyView.viewedAt === 'number' && historyView.viewedAt > 0) {
-      parts.push(formatHistoryViewTime(historyView.viewedAt));
-    }
+    if (historyEpisode) parts.push(historyEpisode);
+    if (historyDubber) parts.push(historyDubber);
+    if (historyTimeFull) parts.push(historyTimeFull);
     return parts;
   });
+  const hasHistoryView = $derived(historyMetaParts.length > 0);
 
   const verticalMetaLeft = $derived.by((): string[] => {
     if (historyMetaParts.length) return historyMetaParts;
     return [ep, year != null && year !== '' ? String(year) : null].filter(Boolean) as string[];
+  });
+
+  const desktopVerticalMeta = $derived.by((): string[] => {
+    if (hasHistoryView) {
+      if (historyDubber) return [historyDubber];
+      const primary = ep || category?.trim() || null;
+      return [primary, year != null && year !== '' ? String(year) : null].filter(Boolean) as string[];
+    }
+    const primary = ep || category?.trim() || null;
+    return [primary, year != null && year !== '' ? String(year) : null].filter(Boolean) as string[];
   });
 
   const horizontalMeta = $derived.by((): string => {
@@ -404,23 +475,106 @@
 
   const MAX_WIDE_GENRES = 6;
   const MAX_COMPACT_GENRES = 4;
-  const visibleGenres = $derived(
-    genres.slice(0, compact ? MAX_COMPACT_GENRES : MAX_WIDE_GENRES),
+  const isUnvotedPicker = $derived(!!onVote && myVoteValue == null);
+  const canEditVote = $derived(!!onVote && myVoteValue != null);
+  const maxGenres = $derived(
+    compact || (isUnvotedPicker && !isMobileMode()) ? MAX_COMPACT_GENRES : MAX_WIDE_GENRES,
   );
-  const hiddenGenres = $derived(
-    genres.slice(compact ? MAX_COMPACT_GENRES : MAX_WIDE_GENRES),
+  const visibleGenres = $derived(genres.slice(0, maxGenres));
+  const hiddenGenres = $derived(genres.slice(maxGenres));
+  const hiddenGenreMenuItems = $derived(
+    hiddenGenres.map(
+      (genre): UiV2PopupMenuItem => ({
+        id: genre,
+        label: genre,
+        icon: iconTags(16),
+        disabled: !canLinkGenre,
+      }),
+    ),
   );
 
   const favoritesLabel = $derived(
     favoritesCount != null && favoritesCount > 0 ? formatCount(favoritesCount) : null,
   );
 
+  const RU_MONTHS_SHORT = [
+    'янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.',
+    'июл.', 'авг.', 'сен.', 'окт.', 'нояб.', 'дек.',
+  ];
+
+  function formatVotedAt(ts: number | null | undefined, includeTime = true): string | null {
+    if (typeof ts !== 'number' || ts <= 0) return null;
+    const ms = ts > 1e12 ? ts : ts * 1000;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return null;
+    const now = new Date();
+    const day = d.getDate();
+    const mon = RU_MONTHS_SHORT[d.getMonth()] ?? '';
+    if (!includeTime) {
+      return d.getFullYear() === now.getFullYear()
+        ? `${day} ${mon}`
+        : `${day} ${mon} ${String(d.getFullYear()).slice(-2)}`;
+    }
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    if (d.getFullYear() === now.getFullYear()) {
+      return `${day} ${mon} в ${hh}:${mm}`;
+    }
+    return `${day} ${mon} ${d.getFullYear()} в ${hh}:${mm}`;
+  }
+
+  const votedAtFull = $derived(formatVotedAt(votedAt, true));
+  const votedAtShort = $derived(formatVotedAt(votedAt, false));
+
   let voteHover = $state(0);
+  let editingVote = $state(false);
+
+  $effect(() => {
+    void myVoteValue;
+    if (!voteBusy) {
+      editingVote = false;
+      voteHover = 0;
+    }
+  });
+
+  function startEditVote(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canEditVote || voteBusy) return;
+    voteHover = 0;
+    editingVote = true;
+  }
+
+  function cancelEditVote(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    editingVote = false;
+    voteHover = 0;
+  }
 
   function pickVote(stars: number, e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    if (!voteBusy) onVote?.(stars);
+    if (voteBusy) return;
+    if (editingVote && myVoteValue === stars) {
+      editingVote = false;
+      voteHover = 0;
+      return;
+    }
+    onVote?.(stars);
+  }
+
+  function removeVote(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (voteBusy) return;
+    onDeleteVote?.();
+  }
+
+  function removeHistory(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    onDeleteHistory?.();
   }
 
   function onCardKeydown(e: KeyboardEvent) {
@@ -639,10 +793,232 @@
     </div>
     <div class="uiv2-anime-card__body">
       <h3 class="uiv2-anime-card__title">{title}</h3>
-      {#if isAnnounce}
+      {#if useDesktopVertical}
+        <div class="uiv2-anime-card__v-bottom">
+          {#if isAnnounce}
+            <p class="uiv2-anime-card__meta uiv2-anime-card__v-facts">
+              <span class="uiv2-anime-card__meta-left">
+                <span class="uiv2-anime-card__meta-text">{seasonLabel ? seasonLabel : 'Скоро'}</span>
+              </span>
+            </p>
+          {:else if desktopVerticalMeta.length || ((hasHistoryView || myVoteValue != null || isUnvotedPicker) && rate)}
+            <p class="uiv2-anime-card__meta uiv2-anime-card__v-facts">
+              <span class="uiv2-anime-card__meta-left">
+                {#each desktopVerticalMeta as part, i (part)}
+                  {#if i > 0}<span class="uiv2-anime-card__v-sep" aria-hidden="true">·</span>{/if}
+                  <span class="uiv2-anime-card__meta-text">{part}</span>
+                {/each}
+                {#if (hasHistoryView || myVoteValue != null || isUnvotedPicker) && rate}
+                  {#if desktopVerticalMeta.length}
+                    <span class="uiv2-anime-card__v-sep" aria-hidden="true">·</span>
+                  {/if}
+                  <span class="uiv2-anime-card__v-site-rate" title="Рейтинг на сайте">
+                    <span class="uiv2-anime-card__rating-star" aria-hidden="true">{@html iconStar(10)}</span>
+                    <span>{rate}</span>
+                  </span>
+                {/if}
+              </span>
+            </p>
+          {/if}
+
+          {#if hasHistoryView}
+            <div class="uiv2-anime-card__v-footer">
+              {#if historyEpisode}
+                <span
+                  class="uiv2-anime-card__v-pill uiv2-anime-card__v-pill--history"
+                  title={historyDubber ? `${historyEpisode} · ${historyDubber}` : historyEpisode}
+                >
+                  <span class="uiv2-anime-card__v-history-ico" aria-hidden="true">{@html iconPlay(9)}</span>
+                  <span class="uiv2-anime-card__v-pill-text">{historyEpisode}</span>
+                </span>
+              {/if}
+              {#if historyTimeShort}
+                <span class="uiv2-anime-card__v-vote-date" title={historyTimeFull ?? undefined}>
+                  {historyTimeShort}
+                </span>
+              {:else if favoritesLabel}
+                <span
+                  class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--v"
+                  class:uiv2-anime-card__fav-stat--active={localFavorite}
+                  title="В избранном"
+                >
+                  <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(12, localFavorite)}</span>
+                  <span>{favoritesLabel}</span>
+                </span>
+              {/if}
+            </div>
+          {:else if isUnvotedPicker}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="uiv2-anime-card__v-rate-tray"
+              class:uiv2-anime-card__rate--busy={voteBusy}
+              role="group"
+              aria-label="Оценить релиз"
+              onmouseleave={() => (voteHover = 0)}
+              onclick={(e) => e.stopPropagation()}
+              onkeydown={(e) => e.stopPropagation()}
+            >
+              {#each [1, 2, 3, 4, 5] as n (n)}
+                <button
+                  type="button"
+                  class="uiv2-anime-card__v-rate-star"
+                  class:uiv2-anime-card__v-rate-star--on={n <= voteHover}
+                  aria-label="Оценка {n} из 5"
+                  disabled={voteBusy}
+                  onmouseenter={() => (voteHover = n)}
+                  onfocus={() => (voteHover = n)}
+                  onblur={() => (voteHover = 0)}
+                  onclick={(e) => pickVote(n, e)}
+                >{@html iconStar(15, n <= voteHover)}</button>
+              {/each}
+            </div>
+          {:else if isAnnounce || myVoteValue != null || (showSiteRating && rate) || favoritesLabel || localFavorite}
+            <div class="uiv2-anime-card__v-footer">
+              {#if isAnnounce}
+                <span class="uiv2-anime-card__v-pill uiv2-anime-card__v-pill--announce">Анонс</span>
+              {:else if myVoteValue != null}
+                {#if editingVote}
+                  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                  <div
+                    class="uiv2-anime-card__v-vote-edit"
+                    class:uiv2-anime-card__rate--busy={voteBusy}
+                    role="group"
+                    aria-label="Изменить оценку"
+                    onmouseleave={() => (voteHover = 0)}
+                    onclick={(e) => e.stopPropagation()}
+                    onkeydown={(e) => e.stopPropagation()}
+                  >
+                    <div class="uiv2-anime-card__v-vote-edit-stars">
+                      {#each [1, 2, 3, 4, 5] as n (n)}
+                        {@const filled = voteHover > 0 ? n <= voteHover : n <= myVoteValue}
+                        <button
+                          type="button"
+                          class="uiv2-anime-card__v-edit-star"
+                          class:uiv2-anime-card__v-edit-star--on={filled}
+                          aria-label="Поставить {n} из 5"
+                          disabled={voteBusy}
+                          onmouseenter={() => (voteHover = n)}
+                          onfocus={() => (voteHover = n)}
+                          onblur={() => (voteHover = 0)}
+                          onclick={(e) => pickVote(n, e)}
+                        >{@html iconStar(12, filled)}</button>
+                      {/each}
+                    </div>
+                    <div class="uiv2-anime-card__v-vote-edit-actions">
+                      {#if onDeleteVote}
+                        <button
+                          type="button"
+                          class="uiv2-anime-card__vote-icon-btn uiv2-anime-card__vote-icon-btn--danger"
+                          title="Удалить оценку"
+                          aria-label="Удалить оценку"
+                          disabled={voteBusy}
+                          onclick={removeVote}
+                        >{@html iconTrash2(11)}</button>
+                      {/if}
+                      <button
+                        type="button"
+                        class="uiv2-anime-card__vote-icon-btn"
+                        title="Отмена"
+                        aria-label="Отменить изменение оценки"
+                        disabled={voteBusy}
+                        onclick={cancelEditVote}
+                      >{@html iconX(11)}</button>
+                    </div>
+                  </div>
+                {:else}
+                  {#if canEditVote}
+                    <button
+                      type="button"
+                      class="uiv2-anime-card__v-pill uiv2-anime-card__v-pill--vote uiv2-anime-card__v-pill--editable"
+                      title="Изменить оценку"
+                      aria-label="Оценка {myVoteValue} из 5 — изменить"
+                      onclick={startEditVote}
+                    >
+                      <span class="uiv2-anime-card__my-vote-stars">
+                        {#each [1, 2, 3, 4, 5] as n (n)}
+                          <span
+                            class="uiv2-anime-card__my-vote-star"
+                            class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                            aria-hidden="true"
+                          >{@html iconStar(11)}</span>
+                        {/each}
+                      </span>
+                      <span class="uiv2-anime-card__v-edit-ico" aria-hidden="true">{@html iconPencil(10)}</span>
+                    </button>
+                  {:else}
+                    <span
+                      class="uiv2-anime-card__v-pill uiv2-anime-card__v-pill--vote"
+                      title="Оценка {myVoteValue} из 5"
+                      aria-label="Оценка {myVoteValue} из 5"
+                    >
+                      <span class="uiv2-anime-card__my-vote-stars">
+                        {#each [1, 2, 3, 4, 5] as n (n)}
+                          <span
+                            class="uiv2-anime-card__my-vote-star"
+                            class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                            aria-hidden="true"
+                          >{@html iconStar(11)}</span>
+                        {/each}
+                      </span>
+                    </span>
+                  {/if}
+                  {#if votedAtShort}
+                    <span class="uiv2-anime-card__v-vote-date" title={votedAtFull ?? undefined}>
+                      {votedAtShort}
+                    </span>
+                  {:else if favoritesLabel}
+                    <span
+                      class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--v"
+                      class:uiv2-anime-card__fav-stat--active={localFavorite}
+                      title="В избранном"
+                    >
+                      <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(12, localFavorite)}</span>
+                      <span>{favoritesLabel}</span>
+                    </span>
+                  {:else if localFavorite}
+                    <span
+                      class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--v uiv2-anime-card__fav-stat--active"
+                      aria-label="В избранном"
+                    >
+                      <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(12, true)}</span>
+                    </span>
+                  {/if}
+                {/if}
+              {:else if showSiteRating && rate}
+                <span class="uiv2-anime-card__v-pill uiv2-anime-card__v-pill--rating">
+                  <span class="uiv2-anime-card__rating-star" aria-hidden="true">{@html iconStar(11)}</span>
+                  <span class="uiv2-anime-card__v-rating-val">{rate}</span>
+                </span>
+              {/if}
+
+              {#if myVoteValue == null}
+                {#if favoritesLabel}
+                  <span
+                    class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--v"
+                    class:uiv2-anime-card__fav-stat--active={localFavorite}
+                    title="В избранном"
+                  >
+                    <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(12, localFavorite)}</span>
+                    <span>{favoritesLabel}</span>
+                  </span>
+                {:else if localFavorite}
+                  <span
+                    class="uiv2-anime-card__fav-stat uiv2-anime-card__fav-stat--v uiv2-anime-card__fav-stat--active"
+                    aria-label="В избранном"
+                  >
+                    <span class="uiv2-anime-card__fav-stat-icon" aria-hidden="true">{@html iconFlag(12, true)}</span>
+                  </span>
+                {/if}
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {:else if isAnnounce}
         <p class="uiv2-anime-card__meta">
           <span class="uiv2-anime-card__meta-left">
-            <span class="uiv2-anime-card__meta-text">Анонс{seasonLabel ? ` ${seasonLabel}` : ''}</span>
+            <span class="uiv2-anime-card__meta-text">
+              Анонс{seasonLabel ? ` ${seasonLabel}` : ''}
+            </span>
           </span>
           {#if localFavorite}
             <span class="uiv2-anime-card__favorite" aria-label="В избранном">{@html iconFlag(12, true)}</span>
@@ -681,7 +1057,7 @@
           {/if}
         </p>
       {/if}
-      {#if onVote}{@render votePicker()}{/if}
+      {#if !useDesktopVertical && isUnvotedPicker}{@render votePicker()}{/if}
     </div>
   </div>
 {:else}
@@ -729,8 +1105,36 @@
           {/if}
         </div>
         {#if !isMobileMode()}
-          <div class="uiv2-anime-card__head-right">
-            {#if isAnnounce}
+          <div
+            class="uiv2-anime-card__head-right"
+            class:uiv2-anime-card__head-right--dual-actions={hasHistoryView && !!onDeleteHistory && hasMenu}
+          >
+            {#if hasHistoryView}
+              <div class="uiv2-anime-card__history-col">
+                {#if historyEpisode || historyDubber}
+                  <span class="uiv2-anime-card__history-pill">
+                    {#if historyEpisode}
+                      <span class="uiv2-anime-card__history-ep">
+                        <span class="uiv2-anime-card__history-ep-ico" aria-hidden="true">{@html iconPlay(10)}</span>
+                        <span>{historyEpisode}</span>
+                      </span>
+                    {/if}
+                    {#if historyDubber}
+                      <span
+                        class="uiv2-anime-card__history-dub"
+                        class:uiv2-anime-card__history-dub--sep={!!historyEpisode}
+                      >{historyDubber}</span>
+                    {/if}
+                  </span>
+                {/if}
+                {#if historyTimeFull}
+                  <span class="uiv2-anime-card__history-time">
+                    <span class="uiv2-anime-card__history-time-ico" aria-hidden="true">{@html iconClock(11)}</span>
+                    <span>{historyTimeFull}</span>
+                  </span>
+                {/if}
+              </div>
+            {:else if isAnnounce}
               <span class="uiv2-anime-card__season-chip">
                 <span class="uiv2-anime-card__season-chip-icon" aria-hidden="true">{@html iconCalendar(13)}</span>
                 <span class="uiv2-anime-card__season-chip-text">
@@ -738,17 +1142,100 @@
                 </span>
               </span>
             {:else if myVoteValue != null}
-              <span class="uiv2-anime-card__my-vote uiv2-anime-card__my-vote--h" title="Моя оценка" aria-label="Оценка {myVoteValue} из 5">
-                <span class="uiv2-anime-card__my-vote-stars">
-                  {#each [1, 2, 3, 4, 5] as n (n)}
-                    <span
-                      class="uiv2-anime-card__my-vote-star"
-                      class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
-                      aria-hidden="true"
-                    >{@html iconStar(12)}</span>
-                  {/each}
-                </span>
-              </span>
+              <div class="uiv2-anime-card__vote-col">
+                {#if editingVote}
+                  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                  <div
+                    class="uiv2-anime-card__h-vote-edit"
+                    class:uiv2-anime-card__rate--busy={voteBusy}
+                    role="group"
+                    aria-label="Изменить оценку"
+                    onmouseleave={() => (voteHover = 0)}
+                    onclick={(e) => e.stopPropagation()}
+                    onkeydown={(e) => e.stopPropagation()}
+                  >
+                    <div class="uiv2-anime-card__h-vote-edit-stars">
+                      {#each [1, 2, 3, 4, 5] as n (n)}
+                        {@const filled = voteHover > 0 ? n <= voteHover : n <= myVoteValue}
+                        <button
+                          type="button"
+                          class="uiv2-anime-card__h-edit-star"
+                          class:uiv2-anime-card__h-edit-star--on={filled}
+                          aria-label="Поставить {n} из 5"
+                          disabled={voteBusy}
+                          onmouseenter={() => (voteHover = n)}
+                          onfocus={() => (voteHover = n)}
+                          onblur={() => (voteHover = 0)}
+                          onclick={(e) => pickVote(n, e)}
+                        >{@html iconStar(15, filled)}</button>
+                      {/each}
+                    </div>
+                    {#if onDeleteVote}
+                      <button
+                        type="button"
+                        class="uiv2-anime-card__vote-icon-btn uiv2-anime-card__vote-icon-btn--danger"
+                        title="Удалить оценку"
+                        aria-label="Удалить оценку"
+                        disabled={voteBusy}
+                        onclick={removeVote}
+                      >{@html iconTrash2(13)}</button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="uiv2-anime-card__vote-icon-btn"
+                      title="Отмена"
+                      aria-label="Отменить изменение оценки"
+                      disabled={voteBusy}
+                      onclick={cancelEditVote}
+                    >{@html iconX(13)}</button>
+                  </div>
+                {:else}
+                  <div class="uiv2-anime-card__vote-top">
+                    {#if canEditVote}
+                      <button
+                        type="button"
+                        class="uiv2-anime-card__vote-pill uiv2-anime-card__vote-pill--editable"
+                        title="Изменить оценку"
+                        aria-label="Оценка {myVoteValue} из 5 — изменить"
+                        onclick={startEditVote}
+                      >
+                        <span class="uiv2-anime-card__my-vote-stars">
+                          {#each [1, 2, 3, 4, 5] as n (n)}
+                            <span
+                              class="uiv2-anime-card__my-vote-star"
+                              class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                              aria-hidden="true"
+                            >{@html iconStar(13)}</span>
+                          {/each}
+                        </span>
+                        <span class="uiv2-anime-card__vote-edit-label">
+                          <span class="uiv2-anime-card__vote-edit-icon" aria-hidden="true">{@html iconPencil(11)}</span>
+                          <span>Изм.</span>
+                        </span>
+                      </button>
+                    {:else}
+                      <span
+                        class="uiv2-anime-card__vote-pill"
+                        title="Оценка {myVoteValue} из 5"
+                        aria-label="Оценка {myVoteValue} из 5"
+                      >
+                        <span class="uiv2-anime-card__my-vote-stars">
+                          {#each [1, 2, 3, 4, 5] as n (n)}
+                            <span
+                              class="uiv2-anime-card__my-vote-star"
+                              class:uiv2-anime-card__my-vote-star--on={n <= myVoteValue}
+                              aria-hidden="true"
+                            >{@html iconStar(13)}</span>
+                          {/each}
+                        </span>
+                      </span>
+                    {/if}
+                  </div>
+                {/if}
+                {#if votedAtFull}
+                  <span class="uiv2-anime-card__rating-sub">{votedAtFull}</span>
+                {/if}
+              </div>
             {:else if showSiteRating && rate}
               <div class="uiv2-anime-card__rating-col">
                 <span class="uiv2-anime-card__rating-big">
@@ -761,18 +1248,30 @@
               </div>
             {/if}
 
-            {#if hasMenu}
+            {#if hasMenu || (hasHistoryView && onDeleteHistory)}
               <span class="uiv2-anime-card__more-slot uiv2-anime-card__more-slot--inline">
-                <UiV2RoundButton
-                  size="sm"
-                  label={moreLabel}
-                  class="uiv2-anime-card__more uiv2-anime-card__more--plain"
-                  ariaHaspopup="menu"
-                  ariaExpanded={menuOpen}
-                  onclick={stopMore}
-                >
-                  {@html iconMoreHorizontal(16)}
-                </UiV2RoundButton>
+                {#if hasHistoryView && onDeleteHistory}
+                  <UiV2RoundButton
+                    size="sm"
+                    label="Удалить из истории"
+                    class="uiv2-anime-card__more uiv2-anime-card__more--plain uiv2-anime-card__more--danger"
+                    onclick={removeHistory}
+                  >
+                    {@html iconTrash2(14)}
+                  </UiV2RoundButton>
+                {/if}
+                {#if hasMenu}
+                  <UiV2RoundButton
+                    size="sm"
+                    label={moreLabel}
+                    class="uiv2-anime-card__more uiv2-anime-card__more--plain"
+                    ariaHaspopup="menu"
+                    ariaExpanded={menuOpen}
+                    onclick={stopMore}
+                  >
+                    {@html iconMoreHorizontal(16)}
+                  </UiV2RoundButton>
+                {/if}
               </span>
             {/if}
           </div>
@@ -834,11 +1333,7 @@
             {/if}
           {/if}
         </div>
-      {:else if historyMetaParts.length}
-        <div class="uiv2-anime-card__stats">
-          <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline uiv2-anime-card__facts">{horizontalMeta}</span>
-        </div>
-      {:else if desktopSpecParts.length || (!isAnnounce && status)}
+      {:else if desktopSpecParts.length || (!isAnnounce && status) || ((hasHistoryView || myVoteValue != null) && rate)}
         <div class="uiv2-anime-card__stats">
           <span class="uiv2-anime-card__meta uiv2-anime-card__meta--inline uiv2-anime-card__facts">
             {#each desktopSpecParts as part, idx (part + idx)}
@@ -858,11 +1353,20 @@
                 <span>{status}</span>
               </span>
             {/if}
+            {#if (hasHistoryView || myVoteValue != null) && rate && !isAnnounce}
+              {#if desktopSpecParts.length || status}
+                <span class="uiv2-anime-card__fact-sep" aria-hidden="true">·</span>
+              {/if}
+              <span class="uiv2-anime-card__fact uiv2-anime-card__fact--rate" title="Рейтинг на сайте">
+                <span class="uiv2-anime-card__rating-star" aria-hidden="true">{@html iconStar(11)}</span>
+                <span>{rate}</span>
+              </span>
+            {/if}
           </span>
         </div>
       {/if}
 
-      {#if onVote}{@render votePicker()}{/if}
+      {#if isMobileMode() && isUnvotedPicker}{@render votePicker()}{/if}
 
       {#if descriptionText}
         <p class="uiv2-anime-card__desc">{descriptionText}</p>
@@ -902,7 +1406,7 @@
         </p>
       {/if}
 
-      {#if genres.length || (!isMobileMode() && (favoritesLabel || localFavorite))}
+      {#if genres.length || (!isMobileMode() && (isUnvotedPicker || favoritesLabel || localFavorite))}
         <div class="uiv2-anime-card__meta-panel">
           {#if genres.length}
             <div class="uiv2-anime-card__chips">
@@ -918,11 +1422,48 @@
                 {/if}
               {/each}
               {#if hiddenGenres.length}
-                <span
+                <button
+                  type="button"
+                  bind:this={moreGenresTriggerEl}
                   class="uiv2-anime-card__chip uiv2-anime-card__chip--more"
-                  title={hiddenGenres.join(', ')}
-                >+{hiddenGenres.length}</span>
+                  class:uiv2-anime-card__chip--more-open={moreGenresOpen}
+                  aria-haspopup="menu"
+                  aria-expanded={moreGenresOpen}
+                  onclick={toggleMoreGenres}
+                >+{hiddenGenres.length}</button>
               {/if}
+            </div>
+          {/if}
+
+          {#if !isMobileMode() && isUnvotedPicker}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="uiv2-anime-card__h-rate-pill"
+              class:uiv2-anime-card__rate--busy={voteBusy}
+              role="group"
+              aria-label="Оценить релиз"
+              onmouseleave={() => (voteHover = 0)}
+              onclick={(e) => e.stopPropagation()}
+              onkeydown={(e) => e.stopPropagation()}
+            >
+              <span class="uiv2-anime-card__h-rate-label">
+                {voteHover > 0 ? `${voteHover} / 5` : 'Оценить'}
+              </span>
+              <span class="uiv2-anime-card__h-rate-stars">
+                {#each [1, 2, 3, 4, 5] as n (n)}
+                  <button
+                    type="button"
+                    class="uiv2-anime-card__h-edit-star"
+                    class:uiv2-anime-card__h-edit-star--on={n <= voteHover}
+                    aria-label="Оценка {n} из 5"
+                    disabled={voteBusy}
+                    onmouseenter={() => (voteHover = n)}
+                    onfocus={() => (voteHover = n)}
+                    onblur={() => (voteHover = 0)}
+                    onclick={(e) => pickVote(n, e)}
+                  >{@html iconStar(15, n <= voteHover)}</button>
+                {/each}
+              </span>
             </div>
           {/if}
 
@@ -944,6 +1485,20 @@
       {/if}
     </div>
   </div>
+{/if}
+
+{#if hiddenGenreMenuItems.length}
+  <UiV2PopupMenu
+    open={moreGenresOpen}
+    x={moreGenresX}
+    y={moreGenresY}
+    placement="anchor"
+    anchor={moreGenresTriggerEl}
+    dropdown={true}
+    items={hiddenGenreMenuItems}
+    onClose={() => { moreGenresOpen = false; }}
+    onSelect={handleHiddenGenreSelect}
+  />
 {/if}
 
 {#if hasMenu}

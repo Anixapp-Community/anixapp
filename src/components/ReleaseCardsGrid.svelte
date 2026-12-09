@@ -2,6 +2,7 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { getCardLayout } from '../prefs';
   import type { ReleaseCardData } from '../types/release';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import ReleaseCardUiV2 from './ReleaseCardUiV2.svelte';
 
   export type GridLayoutMode = 'auto' | 'wide' | 'mini';
@@ -13,6 +14,7 @@
     variant?: 'default' | 'history';
     onDeleteFromHistory?: (id: number) => void;
     onVote?: (id: number, stars: number) => void;
+    onDeleteVote?: (id: number) => void;
     /** id релизов, оценка которых сейчас отправляется */
     voteBusyIds?: ReadonlySet<number>;
   }
@@ -24,6 +26,7 @@
     variant = 'default',
     onDeleteFromHistory,
     onVote,
+    onDeleteVote,
     voteBusyIds,
   }: Props = $props();
 
@@ -69,17 +72,33 @@
       .filter(Boolean)
       .join(' '),
   );
+  const uniqueItems = $derived.by(() => {
+    const seen = new Set<number>();
+    const out: { key: string; item: ReleaseCardData }[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (typeof item.id === 'number') {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push({ key: `id:${item.id}`, item });
+      } else {
+        out.push({ key: `idx:${i}`, item });
+      }
+    }
+    return out;
+  });
 </script>
 
-<div class={rootClass}>
-  {#each items as item (item.id)}
+<div class={rootClass} use:segmentedGrid={effectiveLayout === 'mini'}>
+  {#each uniqueItems as entry (entry.key)}
     <ReleaseCardUiV2
-      data={item}
+      data={entry.item}
       variant={effectiveLayout === 'mini' ? 'vertical' : 'horizontal'}
       cardVariant={variant}
       {onDeleteFromHistory}
       {onVote}
-      voteBusy={!!item.id && !!voteBusyIds?.has(item.id)}
+      {onDeleteVote}
+      voteBusy={!!entry.item.id && !!voteBusyIds?.has(entry.item.id)}
     />
   {/each}
 </div>

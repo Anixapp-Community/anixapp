@@ -378,9 +378,7 @@
         </div>
       {/if}
 
-      {#if showEnd && loadState === 'ready' && !showBannedOnly}
-        <div class="search-page__end">это всё :)</div>
-      {:else if loadState === 'ready' && isLoading && !scanningBanned}
+      {#if loadState === 'ready' && isLoading && !scanningBanned}
         <div class="search-page__loading">Загрузка…</div>
       {:else if loadState === 'ready' && scanningBanned && visibleFriends.length}
         <div class="search-page__loading">{scanLabel}</div>

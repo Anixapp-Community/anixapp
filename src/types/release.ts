@@ -39,6 +39,8 @@ export interface ReleaseCardData {
   listStatus?: 'watching' | 'planned' | 'completed' | 'on_hold' | 'dropped';
   /** Личная оценка текущего пользователя (1–5, my_vote из API) */
   myVote?: number;
+  /** Дата оценки (unix sec, voted_at из API) */
+  votedAt?: number;
   /** Данные последнего просмотра (вкладка «История») */
   historyView?: {
     episodeLabel?: string;

@@ -678,6 +678,8 @@ img.poster-image--loaded {
 }
 
 .overview-collections-week__item {
+  display: flex;
+  align-self: stretch;
   flex: 0 0 16.5rem;
   width: 16.5rem;
   min-width: 0;

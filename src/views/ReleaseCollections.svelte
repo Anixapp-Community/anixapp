@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import CollectionCard from '../components/CollectionCard.svelte';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import CollectionsSortSelect from '../components/collections/CollectionsSortSelect.svelte';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
@@ -103,7 +104,7 @@
   <CollectionsSortSelect value={selectedSort} onChange={onSortChange} />
 
   {#if loadState === 'loading' && items.length === 0}
-    <div class="collections-feed" aria-busy="true">
+    <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
       <UiV2CollectionCardSkeleton count={6} />
     </div>
   {:else if loadState === 'error'}
@@ -111,7 +112,7 @@
   {:else if loadState === 'empty'}
     <div class="discover-page__empty">Этот релиз пока не добавили ни в одну коллекцию</div>
   {:else}
-    <div class="collections-feed">
+    <div class="collections-feed" use:segmentedGrid>
       {#each items as item (item.id)}
         <CollectionCard data={item} />
       {/each}
@@ -122,8 +123,8 @@
       {/key}
     {/if}
     {#if isLoading}
-      <div class="collections-feed" aria-busy="true">
-        <UiV2CollectionCardSkeleton count={2} />
+      <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
+        <UiV2CollectionCardSkeleton count={3} />
       </div>
     {/if}
   {/if}

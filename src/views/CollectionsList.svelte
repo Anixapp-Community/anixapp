@@ -3,6 +3,7 @@
   import CollectionCard from '../components/CollectionCard.svelte';
   import type { CollectionCardData } from '../components/CollectionCard.svelte';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import DiscoverHero from '../components/DiscoverHero.svelte';
   import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
   import UiV2SectionHeader from '../components/uikit-v2/UiV2SectionHeader.svelte';
@@ -339,7 +340,12 @@
       if (items.length === 0) loadState = 'empty';
       return;
     }
-    items = [...items, ...content.map(mapCollectionCard)];
+    const known = new Set(items.map((c) => c.id));
+    items = [...items, ...content.map(mapCollectionCard).filter((c) => {
+      if (known.has(c.id)) return false;
+      known.add(c.id);
+      return true;
+    })];
     page = nextPage + 1;
     if (data.last === true || content.length < 25) hasMore = false;
     loadState = 'ready';
@@ -408,7 +414,12 @@
         if (items.length === 0) loadState = 'empty';
         return;
       }
-      items = [...items, ...content.map(mapCollectionCard)];
+      const known = new Set(items.map((c) => c.id));
+      items = [...items, ...content.map(mapCollectionCard).filter((c) => {
+        if (known.has(c.id)) return false;
+        known.add(c.id);
+        return true;
+      })];
       previousPage = requestPage;
       page = requestPage + 1;
       const totalPages = typeof data.total_page_count === 'number' ? data.total_page_count : null;
@@ -526,7 +537,7 @@
 {/snippet}
 
 {#snippet createTile()}
-  <div class="uiv2-collection uiv2-collection--poster">
+  <div class="uiv2-collection uiv2-collection--poster collections-hub__create-card">
     <span class="uiv2-collection__deck" aria-hidden="true">
       <span class="uiv2-collection__sheet uiv2-collection__sheet--back"></span>
       <span class="uiv2-collection__sheet uiv2-collection__sheet--mid"></span>
@@ -640,7 +651,7 @@
   {/if}
 
   {#if loadState === 'loading' && items.length === 0}
-    <div class="collections-hub__grid" aria-busy="true">
+    <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
       {#if mode === 'mine'}{@render createTile()}{/if}
       <UiV2CollectionCardSkeleton layout="poster" bare count={skeletonCount} />
     </div>
@@ -658,15 +669,15 @@
         <p class="discover-empty__title">Ничего не найдено</p>
       </div>
     {:else}
-      <div class="collections-hub__grid">
+      <div class="collections-hub__grid" use:segmentedGrid>
         {#if mode === 'mine'}{@render createTile()}{/if}
         {#each visibleItems as item (item.id)}
           <CollectionCard data={item} layout="poster" variant="wide" />
         {/each}
       </div>
       {#if isLoading}
-        <div class="collections-hub__grid" aria-busy="true">
-          <UiV2CollectionCardSkeleton layout="poster" bare count={2} />
+        <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
+          <UiV2CollectionCardSkeleton layout="poster" bare count={3} />
         </div>
       {/if}
     {/if}

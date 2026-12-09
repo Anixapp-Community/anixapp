@@ -157,6 +157,102 @@
   }
 }
 
+html:not(.mobile-mode):not(.tv-mode) {
+  .collections-hub__section .release-page__carousel-arrow {
+    border: 0;
+    border-radius: 10px;
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    box-shadow: 0 8px 22px color-mix(in srgb, #000 22%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 8%, color-mix(in srgb, $color-bg 84%, transparent));
+    }
+  }
+
+  .collections-hub__rail-item {
+    display: flex;
+    align-self: stretch;
+  }
+
+  .collections-hub__rail-item--wide .uiv2-collection__caption-title {
+    min-height: 0;
+  }
+
+  .collections-hub__create-card {
+    .collections-hub__create-tile.uiv2-collection__media--poster {
+      flex: 1;
+      height: 100%;
+      aspect-ratio: auto;
+      min-height: 9.5rem;
+      border: 0;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+      box-shadow: none;
+      transition: background-color 0.16s ease;
+
+      &:hover {
+        background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent);
+      }
+    }
+
+    &[data-seg-bl] .collections-hub__create-tile.uiv2-collection__media--poster {
+      border-bottom-left-radius: 13px !important;
+    }
+
+    &[data-seg-br] .collections-hub__create-tile.uiv2-collection__media--poster {
+      border-bottom-right-radius: 13px !important;
+    }
+  }
+
+  .collections-hub__sort {
+    border: 0;
+    border-radius: 8px;
+    background: var(--uiv2-surface-subtle);
+
+    &:hover {
+      background: var(--uiv2-hover-bg);
+    }
+  }
+
+  .layout--custom-bg-active .collections-hub__sort {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+
+    &:hover {
+      background: color-mix(in srgb, $color-text 6%, color-mix(in srgb, $color-bg 82%, transparent));
+    }
+  }
+
+  .collections-hub__grid {
+    --grid-card-min: 256px;
+    grid-template-columns: repeat(auto-fill, minmax(var(--grid-card-min), 1fr));
+    gap: 3px;
+    align-items: stretch;
+
+    & + & {
+      margin-top: 3px;
+    }
+  }
+
+  .collections-page--mine .collections-hub__grid {
+    column-gap: 3px;
+  }
+
+  .collections-feed {
+    --grid-card-min: 248px;
+    grid-template-columns: repeat(auto-fill, minmax(var(--grid-card-min), 1fr));
+    gap: 3px;
+    align-items: stretch;
+
+    & + & {
+      margin-top: 3px;
+    }
+  }
+}
+
 .collections-fab {
   position: fixed;
   right: max(1rem, calc((100vw - 56rem) / 2 + 1rem));

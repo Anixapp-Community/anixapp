@@ -292,12 +292,13 @@
 }
 
 .collection-releases__grid.release-cards-grid {
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 16px 12px;
+  --grid-card-min: 164px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-card-min), 1fr));
+  gap: 3px;
 }
 
 .collection-releases__grid.release-cards-grid-root--wide {
-  gap: 16px;
+  gap: 3px;
 }
 
 .view-collection .uiv2-anime-card {
@@ -345,6 +346,54 @@
   flex-direction: column;
   gap: 16px;
   margin-top: 16px;
+}
+
+html:not(.mobile-mode):not(.tv-mode) {
+  .collection-page {
+    gap: 14px;
+  }
+
+  .collection-head {
+    margin-top: 0;
+    padding: 1.15rem 1.3rem;
+    border: 0;
+    border-radius: 20px;
+    background: var(--uiv2-surface-subtle);
+  }
+
+  .collection-head__tools {
+    .uiv2-btn {
+      border: 0;
+      border-radius: 8px;
+    }
+
+    .uiv2-round-btn {
+      border: 0;
+      border-radius: 8px;
+    }
+  }
+
+  .collection-stats.uiv2-card {
+    border: 0;
+    border-radius: 20px;
+    background: var(--uiv2-surface-subtle);
+  }
+
+  .collection-stats__foot {
+    border-top-color: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+
+    .uiv2-btn {
+      border: 0;
+      border-radius: 8px;
+    }
+  }
+
+  .layout--custom-bg-active .collection-head,
+  .layout--custom-bg-active .collection-stats.uiv2-card {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
 }
 
 @media (max-width: 720px) {

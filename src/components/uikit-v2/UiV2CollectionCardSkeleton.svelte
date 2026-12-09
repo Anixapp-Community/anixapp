@@ -28,6 +28,10 @@
       <div class="uiv2-collection-skeleton__caption">
         <UiV2Skeleton tag="div" class="uiv2-collection-skeleton__title" rounded="sm" />
         <UiV2Skeleton tag="div" class="uiv2-collection-skeleton__meta" rounded="sm" />
+        <div class="uiv2-collection-skeleton__footer" aria-hidden="true">
+          <UiV2Skeleton tag="div" class="uiv2-collection-skeleton__pill" rounded="sm" />
+          <UiV2Skeleton tag="div" class="uiv2-collection-skeleton__stat" rounded="sm" />
+        </div>
       </div>
     </article>
   {:else}

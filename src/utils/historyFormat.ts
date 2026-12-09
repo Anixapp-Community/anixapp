@@ -1,13 +1,38 @@
 import { episodeHistoryLabel } from './episode-display';
 
+const RU_MONTHS_SHORT = [
+  'янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.',
+  'июл.', 'авг.', 'сен.', 'окт.', 'нояб.', 'дек.',
+];
+
 export function formatHistoryViewTime(timestamp: number): string {
   if (!timestamp) return 'Недавно';
   const ms = timestamp > 1e12 ? timestamp : timestamp * 1000;
   const d = new Date(ms);
-  const month = d.toLocaleDateString('ru-RU', { month: 'short' }).replace(/\.$/, '');
+  if (Number.isNaN(d.getTime())) return 'Недавно';
+  const now = new Date();
+  const month = RU_MONTHS_SHORT[d.getMonth()] ?? '';
   const day = d.getDate();
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  return `${day} ${month} в ${time}`;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (d.getFullYear() === now.getFullYear()) {
+    return `${day} ${month} в ${hh}:${mm}`;
+  }
+  return `${day} ${month} ${d.getFullYear()} в ${hh}:${mm}`;
+}
+
+export function formatHistoryViewTimeShort(timestamp: number): string {
+  if (!timestamp) return '';
+  const ms = timestamp > 1e12 ? timestamp : timestamp * 1000;
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const month = RU_MONTHS_SHORT[d.getMonth()] ?? '';
+  const day = d.getDate();
+  if (d.getFullYear() === now.getFullYear()) {
+    return `${day} ${month}`;
+  }
+  return `${day} ${month} ${String(d.getFullYear()).slice(-2)}`;
 }
 
 export function extractHistoryEpisodeInfo(

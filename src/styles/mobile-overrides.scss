@@ -712,7 +712,8 @@ html.mobile-mode {
     > * { flex: none; }
   }
   .bm-tools__note { color: var(--m-text-2); font: 400 14px/20px var(--m-font); }
-  .uiv2-card.bookmarks__unvoted { margin: var(--m-space-3) var(--m-gutter) 0 !important; }
+  .uiv2-card.bookmarks__unvoted,
+  .bookmarks__votes-banner { margin: var(--m-space-3) var(--m-gutter) 0 !important; }
   .bookmarks__content { order: 5; }
   .bookmarks__collections { padding: var(--m-space-3) var(--m-gutter) var(--m-space-5) !important; gap: var(--m-space-4) var(--m-space-3) !important; }
 }

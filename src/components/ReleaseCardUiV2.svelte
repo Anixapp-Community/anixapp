@@ -32,6 +32,8 @@
     showTvOpenHint?: boolean;
     /** Звёзды для оценки прямо в карточке */
     onVote?: (id: number, stars: number) => void;
+    /** Удаление личной оценки прямо в карточке */
+    onDeleteVote?: (id: number) => void;
     voteBusy?: boolean;
     /** Компактная горизонтальная карточка (без панели фактов) */
     compact?: boolean;
@@ -46,6 +48,7 @@
     showMenu = true,
     showTvOpenHint = false,
     onVote,
+    onDeleteVote,
     voteBusy = false,
     compact = false,
   }: Props = $props();
@@ -163,9 +166,12 @@
   isFavorite={data.isFavorite}
   {listStatus}
   myVote={data.myVote ?? null}
+  votedAt={data.votedAt ?? null}
   onVote={onVote && id ? (stars) => onVote(id, stars) : undefined}
+  onDeleteVote={onDeleteVote && id ? () => onDeleteVote(id) : undefined}
   {voteBusy}
   historyView={data.historyView ?? null}
+  onDeleteHistory={isHistory && onDeleteFromHistory && id ? () => onDeleteFromHistory(id) : undefined}
   prependMenuItems={historyMenu}
   {showMenu}
   {showTvOpenHint}

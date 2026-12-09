@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
   import { getCardLayout } from '../prefs';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import UiV2AnimeCardSkeleton from './uikit-v2/UiV2AnimeCardSkeleton.svelte';
   import type { GridLayoutMode } from './ReleaseCardsGrid.svelte';
 
@@ -57,7 +58,7 @@
   const cardVariant = $derived(effectiveLayout === 'mini' ? 'vertical' : 'horizontal');
 </script>
 
-<div class={rootClass} aria-busy="true" aria-label="Загрузка списка">
+<div class={rootClass} use:segmentedGrid={{ active: effectiveLayout === 'mini', centerFew: false }} aria-busy="true" aria-label="Загрузка списка">
   {#each Array.from({ length: count }) as _, i (i)}
     <UiV2AnimeCardSkeleton variant={cardVariant} />
   {/each}
