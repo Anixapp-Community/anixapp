@@ -1,5 +1,60 @@
 @use 'variables' as *;
 
+/* ── Плашка «Новые записи»: акцентная полоса по ширине колонки ─────────────── */
+.feed-new-posts {
+  display: block;
+  margin: 0;
+}
+
+.feed-new-posts__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  height: 2.15rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--uiv2-chrome-on-accent-fg, #fff);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--uikit-v2-accent-hover, #{$color-accent-hover});
+    color: var(--uiv2-chrome-on-accent-fg, #fff);
+    outline: none;
+  }
+
+  &:active {
+    transform: scale(0.995);
+  }
+}
+
+.feed-new-posts__ico {
+  display: inline-flex;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.feed-new-posts__label {
+  white-space: nowrap;
+}
+
+.feed-new-posts__count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+  line-height: 1;
+}
+
 .view-feed {
   --feed-page-gutter: 1.5rem;
   --feed-layout-max: 74rem;
@@ -3095,7 +3150,7 @@
 
 .feed-group__hero {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  border: 0;
   border-radius: 16px;
   background: var(--uiv2-surface, #{$color-surface});
 }
@@ -3190,10 +3245,10 @@
 }
 
 .feed-group__kicker {
-  margin: 0 0 0.18rem;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--uiv2-fg-muted, #{$color-text-muted});
 }
@@ -3205,14 +3260,14 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 750;
-  line-height: 1.28;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.22;
 }
 
 .feed-group__stats {
   margin: 0.35rem 0 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.35;
   color: var(--uiv2-fg-muted, #{$color-text-muted});
 }
@@ -3224,13 +3279,67 @@
   width: 100%;
   margin-top: 0.85rem;
 
-  .uiv2-btn {
+  .feed-group__action {
     min-width: 0;
   }
 
-  .uiv2-btn:first-child {
+  .feed-group__action:first-child {
     flex: 1 1 auto;
   }
+}
+
+/* Кнопки карточки — в дизайне ленты (скверкл 8px), а не пилюли UIKit. */
+.feed-group__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+  color: var(--uiv2-fg-soft, #{$color-text-muted});
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 11%, transparent);
+    color: var(--uikit-v2-text, #{$color-text});
+    outline: none;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &--accent {
+    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 15%, transparent);
+    color: var(--uikit-v2-accent, #{$color-accent});
+
+    &:hover:not(:disabled),
+    &:focus-visible:not(:disabled) {
+      background: var(--uikit-v2-accent, #{$color-accent});
+      color: #fff;
+    }
+  }
+}
+
+.feed-group__action-ico {
+  display: inline-flex;
+  flex: 0 0 auto;
+  line-height: 0;
 }
 
 .feed-group__card {
@@ -3246,20 +3355,46 @@
   justify-content: space-between;
   gap: 0.5rem;
   margin: 0 0 0.7rem;
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 .feed-group__card-head {
-  display: flex;
-  align-items: baseline;
+  display: inline-flex;
+  align-items: center;
   gap: 0.4rem;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+
+  &--link {
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--uikit-v2-text, #{$color-text});
+      outline: none;
+    }
+  }
 }
 
 .feed-group__count {
-  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--uiv2-surface-raised, color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent));
+  font-size: 0.72rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--uiv2-fg-muted, #{$color-text-muted});
 }
 
@@ -3271,8 +3406,8 @@
   background: none;
   color: var(--uikit-v2-accent, #{$color-accent});
   font: inherit;
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
 
   &:hover,
@@ -3285,9 +3420,9 @@
 
 .feed-group__text {
   margin: 0.45rem 0 0;
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 82%, transparent);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  color: var(--uiv2-fg-muted, #{$color-text-muted});
 
   &--clamp {
     display: -webkit-box;
@@ -3306,8 +3441,8 @@
   margin: 0.45rem 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8rem;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 78%, transparent);
+  font-size: 0.78rem;
+  color: var(--uiv2-fg-muted, #{$color-text-muted});
 
   li {
     margin: 0.14rem 0;
@@ -3325,7 +3460,7 @@
   background: none;
   color: var(--uikit-v2-accent, #{$color-accent});
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
 
@@ -3393,7 +3528,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   line-height: 1.2;
   text-align: center;
   color: var(--uiv2-fg-muted, #{$color-text-muted});
@@ -3420,12 +3555,12 @@
   width: 0.72rem;
   height: 0.72rem;
   border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 0 2.5px var(--uiv2-surface, #{$color-surface});
+  background: #3ba55d;
+  box-shadow: 0 0 0 2px var(--uiv2-surface, #{$color-surface});
 }
 
 .feed-user__kicker--online {
-  color: #34d399;
+  color: #3ba55d;
 }
 
 .feed-user__title {
@@ -3465,18 +3600,19 @@
 .feed-user__role {
   display: inline-flex;
   align-items: center;
-  padding: 0.14rem 0.46rem;
-  border-radius: 6px;
-  font-size: 0.7rem;
-  font-weight: 650;
+  padding: 0.14rem 0.48rem;
+  border: 1px solid color-mix(in srgb, var(--role-c, var(--uikit-v2-text, #{$color-text})) 55%, transparent);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--role-c, var(--uiv2-fg-muted, #{$color-text-muted}));
-  background: color-mix(in srgb, var(--role-c, #{$color-text}) 14%, transparent);
+  background: color-mix(in srgb, var(--role-c, var(--uikit-v2-text, #{$color-text})) 12%, transparent);
 }
 
 .feed-user__friend-hint {
   margin: 0.5rem 0 0;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 550;
   color: var(--uikit-v2-accent, #{$color-accent});
 }
@@ -3484,18 +3620,18 @@
 .feed-user__actions {
   flex-wrap: wrap;
 
-  .uiv2-btn:first-child {
+  .feed-group__action:first-child {
     flex: 1 1 100%;
   }
 
-  .uiv2-btn:nth-child(2) {
+  .feed-group__action:nth-child(2) {
     flex: 1 1 auto;
   }
 
   &--self {
     flex-wrap: nowrap;
 
-    .uiv2-btn:first-child {
+    .feed-group__action:first-child {
       flex: 1 1 auto;
     }
   }

@@ -787,6 +787,28 @@
   line-height: 0;
 }
 
+/* Счётчик рядом с иконкой действия (напр. «Новые записи» в ленте) */
+.titlebar__release-btn--badge {
+  gap: 5px;
+  padding: 0 0.5rem 0 0.4rem;
+  background: $color-accent;
+  color: #fff;
+
+  &:hover {
+    background: $color-accent-hover;
+    color: #fff;
+  }
+}
+
+.titlebar__release-btn-badge {
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  opacity: 0.85;
+}
+
 .titlebar__release-btn-label {
   display: inline-flex;
   align-items: center;

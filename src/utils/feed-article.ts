@@ -3,6 +3,7 @@ import type { FeedArticle, FeedArticleBlock, FeedArticlePayload } from '../types
 import {
   articlePlainText,
   formatInlineField,
+  hasIncompleteTagTail,
   matchArticleHashtags,
   type ArticleFormatBlock,
 } from './article-block-format';
@@ -327,10 +328,25 @@ export function articleFeedContentParts(article: FeedArticle): {
     return Number.isFinite(declared) && declared > text.length + 2;
   });
 
+  // Обрыв посреди HTML-тега — тоже признак урезанного payload:
+  // показываем «Читать полностью», иначе в ленте остаётся огрызок `<a href="…`.
+  const apiCutHtml = blocks.some((block) => {
+    const data = block.data ?? {};
+    if (typeof data.text === 'string' && hasIncompleteTagTail(data.text)) return true;
+    if (!Array.isArray(data.items)) return false;
+    return data.items.some((item) =>
+      hasIncompleteTagTail(
+        typeof item === 'string'
+          ? item
+          : String((item as { content?: string } | null)?.content ?? ''),
+      ),
+    );
+  });
+
   return {
     before,
     after,
-    canExpand: blockCount > blocks.length || apiTruncated,
+    canExpand: blockCount > blocks.length || apiTruncated || apiCutHtml,
   };
 }
 

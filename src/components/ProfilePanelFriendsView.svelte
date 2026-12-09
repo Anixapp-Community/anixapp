@@ -13,6 +13,7 @@
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import UiV2BackBar from './uikit-v2/UiV2BackBar.svelte';
   import UiV2Tabs from './uikit-v2/UiV2Tabs.svelte';
+  import { setFriendStatus } from '../stores/friend-status';
   import {
     getProfileBanDurationLabel,
     getProfileBanNotice,
@@ -257,6 +258,7 @@
     requestBusyId = id;
     try {
       await window.anixApi.profile.sendFriendRequest(id);
+      setFriendStatus(id, 2);
       requestsIn = requestsIn.filter((r) => Number(r.id) !== id);
       void loadFriends(false);
     } catch {
@@ -284,6 +286,7 @@
     requestBusyId = id;
     try {
       await window.anixApi.profile.removeFriendRequest(id);
+      setFriendStatus(id, 0);
       requestsOut = requestsOut.filter((r) => Number(r.id) !== id);
     } catch {
       /* ignore */

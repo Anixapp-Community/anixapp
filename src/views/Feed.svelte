@@ -102,6 +102,7 @@
   import { openProfilePanel } from '../stores/profile-panel';
   import {
     iconArrowLeft,
+    iconArrowUp,
     iconArrowUpDown,
     iconCheck,
     iconChevronDown,
@@ -243,6 +244,9 @@
   let channelCreateOpen = $state(false);
   let autoRefreshBusy = false;
   let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  /** Новые записи из тихого обновления: копим и показываем плашку, а не вставляем сразу. */
+  let pendingNewArticles = $state<FeedArticle[]>([]);
+  let pendingNewTab = $state<'latest' | 'my' | null>(null);
   let composerOpen = $state(false);
   let composerChannelId = $state<number | null>(null);
   let composerRepost = $state<FeedArticle | null>(null);
@@ -733,6 +737,8 @@
         })
       : drafts,
   );
+
+  const pendingNewCount = $derived(pendingNewArticles.length);
 
   function draftDestinationTitle(draft: FeedArticleDraft): string {
     if (draft.channelId == null) return 'Канал не выбран';
@@ -1690,6 +1696,7 @@
   }
 
   async function reload() {
+    clearPendingNew();
     if (postViewActive && focusChannel?.id && focusArticle?.id) {
       scrollFeedToTop();
       void loadFocusChannel(focusChannel.id, focusChannel);
@@ -1782,24 +1789,43 @@
       const fresh = list.filter((a) => !known.has(a.id));
       if (fresh.length === 0) return;
 
-      const scrollEl = getScrollContainer();
-      const prevTop = scrollEl?.scrollTop ?? 0;
-      const prevHeight = scrollEl?.scrollHeight ?? 0;
-      const pinScroll = prevTop > 32;
-
-      articles = [...fresh, ...articles];
-      if (loadState === 'empty') loadState = 'ready';
-
-      if (pinScroll && scrollEl) {
-        await tick();
-        const delta = scrollEl.scrollHeight - prevHeight;
-        if (delta > 0) scrollEl.scrollTop = prevTop + delta;
-      }
+      // Не двигаем список под пользователем: копим и показываем плашку «Новые записи».
+      queueNewArticles(fresh, refreshTab);
     } catch {
       /* тихо: автообновление не должно шуметь ошибками */
     } finally {
       autoRefreshBusy = false;
     }
+  }
+
+  /** Запомнить новые записи для плашки (без вставки в список и без сдвига скролла). */
+  function queueNewArticles(list: FeedArticle[], sourceTab: 'latest' | 'my'): void {
+    const known = new Set([...articles.map((a) => a.id), ...pendingNewArticles.map((a) => a.id)]);
+    const fresh = list.filter((a) => !known.has(a.id));
+    if (fresh.length === 0) return;
+    pendingNewTab = sourceTab;
+    pendingNewArticles = [...fresh, ...pendingNewArticles];
+  }
+
+  function clearPendingNew(): void {
+    if (pendingNewArticles.length > 0) pendingNewArticles = [];
+    pendingNewTab = null;
+  }
+
+  /** Клик по плашке: вставить накопленные записи сверху и вернуться к началу ленты. */
+  function showPendingNew(): void {
+    const fresh = pendingNewArticles;
+    const sourceTab = pendingNewTab;
+    pendingNewArticles = [];
+    pendingNewTab = null;
+    if (fresh.length === 0) return;
+    if (sourceTab && sourceTab !== tab) return;
+    const known = new Set(articles.map((a) => a.id));
+    const next = fresh.filter((a) => !known.has(a.id));
+    if (next.length === 0) return;
+    articles = [...next, ...articles];
+    if (loadState === 'empty') loadState = 'ready';
+    scrollFeedToTop();
   }
 
   function startFeedAutoRefresh() {
@@ -1831,6 +1857,10 @@
       return;
     }
     if (id === tab && !postViewActive && (id !== 'my' || channelFilterId == null)) {
+      if ((id === 'latest' || id === 'my') && pendingNewCount > 0) {
+        showPendingNew();
+        return;
+      }
       scrollFeedToTop();
       if (id === 'search') focusSearchInput();
       return;
@@ -2842,6 +2872,23 @@
       });
     }
 
+    // Стрелка вверх в доке: есть накопленные новые записи — показываем их.
+    if (
+      pendingNewCount > 0
+      && !inPost
+      && !inGroup
+      && (currentTab === 'latest' || currentTab === 'my')
+    ) {
+      actions.push({
+        id: 'new-posts',
+        label: `Новые записи: ${pendingNewCount}`,
+        icon: iconArrowUp(15),
+        position: 'right',
+        badge: pendingNewCount,
+        onClick: () => showPendingNew(),
+      });
+    }
+
     const activeDockTab = currentTab === 'search'
       ? undefined
       : unifiedFeedTab && (currentTab === 'latest' || currentTab === 'my')
@@ -2883,6 +2930,11 @@
       onSelectTab: (id) => {
         dockDateMenuOpen = false;
         dockManagedOpen = false;
+        // Клик по «Ленте» в верхнем доке: сначала показать накопленные новые записи.
+        if ((id === 'feed' || id === 'latest') && pendingNewCount > 0) {
+          showPendingNew();
+          return;
+        }
         if (id === 'feed') {
           if (postViewActive) exitPostViewToFeed();
           else if (tab !== 'latest' && tab !== 'my') onTabChange('latest');
@@ -3205,6 +3257,18 @@
   });
 </script>
 
+{#snippet newPostsPill(col: 'latest' | 'my')}
+  {#if pendingNewCount > 0 && pendingNewTab === col}
+    <div class="feed-new-posts" transition:fly={{ y: -6, duration: 180, easing: cubicOut }}>
+      <button type="button" class="feed-new-posts__btn" onclick={showPendingNew}>
+        <span class="feed-new-posts__ico" aria-hidden="true">{@html iconArrowUp(14)}</span>
+        <span class="feed-new-posts__label">Новые записи</span>
+        <span class="feed-new-posts__count">{pendingNewCount}</span>
+      </button>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet channelsRail()}
   <section class="feed-channels-rail" aria-label="Каналы и блоги">
     <div class="feed-channels-rail__head">
@@ -3440,6 +3504,8 @@
           <h2 class="feed-tri__col-title">Свежее</h2>
         </div>
 
+        {#if tab === 'latest'}{@render newPostsPill('latest')}{/if}
+
         {#if latestColState === 'loading' && latestColArticles.length === 0}
           <div class="feed-page__list" aria-busy="true">
             <UiV2FeedPostSkeleton count={3} />
@@ -3511,6 +3577,8 @@
             <span class="feed-tri__col-filter-chev" aria-hidden="true">{@html iconChevronDown(13)}</span>
           </button>
         </div>
+
+        {#if tab === 'my'}{@render newPostsPill('my')}{/if}
 
         {#if !showChannelsRail}
           <div class="feed-channels-strip-wrap" transition:slide={{ duration: 240, easing: cubicOut }}>
@@ -4028,7 +4096,7 @@
             article={focusArticle}
             readingMode={desktopLayout}
             selected={selectedArticleId === focusArticle.id}
-            onOpen={desktopLayout ? undefined : onOpenArticle}
+            onOpen={onOpenArticle}
             onDeselect={collapseSelectedComments}
             onChannel={onOpenChannel}
             onVote={onVoteArticle}
@@ -4530,6 +4598,7 @@
           </p>
         </UiV2Card>
       {:else}
+        {@render newPostsPill(tab === 'my' ? 'my' : 'latest')}
         <div class="feed-page__list">
           {#each visibleArticles as article (article.id)}
             <FeedArticleCard

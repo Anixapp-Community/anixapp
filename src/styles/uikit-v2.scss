@@ -10222,10 +10222,19 @@ html:not(.mobile-mode):not(.tv-mode) {
 }
 
 .uiv2-feed-post__repost-meta {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.4rem;
   max-width: 100%;
+  min-width: 0;
+}
+
+.uiv2-feed-post__repost-channel,
+.uiv2-feed-post__repost-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -10240,6 +10249,17 @@ html:not(.mobile-mode):not(.tv-mode) {
     color: var(--uikit-v2-text, #{$color-text});
     outline: none;
   }
+}
+
+/* Канал репоста — переход в канал/блог; саму запись открывает пилюля справа. */
+.uiv2-feed-post__repost-channel {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.uiv2-feed-post__repost-open {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .uiv2-feed-post__repost-icon {
@@ -10267,6 +10287,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 }
 
 .uiv2-feed-post__repost-title {
+  min-width: 0;
   font-weight: 600;
   color: var(--uikit-v2-text, #{$color-text});
   overflow: hidden;
@@ -10288,7 +10309,6 @@ html:not(.mobile-mode):not(.tv-mode) {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  margin-left: auto;
   flex: 0 0 auto;
   padding: 0.14rem 0.42rem;
   border-radius: 6px;

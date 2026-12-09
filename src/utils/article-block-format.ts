@@ -52,9 +52,36 @@ export function decodeHtmlEntities(raw: string): string {
   return text;
 }
 
+/**
+ * API режет длинный текст поста по длине, и обрыв может попасть внутрь тега:
+ * `… милые, <a href="https://anixart-app.com/prof`. Такой хвост нельзя ни
+ * показывать, ни экранировать как текст — иначе в ленте вылезает `a href="…"`.
+ */
+const INCOMPLETE_TAG_TAIL_RE = /<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^<>]*)?$/;
+
+/** Есть ли в конце строки незакрытый (`>` отсутствует) HTML-тег. */
+export function hasIncompleteTagTail(raw: string): boolean {
+  const text = String(raw ?? '');
+  const lt = text.lastIndexOf('<');
+  if (lt < 0) return false;
+  const tail = text.slice(lt);
+  if (tail.includes('>')) return false;
+  // `5 < 6` — это текст, а не тег: после `<` должна идти буква.
+  return INCOMPLETE_TAG_TAIL_RE.test(tail);
+}
+
+/** Отрезает оборванный тег в конце строки (текст до него не трогаем). */
+export function trimIncompleteTagTail(raw: string): string {
+  const text = String(raw ?? '');
+  if (!hasIncompleteTagTail(text)) return text;
+  return text.slice(0, text.lastIndexOf('<')).trimEnd();
+}
+
 /** Плоский текст без разметки (сравнения, превью, aria). */
 export function articlePlainText(raw: string): string {
-  return decodeHtmlEntities(String(raw ?? '').replace(/<[^>]+>/g, ' '))
+  return trimIncompleteTagTail(decodeHtmlEntities(String(raw ?? '')))
+    // Тег — только то, что похоже на тег: `5 < 6` текстом и остаётся.
+    .replace(/<(?=\/?[a-zA-Z])[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -182,7 +209,9 @@ export function joinMarkupSplitHashtags(html: string): string {
  * Сущности декодируются до экранирования, иначе &#34; превращается в &amp;#34;.
  */
 export function sanitizeArticleHtml(raw: string): string {
-  const decoded = joinMarkupSplitHashtags(decodeHtmlEntities(String(raw ?? '')));
+  const decoded = joinMarkupSplitHashtags(
+    trimIncompleteTagTail(decodeHtmlEntities(String(raw ?? ''))),
+  );
   if (!decoded.trim()) return '';
 
   // Уже «голый» текст без тегов — экранируем символы, сущности уже символы

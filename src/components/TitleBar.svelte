@@ -1182,6 +1182,7 @@
                     class="titlebar__release-btn"
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
+                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1189,6 +1190,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.badge != null && act.badge !== ''}
+                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
+                    {/if}
                   </button>
                 </UiV2Tooltip>
               {/each}
@@ -1220,6 +1224,7 @@
                     class="titlebar__release-btn"
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
+                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1227,6 +1232,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.badge != null && act.badge !== ''}
+                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
+                    {/if}
                   </button>
                 </UiV2Tooltip>
               {/each}
@@ -1311,6 +1319,7 @@
                     class="titlebar__release-btn"
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
+                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1318,6 +1327,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.badge != null && act.badge !== ''}
+                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
+                    {/if}
                   </button>
                 </UiV2Tooltip>
               {/each}

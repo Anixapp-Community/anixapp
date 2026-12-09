@@ -19,9 +19,11 @@
     setProfilePanelInnerView,
     updateProfilePanelLogin,
     profilePanelPendingEditScreen,
+    profilePanelPendingView,
     type ProfilePanelEditScreen,
     type ProfilePanelInnerView,
   } from '../stores/profile-panel';
+  import { friendStatusById, setFriendStatus } from '../stores/friend-status';
   import { resolveCdnAssetUrl, toCdnProxyUrl, fetchCdnJson } from '../utils/posterUrl';
   import { resolveFriendButtonState } from '../utils/profile-friend';
   import { patchSelfProfileGlobal } from '../utils/profile';
@@ -258,10 +260,20 @@
     Array.isArray(profile?.history) ? (profile!.history as Record<string, unknown>[]) : [],
   );
 
+  /** Статус дружбы из общего стора (кнопка в ленте и панели живут синхронно). */
+  const sharedFriendStatus = $derived(
+    $friendStatusById[userId] as number | null | undefined,
+  );
+  const effectiveFriendStatus = $derived(
+    sharedFriendStatus !== undefined
+      ? sharedFriendStatus
+      : (profile?.friend_status as number | null | undefined),
+  );
+
   const friendButton = $derived(resolveFriendButtonState(
     Number(profile?.id ?? 0),
     selfProfileId,
-    profile?.friend_status as number | null | undefined,
+    effectiveFriendStatus,
     {
       requestsDisallowed: !!profile?.is_friend_requests_disallowed,
       isBlocked: !!profile?.is_blocked,
@@ -418,6 +430,21 @@
     panelView = 'friends';
   }
 
+  /**
+   * Переход в подэкран, запрошенный снаружи (карточка автора в ленте → «Друзья»/«Все»).
+   * Через tick, иначе при монтировании профиля следом срабатывает сброс на overview.
+   */
+  function consumePendingView() {
+    if (!active) return;
+    const pending = get(profilePanelPendingView);
+    if (!pending) return;
+    profilePanelPendingView.set(null);
+    void tick().then(() => {
+      if (pending === 'friends') openFriendsView();
+      else panelView = pending;
+    });
+  }
+
   function closeFriendsView() {
     panelView = 'overview';
   }
@@ -517,7 +544,9 @@
         ? window.anixApi.profile.sendFriendRequest
         : window.anixApi.profile.removeFriendRequest;
       const res = await fn(Number(profile.id)) as { friend_status?: number | null };
-      profile = { ...profile, friend_status: res?.friend_status ?? null };
+      const nextStatus = res?.friend_status ?? null;
+      profile = { ...profile, friend_status: nextStatus };
+      setFriendStatus(Number(profile.id), nextStatus);
     } catch {
       /* ignore */
     } finally {
@@ -754,6 +783,13 @@
       innerSlideReady = true;
     });
     return () => cancelAnimationFrame(id);
+  });
+
+  // «Друзья»/«Все» из карточки автора в ленте → список друзей, а не обзор профиля.
+  $effect(() => {
+    void active;
+    void $profilePanelPendingView;
+    consumePendingView();
   });
 
   onMount(() => {

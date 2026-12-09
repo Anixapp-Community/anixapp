@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import UserBadge from '../UserBadge.svelte';
   import AppBadges from '../AppBadges.svelte';
-  import { openProfilePanel } from '../../stores/profile-panel';
+  import { openProfilePanel, openProfilePanelFriends } from '../../stores/profile-panel';
+  import { friendStatusById, setFriendStatus } from '../../stores/friend-status';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
   import type { FeedChannel, FeedProfile } from '../../types/feed';
@@ -132,11 +132,29 @@
     !!lastOnlineLabel || !!registerLabel || roles.length > 0 || statusText.length > 120,
   );
 
+  /** Можно ли увести в список друзей: профиль известен и список не скрыт. */
+  const friendsOpenable = $derived(
+    (resolvedProfileId > 0 || hintProfileId > 0) && !countsHidden && !blockedByUser,
+  );
+
+  /**
+   * Статус дружбы: локальный ответ API перекрывает общий стор,
+   * чтобы кнопка менялась сразу и здесь, и в панели профиля.
+   */
+  const sharedFriendStatus = $derived(
+    $friendStatusById[resolvedProfileId] as number | null | undefined,
+  );
+  const effectiveFriendStatus = $derived(
+    sharedFriendStatus !== undefined
+      ? sharedFriendStatus
+      : (profile?.friend_status as number | null | undefined),
+  );
+
   const friendButton = $derived(
     resolveFriendButtonState(
       resolvedProfileId,
       selfProfileId,
-      profile?.friend_status as number | null | undefined,
+      effectiveFriendStatus,
       {
         requestsDisallowed: !!profile?.is_friend_requests_disallowed,
         isBlocked: !!profile?.is_blocked,
@@ -145,7 +163,7 @@
     ),
   );
 
-  const isAlreadyFriend = $derived(Number(profile?.friend_status) === 2);
+  const isAlreadyFriend = $derived(Number(effectiveFriendStatus) === 2);
 
   const friendButtonLabel = $derived.by(() => {
     if (friendBusy) return 'Сохранение…';
@@ -248,6 +266,14 @@
     }
   }
 
+  /** «Друзья»/«Все» в карточке — сразу список друзей, а не обзор профиля. */
+  function openFriends() {
+    const id = resolvedProfileId > 0 ? resolvedProfileId : hintProfileId;
+    if (id > 0) {
+      openProfilePanelFriends(id, { login });
+    }
+  }
+
   function openFriendProfile(friend: Record<string, unknown>) {
     const id = Number(friend.id ?? 0);
     if (id > 0) {
@@ -268,6 +294,7 @@
       const res = await fn(resolvedProfileId) as { friend_status?: number | null };
       const nextStatus = res?.friend_status ?? null;
       profile = { ...(profile ?? { id: resolvedProfileId }), friend_status: nextStatus };
+      setFriendStatus(resolvedProfileId, nextStatus);
       if (nextStatus === 2) showToast('Пользователь добавлен в друзья');
       else if (friendButton.action === 'send') showToast('Заявка в друзья отправлена');
       else showToast(isAlreadyFriend ? 'Удалено из друзей' : 'Заявка отменена');
@@ -451,24 +478,23 @@
         class:feed-user__actions--self={isMyProfile}
       >
         {#if isMyProfile}
-          <UiV2Button
-            variant="primary"
-            size="sm"
-            label="Открыть профиль"
+          <button
+            type="button"
+            class="feed-group__action feed-group__action--accent"
             onclick={() => openProfile(false)}
           >
-            {#snippet icon()}{@html iconUser(15)}{/snippet}
-          </UiV2Button>
+            <span class="feed-group__action-ico" aria-hidden="true">{@html iconUser(15)}</span>
+            <span>Открыть профиль</span>
+          </button>
         {:else}
-          <UiV2Button
-            variant={friendButton.action === 'send' ? 'primary' : 'chrome'}
-            size="sm"
-            label={friendButtonLabel}
+          <button
+            type="button"
+            class="feed-group__action feed-group__action--accent"
             title={isAlreadyFriend ? 'Удалить из друзей' : friendButton.label}
             disabled={friendBusy || friendButton.disabled || profileLoading || !(resolvedProfileId > 0)}
             onclick={() => void onFriendAction()}
           >
-            {#snippet icon()}
+            <span class="feed-group__action-ico" aria-hidden="true">
               {#if isAlreadyFriend}
                 {@html iconCheck(15)}
               {:else if friendButton.action === 'remove'}
@@ -476,30 +502,31 @@
               {:else}
                 {@html iconUserPlus(15)}
               {/if}
-            {/snippet}
-          </UiV2Button>
-          <UiV2Button
-            variant="chrome"
-            size="sm"
-            label="Профиль"
+            </span>
+            <span>{friendButtonLabel}</span>
+          </button>
+          <button
+            type="button"
+            class="feed-group__action"
             disabled={!(resolvedProfileId > 0)}
             onclick={() => openProfile(false)}
           >
-            {#snippet icon()}{@html iconUser(15)}{/snippet}
-          </UiV2Button>
+            <span class="feed-group__action-ico" aria-hidden="true">{@html iconUser(15)}</span>
+            <span>Профиль</span>
+          </button>
         {/if}
 
         {#if moreItems.length > 0}
-          <UiV2Button
-            variant="chrome"
-            size="sm"
-            label="Ещё"
-            ariaHaspopup="menu"
-            ariaExpanded={moreOpen}
+          <button
+            type="button"
+            class="feed-group__action"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
             onclick={openMore}
           >
-            {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-          </UiV2Button>
+            <span>Ещё</span>
+            <span class="feed-group__action-ico" aria-hidden="true">{@html iconChevronDown(14)}</span>
+          </button>
         {/if}
       </div>
     </div>
@@ -507,17 +534,24 @@
 
   <section class="feed-group__card">
     <h3 class="feed-group__card-title-row">
-      <span class="feed-group__card-head">
+      <button
+        type="button"
+        class="feed-group__card-head"
+        class:feed-group__card-head--link={friendsOpenable}
+        disabled={!friendsOpenable}
+        aria-label={`Открыть друзей ${login}`}
+        onclick={openFriends}
+      >
         Друзья
         {#if profile && !countsHidden && !blockedByUser}
           <span class="feed-group__count">{formatCompactCount(friendCount)}</span>
         {/if}
-      </span>
+      </button>
       {#if resolvedProfileId > 0 && !countsHidden && !blockedByUser && friendCount > 0}
         <button
           type="button"
           class="feed-group__all"
-          onclick={() => openProfile(false)}
+          onclick={openFriends}
         >
           Все
         </button>

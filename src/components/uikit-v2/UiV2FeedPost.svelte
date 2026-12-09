@@ -359,7 +359,12 @@
 
   function openRepostChannel(e: MouseEvent) {
     e.stopPropagation();
-    if (repostChannel?.id) onRepostChannel?.(repostChannel.id);
+    // Нет обработчика канала (или канала нет) — ведём себя как клик по репосту.
+    if (!repostChannel?.id || !onRepostChannel) {
+      openRepost(e);
+      return;
+    }
+    onRepostChannel(repostChannel.id);
   }
 
   async function setVote(e: MouseEvent, next: ArticleVoteValue) {
@@ -981,27 +986,41 @@
     {#if hasRepost}
       <div class="uiv2-feed-post__repost">
         {#if repost && !repost.missing}
-          <button type="button" class="uiv2-feed-post__repost-meta" onclick={openRepostChannel}>
-            <span
-              class="uiv2-feed-post__repost-avatar"
-              class:uiv2-feed-post__repost-avatar--channel={!repostChannel?.isBlog}
-              class:uiv2-feed-post__repost-avatar--empty={!repostAvatar}
-              style={repostAvatar ? `background-image:url('${repostAvatar}')` : undefined}
-              aria-hidden="true"
-            ></span>
-            <span class="uiv2-feed-post__repost-title">{repostChannelTitle}</span>
-            {#if repostChannel?.isVerified}
-              <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
-            {/if}
+          <div class="uiv2-feed-post__repost-meta">
+            <button
+              type="button"
+              class="uiv2-feed-post__repost-channel"
+              onclick={openRepostChannel}
+            >
+              <span
+                class="uiv2-feed-post__repost-avatar"
+                class:uiv2-feed-post__repost-avatar--channel={!repostChannel?.isBlog}
+                class:uiv2-feed-post__repost-avatar--empty={!repostAvatar}
+                style={repostAvatar ? `background-image:url('${repostAvatar}')` : undefined}
+                aria-hidden="true"
+              ></span>
+              <span class="uiv2-feed-post__repost-title">{repostChannelTitle}</span>
+              {#if repostChannel?.isVerified}
+                <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
+              {/if}
+            </button>
             {#if repost.timeStr}
               <span class="uiv2-feed-post__repost-dot" aria-hidden="true">·</span>
               <span class="uiv2-feed-post__repost-time">{repost.timeStr}</span>
             {/if}
-            <span class="uiv2-feed-post__repost-pill" aria-hidden="true">
-              {@html iconRepost(12)}
-              <span>Репост</span>
-            </span>
-          </button>
+            <button
+              type="button"
+              class="uiv2-feed-post__repost-open"
+              title="Открыть репост"
+              aria-label="Открыть репост"
+              onclick={openRepost}
+            >
+              <span class="uiv2-feed-post__repost-pill" aria-hidden="true">
+                {@html iconRepost(12)}
+                <span>Репост</span>
+              </span>
+            </button>
+          </div>
           <div class="uiv2-feed-post__repost-body">
             {#if hasRepostBodyBlocks}
               {#each renderedRepostBodyBlocks as block, i (i)}

@@ -17,6 +17,12 @@ export const profilePanelHistoryIndex = writable(0);
 export type ProfilePanelInnerView = 'overview' | 'friends' | 'edit' | 'loginHistory' | 'badges';
 export const profilePanelInnerView = writable<ProfilePanelInnerView>('overview');
 
+/**
+ * Экран, который нужно открыть сразу после показа профиля
+ * (клик по «Друзья»/«Все» в карточке автора в ленте).
+ */
+export const profilePanelPendingView = writable<ProfilePanelInnerView | null>(null);
+
 /** Стартовый подэкран редактирования (напр. badge из deep link уведомления о значке). */
 export type ProfilePanelEditScreen =
   | 'menu'
@@ -59,6 +65,7 @@ export function resetProfilePanelHistory(): void {
   profilePanelHistory.set([]);
   profilePanelHistoryIndex.set(0);
   profilePanelInnerView.set('overview');
+  profilePanelPendingView.set(null);
 }
 
 /**
@@ -113,6 +120,18 @@ export function openProfilePanel(
   profilePanelHistory.set(next);
   profilePanelHistoryIndex.set(next.length - 1);
   setCurrentUser(id);
+}
+
+/**
+ * Открыть профиль сразу на списке друзей (клик по «Друзья»/«Все» в карточке ленты).
+ */
+export function openProfilePanelFriends(
+  userId: number,
+  opts?: { login?: string },
+): void {
+  if (!Number.isFinite(userId) || userId <= 0) return;
+  profilePanelPendingView.set('friends');
+  openProfilePanel(userId, opts);
 }
 
 /**

@@ -31,6 +31,8 @@ export interface TitleBarPageDockAction {
   icon: string;
   position?: 'left' | 'right';
   active?: boolean;
+  /** Компактный счётчик справа от иконки (новые записи в ленте). */
+  badge?: string | number;
   /** Компактная акцентная точка-индикатор (например, при активном фильтре или скрытом поиске). */
   accentDot?: boolean;
   disabled?: boolean;
