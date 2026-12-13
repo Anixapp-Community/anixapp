@@ -116,6 +116,8 @@
     compact?: boolean;
     /** Плашка в углу постера («скрыт в Anixart») */
     posterNote?: string | null;
+    /** Номер места в рейтинге (например, на странице «Популярное») */
+    rank?: number | null;
     class?: string;
     onclick?: (e: MouseEvent) => void;
     onMore?: (e: MouseEvent) => void;
@@ -167,6 +169,7 @@
     showTvOpenHint = false,
     compact = false,
     posterNote = null,
+    rank = null,
     class: className = '',
     onclick,
     onMore,
@@ -759,8 +762,19 @@
         <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
       {/if}
       <span class="uiv2-anime-card__poster-veil" aria-hidden="true"></span>
+      {#if rank != null && rank > 0}
+        <span
+          class="uiv2-anime-card__rank"
+          class:uiv2-anime-card__rank--1={rank === 1}
+          class:uiv2-anime-card__rank--2={rank === 2}
+          class:uiv2-anime-card__rank--3={rank === 3}
+        >#{rank}</span>
+      {/if}
       {#if posterNote}
-        <span class="uiv2-anime-card__poster-note">{posterNote}</span>
+        <span
+          class="uiv2-anime-card__poster-note"
+          class:uiv2-anime-card__poster-note--below-rank={rank != null && rank > 0}
+        >{posterNote}</span>
       {/if}
       {#if hasMenu}
         <span class="uiv2-anime-card__more-slot">
@@ -1085,8 +1099,19 @@
           <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
         {/if}
         <span class="uiv2-anime-card__poster-veil" aria-hidden="true"></span>
+        {#if rank != null && rank > 0}
+          <span
+            class="uiv2-anime-card__rank"
+            class:uiv2-anime-card__rank--1={rank === 1}
+            class:uiv2-anime-card__rank--2={rank === 2}
+            class:uiv2-anime-card__rank--3={rank === 3}
+          >#{rank}</span>
+        {/if}
         {#if posterNote}
-          <span class="uiv2-anime-card__poster-note">{posterNote}</span>
+          <span
+            class="uiv2-anime-card__poster-note"
+            class:uiv2-anime-card__poster-note--below-rank={rank != null && rank > 0}
+          >{posterNote}</span>
         {/if}
       </div>
       {#if posterStatusBadge}

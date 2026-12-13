@@ -1,25 +1,49 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
+  import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import CollectionCard, { type CollectionCardData } from '../components/CollectionCard.svelte';
   import UiV2SearchFranchise, { type UiV2SearchFranchiseData } from '../components/uikit-v2/UiV2SearchFranchise.svelte';
   import UiV2FeedPersonTile from '../components/uikit-v2/UiV2FeedPersonTile.svelte';
-  import UiV2AnimeCardSkeleton from '../components/uikit-v2/UiV2AnimeCardSkeleton.svelte';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  import SearchSmartDropdown from '../components/SearchSmartDropdown.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
   import { DEFAULT_CUSTOM_FILTER, toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
   import { describeFilter, loadSearchFilter, matchesSearchRelease, saveSearchFilter } from '../utils/searchFilter';
+  import {
+    AGE_RATINGS,
+    ALL_GENRES,
+    CATEGORIES,
+    COUNTRIES,
+    SEASONS,
+    SORT_OPTIONS,
+    STATUSES,
+  } from '../data/filterOptions';
+  import { popularYearOptions } from '../data/popularFilters';
   import FilteredReleases from './FilteredReleases.svelte';
   import { replacePath } from '../stores/navigation';
   import { isMobileMode } from '../platform/mobile';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
-  import { iconX } from '../components/icons';
-  import { shellIconSliders } from '../components/shell-icons';
+  import {
+    iconArrowUpDown,
+    iconCalendar,
+    iconFilm,
+    iconFlag,
+    iconGlobe,
+    iconLayoutGrid,
+    iconRotateCcw,
+    iconSun,
+    iconTags,
+    iconUsers,
+    iconX,
+  } from '../components/icons';
+  import { shellIconSearch, shellIconShield, shellIconSliders } from '../components/shell-icons';
   import { titlebarPageDock, titlebarSearchFilterAction, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { handleUserProfileClick } from '../stores/user-profile';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
@@ -28,8 +52,18 @@
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { searchCatalog, type CatalogHit } from '../services/catalog-search';
   import {
+    addRichSearchHistory,
+    clearSearchHistory,
+    getRichSearchHistory,
+    getSearchHistory,
+    removeRichSearchHistory,
+    type SearchHistoryEntry,
+  } from '../utils/search-history';
+  import {
     SEARCH_TABS,
+    SEARCH_PLACEHOLDERS,
     RELEASE_SEARCH_BY_OPTIONS,
+    LIVE_SEARCH_DELAY,
     buildSearchRoute,
     type SearchTab,
   } from '../search-controller';
@@ -55,6 +89,7 @@
   };
 
   type LoadState = 'loading' | 'error' | 'empty' | 'ready';
+  type DockMenuKind = 'sort' | 'filters';
 
   interface SearchViewState {
     page: number;
@@ -75,17 +110,92 @@
   let { q = '', tab = 'releases', searchBy = 0 }: Props = $props();
 
   const query = $derived(q.trim());
-  // Вкладка меняется без перемонтирования страницы — иначе у вкладок не играет анимация
   // svelte-ignore state_referenced_locally
   let activeTab = $state<SearchTab>(tab);
+  // svelte-ignore state_referenced_locally
+  let searchInput = $state(q);
+  let dockSearchOpen = $state(false);
+  let dockSearchFocused = $state(false);
+  let ghostSuggestion = $state('');
+  let historyRev = $state(0);
+  let smartDropRef = $state<{ moveSelection: (dir: 1 | -1) => void; activateSelection: (e?: MouseEvent) => boolean } | null>(null);
+  let searchInputTimer: ReturnType<typeof setTimeout> | null = null;
+
+  let dockMenuKind = $state<DockMenuKind | null>(null);
+  let dockMenuAnchor = $state<HTMLButtonElement | null>(null);
+  let dockMenuX = $state(0);
+  let dockMenuY = $state(0);
 
   const desktopLayout = $derived(!isMobileMode());
-  let filterDrawerOpen = $state(false);
   let appliedFilter = $state(loadSearchFilter());
   const filterArgs = $derived(toFilterRequest(appliedFilter));
   const filtering = $derived(Object.keys(filterArgs).length > 1 || appliedFilter.selected_sort !== 0);
   const filterSummary = $derived(describeFilter(appliedFilter));
   const addedDates = new Map<number, number>();
+
+  const yearOptions = popularYearOptions();
+  const sortedGenres = [...ALL_GENRES].sort((a, b) => a.localeCompare(b, 'ru'));
+  const recentQueries = $derived.by(() => {
+    void query;
+    void historyRev;
+    return getSearchHistory(activeTab).slice(0, 6);
+  });
+  const richHistory = $derived.by(() => {
+    void query;
+    void historyRev;
+    return getRichSearchHistory(activeTab);
+  });
+
+  const activeSortLabel = $derived(
+    SORT_OPTIONS.find((o) => o.value === appliedFilter.selected_sort)?.label ?? 'По дате добавления ↓',
+  );
+
+  function yearKeyFromFilter(f: CustomFilterStorage): string {
+    const start = f.selected_start_year;
+    const end = f.selected_end_year;
+    if (start == null && end == null) return 'any';
+    if (start === 2010 && end === 2019) return '2010s';
+    if (start === 2000 && end === 2009) return '2000s';
+    if (start === 1990 && end === 1999) return '1990s';
+    if (start == null && end === 1989) return 'old';
+    if (start != null && start === end) return String(start);
+    return 'custom';
+  }
+
+  function yearRangeFromKey(key: string): { selected_start_year: number | null; selected_end_year: number | null } {
+    if (key === 'any') return { selected_start_year: null, selected_end_year: null };
+    if (key === '2010s') return { selected_start_year: 2010, selected_end_year: 2019 };
+    if (key === '2000s') return { selected_start_year: 2000, selected_end_year: 2009 };
+    if (key === '1990s') return { selected_start_year: 1990, selected_end_year: 1999 };
+    if (key === 'old') return { selected_start_year: null, selected_end_year: 1989 };
+    const y = Number(key);
+    return Number.isFinite(y) ? { selected_start_year: y, selected_end_year: y } : { selected_start_year: null, selected_end_year: null };
+  }
+
+  const activeYearKey = $derived(yearKeyFromFilter(appliedFilter));
+  const activeYearLabel = $derived.by(() => {
+    if (activeYearKey === 'any') return 'Любой год';
+    const opt = yearOptions.find((o) => o.value === activeYearKey);
+    if (opt) return opt.label;
+    const { selected_start_year: s, selected_end_year: e } = appliedFilter;
+    if (s != null && e != null) return `${s}–${e}`;
+    if (s != null) return `от ${s}`;
+    if (e != null) return `до ${e}`;
+    return 'Любой год';
+  });
+
+  const nonSortFilterCount = $derived.by(() => {
+    let n = 0;
+    if (appliedFilter.selected_category_id != null) n += 1;
+    if (appliedFilter.selected_status_id != null) n += 1;
+    if (appliedFilter.selected_start_year != null || appliedFilter.selected_end_year != null) n += 1;
+    if (appliedFilter.selected_season != null) n += 1;
+    if (appliedFilter.selected_genres.length > 0) n += 1;
+    if (appliedFilter.selected_country.trim()) n += 1;
+    if (appliedFilter.selected_age_ratings.length > 0) n += 1;
+    if (query && searchBy > 0) n += 1;
+    return n;
+  });
 
   const viewKey = () => buildViewStateKey('/search', { q: query, tab: activeTab, by: searchBy, ...(activeTab === 'releases' && filtering ? { filter: JSON.stringify(filterArgs) } : {}) });
   /** Уже загруженные вкладки этого запроса. */
@@ -105,11 +215,13 @@
   let scrollListener: (() => void) | null = null;
   let unregisterScrollKey: (() => void) | null = null;
   let requestSeq = 0;
+  let mounted = false;
+  let lastLoadedQueryKey = '';
 
   const byLabel = $derived(
     RELEASE_SEARCH_BY_OPTIONS.find((o) => Number(o.value) === searchBy)?.label ?? '',
   );
-  const showByFilter = $derived(activeTab === 'releases' && searchBy > 0);
+  const showByFilter = $derived(activeTab === 'releases' && !!query && searchBy > 0);
   const itemCount = $derived(
     activeTab === 'releases' ? releases.length : activeTab === 'collections' ? collections.length : profiles.length,
   );
@@ -163,10 +275,6 @@
     return { data, content: extractContent(data) };
   }
 
-  /**
-   * Гибрид: выдача Anixart как есть + сверху тайтлы, скрытые из его поиска (найдены каталогом anixback).
-   * Если Anixart не нашёл ничего (опечатка, другая раскладка) — вся выдача каталога.
-   */
   function mergeCatalog(hits: CatalogHit[]) {
     const shown = new Set(releases.map((r) => r.id));
     const fresh = hits.map((h) => h.card).filter((c) => !shown.has(c.id));
@@ -201,16 +309,52 @@
     releases = [...releases].sort((a, b) => sort >= 4 ? score(a) - score(b) : score(b) - score(a));
   }
 
+  function saveToHistory(qStr: string, filterOverride?: CustomFilterStorage, byOverride?: number) {
+    const trimmedQ = qStr.trim();
+    const f = filterOverride ?? appliedFilter;
+    const fArgs = toFilterRequest(f);
+    const hasFilter = activeTab === 'releases' && (Object.keys(fArgs).length > 1 || f.selected_sort !== 0);
+    const summary = hasFilter ? describeFilter(f) : '';
+    const by = byOverride ?? (activeTab === 'releases' ? searchBy : 0);
+    if (!trimmedQ && !summary) return;
+    addRichSearchHistory(
+      {
+        query: trimmedQ,
+        filterSummary: summary || undefined,
+        filter: hasFilter ? f : undefined,
+        searchBy: by > 0 ? by : undefined,
+      },
+      activeTab,
+    );
+    historyRev += 1;
+  }
+
   function applySearchFilter(filter: CustomFilterStorage) {
     saveSearchFilter(filter);
     appliedFilter = filter;
     tabCache.delete('releases');
-    requestSeq += 1;
-    isLoading = false;
-    releases = [];
-    franchise = null;
-    addedDates.clear();
-    retry();
+    const fArgs = toFilterRequest(filter);
+    const hasFilter = Object.keys(fArgs).length > 1 || filter.selected_sort !== 0;
+    if (activeTab === 'releases' && (query || hasFilter)) {
+      saveToHistory(query, filter, searchBy);
+    }
+    if (query && activeTab === 'releases') {
+      requestSeq += 1;
+      isLoading = false;
+      releases = [];
+      franchise = null;
+      addedDates.clear();
+      retry();
+    }
+  }
+
+  function patchSearchFilter(patch: Partial<CustomFilterStorage>) {
+    applySearchFilter({ ...appliedFilter, ...patch });
+  }
+
+  function resetAllFilters() {
+    applySearchFilter({ ...DEFAULT_CUSTOM_FILTER });
+    if (searchBy > 0) switchSearchBy('0');
   }
 
   async function loadPage() {
@@ -271,7 +415,6 @@
       const hits = catalog ? await catalog : [];
       if (seq !== requestSeq) return;
       if (first && hits.length && !(filtering && activeTab === 'releases')) {
-        // Anixart недоступен — хотя бы то, что знает каталог
         releases = hits.map((h) => h.card);
         hasMore = false;
         loadState = 'ready';
@@ -334,12 +477,24 @@
 
   function showTab(next: SearchTab) {
     if (next === activeTab) return;
-    if (loadState === 'ready') tabCache.set(activeTab, snapshot());
+    if (query && loadState === 'ready') tabCache.set(activeTab, snapshot());
     requestSeq += 1;
     isLoading = false;
     errorMsg = '';
     activeTab = next;
     resetScrollTop();
+    if (!query) {
+      applySnapshot({
+        page: 0,
+        hasMore: false,
+        loadState: 'empty',
+        releases: [],
+        collections: [],
+        profiles: [],
+        franchise: null,
+      });
+      return;
+    }
     const cached = next === 'releases' && filtering ? undefined : tabCache.get(next) ?? getViewState<SearchViewState>(viewKey())?.data;
     if (cached && cached.loadState === 'ready') {
       applySnapshot(cached);
@@ -354,7 +509,388 @@
       profiles: [],
       franchise: null,
     });
-    if (query) void loadPage();
+    void loadPage();
+  }
+
+  function reloadForQueryChange() {
+    tabCache.clear();
+    addedDates.clear();
+    requestSeq += 1;
+    isLoading = false;
+    errorMsg = '';
+    resetScrollTop();
+    if (!query) {
+      applySnapshot({
+        page: 0,
+        hasMore: false,
+        loadState: 'empty',
+        releases: [],
+        collections: [],
+        profiles: [],
+        franchise: null,
+      });
+      return;
+    }
+    const cached = activeTab === 'releases' && filtering ? undefined : getViewState<SearchViewState>(viewKey())?.data;
+    if (cached && cached.loadState === 'ready') {
+      applySnapshot(cached);
+      return;
+    }
+    applySnapshot({
+      page: 0,
+      hasMore: true,
+      loadState: 'loading',
+      releases: [],
+      collections: [],
+      profiles: [],
+      franchise: null,
+    });
+    void loadPage();
+  }
+
+  function onDockSearchInput(val: string) {
+    searchInput = val;
+    if (searchInputTimer) clearTimeout(searchInputTimer);
+    const trimmed = val.trim();
+    if (!trimmed) {
+      replacePath(buildSearchRoute('', activeTab, 0));
+      return;
+    }
+    searchInputTimer = setTimeout(() => {
+      searchInputTimer = null;
+      const cur = searchInput.trim();
+      replacePath(buildSearchRoute(cur, activeTab, activeTab === 'releases' ? searchBy : 0));
+    }, LIVE_SEARCH_DELAY);
+  }
+
+  function clearDockSearch() {
+    if (searchInputTimer) {
+      clearTimeout(searchInputTimer);
+      searchInputTimer = null;
+    }
+    searchInput = '';
+    ghostSuggestion = '';
+    replacePath(buildSearchRoute('', activeTab, 0));
+  }
+
+  function handleDockSearchKeydown(e: KeyboardEvent) {
+    if (e.key === 'Tab' && ghostSuggestion && ghostSuggestion.toLocaleLowerCase('ru-RU') !== searchInput.trim().toLocaleLowerCase('ru-RU')) {
+      e.preventDefault();
+      if (!smartDropRef?.activateSelection()) {
+        acceptGhostSuggestion();
+      }
+      return;
+    }
+    if (e.key === 'ArrowRight' && ghostSuggestion) {
+      const input = e.currentTarget as HTMLInputElement | null;
+      if (input && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
+        if (ghostSuggestion.toLocaleLowerCase('ru-RU').startsWith(searchInput.trim().toLocaleLowerCase('ru-RU'))) {
+          e.preventDefault();
+          acceptGhostSuggestion();
+          return;
+        }
+      }
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      smartDropRef?.moveSelection(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      smartDropRef?.moveSelection(-1);
+    } else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (smartDropRef?.activateSelection()) {
+        dockSearchFocused = false;
+        return;
+      }
+      const cur = searchInput.trim();
+      if (cur) {
+        saveToHistory(cur);
+        replacePath(buildSearchRoute(cur, activeTab, activeTab === 'releases' ? searchBy : 0));
+      }
+      dockSearchFocused = false;
+    }
+  }
+
+  function acceptGhostSuggestion() {
+    const next = ghostSuggestion.trim();
+    if (!next) return;
+    if (searchInputTimer) {
+      clearTimeout(searchInputTimer);
+      searchInputTimer = null;
+    }
+    searchInput = next;
+    ghostSuggestion = '';
+    saveToHistory(next, appliedFilter, searchBy);
+    replacePath(buildSearchRoute(next, activeTab, activeTab === 'releases' ? searchBy : 0));
+  }
+
+  function handleSelectHistoryEntry(entry: SearchHistoryEntry) {
+    if (activeTab === 'releases') {
+      const nextFilter = entry.filter ? { ...DEFAULT_CUSTOM_FILTER, ...entry.filter } : { ...DEFAULT_CUSTOM_FILTER };
+      saveSearchFilter(nextFilter);
+      appliedFilter = nextFilter;
+      tabCache.delete('releases');
+    }
+    searchInput = entry.query;
+    const nextBy = activeTab === 'releases' ? (entry.searchBy ?? 0) : 0;
+    replacePath(buildSearchRoute(entry.query, activeTab, nextBy));
+    dockSearchFocused = false;
+    if (entry.query) {
+      lastLoadedQueryKey = `${entry.query.trim()}|${nextBy}`;
+      reloadForQueryChange();
+    }
+  }
+
+  function handleRemoveHistoryEntry(entry: SearchHistoryEntry) {
+    removeRichSearchHistory(entry, activeTab);
+    historyRev += 1;
+  }
+
+  function handleClearHistory() {
+    clearSearchHistory(activeTab);
+    historyRev += 1;
+  }
+
+  function handleSelectSmartQuery(qStr: string, by = 0) {
+    searchInput = qStr;
+    saveToHistory(qStr, appliedFilter, by);
+    replacePath(buildSearchRoute(qStr, activeTab, activeTab === 'releases' ? by : 0));
+    dockSearchFocused = false;
+  }
+
+  function handleSelectSmartGenre(genre: string) {
+    const exists = appliedFilter.selected_genres.includes(genre);
+    const nextGenres = exists ? appliedFilter.selected_genres : [...appliedFilter.selected_genres, genre];
+    applySearchFilter({ ...appliedFilter, selected_genres: nextGenres });
+    dockSearchFocused = false;
+  }
+
+  function openDockMenu(kind: DockMenuKind, event: MouseEvent, anchor: HTMLButtonElement) {
+    if (dockMenuKind === kind) {
+      dockMenuKind = null;
+      return;
+    }
+    dockMenuAnchor = anchor;
+    dockMenuX = event.clientX;
+    dockMenuY = event.clientY;
+    dockMenuKind = kind;
+  }
+
+  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (dockMenuKind === 'sort') {
+      return SORT_OPTIONS.map((opt) => ({
+        id: `sort:${opt.value}`,
+        label: opt.label,
+        type: 'radio' as const,
+        checked: opt.value === appliedFilter.selected_sort,
+      }));
+    }
+    if (dockMenuKind === 'filters') {
+      const catLabel = appliedFilter.selected_category_id == null
+        ? 'Любая'
+        : (CATEGORIES.find((c) => c.id === appliedFilter.selected_category_id)?.label ?? 'Любая');
+      const statusLabel = appliedFilter.selected_status_id == null
+        ? 'Любой'
+        : (STATUSES.find((s) => s.id === appliedFilter.selected_status_id)?.label ?? 'Любой');
+      const seasonLabel = appliedFilter.selected_season == null
+        ? 'Любой сезон'
+        : (SEASONS.find((s) => s.id === appliedFilter.selected_season)?.label ?? 'Любой сезон');
+      const genresLabel = appliedFilter.selected_genres.length === 0
+        ? 'Любой жанр'
+        : appliedFilter.selected_genres.length === 1
+          ? appliedFilter.selected_genres[0]
+          : `Выбрано: ${appliedFilter.selected_genres.length}`;
+      const countryLabel = appliedFilter.selected_country.trim() || 'Любая';
+      const ageLabel = appliedFilter.selected_age_ratings.length === 0
+        ? 'Любой'
+        : appliedFilter.selected_age_ratings
+            .map((id) => AGE_RATINGS.find((a) => String(a.id) === id)?.label ?? id)
+            .join(', ');
+
+      const menu: UiV2PopupMenuItem[] = [
+        {
+          id: 'category',
+          label: 'Категория',
+          icon: iconFilm(18),
+          valueText: catLabel,
+          children: [
+            { id: 'category:any', label: 'Любая', type: 'radio', checked: appliedFilter.selected_category_id == null },
+            ...CATEGORIES.map((c) => ({
+              id: `category:${c.id}`,
+              label: c.label,
+              type: 'radio' as const,
+              checked: appliedFilter.selected_category_id === c.id,
+            })),
+          ],
+        },
+        {
+          id: 'status',
+          label: 'Статус',
+          icon: iconFlag(18),
+          valueText: statusLabel,
+          children: [
+            { id: 'status:any', label: 'Любой', type: 'radio', checked: appliedFilter.selected_status_id == null },
+            ...STATUSES.map((s) => ({
+              id: `status:${s.id}`,
+              label: s.label,
+              type: 'radio' as const,
+              checked: appliedFilter.selected_status_id === s.id,
+            })),
+          ],
+        },
+        {
+          id: 'year',
+          label: 'Год',
+          icon: iconCalendar(18),
+          valueText: activeYearLabel,
+          children: yearOptions.map((opt) => ({
+            id: `year:${opt.value}`,
+            label: opt.label,
+            type: 'radio' as const,
+            checked: activeYearKey === opt.value,
+          })),
+        },
+        {
+          id: 'season',
+          label: 'Сезон',
+          icon: iconSun(18),
+          valueText: seasonLabel,
+          children: [
+            { id: 'season:any', label: 'Любой сезон', type: 'radio', checked: appliedFilter.selected_season == null },
+            ...SEASONS.map((s) => ({
+              id: `season:${s.id}`,
+              label: s.label,
+              type: 'radio' as const,
+              checked: appliedFilter.selected_season === s.id,
+            })),
+          ],
+        },
+        {
+          id: 'genre',
+          label: 'Жанры',
+          icon: iconTags(18),
+          valueText: genresLabel,
+          children: [
+            {
+              id: 'genre:any',
+              label: 'Сбросить жанры',
+              type: 'radio',
+              checked: appliedFilter.selected_genres.length === 0,
+            },
+            ...sortedGenres.map((g) => ({
+              id: `genre:${g}`,
+              label: g.charAt(0).toUpperCase() + g.slice(1),
+              type: 'toggle' as const,
+              checked: appliedFilter.selected_genres.includes(g),
+            })),
+          ],
+        },
+        {
+          id: 'country',
+          label: 'Страна',
+          icon: iconGlobe(18),
+          valueText: countryLabel,
+          children: [
+            { id: 'country:any', label: 'Любая', type: 'radio', checked: !appliedFilter.selected_country.trim() },
+            ...COUNTRIES.map((c) => ({
+              id: `country:${c}`,
+              label: c,
+              type: 'radio' as const,
+              checked: appliedFilter.selected_country === c,
+            })),
+          ],
+        },
+        {
+          id: 'age',
+          label: 'Возраст',
+          icon: shellIconShield(18),
+          valueText: ageLabel,
+          children: [
+            { id: 'age:any', label: 'Любой', type: 'radio', checked: appliedFilter.selected_age_ratings.length === 0 },
+            ...AGE_RATINGS.map((a) => ({
+              id: `age:${a.id}`,
+              label: a.label,
+              type: 'toggle' as const,
+              checked: appliedFilter.selected_age_ratings.includes(String(a.id)),
+            })),
+          ],
+        },
+      ];
+
+      if (query) {
+        menu.push({
+          id: 'by',
+          label: 'Поле поиска',
+          icon: shellIconSearch(17),
+          valueText: byLabel || 'Название',
+          dividerBefore: true,
+          children: RELEASE_SEARCH_BY_OPTIONS.map((opt) => ({
+            id: `by:${opt.value}`,
+            label: opt.label,
+            type: 'radio' as const,
+            checked: Number(opt.value) === searchBy,
+          })),
+        });
+      }
+
+      if (filtering || showByFilter) {
+        menu.push({
+          id: 'reset',
+          label: 'Сбросить фильтры',
+          icon: iconRotateCcw(18),
+          dividerBefore: true,
+        });
+      }
+      return menu;
+    }
+    return [];
+  });
+
+  function handleDockMenuSelect(id: string) {
+    if (id === 'reset') {
+      resetAllFilters();
+      return;
+    }
+    const colon = id.indexOf(':');
+    if (colon < 0) return;
+    const kind = id.slice(0, colon);
+    const val = id.slice(colon + 1);
+    if (kind === 'sort') {
+      patchSearchFilter({ selected_sort: Number(val) || 0 });
+    } else if (kind === 'category') {
+      patchSearchFilter({ selected_category_id: val === 'any' ? null : Number(val) });
+    } else if (kind === 'status') {
+      patchSearchFilter({ selected_status_id: val === 'any' ? null : Number(val) });
+    } else if (kind === 'year') {
+      patchSearchFilter(yearRangeFromKey(val));
+    } else if (kind === 'season') {
+      patchSearchFilter({ selected_season: val === 'any' ? null : Number(val) });
+    } else if (kind === 'genre') {
+      if (val === 'any') {
+        patchSearchFilter({ selected_genres: [] });
+      } else {
+        const exists = appliedFilter.selected_genres.includes(val);
+        const next = exists
+          ? appliedFilter.selected_genres.filter((g) => g !== val)
+          : [...appliedFilter.selected_genres, val];
+        patchSearchFilter({ selected_genres: next });
+      }
+    } else if (kind === 'country') {
+      patchSearchFilter({ selected_country: val === 'any' ? '' : val });
+    } else if (kind === 'age') {
+      if (val === 'any') {
+        patchSearchFilter({ selected_age_ratings: [] });
+      } else {
+        const exists = appliedFilter.selected_age_ratings.includes(val);
+        const next = exists
+          ? appliedFilter.selected_age_ratings.filter((a) => a !== val)
+          : [...appliedFilter.selected_age_ratings, val];
+        patchSearchFilter({ selected_age_ratings: next });
+      }
+    } else if (kind === 'by') {
+      switchSearchBy(val);
+    }
   }
 
   /** Первая страница соседних вкладок: при свайпе рядом едут уже настоящие результаты. */
@@ -406,7 +942,6 @@
     });
   });
 
-  /** Ход свайпа содержимого — для планки и подписей вкладок */
   let tabSwipe = $state<TabSwipeState>(null);
 
   function swipeToTab(dir: 1 | -1): boolean {
@@ -418,7 +953,6 @@
 
   function switchTab(id: string) {
     if (id === activeTab) return;
-    // Сначала URL (beforeNavigate сохранит текущую вкладку под её ключом), потом смена вкладки
     replacePath(buildSearchRoute(query, id as SearchTab, id === 'releases' ? searchBy : 0));
     showTab(id as SearchTab);
   }
@@ -429,15 +963,42 @@
     untrack(() => showTab(next));
   });
 
+  // Обновление запроса или поля поиска без перемонтирования страницы
+  $effect(() => {
+    const key = `${query}|${searchBy}`;
+    if (!mounted) return;
+    if (key === lastLoadedQueryKey) return;
+    lastLoadedQueryKey = key;
+    if (!dockSearchOpen && searchInput.trim() !== query) searchInput = q;
+    untrack(() => reloadForQueryChange());
+  });
+
   function switchSearchBy(value: string) {
     const by = Number(value) || 0;
     if (by === searchBy) return;
     replacePath(buildSearchRoute(query, 'releases', by));
   }
 
+  function handleSearchKeydown(e: KeyboardEvent) {
+    if (!desktopLayout || e.defaultPrevented) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyF' || e.code === 'KeyK')) {
+      e.preventDefault();
+      dockMenuKind = null;
+      dockSearchOpen = true;
+    }
+  }
+
   onMount(() => {
+    mounted = true;
+    lastLoadedQueryKey = `${query}|${searchBy}`;
+    const win = window as unknown as { __anixOpenSearchDock?: boolean };
+    if (desktopLayout && win.__anixOpenSearchDock) {
+      delete win.__anixOpenSearchDock;
+      dockSearchOpen = true;
+    }
     unregisterScrollKey = registerActiveScrollKey(viewKey);
     window.addEventListener('anix:beforeNavigate', onBeforeNavigate);
+    window.addEventListener('keydown', handleSearchKeydown);
 
     const cached = activeTab === 'releases' && filtering ? undefined : getViewState<SearchViewState>(viewKey());
     if (cached?.data && cached.data.loadState === 'ready') {
@@ -461,35 +1022,90 @@
       return;
     }
     const qVal = query;
+    const inputVal = searchInput;
+    const ghostVal = dockSearchFocused ? ghostSuggestion : '';
     const curTab = activeTab;
-    const isFiltering = filtering;
-    const drawerOpen = filterDrawerOpen;
-    if (!qVal) {
-      titlebarPageDock.set(null);
-      filterDrawerOpen = false;
-      return;
-    }
+    const searchOpen = dockSearchOpen;
+    const menuKind = dockMenuKind;
+    const sortDirty = curTab === 'releases' && appliedFilter.selected_sort !== 0;
+    const filterCount = curTab === 'releases' ? nonSortFilterCount : 0;
+    const sortLbl = activeSortLabel;
+    const placeholder = SEARCH_PLACEHOLDERS[curTab] ?? 'Поиск…';
+
     titlebarSearchFilterAction.set(null);
-    const actions: TitleBarPageDockAction[] = [];
+
+    const shortQuery = qVal.length > 22 ? `${qVal.slice(0, 22)}…` : qVal;
+    const actions: TitleBarPageDockAction[] = [
+      {
+        id: 'search-trigger',
+        label: qVal ? `Запрос: «${qVal}» (нажмите для изменения)` : placeholder,
+        icon: shellIconSearch(15),
+        text: qVal ? shortQuery : undefined,
+        position: 'left',
+        active: !!qVal,
+        onClick: () => {
+          dockMenuKind = null;
+          dockSearchOpen = true;
+        },
+      },
+    ];
+
     if (curTab === 'releases') {
       actions.push({
-        id: 'search-filters',
-        label: isFiltering && filterSummary ? `Фильтры · ${filterSummary}` : 'Фильтры',
-        icon: shellIconSliders(15),
+        id: 'search-sort',
+        label: `Сортировка: ${sortLbl}`,
+        icon: iconArrowUpDown(15),
         position: 'right',
-        active: drawerOpen,
-        accentDot: isFiltering,
-        onClick: () => {
-          filterDrawerOpen = !filterDrawerOpen;
-        },
+        active: menuKind === 'sort' || sortDirty,
+        accentDot: sortDirty,
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'sort',
+        keepInSearch: true,
+        onClick: (e, el) => openDockMenu('sort', e, el),
+      });
+      actions.push({
+        id: 'search-filters',
+        label: filterCount > 0 ? `Фильтры (${filterCount})` : 'Фильтры',
+        icon: shellIconSliders(16),
+        position: 'right',
+        active: menuKind === 'filters' || filterCount > 0,
+        badge: filterCount > 0 ? filterCount : undefined,
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'filters',
+        keepInSearch: true,
+        onClick: (e, el) => openDockMenu('filters', e, el),
       });
     }
+
     titlebarPageDock.set({
-      pageTitle: qVal,
+      pageTitle: qVal || 'Поиск',
+      hideCompactSearch: true,
+      search: {
+        open: searchOpen,
+        value: inputVal,
+        placeholder,
+        ghostText: ghostVal,
+        onOpenChange: (open) => {
+          dockSearchOpen = open;
+          if (!open) {
+            if (searchInput.trim()) saveToHistory(searchInput.trim());
+            dockSearchFocused = false;
+          }
+        },
+        onInput: onDockSearchInput,
+        onClear: clearDockSearch,
+        onFocusChange: (focused) => {
+          if (!focused && dockSearchFocused && searchInput.trim()) {
+            saveToHistory(searchInput.trim());
+          }
+          dockSearchFocused = focused;
+        },
+        onKeydown: handleDockSearchKeydown,
+      },
       tabs: SEARCH_TABS.map((t) => ({ id: t.id, label: t.label })),
       activeTabId: curTab,
       onSelectTab: (id) => {
-        filterDrawerOpen = false;
+        dockMenuKind = null;
         switchTab(id);
       },
       actions,
@@ -497,13 +1113,18 @@
   });
 
   onDestroy(() => {
+    if (searchInputTimer) {
+      clearTimeout(searchInputTimer);
+      searchInputTimer = null;
+    }
     if (desktopLayout) {
       titlebarPageDock.set(null);
       titlebarSearchFilterAction.set(null);
     }
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
+    window.removeEventListener('keydown', handleSearchKeydown);
     unregisterScrollKey?.();
-    if (loadState === 'ready') saveViewStateData(viewKey(), snapshot());
+    if (query && loadState === 'ready') saveViewStateData(viewKey(), snapshot());
     detachScroll();
     requestSeq += 1;
   });
@@ -536,36 +1157,27 @@
       />
       {#if showByFilter}{@render releaseActions()}{/if}
     {/if}
-  {:else if query && (showByFilter || (activeTab === 'releases' && filtering && filterSummary))}
-    <div class="search-v2__desktop-chips">
+  {:else if activeTab === 'releases' && (showByFilter || (filtering && filterSummary))}
+    <div class="popular-active-filters" role="region" aria-label="Активные фильтры поиска">
       {#if showByFilter}
         <button
           type="button"
-          class="search-v2__chip"
+          class="popular-active-filters__chip"
           aria-label="Сбросить поиск по полю"
           onclick={() => switchSearchBy('0')}
         >
           <span>по полю «{byLabel.toLowerCase()}»</span>
-          <span aria-hidden="true">{@html iconX(12)}</span>
+          <span class="popular-active-filters__x" aria-hidden="true">{@html iconX(12)}</span>
         </button>
       {/if}
-      {#if activeTab === 'releases' && filtering && filterSummary}
+      {#if filtering && filterSummary}
         <button
           type="button"
-          class="search-v2__chip"
-          onclick={() => { filterDrawerOpen = true; }}
+          class="popular-active-filters__chip"
+          onclick={resetAllFilters}
         >
-          <span class="search-v2__chip-ic" aria-hidden="true">{@html shellIconSliders(13)}</span>
           <span>{filterSummary}</span>
-        </button>
-        <button
-          type="button"
-          class="search-v2__chip search-v2__chip--muted"
-          aria-label="Сбросить фильтры"
-          onclick={() => applySearchFilter({ ...DEFAULT_CUSTOM_FILTER })}
-        >
-          {@html iconX(12)}
-          <span>Сбросить</span>
+          <span class="popular-active-filters__x" aria-hidden="true">{@html iconX(12)}</span>
         </button>
       {/if}
     </div>
@@ -583,27 +1195,77 @@
       {#if peekTabs.prev}<TabPeek dir={-1}>{@render searchPeek(peekTabs.prev as SearchTab)}</TabPeek>{/if}
       {#if peekTabs.next}<TabPeek dir={1}>{@render searchPeek(peekTabs.next as SearchTab)}</TabPeek>{/if}
     </div>
+  {:else if activeTab === 'releases'}
+    <FilteredReleases embedded externalFilter={appliedFilter} />
+  {:else if activeTab === 'collections'}
+    <div class="search-state-stage">
+      <div class="search-state-card">
+        <span class="search-state-card__icon" aria-hidden="true">{@html iconLayoutGrid(22)}</span>
+        <p class="search-state-card__title">Поиск коллекций</p>
+        <p class="search-state-card__text">Найдите подборки по названию, жанру или теме</p>
+        {#if desktopLayout}
+          <button
+            type="button"
+            class="search-state-card__cta"
+            onclick={() => { dockSearchOpen = true; }}
+          >
+            <span class="search-state-card__cta-ic" aria-hidden="true">{@html shellIconSearch(14)}</span>
+            <span>Найти коллекцию</span>
+          </button>
+        {/if}
+        {#if recentQueries.length > 0}
+          <div class="search-state-card__recent" aria-label="Недавние запросы">
+            {#each recentQueries as term (term)}
+              <button
+                type="button"
+                class="search-state-card__pill"
+                onclick={() => {
+                  searchInput = term;
+                  replacePath(buildSearchRoute(term, 'collections', 0));
+                }}
+              >{term}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
   {:else}
-    <FilteredReleases embedded />
-  {/if}
-
-  {#if desktopLayout && query && activeTab === 'releases' && filterDrawerOpen}
-    <ReleaseFilterPanel
-      title="Фильтры"
-      presentation="sheet"
-      initial={appliedFilter}
-      onApply={(next) => {
-        applySearchFilter(next);
-        filterDrawerOpen = false;
-      }}
-      onClose={() => { filterDrawerOpen = false; }}
-    />
+    <div class="search-state-stage">
+      <div class="search-state-card">
+        <span class="search-state-card__icon" aria-hidden="true">{@html iconUsers(22)}</span>
+        <p class="search-state-card__title">Поиск пользователей</p>
+        <p class="search-state-card__text">Введите никнейм, чтобы найти профиль</p>
+        {#if desktopLayout}
+          <button
+            type="button"
+            class="search-state-card__cta"
+            onclick={() => { dockSearchOpen = true; }}
+          >
+            <span class="search-state-card__cta-ic" aria-hidden="true">{@html shellIconSearch(14)}</span>
+            <span>Найти пользователя</span>
+          </button>
+        {/if}
+        {#if recentQueries.length > 0}
+          <div class="search-state-card__recent" aria-label="Недавние запросы">
+            {#each recentQueries as term (term)}
+              <button
+                type="button"
+                class="search-state-card__pill"
+                onclick={() => {
+                  searchInput = term;
+                  replacePath(buildSearchRoute(term, 'profiles', 0));
+                }}
+              >{term}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
   {/if}
 </div>
 
 {#snippet searchResults()}
   {#if query}
-
     {#if loadState === 'loading'}
       {#if activeTab === 'collections'}
         <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
@@ -616,17 +1278,31 @@
           {/each}
         </div>
       {:else}
-        <div class="search-v2__skeleton-grid" aria-busy="true">
-          {#each Array.from({ length: 8 }) as _, i (i)}
-            <UiV2AnimeCardSkeleton />
-          {/each}
-        </div>
+        <ReleaseCardsGridSkeleton />
       {/if}
     {:else if loadState === 'error'}
       <UiV2ContentRetryOverlay message={errorMsg} onRetry={retry} />
     {:else if loadState === 'empty'}
-      <div class="discover-page__empty">
-        Ничего не найдено — попробуйте другой запрос или вкладку
+      <div class="search-state-stage">
+        <div class="search-state-card">
+          <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
+          <p class="search-state-card__title">Ничего не найдено</p>
+          <p class="search-state-card__text">По запросу «{query}» здесь пусто — попробуйте другой раздел</p>
+          <div class="search-state-card__actions">
+            {#each SEARCH_TABS.filter((t) => t.id !== activeTab) as altTab (altTab.id)}
+              <button
+                type="button"
+                class="search-state-card__pill"
+                onclick={() => switchTab(altTab.id)}
+              >{altTab.label}</button>
+            {/each}
+            <button
+              type="button"
+              class="search-state-card__pill search-state-card__pill--muted"
+              onclick={clearDockSearch}
+            >Сбросить</button>
+          </div>
+        </div>
       </div>
     {:else if activeTab === 'releases'}
       {#if franchise}
@@ -674,9 +1350,7 @@
         {#each Array.from({ length: 12 }) as _, i (i)}<div class="search-v2__person-skeleton"></div>{/each}
       </div>
     {:else}
-      <div class="search-v2__skeleton-grid">
-        {#each Array.from({ length: 6 }) as _, i (i)}<UiV2AnimeCardSkeleton />{/each}
-      </div>
+      <ReleaseCardsGridSkeleton count={6} />
     {/if}
   {:else if seed.loadState === 'empty'}
     <div class="discover-page__empty">Ничего не найдено — попробуйте другой запрос или вкладку</div>
@@ -698,44 +1372,33 @@
   {/if}
 {/snippet}
 
-<style>
-  .search-filter-spacing { margin-block-end: 1.25rem; }
-  :global(html.mobile-mode) .search-filter-spacing {
-    margin-block: 0.7rem 0.9rem;
-    padding-inline: var(--m-gutter);
-  }
-  .search-v2__desktop-chips {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-block-end: 0.85rem;
-  }
-  .search-v2__chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 1.9rem;
-    padding: 0 0.65rem;
-    border: 0;
-    border-radius: 8px;
-    background: var(--uiv2-surface-subtle);
-    color: var(--uikit-v2-text);
-    font: inherit;
-    font-size: 0.78rem;
-    font-weight: 550;
-    cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
-  }
-  .search-v2__chip:hover {
-    background: var(--uiv2-hover-bg);
-  }
-  .search-v2__chip--muted {
-    color: var(--uiv2-fg-muted);
-  }
-  .search-v2__chip-ic {
-    display: inline-flex;
-    color: var(--uikit-v2-accent);
-  }
-  .view-search-v2 :global(.search-v2__franchise + .release-cards-grid-root) { margin-block-start: 0.85rem; }
-</style>
+{#if desktopLayout}
+  <SearchSmartDropdown
+    bind:this={smartDropRef}
+    open={dockSearchOpen && dockSearchFocused && dockMenuKind === null}
+    query={searchInput}
+    {activeTab}
+    {searchBy}
+    history={richHistory}
+    onSelectHistory={handleSelectHistoryEntry}
+    onRemoveHistory={handleRemoveHistoryEntry}
+    onClearHistory={handleClearHistory}
+    onSelectQuery={handleSelectSmartQuery}
+    onSelectGenre={handleSelectSmartGenre}
+    onSuggestionChange={(ghost) => { ghostSuggestion = ghost; }}
+  />
+
+  <UiV2PopupMenu
+    open={dockMenuKind !== null}
+    x={dockMenuX}
+    y={dockMenuY}
+    placement="anchor"
+    dropdown
+    wide={dockMenuKind === 'filters'}
+    anchor={dockMenuAnchor}
+    title={dockMenuKind === 'sort' ? 'Сортировка' : 'Фильтры'}
+    items={dockMenuItems}
+    onClose={() => { dockMenuKind = null; }}
+    onSelect={handleDockMenuSelect}
+  />
+{/if}

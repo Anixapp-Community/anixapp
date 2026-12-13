@@ -67,13 +67,32 @@
   padding: 0 0;
 }
 
-// AAWA: чат сам скроллит ленту сообщений, composer закреплён снизу
-.page--agent > .page__scroll {
+.page--aniai > .page__scroll {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  padding: 0;
+  padding: calc(var(--page-top-inset, 56px) + 6px) 24px 18px calc(var(--page-left-inset, 0px) + 24px);
+}
+
+html.aniai-space-theme {
+  --color-bg:            #050609 !important;
+  --color-surface:       #0e1015 !important;
+  --color-surface-hover: #171921 !important;
+  --color-border:        transparent !important;
+  --color-text:          #f2f4f8 !important;
+  --color-text-muted:    #8b909c !important;
+  --color-accent:        #4c8dff !important;
+  --color-accent-hover:  #6ea4ff !important;
+}
+
+.layout--aniai-space {
+  background: #050609;
+
+  .layout__main,
+  .content-panel {
+    background: transparent;
+  }
 }
 
 // Комментарии / ответы: скролл внутри списка, composer закреплён снизу

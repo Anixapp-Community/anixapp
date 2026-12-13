@@ -20,9 +20,13 @@ export interface TitleBarPageDockSearch {
   open: boolean;
   value: string;
   placeholder: string;
+  /** Подсказка автозаполнения (Tab для применения). */
+  ghostText?: string;
   onOpenChange: (open: boolean) => void;
   onInput: (value: string) => void;
   onClear: () => void;
+  onFocusChange?: (focused: boolean) => void;
+  onKeydown?: (event: KeyboardEvent) => void;
 }
 
 export interface TitleBarPageDockAction {
@@ -33,6 +37,8 @@ export interface TitleBarPageDockAction {
   active?: boolean;
   /** Компактный счётчик справа от иконки (новые записи в ленте). */
   badge?: string | number;
+  /** Короткая текстовая подпись справа от иконки (нейтральная, например выбор источника). */
+  text?: string;
   /** Компактная акцентная точка-индикатор (например, при активном фильтре или скрытом поиске). */
   accentDot?: boolean;
   disabled?: boolean;
@@ -52,6 +58,8 @@ export interface TitleBarPageDock {
   loading?: boolean;
   /** Компактный профиль-переключатель слева (например, для чужих закладок). */
   profile?: TitleBarPageDockProfile;
+  /** Скрыть дублирующую компактную кнопку глобального поиска слева (например, на самой странице /search). */
+  hideCompactSearch?: boolean;
   /** Встроенный поиск по текущей странице прямо в островке. */
   search?: TitleBarPageDockSearch;
   /** Вкладки текущей страницы — рендерятся кликабельной полосой прямо в верхней капсуле. */

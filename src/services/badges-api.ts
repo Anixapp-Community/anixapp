@@ -1,5 +1,5 @@
 import { getApiBase } from './anixback-endpoint';
-import { authedFetch } from './agent-api';
+import { authedFetch } from './app-session';
 
 export interface AppBadge {
   slug: string;
@@ -189,8 +189,6 @@ export interface BadgeCatalogType {
   price: number | null;
   is_custom: boolean;
   description: string | null;
-  /** Chat agent requests per day for Anix+ tiers; null for other badges / older anixback. */
-  agent_daily_limit?: number | null;
 }
 
 let catalogCache: { types: BadgeCatalogType[]; at: number } | null = null;

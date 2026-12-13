@@ -38,8 +38,8 @@
   import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
-  import { watchSupportInbox } from '../stores/support-inbox';
   import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
+  import AniAiSpaceBg from '../views/AniAI/AniAiSpaceBg.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
   import { initShellIconHover } from '../utils/shell-icon-hover';
   import {
@@ -75,7 +75,7 @@
     type CustomBgLayout,
   } from '../prefs';
   import { loadCustomWallpaperBlob } from '../utils/custom-wallpaper';
-  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
+  import { SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
   import { isMac } from '../utils/platform';
 
   interface Props {
@@ -417,9 +417,15 @@
 
   const isChatPage = $derived(/^\/announcement\/[^/]+\/chat$/.test(currentPath ?? ''));
   const isFeedPage = $derived((currentPath ?? '') === '/feed');
-  const isAgentPage = $derived(AGENT_ENABLED && (currentPath ?? '') === '/agent');
+  const isAniAiPage = $derived((currentPath ?? '') === '/aniai');
+
+  $effect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('aniai-space-theme', isAniAiPage);
+    return () => document.documentElement.classList.remove('aniai-space-theme');
+  });
   const pageExtraClass = $derived(
-    [isChatPage ? 'page--chat' : '', isFeedPage ? 'page--feed' : '', isAgentPage ? 'page--agent' : '']
+    [isChatPage ? 'page--chat' : '', isFeedPage ? 'page--feed' : '', isAniAiPage ? 'page--aniai' : '']
       .filter(Boolean)
       .join(' ') || undefined,
   );
@@ -460,7 +466,7 @@
   let releaseBackdropReady = $state(false);
 
   const customBgVisible = $derived(
-    customBgEnabled && !!customBgUrl && !(isReleasePage && releaseBackdropReady)
+    customBgEnabled && !!customBgUrl && !(isReleasePage && releaseBackdropReady) && !isAniAiPage
   );
   const customBgScrolledPast = $derived(
     (customBgVisible && customBgLayout === 'top-scroll' && contentScrollY >= 290)
@@ -645,10 +651,8 @@
     loadSelfProfile();
     const onAuthChanged = () => loadSelfProfile();
     window.addEventListener('anix:authChanged', onAuthChanged);
-    const stopSupportInbox = watchSupportInbox();
 
     return () => {
-      stopSupportInbox();
       stopTrayUnread();
       window.removeEventListener('anix:authChanged', onTrayAuthChanged);
       window.removeEventListener('anix:bookmarksChanged', onTrayBookmarksChanged);
@@ -693,6 +697,7 @@
 <div
   class="layout"
   class:layout--release-immersive={isReleasePage}
+  class:layout--aniai-space={isAniAiPage}
   class:layout--sidebar-transparent={transparentSidebar}
   class:layout--has-custom-bg={!!customBgUrl}
   class:layout--custom-bg-active={customBgVisible}
@@ -719,6 +724,12 @@
           transition:fade={{ duration: 480, easing: cubicOut }}
         />
       {/key}
+    </div>
+  {/if}
+
+  {#if isAniAiPage}
+    <div transition:fade={{ duration: 420, easing: cubicOut }}>
+      <AniAiSpaceBg />
     </div>
   {/if}
 
@@ -777,7 +788,7 @@
       <TitleBar {onConnectionRetry} />
       <div class="content-panel">
         <div class="content-panel__body">
-          <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAgentPage}>
+          <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAniAiPage}>
             {@render children?.()}
           </Page>
         </div>

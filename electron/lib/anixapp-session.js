@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Chat agent session (POST /api/agent/session on anixback).
+ * App session (POST /api/app/session on anixback).
  * Runs where the Anixart token lives (main process / dev bridge): anixback verifies
  * the token and returns an opaque session id — only that reaches the renderer.
  */
@@ -13,12 +13,12 @@ const { isAllowedOrigin } = require('./anixapp-presence');
  * @param {string | null | undefined} token
  * @param {number | null | undefined} profileId
  */
-async function requestAgentSession(origin, token, profileId) {
+async function requestAppSession(origin, token, profileId) {
   if (!isAllowedOrigin(origin)) return { ok: false, error: 'origin not allowed' };
   const userId = Number(profileId);
   if (!token || !Number.isFinite(userId) || userId <= 0) return { ok: false, error: 'not_logged_in' };
   try {
-    const res = await fetch(`${String(origin).replace(/\/$/, '')}/api/agent/session`, {
+    const res = await fetch(`${String(origin).replace(/\/$/, '')}/api/app/session`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -35,4 +35,4 @@ async function requestAgentSession(origin, token, profileId) {
   }
 }
 
-module.exports = { requestAgentSession };
+module.exports = { requestAppSession };

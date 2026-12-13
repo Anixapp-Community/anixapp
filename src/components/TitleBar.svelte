@@ -200,6 +200,7 @@
   const showPageDock = $derived(!mediaDock && !releaseActions && !!pageDock && !pageDockSearchExpanded);
   const showCompactSearchBtn = $derived(
     !mediaDock
+    && !(showPageDock && pageDock?.hideCompactSearch)
     && (
       showReleaseDock
       || showPageDock
@@ -461,10 +462,14 @@
   });
 
   function handlePageSearchKeydown(e: KeyboardEvent) {
+    const search = pageDock?.search;
+    if (search?.onKeydown) {
+      search.onKeydown(e);
+      if (e.defaultPrevented) return;
+    }
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    const search = pageDock?.search;
     if (!search) return;
     if (search.value) search.onClear();
     search.onOpenChange(false);
@@ -668,6 +673,8 @@
     const onOpenSearchIsland = () => {
       if (releaseActions) {
         releaseSearchExpanded = true;
+      } else if (pageDock?.hideCompactSearch && pageDock.search) {
+        pageDock.search.onOpenChange(true);
       } else if (pageDock) {
         pageDockSearchExpanded = true;
       } else if (searchHidden) {
@@ -1134,6 +1141,10 @@
           out:fade={{ duration: 120 }}
         >
           {#if pageDockSearchOpen && pageDock.search}
+            {@const curVal = pageDock.search.value}
+            {@const ghost = pageDock.search.ghostText?.trim() ?? ''}
+            {@const isPrefixGhost = !!curVal && !!ghost && ghost.toLocaleLowerCase('ru-RU').startsWith(curVal.toLocaleLowerCase('ru-RU')) && ghost.length > curVal.length}
+            {@const isFixGhost = !!curVal && !!ghost && !isPrefixGhost && ghost.toLocaleLowerCase('ru-RU') !== curVal.toLocaleLowerCase('ru-RU')}
             <UiV2Tooltip text="К вкладкам (Esc)">
               <button
                 type="button"
@@ -1147,19 +1158,36 @@
             <span class="titlebar__release-sep" aria-hidden="true"></span>
             <label class="titlebar__page-search">
               <span class="titlebar__page-search-icon" aria-hidden="true">{@html shellIconSearch(15)}</span>
-              <input
-                bind:this={pageSearchInputEl}
-                type="search"
-                class="titlebar__page-search-input"
-                placeholder={pageDock.search.placeholder}
-                aria-label={pageDock.search.placeholder}
-                value={pageDock.search.value}
-                autocomplete="off"
-                spellcheck={false}
-                oninput={(e) => pageDock.search?.onInput((e.currentTarget as HTMLInputElement).value)}
-                onkeydown={handlePageSearchKeydown}
-              />
-              {#if pageDock.search.value}
+              <span class="titlebar__page-search-field">
+                {#if isPrefixGhost}
+                  <span class="titlebar__page-search-ghost" aria-hidden="true">
+                    <span class="titlebar__page-search-ghost-prefix">{curVal}</span><span class="titlebar__page-search-ghost-tail">{ghost.slice(curVal.length)}</span>
+                  </span>
+                {/if}
+                <input
+                  bind:this={pageSearchInputEl}
+                  type="search"
+                  class="titlebar__page-search-input"
+                  placeholder={pageDock.search.placeholder}
+                  aria-label={pageDock.search.placeholder}
+                  value={curVal}
+                  autocomplete="off"
+                  spellcheck={false}
+                  oninput={(e) => pageDock.search?.onInput((e.currentTarget as HTMLInputElement).value)}
+                  onfocus={() => pageDock.search?.onFocusChange?.(true)}
+                  onblur={() => pageDock.search?.onFocusChange?.(false)}
+                  onkeydown={handlePageSearchKeydown}
+                />
+              </span>
+              {#if isFixGhost}
+                <span class="titlebar__page-search-fix" aria-hidden="true">
+                  <span class="titlebar__page-search-fix-text">→ {ghost}</span>
+                  <kbd class="titlebar__page-search-tab">Tab</kbd>
+                </span>
+              {:else if isPrefixGhost}
+                <kbd class="titlebar__page-search-tab" aria-hidden="true">Tab</kbd>
+              {/if}
+              {#if curVal}
                 <button
                   type="button"
                   class="titlebar__page-search-clear"
@@ -1183,6 +1211,7 @@
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
                     class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
+                    class:titlebar__release-btn--text={!!act.text}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1190,6 +1219,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.text}
+                      <span class="titlebar__release-btn-text">{act.text}</span>
+                    {/if}
                     {#if act.badge != null && act.badge !== ''}
                       <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
                     {/if}
@@ -1225,6 +1257,7 @@
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
                     class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
+                    class:titlebar__release-btn--text={!!act.text}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1232,6 +1265,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.text}
+                      <span class="titlebar__release-btn-text">{act.text}</span>
+                    {/if}
                     {#if act.badge != null && act.badge !== ''}
                       <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
                     {/if}
@@ -1320,6 +1356,7 @@
                     class:titlebar__release-btn--active={!!act.active}
                     class:titlebar__release-btn--dot={!!act.accentDot}
                     class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
+                    class:titlebar__release-btn--text={!!act.text}
                     aria-label={act.label}
                     aria-haspopup={act.ariaHaspopup}
                     aria-expanded={act.ariaExpanded}
@@ -1327,6 +1364,9 @@
                     onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
                   >
                     <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                    {#if act.text}
+                      <span class="titlebar__release-btn-text">{act.text}</span>
+                    {/if}
                     {#if act.badge != null && act.badge !== ''}
                       <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
                     {/if}

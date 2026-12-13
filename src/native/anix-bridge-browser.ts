@@ -125,14 +125,14 @@ async function requestWatchProgress(request: unknown, token: string | null, prof
   }
 }
 
-/** Mirror of electron/lib/anixapp-agent.js: Anixart token → chat agent session id. */
-async function requestAgentSession(origin: unknown, token: string | null, profileId: number | null): Promise<unknown> {
+/** Mirror of electron/lib/anixapp-session.js: Anixart token → app session id. */
+async function requestAppSession(origin: unknown, token: string | null, profileId: number | null): Promise<unknown> {
   const o = typeof origin === 'string' ? origin.replace(/\/$/, '') : '';
   if (!PRESENCE_ORIGIN.test(o)) return { ok: false, error: 'origin not allowed' };
   const userId = toPositiveInt(profileId);
   if (!token || !userId) return { ok: false, error: 'not_logged_in' };
   try {
-    const res = await fetch(`${o}/api/agent/session`, {
+    const res = await fetch(`${o}/api/app/session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Anixart-User-Id': String(userId), 'X-Anixart-Token': token },
       signal: AbortSignal.timeout(15000),
@@ -460,9 +460,9 @@ export function createBrowserAnixBridge() {
       const cfg = c.loadConfig();
       return requestWatchProgress(request, cfg.token, cfg.profileId);
     },
-    'anix:agentSession': async (c, [origin]) => {
+    'anix:appSession': async (c, [origin]) => {
       const cfg = c.loadConfig();
-      return requestAgentSession(origin, cfg.token, cfg.profileId);
+      return requestAppSession(origin, cfg.token, cfg.profileId);
     },
     // Вход по QR (Anixart 11+): secret хранится только здесь
     'anix:qrLoginStart': async (c) => {

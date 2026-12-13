@@ -34,7 +34,7 @@ export interface Comment {
 }
 
 import { getApiBase, getAdminToken } from './admin-api';
-import { authedFetch } from './agent-api';
+import { authedFetch } from './app-session';
 
 function apiBase(): string {
   return getApiBase();

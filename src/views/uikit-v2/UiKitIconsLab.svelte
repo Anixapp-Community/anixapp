@@ -37,7 +37,7 @@
   const NAV_DEFS: { id: SidebarNavId; name: string }[] = [
     { id: 'home', name: 'Главная' },
     { id: 'overview', name: 'Обзор' },
-    { id: 'agent', name: 'Агент' },
+    { id: 'aniai', name: 'AniAI' },
     { id: 'fluo', name: 'Fluo' },
     { id: 'feed', name: 'Лента' },
     { id: 'popular', name: 'Популярное' },
@@ -580,8 +580,8 @@
     animation: si-compass-seek 1.6s ease-in-out infinite;
   }
 
-  :global(.uikit-icon-lab__card.si-hover .si--agent .si__spark),
-  :global(.uikit-icon-lab__inspect-stage.si-hover .si--agent .si__spark) {
+  :global(.uikit-icon-lab__card.si-hover .si--aniai .si__spark),
+  :global(.uikit-icon-lab__inspect-stage.si-hover .si--aniai .si__spark) {
     animation: si-spark-pulse 1.3s ease-in-out infinite;
   }
 

@@ -15,7 +15,7 @@ const { getDirectVideoLink } = require('./lib/direct-video-link');
 const { resolveViaAnixback } = require('./lib/stream-resolve-remote');
 const { sendAnixappPresence } = require('./lib/anixapp-presence');
 const { requestWatchProgress } = require('./lib/anixapp-watch-progress');
-const { requestAgentSession } = require('./lib/anixapp-agent');
+const { requestAppSession } = require('./lib/anixapp-session');
 
 const DEFAULT_BASE_URL = 'https://api-s.anixsekai.com';
 
@@ -274,9 +274,9 @@ function createAnixBridgeCore(options = {}) {
       const cfg = c.loadConfig();
       return requestWatchProgress(request, cfg.token, cfg.profileId);
     },
-    'anix:agentSession': async (c, [origin]) => {
+    'anix:appSession': async (c, [origin]) => {
       const cfg = c.loadConfig();
-      return requestAgentSession(origin, cfg.token, cfg.profileId);
+      return requestAppSession(origin, cfg.token, cfg.profileId);
     },
     'anix:checkConnection': async (c) => {
       const token = c.loadConfig().token;

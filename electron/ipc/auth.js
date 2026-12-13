@@ -313,11 +313,11 @@ ipcMain.handle('anix:watchProgress', (_event, request) => {
   return requestWatchProgress(request, cfg.token, cfg.profileId);
 });
 
-// Сессия чат-агента: токен Anixart меняется на id сессии здесь, в рендерер не уходит.
-ipcMain.handle('anix:agentSession', (_event, origin) => {
-  const { requestAgentSession } = require('../lib/anixapp-agent');
+// Сессия приложения: токен Anixart меняется на id сессии здесь, в рендерер не уходит.
+ipcMain.handle('anix:appSession', (_event, origin) => {
+  const { requestAppSession } = require('../lib/anixapp-session');
   const cfg = config.loadConfig();
-  return requestAgentSession(origin, cfg.token, cfg.profileId);
+  return requestAppSession(origin, cfg.token, cfg.profileId);
 });
 
 // Лёгкая проверка соединения с API.

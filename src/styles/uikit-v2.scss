@@ -4709,6 +4709,43 @@ html:not(.mobile-mode):not(.tv-mode) {
   }
 }
 
+.uiv2-anime-card__rank {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.65rem;
+  padding: 0.18rem 0.44rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(12, 12, 16, 0.74);
+  backdrop-filter: blur(10px) saturate(1.2);
+  pointer-events: none;
+
+  &--1 {
+    color: #1c1506;
+    background: linear-gradient(135deg, #f7d26a 0%, #e5ad32 100%);
+  }
+
+  &--2 {
+    color: #14181f;
+    background: linear-gradient(135deg, #dde4ee 0%, #aeb8c7 100%);
+  }
+
+  &--3 {
+    color: #1e120a;
+    background: linear-gradient(135deg, #e2a475 0%, #c47a47 100%);
+  }
+}
+
 .uiv2-anime-card__poster-note {
   position: absolute;
   top: 0.4rem;
@@ -4728,6 +4765,10 @@ html:not(.mobile-mode):not(.tv-mode) {
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(10px) saturate(1.2);
   pointer-events: none;
+
+  &--below-rank {
+    top: 2.05rem;
+  }
 }
 
 .uiv2-anime-card__media {
@@ -5692,6 +5733,113 @@ html.mobile-mode .uiv2-anime-card__credits {
   }
 }
 
+.uiv2-popup-menu__sub-search-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  padding: 0.45rem 0.45rem 1.35rem;
+  border-radius: 13px 13px 0 0;
+  background: linear-gradient(
+    to bottom,
+    var(--uiv2-popup-bg) 0%,
+    color-mix(in srgb, var(--uiv2-popup-bg) 96%, transparent) 55%,
+    color-mix(in srgb, var(--uiv2-popup-bg) 68%, transparent) 78%,
+    transparent 100%
+  );
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+
+  &--hidden {
+    transform: translate3d(0, -14px, 0) scale(0.96);
+    opacity: 0;
+
+    .uiv2-popup-menu__sub-search {
+      pointer-events: none;
+    }
+  }
+}
+
+.uiv2-popup-menu__sub-search-row {
+  list-style: none;
+  padding: 0 0.25rem 0.45rem;
+}
+
+.uiv2-popup-menu__sub-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 2.05rem;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 9%, var(--uiv2-popup-bg));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+
+  &:focus-within {
+    background: color-mix(in srgb, var(--uikit-v2-text) 13%, var(--uiv2-popup-bg));
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  }
+}
+
+.uiv2-popup-menu__sub-search-icon {
+  position: absolute;
+  left: 0.55rem;
+  display: inline-flex;
+  color: var(--uiv2-fg-muted);
+  pointer-events: none;
+  line-height: 0;
+}
+
+.uiv2-popup-menu__sub-search-input {
+  width: 100%;
+  height: 100%;
+  padding: 0 1.85rem 0 1.9rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--uiv2-popup-fg);
+  font: inherit;
+  font-size: 0.82rem;
+  outline: none;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--uiv2-popup-fg) 38%, transparent);
+  }
+
+  &::-webkit-search-cancel-button {
+    appearance: none;
+    display: none;
+  }
+}
+
+.uiv2-popup-menu__sub-search-clear {
+  position: absolute;
+  right: 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--uiv2-fg-muted);
+  cursor: pointer;
+  line-height: 0;
+
+  &:hover {
+    background: color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
+    color: var(--uiv2-popup-fg);
+  }
+}
+
 .uiv2-popup-menu__empty {
   padding: 0.85rem 0.75rem 1rem;
   text-align: center;
@@ -5761,6 +5909,10 @@ html.mobile-mode .uiv2-anime-card__credits {
   margin: 0;
   padding: 0.1rem 0.28rem;
   list-style: none;
+
+  &--with-sub-search {
+    padding-top: 3.15rem;
+  }
 }
 
 .uiv2-popup-menu__scroll > .uiv2-scroll-area__v-track {
@@ -8395,8 +8547,9 @@ button.uiv2-air-cal__day {
   font-variant-numeric: tabular-nums;
 }
 
-/* ——— V2 search franchise card ——— */
+/* ——— V2 search franchise / related card ——— */
 .uiv2-franchise {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 1.15rem 1.35rem;
@@ -8404,20 +8557,23 @@ button.uiv2-air-cal__day {
   margin: 0;
   padding: 0.95rem 1.15rem 0.95rem 1rem;
   border: 0;
-  border-radius: 16px;
-  background: var(--uiv2-card-bg);
+  border-radius: 20px;
+  background: var(--uiv2-surface-subtle);
   color: inherit;
   font: inherit;
   text-align: left;
+  overflow: hidden;
   cursor: pointer;
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    background 0.2s ease;
+    background-color 0.16s ease,
+    box-shadow 0.2s ease;
 
   &:hover:not(:disabled) {
-    transform: translateY(-1px);
-    background: color-mix(in srgb, var(--uikit-v2-accent) 4%, var(--uiv2-card-bg));
+    background: var(--uiv2-hover-bg);
+
+    .uiv2-franchise__glow {
+      opacity: 0.34;
+    }
 
     .uiv2-franchise__poster {
       opacity: 1;
@@ -8437,22 +8593,53 @@ button.uiv2-air-cal__day {
 
     .uiv2-franchise__action {
       color: var(--uikit-v2-accent);
-      background: var(--uiv2-chrome-active-bg);
+      background: color-mix(in srgb, var(--uikit-v2-accent) 16%, transparent);
     }
-  }
-
-  &:active:not(:disabled) {
-    transform: translateY(0);
   }
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 55%, transparent);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   &:disabled {
     opacity: 0.55;
     cursor: default;
+  }
+}
+
+.uiv2-franchise__glow {
+  position: absolute;
+  inset: -40% 45% -40% -15%;
+  background: center / cover no-repeat;
+  filter: blur(34px) saturate(1.4);
+  opacity: 0.22;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.uiv2-franchise__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 0.14rem 0.5rem;
+  margin-bottom: 0.18rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--uikit-v2-accent) 16%, transparent);
+  color: var(--uikit-v2-accent);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.layout--custom-bg-active .uiv2-franchise {
+  background: color-mix(in srgb, $color-bg 82%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
   }
 }
 

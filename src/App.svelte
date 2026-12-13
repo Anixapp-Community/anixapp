@@ -74,8 +74,7 @@
   import Home from './views/Home.svelte';
   import Overview from './views/Overview.svelte';
   import FluoPage from './views/Fluo/page.svelte';
-  import AgentPage from './views/Agent/page.svelte';
-  import { AGENT_ENABLED } from './constants/sidebar-nav';
+  import AniAiPage from './views/AniAI/page.svelte';
   import Feed from './views/Feed.svelte';
   import FeedComposerWindow from './views/FeedComposerWindow.svelte';
   import Popular from './views/Popular.svelte';
@@ -214,7 +213,7 @@
     }
   });
 
-  // TV: ленты и ИИ-помощника нет — уводим на главную.
+  // TV: ленты нет — уводим на главную.
   $effect(() => {
     const route = path;
     if (!isTvMode() || !isTvUnsupportedPath(route)) return;
@@ -1092,8 +1091,8 @@
       <Overview />
     {:else if path === '/fluo'}
       <FluoPage />
-    {:else if AGENT_ENABLED && path === '/agent'}
-      <AgentPage />
+    {:else if path === '/aniai'}
+      <AniAiPage />
     {:else if path === '/feed/write'}
       <!-- Телефон: экран редактора рисует MobileLayout поверх панелей; на ПК запись пишется в отдельном окне -->
       {#if !isMobileMode()}<Feed />{/if}
@@ -1120,9 +1119,7 @@
     {:else if path === '/filtered'}
       <FilteredReleases />
     {:else if path === '/search'}
-      {#key `${searchQ}|${searchBy}`}
-        <Search q={searchQ} tab={searchTab} {searchBy} />
-      {/key}
+      <Search q={searchQ} tab={searchTab} {searchBy} />
     {:else if path === '/notifications'}
       <NotificationsModal page />
     {:else if path === '/downloads'}

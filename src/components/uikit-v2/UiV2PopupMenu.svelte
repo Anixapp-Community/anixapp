@@ -168,6 +168,7 @@
   let pointerDownInside = false;
 
   const SUBMENU_GAP = 8;
+  const LONG_SUBMENU_SEARCH_THRESHOLD = 12;
   const POPUP_HIT_PAD = 8;
   const POPUP_LEAVE_MS = 190;
   const CASCADE_CLOSE_MS = 115;
@@ -177,6 +178,10 @@
   let searchOpen = $state(false);
   let searchQuery = $state('');
   let searchInputEl = $state<HTMLInputElement | null>(null);
+  let subSearchQuery = $state('');
+  let subSearchHidden = $state(false);
+  let subSearchFocused = $state(false);
+  let lastSubScrollTop = 0;
   let lastPointerX = 0;
   let lastPointerY = 0;
 
@@ -198,6 +203,36 @@
   const subWide = $derived(!!activeSubItem?.submenuWide || subHasSlider || !!activeSubItem?.customSubmenu);
   const subCustom = $derived(!!activeSubItem?.customSubmenu && !!submenuContent);
   const subVisible = $derived(!!activeSubItem && (subItems.length > 0 || subCustom));
+  const subSearchable = $derived(!subCustom && !subHasSlider && subItems.length > LONG_SUBMENU_SEARCH_THRESHOLD);
+  const visibleSubItems = $derived(
+    subSearchable && subSearchQuery.trim() ? filterMenuItems(subItems, subSearchQuery) : subItems,
+  );
+
+  $effect(() => {
+    void openSubId;
+    void open;
+    subSearchQuery = '';
+    subSearchHidden = false;
+    subSearchFocused = false;
+    lastSubScrollTop = 0;
+  });
+
+  function handleSubListScroll(e: Event) {
+    if (!subSearchable) return;
+    const el = e.currentTarget as HTMLElement;
+    const top = el.scrollTop;
+    const delta = top - lastSubScrollTop;
+    lastSubScrollTop = top;
+    if (top <= 10 || subSearchFocused || subSearchQuery.trim().length > 0) {
+      if (subSearchHidden) subSearchHidden = false;
+      return;
+    }
+    if (delta > 6 && top > 28) {
+      if (!subSearchHidden) subSearchHidden = true;
+    } else if (delta < -6) {
+      if (subSearchHidden) subSearchHidden = false;
+    }
+  }
 
   const activeNestedItem = $derived(
     openNestedSubId ? subItems.find((it) => it.id === openNestedSubId) ?? null : null,
@@ -1390,8 +1425,46 @@
                         {@render menuRow(item)}
                       {/each}
                     {:else if activeSubItem}
-                      {#each subItems as item (item.id)}
+                      {#if subSearchable}
+                        <li class="uiv2-popup-menu__sub-search-row" role="presentation">
+                          <div class="uiv2-popup-menu__sub-search">
+                            <span class="uiv2-popup-menu__sub-search-icon" aria-hidden="true">{@html iconSearch(14)}</span>
+                            <input
+                              class="uiv2-popup-menu__sub-search-input"
+                              type="search"
+                              placeholder="Поиск…"
+                              autocomplete="off"
+                              spellcheck="false"
+                              bind:value={subSearchQuery}
+                              onclick={(e) => e.stopPropagation()}
+                              onkeydown={(e) => {
+                                if (e.key === 'Escape' && subSearchQuery) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  subSearchQuery = '';
+                                  return;
+                                }
+                                e.stopPropagation();
+                              }}
+                            />
+                            {#if subSearchQuery}
+                              <button
+                                type="button"
+                                class="uiv2-popup-menu__sub-search-clear"
+                                aria-label="Очистить поиск"
+                                onclick={(e) => {
+                                  e.stopPropagation();
+                                  subSearchQuery = '';
+                                }}
+                              >{@html iconX(13)}</button>
+                            {/if}
+                          </div>
+                        </li>
+                      {/if}
+                      {#each visibleSubItems as item (item.id)}
                         {@render menuRow(item)}
+                      {:else}
+                        <li class="uiv2-popup-menu__empty" role="presentation">Ничего не найдено</li>
                       {/each}
                     {:else}
                       {@render rootRows()}
@@ -1478,13 +1551,67 @@
         {#if subCustom && submenuContent}
           {@render submenuContent(activeSubItem)}
         {:else}
+          {#if subSearchable}
+            <div
+              class="uiv2-popup-menu__sub-search-wrap"
+              class:uiv2-popup-menu__sub-search-wrap--hidden={subSearchHidden}
+            >
+              <div class="uiv2-popup-menu__sub-search">
+                <span class="uiv2-popup-menu__sub-search-icon" aria-hidden="true">{@html iconSearch(14)}</span>
+                <input
+                  class="uiv2-popup-menu__sub-search-input"
+                  type="search"
+                  placeholder="Поиск…"
+                  autocomplete="off"
+                  spellcheck="false"
+                  bind:value={subSearchQuery}
+                  onfocus={() => {
+                    subSearchFocused = true;
+                    subSearchHidden = false;
+                    clearLeavePopupTimer();
+                  }}
+                  onblur={() => {
+                    subSearchFocused = false;
+                  }}
+                  onclick={(e) => e.stopPropagation()}
+                  onkeydown={(e) => {
+                    if (e.key === 'Escape' && subSearchQuery) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      subSearchQuery = '';
+                      return;
+                    }
+                    e.stopPropagation();
+                  }}
+                />
+                {#if subSearchQuery}
+                  <button
+                    type="button"
+                    class="uiv2-popup-menu__sub-search-clear"
+                    aria-label="Очистить поиск"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      subSearchQuery = '';
+                    }}
+                  >{@html iconX(13)}</button>
+                {/if}
+              </div>
+            </div>
+          {/if}
           <div
             class="uiv2-popup-menu__scroll uiv2-scroll-area uiv2-scroll-area--y"
             use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.uiv2-popup-menu__list' }}
           >
-            <ul class="uiv2-popup-menu__list uiv2-scroll-area__viewport" data-uiv2-scroll>
-              {#each subItems as item (item.id)}
+            <ul
+              class="uiv2-popup-menu__list uiv2-scroll-area__viewport"
+              class:uiv2-popup-menu__list--with-sub-search={subSearchable}
+              data-uiv2-scroll
+              onscroll={handleSubListScroll}
+            >
+              {#each visibleSubItems as item (item.id)}
                 {@render menuRow(item)}
+              {:else}
+                <li class="uiv2-popup-menu__empty" role="presentation">Ничего не найдено</li>
               {/each}
             </ul>
             <div class="uiv2-scroll-area__v-track" aria-hidden="true">

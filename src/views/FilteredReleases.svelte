@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Результаты поиска по фильтру (POST /filter/{page}), как FilteredFragment в Anixart. */
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import DiscoverHero from '../components/DiscoverHero.svelte';
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
@@ -17,8 +17,16 @@
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { describeFilter, FILTER_SEARCH_EVENT, loadSearchFilter, saveSearchFilter } from '../utils/searchFilter';
 
-  let filter = $state<CustomFilterStorage>(loadSearchFilter());
-  let { embedded = false }: { embedded?: boolean } = $props();
+  let {
+    embedded = false,
+    externalFilter,
+  }: {
+    embedded?: boolean;
+    externalFilter?: CustomFilterStorage;
+  } = $props();
+  let filter = $state<CustomFilterStorage>(untrack(() => externalFilter ?? loadSearchFilter()));
+  let mounted = false;
+  let lastExternalKey = untrack(() => JSON.stringify(externalFilter ? toFilterRequest(externalFilter) : null));
   const desktopLayout = $derived(!isMobileMode());
   let filterDrawerOpen = $state(false);
   let filterRevision = $state(0);
@@ -94,6 +102,16 @@
   }
 
   $effect(() => {
+    if (!embedded || !externalFilter) return;
+    const nextKey = JSON.stringify(toFilterRequest(externalFilter));
+    if (nextKey === lastExternalKey) return;
+    lastExternalKey = nextKey;
+    filter = externalFilter;
+    if (mounted) restart();
+  });
+
+  $effect(() => {
+    if (embedded && desktopLayout) return;
     if (!desktopLayout) {
       if (embedded) titlebarSearchFilterAction.set(null);
       else titlebarPageDock.set(null);
@@ -102,40 +120,31 @@
     const open = filterDrawerOpen;
     const active = hasActiveFilters;
     const curSummary = summary;
-    if (embedded) {
-      titlebarSearchFilterAction.set({
-        active: open,
-        hasFilters: active,
-        label: active ? `Фильтры · ${curSummary}` : 'Фильтры каталога',
-        onClick: () => {
-          filterDrawerOpen = !filterDrawerOpen;
-        },
-      });
-    } else {
-      titlebarPageDock.set({
-        pageTitle: 'Каталог',
-        subtitle: curSummary || 'Все релизы',
-        actions: [
-          {
-            id: 'filters',
-            label: 'Фильтры',
-            icon: shellIconSliders(15),
-            position: 'right',
-            active: open,
-            accentDot: active,
-            onClick: () => {
-              filterDrawerOpen = !filterDrawerOpen;
-            },
+    titlebarPageDock.set({
+      pageTitle: 'Каталог',
+      subtitle: curSummary || 'Все релизы',
+      actions: [
+        {
+          id: 'filters',
+          label: 'Фильтры',
+          icon: shellIconSliders(15),
+          position: 'right',
+          active: open,
+          accentDot: active,
+          onClick: () => {
+            filterDrawerOpen = !filterDrawerOpen;
           },
-        ],
-      });
-    }
+        },
+      ],
+    });
   });
 
   onMount(() => {
+    mounted = true;
     scrollEl = wrapEl?.closest<HTMLElement>('.page__scroll') ?? document.getElementById('content');
     scrollEl?.addEventListener('scroll', checkIfNeedsMore, { passive: true });
     const refreshFilter = () => {
+      if (embedded && externalFilter) return;
       filter = loadSearchFilter();
       filterRevision += 1;
       restart();
@@ -146,9 +155,8 @@
   });
 
   onDestroy(() => {
-    if (desktopLayout) {
-      if (embedded) titlebarSearchFilterAction.set(null);
-      else titlebarPageDock.set(null);
+    if (desktopLayout && !embedded) {
+      titlebarPageDock.set(null);
     }
     requestSeq += 1;
     scrollEl?.removeEventListener('scroll', checkIfNeedsMore);
@@ -167,7 +175,7 @@
           <ReleaseFilterPanel title="Фильтры" presentation="inline" gridLayout initial={filter} onApply={applyFilter} />
         {/key}
       </aside>
-    {:else if hasActiveFilters && summary}
+    {:else if !embedded && hasActiveFilters && summary}
       <div class="filtered-catalog__active-bar">
         <button
           type="button"
@@ -215,7 +223,7 @@
     </section>
   </div>
 
-  {#if desktopLayout && filterDrawerOpen}
+  {#if desktopLayout && !embedded && filterDrawerOpen}
     {#key filterRevision}
       <ReleaseFilterPanel
         title="Фильтры"

@@ -234,6 +234,7 @@
   let page = $state(0);
   let hasMore = $state(false);
   let loadState = $state<LoadState>('idle');
+  let feedInitialized = $state(false);
   let loadingMore = $state(false);
   let errorMsg = $state('');
   let authed = $state(false);
@@ -1313,7 +1314,7 @@
       discardPostView();
       persistFeedSnapshot();
     }
-    const needReload = tab !== 'latest' || channelFilterId != null;
+    const needReload = tab !== 'latest' || channelFilterId != null || (loadState === 'idle' && articles.length === 0);
     tab = 'latest';
     channelFilterId = null;
     listFilterQuery = '';
@@ -1673,6 +1674,15 @@
     if (tab === 'my') loadMore();
     else loadMorePeer();
   }
+
+  $effect(() => {
+    if (!feedInitialized || postViewActive) return;
+    if (tab !== 'latest' && tab !== 'my') return;
+    if (tab === 'my' && channelFilterId == null && !authed) return;
+    if (loadState === 'idle' && articles.length === 0) {
+      void fetchPage(0, false);
+    }
+  });
 
   $effect(() => {
     if (!isTriMode || !authed) return;
@@ -3195,6 +3205,7 @@
     }
 
     applyFeedSearchFromRoute();
+    feedInitialized = true;
 
     return () => {
       unsub();

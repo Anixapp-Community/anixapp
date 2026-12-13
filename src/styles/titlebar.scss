@@ -589,8 +589,45 @@
   line-height: 0;
 }
 
-.titlebar__page-search-input {
+.titlebar__page-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.titlebar__page-search-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.titlebar__page-search-ghost-prefix {
+  color: transparent;
+}
+
+.titlebar__page-search-ghost-tail {
+  color: var(--shell-icon);
+  opacity: 0.5;
+}
+
+.titlebar__page-search-input {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   height: 100%;
   padding: 0;
@@ -610,6 +647,45 @@
   &::-webkit-search-cancel-button {
     display: none;
   }
+}
+
+.titlebar__page-search-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 12rem;
+  pointer-events: none;
+  user-select: none;
+}
+
+.titlebar__page-search-fix-text {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--shell-icon);
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titlebar__page-search-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, $color-text 10%, transparent);
+  color: var(--shell-icon);
+  font: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
 }
 
 .titlebar__page-search-clear {
@@ -814,6 +890,19 @@
   align-items: center;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+.titlebar__release-btn--text {
+  gap: 5px;
+  padding: 0 9px 0 8px;
+  color: var(--shell-icon-active);
+}
+
+.titlebar__release-btn-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .titlebar__media-dock {

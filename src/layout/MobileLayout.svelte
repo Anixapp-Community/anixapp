@@ -25,13 +25,12 @@
   import { notificationUnreadCount, refreshNotificationUnreadCount } from '../stores/notifications';
   import { deviceNotificationSettings, loadDeviceNotificationSettings, resetDeviceNotificationBaseline, startDeviceNotificationPolling } from '../stores/device-notifications';
   import { supportModalOpen } from '../stores/support-promo';
-  import { supportInbox, supportInboxLabel, watchSupportInbox } from '../stores/support-inbox';
   import { bindNotificationTaps, requestNativeNotifyPermission } from '../native/anix-notify';
   import { syncNativePush } from '../native/anix-push';
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { ensureProfileId, loadSelfProfileGlobal } from '../utils/profile';
   import { iconHomeNav, iconDownload, iconPlus, iconShuffle, iconCircleUser, iconSearch, iconSettings, iconBell } from '../components/icons';
-  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS, type SidebarNavId } from '../constants/sidebar-nav';
+  import { SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
   import MobileSettings from './MobileSettings.svelte';
   import MobileFeedCompose from '../views/MobileFeedCompose.svelte';
   import MobileSearch from './MobileSearch.svelte';
@@ -63,13 +62,11 @@
 
   type NavEntry = { id: MobileNavTab; label: string; short: string; href: string | null; icon: string; beta?: boolean };
 
-  /** Короткие подписи для узкой левой панели и нижнего таб-бара. */
-  const SHORT_LABELS: Partial<Record<SidebarNavId, string>> = { agent: 'ИИ' };
   /** Разделы — те же, что в сайдбаре ПК. */
   const SECTIONS: NavEntry[] = SIDEBAR_NAV_ITEMS.map((item) => ({
     id: item.id,
-    label: item.id === 'agent' ? 'ИИ-помощницы' : item.label,
-    short: SHORT_LABELS[item.id] ?? item.label,
+    label: item.label,
+    short: item.label,
     href: item.href,
     icon: item.id === 'home' ? iconHomeNav(24) : item.icon,
     beta: item.beta,
@@ -150,35 +147,10 @@
   const canShuffle = $derived(floatBack && $randomReleaseId === Number(path.split('/').pop()));
   /** Разделы со своей шапкой (DiscoverHero): заголовок уже в ней, назад ведёт системная кнопка. */
   const ownHeader = $derived(
-    ['/fluo', ...(AGENT_ENABLED ? ['/agent'] : []), '/notifications'].includes(path)
+    ['/fluo', '/aniai', '/notifications'].includes(path)
     // Все комментарии / видео профиля: своя шапка «стрелка · аватар · экран / ник»
     || /^\/profile\/\d+\/(comments|videos)$/.test(path),
   );
-  /** Чат занимает ровно экран: прокручивает сообщения сам, поле ввода внизу. */
-  const fitPage = $derived(AGENT_ENABLED && path === '/agent');
-  /** Пока пишут в чате, панель разделов уходит, а высота учитывает клавиатуру, если WebView сам не сжался. */
-  let typing = $state(false);
-  let keyboardInset = $state(0);
-
-  function onFitFocus(e: FocusEvent) {
-    if (fitPage && e.target instanceof HTMLTextAreaElement) typing = e.type === 'focusin';
-  }
-
-  $effect(() => {
-    if (!fitPage) typing = false;
-  });
-
-  $effect(() => {
-    const viewport = window.visualViewport;
-    if (!typing || !viewport) return;
-    const sync = () => {
-      // Окно меряет в пикселях экрана, вёрстка под масштабом интерфейса — в своих
-      keyboardInset = Math.max(0, Math.round((window.innerHeight - viewport.height - viewport.offsetTop) / mobileUiZoom()));
-    };
-    sync();
-    viewport.addEventListener('resize', sync);
-    return () => viewport.removeEventListener('resize', sync);
-  });
 
   const rootTab = $derived.by((): MobileNavTab | null => {
     if (path === '/' || path === '/catalog') return 'home';
@@ -186,7 +158,7 @@
     if (path === '/overview' || path === '/schedule') return 'overview';
     if (path === '/bookmarks' || path.startsWith('/bookmarks/')) return 'bookmarks';
     if (path === '/feed') return 'feed';
-    if (AGENT_ENABLED && (path === '/agent' || path.startsWith('/agent/'))) return 'agent';
+    if (path === '/aniai' || path.startsWith('/aniai/')) return 'aniai';
     if (path === '/fluo' || path.startsWith('/fluo/')) return 'fluo';
     if (path === '/collections' || path.startsWith('/collections/')) return 'collections';
     if (path === '/downloads') return 'downloads';
@@ -200,15 +172,8 @@
   const userCollections = $derived(/^\/profile\/\d+\/collections$/.test(path));
   const localSearching = $derived(userCollections && $localSearchOpen);
   const activeTab = $derived<MobileNavTab | null>(profileOpen ? 'profile' : rootTab);
-  /** Ответы от ИИ-помощниц: как на ПК, новость важнее пометки beta. */
-  const aiUnread = $derived($supportInbox.unread);
-  const aiUnreadLabel = $derived(aiUnread > 9 ? '9+' : String(aiUnread));
-  const aiNews = $derived(supportInboxLabel($supportInbox));
-  /** Раздел ИИ убран в шторку, а там есть новое: на панели счётчика не видно. */
-  const aiHiddenNews = $derived(aiUnread > 0 && phoneMore.some((e) => e.id === 'agent'));
 
   function navAriaLabel(entry: NavEntry): string | undefined {
-    if (entry.id === 'agent' && aiNews) return `${entry.label}: ${aiNews}`;
     return entry.beta ? `${entry.label} (beta)` : undefined;
   }
 
@@ -426,7 +391,6 @@
     initConnectivity();
     void refreshAccountBan();
     const stopNotifications = startNotifications();
-    const stopSupportInbox = watchSupportInbox();
     // Anix+ на телефоне — раздел настроек, а не desktop-модалка (промо «Подробнее», значки и т.п.)
     const unsubSupport = supportModalOpen.subscribe((open) => {
       if (!open) return;
@@ -459,7 +423,6 @@
     return () => {
       window.removeEventListener('anix:profileUpdated', syncAvatar);
       stopNotifications();
-      stopSupportInbox();
       unsubSupport();
       unbindBack();
       stopDl();
@@ -491,9 +454,7 @@
       {:else}
         {@html tab.icon}
       {/if}
-      {#if tab.id === 'agent' && aiUnread > 0}
-        <span class="m-nav-badge" aria-hidden="true">{aiUnreadLabel}</span>
-      {:else if tab.beta}
+      {#if tab.beta}
         <span class="m-nav-badge" aria-hidden="true">β</span>
       {/if}
     </span>
@@ -547,12 +508,8 @@
     class:m-app__scroll--bars-hidden={barsHidden}
     class:m-app__scroll--no-bar={floatBack || ownHeader}
     class:m-app__scroll--own-header={ownHeader}
-    class:m-app__scroll--fit={fitPage}
-    style:--m-fit-bottom={typing ? `${keyboardInset}px` : undefined}
     data-page-scroll
     onscroll={onContentScroll}
-    onfocusin={onFitFocus}
-    onfocusout={onFitFocus}
   >
   {#if isRoot && !bookmarksSearching}
     <header class="m-topbar">
@@ -619,8 +576,7 @@
 
   <MobileDock
     bind:open={moreOpen}
-    hidden={barsHidden || typing}
-    alert={aiHiddenNews}
+    hidden={barsHidden}
     columns={$mobilePhoneBarSize}
     reorder={navReorderParams}
     locked={liftedTab != null}
@@ -713,12 +669,6 @@
   .m-app__content {
     min-width: 0;
     padding-bottom: calc(var(--m-nav-h) + var(--safe-bottom));
-  }
-
-  /* Запас под панель разделов уже учтён в высоте чата */
-  .m-app__scroll--fit > .m-app__content {
-    min-height: 0;
-    padding-bottom: 0;
   }
 
   .m-topbar--inner {

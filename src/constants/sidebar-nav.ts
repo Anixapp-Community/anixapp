@@ -3,7 +3,7 @@ import * as Icons from '../components/icons';
 export type SidebarNavId =
   | 'home'
   | 'overview'
-  | 'agent'
+  | 'aniai'
   | 'fluo'
   | 'feed'
   | 'popular'
@@ -247,15 +247,10 @@ function buildFolderIconOptions(): readonly {
   return out;
 }
 
-/** Временно скрыть вкладку и страницу ИИ-помощниц (Канна и Ася). */
-export const AGENT_ENABLED = false;
-
 export const SIDEBAR_NAV_ITEMS: readonly SidebarNavItemDef[] = [
   { id: 'home', href: '/', label: 'Главная', icon: Icons.iconHome(18) },
   { id: 'overview', href: '/overview', label: 'Обзор', icon: Icons.iconCompass(18) },
-  ...(AGENT_ENABLED
-    ? [{ id: 'agent' as const, href: '/agent', label: 'ИИ-помощницы: Канна и Ася', icon: Icons.iconSparkles(18), beta: true }]
-    : []),
+  { id: 'aniai', href: '/aniai', label: 'AniAI', icon: Icons.iconSparkles(18), beta: true },
   { id: 'fluo', href: '/fluo', label: 'Fluo', icon: Icons.iconSignal(18) },
   { id: 'feed', href: '/feed', label: 'Лента', icon: Icons.iconNewspaper(18), beta: true },
   { id: 'popular', href: '/overview/popular', label: 'Популярное', icon: Icons.iconFlame(18) },

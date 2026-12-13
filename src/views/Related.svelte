@@ -6,6 +6,7 @@
   import { getSearchParams } from '../router';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
+  import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { infiniteScroll } from '../actions/infiniteScroll';
   import { titlebarPageDock } from '../stores/titlebar-page-dock';
@@ -13,6 +14,13 @@
   interface Props {
     /** Franchise related id (GET /related/{id}/{page}) */
     id: number;
+  }
+
+  interface RelatedHeroInfo {
+    name: string;
+    description: string;
+    image: string;
+    releaseCount: number;
   }
 
   let { id }: Props = $props();
@@ -33,7 +41,28 @@
     };
   }
 
+  function extractRelatedInfo(data: any, content: any[]): RelatedHeroInfo | null {
+    const rel = data?.related ?? content.find((row) => row?.related && typeof row.related === 'object')?.related;
+    if (!rel || typeof rel !== 'object') return null;
+    const name = String(rel.name_ru || rel.name || '').trim();
+    const description = String(rel.description || '').trim();
+    const rawImg = typeof rel.image === 'string' && rel.image.trim() ? rel.image.trim() : '';
+    const image = rawImg ? resolveCdnAssetUrl(rawImg) : '';
+    const releaseCount = Number(rel.release_count ?? data?.total_count ?? 0) || 0;
+    if (!name && !description && !image) return null;
+    return { name, description, image, releaseCount };
+  }
+
+  function releaseCountWord(n: number): string {
+    const tens = n % 100;
+    const ones = n % 10;
+    if (tens >= 11 && tens <= 14) return 'релизов';
+    if (ones === 1) return 'релиз';
+    return ones >= 2 && ones <= 4 ? 'релиза' : 'релизов';
+  }
+
   let items = $state<ReleaseCardData[]>([]);
+  let hero = $state<RelatedHeroInfo | null>(null);
   let page = $state(0);
   let loading = $state(false);
   let hasMore = $state(true);
@@ -48,8 +77,10 @@
     if (loadState === 'loading') {
       titlebarPageDock.set({ pageTitle: 'Загрузка связанных релизов', loading: true });
     } else {
+      const count = hero?.releaseCount || items.length;
       titlebarPageDock.set({
-        pageTitle: 'Связанные релизы',
+        pageTitle: hero?.name || 'Связанные релизы',
+        subtitle: count > 0 ? `${count} ${releaseCountWord(count)}` : undefined,
       });
     }
     return () => {
@@ -83,6 +114,11 @@
     try {
       const data = await window.anixApi!.release.related(id, page) as any;
       const content = (data?.content ?? data?.releases ?? []) as any[];
+
+      if (!hero) {
+        const extracted = extractRelatedInfo(data, content);
+        if (extracted) hero = extracted;
+      }
 
       if (!content.length) {
         if (page === 0) loadState = 'empty';
@@ -131,8 +167,33 @@
 <div class="view view-related" bind:this={wrapEl}>
   {#if isMobileMode()}
     <div class="view-header">
-      <h1 class="view-header__title">Связанные релизы</h1>
+      <h1 class="view-header__title">{hero?.name || 'Связанные релизы'}</h1>
     </div>
+  {/if}
+
+  {#if loadState === 'ready' && hero && (hero.image || hero.description)}
+    <header class="related-hero" class:related-hero--with-cover={!!hero.image}>
+      {#if hero.image}
+        <div class="related-hero__cover" aria-hidden="true">
+          <img class="related-hero__cover-img" src={hero.image} alt="" loading="eager" />
+          <div class="related-hero__cover-fade"></div>
+        </div>
+      {/if}
+      <div class="related-hero__body">
+        <div class="related-hero__badges">
+          <span class="related-hero__badge related-hero__badge--accent">Связанные релизы</span>
+          {#if hero.releaseCount > 0}
+            <span class="related-hero__badge">{hero.releaseCount} {releaseCountWord(hero.releaseCount)}</span>
+          {/if}
+        </div>
+        {#if hero.name}
+          <h1 class="related-hero__title">{hero.name}</h1>
+        {/if}
+        {#if hero.description}
+          <p class="related-hero__desc">{hero.description}</p>
+        {/if}
+      </div>
+    </header>
   {/if}
 
   <div class="related__content">
@@ -160,8 +221,6 @@
           </div>
         {/each}
         {#if hasMore}
-          <!-- сентинел вместо слушателя скролла: работает и в окне ПК, и в прокрутке документа на телефоне,
-               и когда первая страница целиком помещается на экран. Пересоздаётся на каждую страницу. -->
           {#key items.length}
             <div class="related__sentinel" aria-hidden="true" use:infiniteScroll={{ onLoad: () => void loadPage(), rootMargin: '400px' }}></div>
           {/key}

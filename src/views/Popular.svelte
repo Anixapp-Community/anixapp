@@ -2,15 +2,29 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { prepareTabFade, swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isMobileMode } from '../platform/mobile';
+  import { getCardLayout, type CardLayout } from '../prefs';
+  import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
+  import { segmentedGrid } from '../utils/segmented-grid';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
   import PopularFiltersButton, { type PopularFilterRow } from '../components/PopularFilters.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
   import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import UiV2AnimeCardSkeleton from '../components/uikit-v2/UiV2AnimeCardSkeleton.svelte';
   import ReleaseCardUiV2 from '../components/ReleaseCardUiV2.svelte';
+  import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import DiscoverHero from '../components/DiscoverHero.svelte';
-  import { iconFlame } from '../components/icons';
+  import {
+    iconArrowUpDown,
+    iconCalendar,
+    iconFlag,
+    iconFlame,
+    iconRotateCcw,
+    iconSun,
+    iconTags,
+    iconX,
+  } from '../components/icons';
+  import { shellIconSliders } from '../components/shell-icons';
   import { browseCatalog } from '../services/catalog-search';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
@@ -65,6 +79,10 @@
     errorMsg: string;
   }
 
+  type DockMenuKind = 'source' | 'sort' | 'filters';
+
+  const desktopLayout = !isMobileMode();
+
   const POPULAR_VIEW_KEY = (tab: PopularViewTab = activeTab, f: PopularFilters = effectivePopularFilters(filters)) =>
     buildViewStateKey('/overview/popular', { ptab: tab, pf: popularFiltersKey(f) });
 
@@ -104,12 +122,18 @@
 
   let activeTab = $state<PopularViewTab>(DEFAULT_POPULAR_TAB);
   let filters = $state<PopularFilters>(loadPopularFilters());
+  let cardLayout = $state<CardLayout>(getCardLayout());
   let items = $state<ReleaseCardData[]>([]);
   let page = $state(0);
   let hasMore = $state(true);
   let isLoading = $state(false);
   let loadState = $state<'loading' | 'error' | 'empty' | 'ready'>('loading');
   let errorMsg = $state('');
+
+  let dockMenuKind = $state<DockMenuKind | null>(null);
+  let dockMenuAnchor = $state<HTMLButtonElement | null>(null);
+  let dockMenuX = $state(0);
+  let dockMenuY = $state(0);
 
   let wrapEl: HTMLElement | undefined = $state();
   let scrollEl: HTMLElement | null = null;
@@ -126,6 +150,18 @@
   const tabStatus = $derived(popularTabStatus(activeTab));
   const statusValue = $derived(tabStatus ?? filters.status);
   const sortOptions = popularSortOptions('anixapp');
+  const activeSortLabel = $derived(sortOptions.find((o) => o.value === filters.sort)?.label ?? 'Популярные');
+
+  const nonSortFilterCount = $derived.by(() => {
+    if (applied.source !== 'anixapp') return 0;
+    let n = 0;
+    if (applied.year !== 'any') n += 1;
+    if (applied.season !== 'any') n += 1;
+    if (applied.genre !== 'any') n += 1;
+    if (applied.status !== 'any') n += 1;
+    return n;
+  });
+
   const filterRows = $derived<PopularFilterRow[]>([
     { id: 'sort', label: 'Сортировка', options: sortOptions, value: filters.sort, onChange: (v) => patchFilters({ sort: v as PopularFilters['sort'] }) },
     { id: 'year', label: 'Год', options: yearOptions, value: filters.year, onChange: (v) => patchFilters({ year: v }) },
@@ -133,13 +169,187 @@
     { id: 'genre', label: 'Жанр', options: POPULAR_GENRE_OPTIONS, value: filters.genre, onChange: (v) => patchFilters({ genre: v }) },
     { id: 'status', label: 'Статус', options: POPULAR_STATUS_OPTIONS, value: statusValue, onChange: onStatusChange },
   ]);
+
+  const activeFilterChips = $derived.by(() => {
+    if (applied.source !== 'anixapp') return [];
+    const chips: { id: string; label: string; onClear: () => void }[] = [];
+    if (applied.sort !== 'popular') {
+      chips.push({ id: 'sort', label: activeSortLabel, onClear: () => patchFilters({ sort: 'popular' }) });
+    }
+    if (applied.year !== 'any') {
+      const lbl = yearOptions.find((o) => o.value === applied.year)?.label ?? applied.year;
+      chips.push({ id: 'year', label: lbl, onClear: () => patchFilters({ year: 'any' }) });
+    }
+    if (applied.season !== 'any') {
+      const lbl = POPULAR_SEASON_OPTIONS.find((o) => o.value === applied.season)?.label ?? applied.season;
+      chips.push({ id: 'season', label: lbl, onClear: () => patchFilters({ season: 'any' }) });
+    }
+    if (applied.genre !== 'any') {
+      const lbl = POPULAR_GENRE_OPTIONS.find((o) => o.value === applied.genre)?.label ?? applied.genre;
+      chips.push({ id: 'genre', label: lbl, onClear: () => patchFilters({ genre: 'any' }) });
+    }
+    if (applied.status !== 'any') {
+      const lbl = POPULAR_STATUS_OPTIONS.find((o) => o.value === applied.status)?.label ?? applied.status;
+      chips.push({ id: 'status', label: lbl, onClear: () => patchFilters({ status: 'any' }) });
+    }
+    return chips;
+  });
+
   const sourceTabs = POPULAR_SOURCE_TABS.map((t) => ({ id: t.id, label: t.label }));
   /** Страница каталога AnixApp: меньше 25 в ответе — дальше нет. */
   const BROWSE_PAGE = 25;
-  const PODIUM_SIZE = 3;
 
-  const podium = $derived(items.slice(0, PODIUM_SIZE));
-  const rest = $derived(items.slice(PODIUM_SIZE));
+  function openDockMenu(kind: DockMenuKind, event: MouseEvent, anchor: HTMLButtonElement) {
+    if (dockMenuKind === kind) {
+      dockMenuKind = null;
+      return;
+    }
+    dockMenuAnchor = anchor;
+    dockMenuX = event.clientX;
+    dockMenuY = event.clientY;
+    dockMenuKind = kind;
+  }
+
+  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (dockMenuKind === 'source') {
+      return [
+        {
+          id: 'source:anixart',
+          label: 'Anixart',
+          type: 'radio',
+          checked: filters.source === 'anixart',
+        },
+        {
+          id: 'source:anixapp',
+          label: 'AnixApp',
+          type: 'radio',
+          checked: filters.source === 'anixapp',
+        },
+      ];
+    }
+    if (dockMenuKind === 'sort') {
+      return sortOptions.map((opt) => ({
+        id: `sort:${opt.value}`,
+        label: opt.label,
+        type: 'radio' as const,
+        checked: opt.value === filters.sort,
+      }));
+    }
+    if (dockMenuKind === 'filters') {
+      const rowsMeta: { id: 'year' | 'season' | 'genre' | 'status'; icon: string }[] = [
+        { id: 'year', icon: iconCalendar(18) },
+        { id: 'season', icon: iconSun(18) },
+        { id: 'genre', icon: iconTags(18) },
+        { id: 'status', icon: iconFlag(18) },
+      ];
+      const menu: UiV2PopupMenuItem[] = rowsMeta.map(({ id, icon }) => {
+        const row = filterRows.find((r) => r.id === id)!;
+        return {
+          id: row.id,
+          label: row.label,
+          icon,
+          valueText: row.options.find((o) => o.value === row.value)?.label,
+          children: row.options.map((opt) => ({
+            id: `${row.id}:${opt.value}`,
+            label: opt.label,
+            type: 'radio' as const,
+            checked: opt.value === row.value,
+          })),
+        };
+      });
+      if (nonSortFilterCount > 0 || filtersDirty) {
+        menu.push({ id: 'reset', label: 'Сбросить фильтры', icon: iconRotateCcw(18), dividerBefore: true });
+      }
+      return menu;
+    }
+    return [];
+  });
+
+  function handleDockMenuSelect(id: string) {
+    if (id === 'reset') {
+      resetFilters();
+      return;
+    }
+    const colon = id.indexOf(':');
+    if (colon < 0) return;
+    const kind = id.slice(0, colon);
+    const val = id.slice(colon + 1);
+    if (kind === 'source') {
+      onSourceChange(val);
+    } else if (kind === 'sort') {
+      patchFilters({ sort: val as PopularFilters['sort'] });
+    } else {
+      filterRows.find((r) => r.id === kind)?.onChange(val);
+    }
+  }
+
+  function handleCardLayoutChanged(e: Event) {
+    const detail = (e as CustomEvent<{ layout: CardLayout }>).detail;
+    cardLayout = detail?.layout ?? getCardLayout();
+  }
+
+  /** Верхний островок на ПК: источник, категории, сортировка и фильтры. */
+  $effect(() => {
+    if (!desktopLayout) return;
+    const currentTabs = tabs;
+    const currentTab = activeTab;
+    const src = filters.source;
+    const menuKind = dockMenuKind;
+    const sortLbl = activeSortLabel;
+    const sortDirty = src === 'anixapp' && filters.sort !== 'popular';
+    const filterCount = nonSortFilterCount;
+
+    const actions: TitleBarPageDockAction[] = [
+      {
+        id: 'source',
+        label: `Источник рейтинга: ${src === 'anixapp' ? 'AnixApp' : 'Anixart'}`,
+        icon: iconFlame(15),
+        text: src === 'anixapp' ? 'AnixApp' : 'Anixart',
+        position: 'left',
+        active: menuKind === 'source',
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'source',
+        onClick: (e, el) => openDockMenu('source', e, el),
+      },
+    ];
+
+    if (src === 'anixapp') {
+      actions.push({
+        id: 'sort',
+        label: `Сортировка: ${sortLbl}`,
+        icon: iconArrowUpDown(15),
+        position: 'right',
+        active: menuKind === 'sort' || sortDirty,
+        accentDot: sortDirty,
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'sort',
+        onClick: (e, el) => openDockMenu('sort', e, el),
+      });
+      actions.push({
+        id: 'filters',
+        label: filterCount > 0 ? `Фильтры (${filterCount})` : 'Фильтры',
+        icon: shellIconSliders(16),
+        position: 'right',
+        active: menuKind === 'filters' || filterCount > 0,
+        badge: filterCount > 0 ? filterCount : undefined,
+        ariaHaspopup: 'menu',
+        ariaExpanded: menuKind === 'filters',
+        onClick: (e, el) => openDockMenu('filters', e, el),
+      });
+    }
+
+    titlebarPageDock.set({
+      pageTitle: 'Популярное',
+      tabs: currentTabs,
+      activeTabId: currentTab,
+      onSelectTab: (id) => {
+        dockMenuKind = null;
+        onTabChange(id);
+      },
+      actions,
+    });
+  });
+
   /** Фильтры, с которыми откроется вкладка: Онгоинги и Завершённые сбрасывают статус (см. onTabChange). */
   function filtersForTab(tab: PopularViewTab): PopularFilters {
     return effectivePopularFilters(popularTabStatus(tab) == null ? filters : { ...filters, status: 'any' });
@@ -232,7 +442,7 @@
   function checkIfNeedsMore() {
     if (!scrollEl || !hasMore || isLoading) return;
     const distance = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
-    if (distance < 300) void loadPage();
+    if (distance < 320) void loadPage();
   }
 
   function attachScroll() {
@@ -262,7 +472,6 @@
 
   /** Показать список для текущих вкладки и фильтров: из кеша или заново. */
   function showCurrent() {
-    // Другой список всегда открывается с начала страницы
     resetScrollTop();
     const prefetched = isMobileMode() ? tabPrefetch.get(activeTab) : undefined;
     if (prefetched?.length) {
@@ -307,7 +516,6 @@
     if (popularFiltersKey(next) === popularFiltersKey(filters)) return;
     const sameList =
       popularFiltersKey(effectivePopularFilters(next)) === popularFiltersKey(effectivePopularFilters(filters));
-    // Панель фильтров не вкладка: копию старого списка для перехода снимаем здесь
     if (!sameList) prepareTabFade(1);
     saveViewStateWithScroll(POPULAR_VIEW_KEY(), popularSnapshot());
     filters = next;
@@ -343,6 +551,7 @@
   onMount(() => {
     unregisterScrollKey = registerActiveScrollKey(() => POPULAR_VIEW_KEY());
     window.addEventListener('anix:beforeNavigate', onBeforeNavigate);
+    window.addEventListener('anix:cardLayoutChanged', handleCardLayoutChanged);
 
     const cached = findBestPopularCache();
     if (cached?.data && cached.data.items.length > 0) {
@@ -357,7 +566,9 @@
   });
 
   onDestroy(() => {
+    if (desktopLayout) titlebarPageDock.set(null);
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
+    window.removeEventListener('anix:cardLayoutChanged', handleCardLayoutChanged);
     unregisterScrollKey?.();
     unregisterScrollKey = null;
     saveViewStateData(POPULAR_VIEW_KEY(), popularSnapshot());
@@ -365,7 +576,7 @@
   });
 </script>
 
-<!-- Фильтры есть только у AnixApp: кнопка всегда в разметке, чтобы появляться и уходить со сдвигом полосы -->
+<!-- Фильтры есть только у AnixApp: кнопка всегда в разметке на мобильной версии -->
 {#snippet filtersButton()}
   {@const shown = filters.source === 'anixapp'}
   <div class="popular-filters-slot" class:popular-filters-slot--hidden={!shown} inert={!shown}>
@@ -374,39 +585,46 @@
 {/snippet}
 
 <div class="view view-popular discover-page" bind:this={wrapEl}>
-  <DiscoverHero title="Популярное" subtitle={filtersSummary || 'Топ релизов по категориям'}>
-    {#snippet actions()}
-      <div role="group" aria-label="Чья статистика">
-        <UiV2Tabs
-          tabs={sourceTabs}
-          activeId={filters.source}
-          onChange={onSourceChange}
-          class="uiv2-tabs--static popular-source__tabs"
-        />
-      </div>
-    {/snippet}
+  {#if !desktopLayout}
+    <DiscoverHero title="Популярное" subtitle={filtersSummary || 'Топ релизов по категориям'}>
+      {#snippet actions()}
+        <div role="group" aria-label="Чья статистика">
+          <UiV2Tabs
+            tabs={sourceTabs}
+            activeId={filters.source}
+            onChange={onSourceChange}
+            class="uiv2-tabs--static popular-source__tabs"
+          />
+        </div>
+      {/snippet}
 
-    <UiV2Tabs
-      {tabs}
-      activeId={activeTab} swipe={tabSwipe}
-      onChange={onTabChange}
-      class="uiv2-tabs--static popular-main-tabs"
-      leftActions={filtersButton}
-    />
-  </DiscoverHero>
+      <UiV2Tabs
+        {tabs}
+        activeId={activeTab} swipe={tabSwipe}
+        onChange={onTabChange}
+        class="uiv2-tabs--static popular-main-tabs"
+        leftActions={filtersButton}
+      />
+    </DiscoverHero>
+  {:else if activeFilterChips.length > 0}
+    <div class="popular-active-filters" role="region" aria-label="Активные фильтры">
+      {#each activeFilterChips as chip (chip.id)}
+        <button type="button" class="popular-active-filters__chip" onclick={chip.onClear}>
+          <span>{chip.label}</span>
+          <span class="popular-active-filters__x" aria-hidden="true">{@html iconX(12)}</span>
+        </button>
+      {/each}
+      {#if activeFilterChips.length > 1}
+        <button type="button" class="popular-active-filters__reset" onclick={resetFilters}>
+          Сбросить всё
+        </button>
+      {/if}
+    </div>
+  {/if}
 
-  <!-- activeId — вкладка и все фильтры: любая смена списка, в том числе Anixart / AnixApp, идёт плавно.
-       Скелетон и пустое состояние внутри блока, иначе он пересоздаётся и переходу не на чем играть -->
   <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: `${activeTab}|${popularFiltersKey(applied)}`, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
     {#if loadState === 'loading' && items.length === 0}
-      <div class="popular-podium popular-podium--skeleton" aria-busy="true">
-        {#each [2, 1, 3] as place (place)}
-          <div class="popular-podium__place popular-podium__place--{place}">
-            <UiV2AnimeCardSkeleton variant="vertical" />
-            <div class="popular-podium__step"></div>
-          </div>
-        {/each}
-      </div>
+      <ReleaseCardsGridSkeleton count={cardLayout === 'mini' ? 18 : 6} />
     {:else if loadState === 'error'}
       <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
     {:else if loadState === 'empty'}
@@ -422,42 +640,35 @@
       {#if peekTabs.prev}<TabPeek dir={-1}>{@render popularPeek(peekTabs.prev)}</TabPeek>{/if}
       {#if peekTabs.next}<TabPeek dir={1}>{@render popularPeek(peekTabs.next)}</TabPeek>{/if}
       {#if isLoading}
-        <div class="popular-list" aria-busy="true">
-          {#each [0, 1] as i (i)}
-            <div class="popular-row popular-row--skeleton">
-              <UiV2AnimeCardSkeleton variant="horizontal" />
-            </div>
-          {/each}
-        </div>
+        <ReleaseCardsGridSkeleton count={cardLayout === 'mini' ? 6 : 2} className="popular-grid-more" />
       {/if}
     {/if}
   </div>
 </div>
 
 {#snippet popularList(list: ReleaseCardData[])}
-    <ol class="popular-podium">
-      {#each list.slice(0, PODIUM_SIZE) as item, index (item.id)}
-        <li class="popular-podium__place popular-podium__place--{index + 1}">
-          <ReleaseCardUiV2 data={item} variant="vertical" />
-          <div class="popular-podium__step">
-            <span class="popular-podium__rank">{index + 1}</span>
-          </div>
-        </li>
+  {#if cardLayout === 'mini'}
+    <div class="release-cards-grid-root release-cards-grid" use:segmentedGrid={true}>
+      {#each list as item, index (item.id)}
+        <ReleaseCardUiV2
+          data={item}
+          variant="vertical"
+          rank={index + 1}
+        />
       {/each}
-    </ol>
-
-    {#if list.length > PODIUM_SIZE}
-      <ol class="popular-list" start={PODIUM_SIZE + 1}>
-        {#each list.slice(PODIUM_SIZE) as item, index (item.id)}
-          <li class="popular-row">
-            <span class="popular-row__rank">{index + PODIUM_SIZE + 1}</span>
-            <div class="popular-row__card">
-              <ReleaseCardUiV2 data={item} variant="horizontal" compact />
-            </div>
-          </li>
-        {/each}
-      </ol>
-    {/if}
+    </div>
+  {:else}
+    <div class="release-cards-grid-root release-cards-grid-root--wide">
+      {#each list as item, index (item.id)}
+        <ReleaseCardUiV2
+          data={item}
+          variant="horizontal"
+          compact
+          rank={index + 1}
+        />
+      {/each}
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet popularPeek(id: string)}
@@ -465,10 +676,22 @@
   {#if cards?.length}
     {@render popularList(cards.slice(0, TAB_PEEK_ITEMS))}
   {:else if !cards}
-    <div class="popular-list" aria-busy="true">
-      {#each [0, 1, 2, 3] as i (i)}
-        <div class="popular-row popular-row--skeleton"><UiV2AnimeCardSkeleton variant="horizontal" /></div>
-      {/each}
-    </div>
+    <ReleaseCardsGridSkeleton count={cardLayout === 'mini' ? 6 : 3} />
   {/if}
 {/snippet}
+
+{#if desktopLayout}
+  <UiV2PopupMenu
+    open={dockMenuKind !== null}
+    x={dockMenuX}
+    y={dockMenuY}
+    placement="anchor"
+    dropdown
+    wide={dockMenuKind === 'filters'}
+    anchor={dockMenuAnchor}
+    title={dockMenuKind === 'source' ? 'Источник' : dockMenuKind === 'sort' ? 'Сортировка' : 'Фильтры'}
+    items={dockMenuItems}
+    onClose={() => { dockMenuKind = null; }}
+    onSelect={handleDockMenuSelect}
+  />
+{/if}

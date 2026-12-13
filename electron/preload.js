@@ -479,7 +479,7 @@ contextBridge.exposeInMainWorld('anixApi', {
     checkConnection: () => ipcRenderer.invoke('anix:checkConnection'),
     appPresence: (payload) => ipcRenderer.invoke('anix:appPresence', payload),
     watchProgress: (request) => ipcRenderer.invoke('anix:watchProgress', request),
-    agentSession: (origin) => ipcRenderer.invoke('anix:agentSession', origin),
+    appSession: (origin) => ipcRenderer.invoke('anix:appSession', origin),
     testOffline: () => ipcRenderer.invoke('anix:testOffline'),
   },
 

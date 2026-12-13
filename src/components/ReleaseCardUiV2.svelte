@@ -37,6 +37,8 @@
     voteBusy?: boolean;
     /** Компактная горизонтальная карточка (без панели фактов) */
     compact?: boolean;
+    /** Номер места в рейтинге */
+    rank?: number | null;
   }
 
   let {
@@ -51,6 +53,7 @@
     onDeleteVote,
     voteBusy = false,
     compact = false,
+    rank = null,
   }: Props = $props();
 
   const id = $derived(data.id);
@@ -176,6 +179,7 @@
   {showMenu}
   {showTvOpenHint}
   {compact}
+  {rank}
   posterNote={hiddenInAnixart ? 'скрыт в Anixart' : null}
   onclick={openRelease}
   onFavoriteChange={handleFavoriteChange}

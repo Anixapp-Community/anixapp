@@ -145,7 +145,11 @@
 
   function onFocus() {
     focused = true;
-    if (getPath() !== '/search') navigate('/search');
+    if (getPath() !== '/search') {
+      (window as unknown as { __anixOpenSearchDock?: boolean }).__anixOpenSearchDock = true;
+      navigate('/search');
+      return;
+    }
     openDrop();
   }
 

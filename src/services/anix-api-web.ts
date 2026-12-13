@@ -74,7 +74,7 @@ function buildWebAnixApi(): AnixApi {
       checkConnection: () => invoke('anix:checkConnection'),
       appPresence: (payload) => invoke('anix:appPresence', payload),
       watchProgress: (request) => invoke('anix:watchProgress', request),
-      agentSession: (origin) => invoke('anix:agentSession', origin),
+      appSession: (origin) => invoke('anix:appSession', origin),
       testOffline: () => invoke('anix:testOffline'),
     },
 

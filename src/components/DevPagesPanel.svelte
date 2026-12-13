@@ -3,7 +3,6 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { navigate } from '../stores/navigation';
-  import { AGENT_ENABLED } from '../constants/sidebar-nav';
   import { openSettingsModal, notificationsModalOpen } from '../stores/modals';
   import { connectionKind, setConnectionOk, type ConnectionKind } from '../stores/connection';
   import { showToast } from '../stores/toast';
@@ -154,7 +153,7 @@
         { route: '/channel/:channel', name: 'Feed (канал)' },
         { route: '/downloads', name: 'Downloads' },
         { route: '/fluo', name: 'Fluo' },
-        ...(AGENT_ENABLED ? [{ route: '/agent', name: 'Agent' }] : []),
+        { route: '/aniai', name: 'AniAI' },
       ],
     },
     {

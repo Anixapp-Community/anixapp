@@ -38,10 +38,13 @@ export function buildSearchRoute(
   tab: SearchTab = 'releases',
   searchBy = 0,
 ): string {
-  const params = new URLSearchParams({ q: query.trim() });
+  const params = new URLSearchParams();
+  const trimmed = query.trim();
+  if (trimmed) params.set('q', trimmed);
   if (tab !== 'releases') params.set('tab', tab);
   if (tab === 'releases' && searchBy > 0) params.set('by', String(searchBy));
-  return `/search?${params.toString()}`;
+  const qs = params.toString();
+  return qs ? `/search?${qs}` : '/search';
 }
 
 /** Открыть страницу результатов. */

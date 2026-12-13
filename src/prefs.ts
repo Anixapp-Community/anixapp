@@ -1,5 +1,4 @@
 import {
-  AGENT_ENABLED,
   SIDEBAR_NAV_IDS,
   SIDEBAR_NAV_ITEMS,
   SIDEBAR_PINS_SOURCE_OPTIONS,
@@ -629,7 +628,7 @@ function normalizeSidebarNavLayout(input: Partial<SidebarNavLayout> | null | und
  * If they hide it later, it stays hidden (the flag is per item, set on first insert).
  */
 const NEW_NAV_ITEMS: ReadonlyArray<{ id: SidebarNavId; after: SidebarNavId; flag: string }> = [
-  ...(AGENT_ENABLED ? [{ id: 'agent' as const, after: 'overview' as const, flag: 'anixapp.sidebarNav.added.agent' }] : []),
+  { id: 'aniai', after: 'overview', flag: 'anixapp.sidebarNav.added.aniai' },
 ];
 
 function withNewNavItems(layout: SidebarNavLayout): SidebarNavLayout {
