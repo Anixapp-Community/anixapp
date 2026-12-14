@@ -7114,6 +7114,19 @@ body.uiv2-scroll-dragging * {
   }
 }
 
+// В правых выдвижных панелях (Комментарии, Фильтры, Модальные шторки справа) — выносим скролл за левую границу панели
+.uiv2-scroll-area__v-track--drawer-outside-left {
+  left: -42px !important;
+  right: auto !important;
+  z-index: 6 !important;
+  padding: 4px 2px 4px 18px !important;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.uiv2-scroll-area__v-track--visible {
+    transition-delay: 0.07s !important;
+  }
+}
+
 // В выпадающих меню и поповерах (UiV2PopupMenu, выбор озвучки, оценки) — скролл с внешней стороны
 .uiv2-scroll-area__v-track--popup-outside {
   right: -40px !important;
@@ -8571,10 +8584,6 @@ button.uiv2-air-cal__day {
   &:hover:not(:disabled) {
     background: var(--uiv2-hover-bg);
 
-    .uiv2-franchise__glow {
-      opacity: 0.34;
-    }
-
     .uiv2-franchise__poster {
       opacity: 1;
     }
@@ -8606,16 +8615,6 @@ button.uiv2-air-cal__day {
     opacity: 0.55;
     cursor: default;
   }
-}
-
-.uiv2-franchise__glow {
-  position: absolute;
-  inset: -40% 45% -40% -15%;
-  background: center / cover no-repeat;
-  filter: blur(34px) saturate(1.4);
-  opacity: 0.22;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
 }
 
 .uiv2-franchise__eyebrow {

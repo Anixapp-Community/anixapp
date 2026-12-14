@@ -300,6 +300,11 @@ export interface AnixApi {
     }>;
     blockAdd: (profileId: number) => Promise<{ code?: number }>;
     blockRemove: (profileId: number) => Promise<{ code?: number }>;
+    getRoleUsers?: (roleId: number, page?: number) => Promise<{
+      content?: Record<string, unknown>[];
+      total_page_count?: number;
+      total_count?: number;
+    }>;
   };
 
   release: {

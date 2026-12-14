@@ -850,6 +850,16 @@ ipcMain.handle('anix:profileById', async (_, id) => {
   }
 });
 
+ipcMain.handle('anix:profileRoleUsers', async (_, roleId, page = 0) => {
+  try {
+    const client = getAnixart();
+    const data = await client.endpoints.profileRoleList.all(page, roleId);
+    return data;
+  } catch (err) {
+    handleAnixError(err, 'profileRoleUsers');
+  }
+});
+
 ipcMain.handle('anix:collectionById', async (_, id) => {
   try {
     const client = getAnixart();

@@ -13,8 +13,8 @@ export const profilePanelUserId = writable<number | null>(null);
 export const profilePanelHistory = writable<ProfileHistoryEntry[]>([]);
 export const profilePanelHistoryIndex = writable(0);
 
-/** Внутренний экран активного профиля: обзор, друзья, редактирование или история ника. */
-export type ProfilePanelInnerView = 'overview' | 'friends' | 'edit' | 'loginHistory' | 'badges';
+/** Внутренний экран активного профиля: обзор, друзья, редактирование, история ника, значки или роли. */
+export type ProfilePanelInnerView = 'overview' | 'friends' | 'edit' | 'loginHistory' | 'badges' | 'role';
 export const profilePanelInnerView = writable<ProfilePanelInnerView>('overview');
 
 /**

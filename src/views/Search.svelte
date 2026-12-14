@@ -14,6 +14,7 @@
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
   import { DEFAULT_CUSTOM_FILTER, toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
   import { describeFilter, loadSearchFilter, matchesSearchRelease, saveSearchFilter } from '../utils/searchFilter';
+  import { rememberRelatedHeroInfo } from '../utils/related-hero-cache';
   import {
     AGE_RATINGS,
     ALL_GENRES,
@@ -117,6 +118,7 @@
   let dockSearchOpen = $state(false);
   let dockSearchFocused = $state(false);
   let ghostSuggestion = $state('');
+  let ghostTag = $state('');
   let historyRev = $state(0);
   let smartDropRef = $state<{ moveSelection: (dir: 1 | -1) => void; activateSelection: (e?: MouseEvent) => boolean } | null>(null);
   let searchInputTimer: ReturnType<typeof setTimeout> | null = null;
@@ -253,6 +255,7 @@
   function mapFranchise(data: unknown, content: unknown[]): UiV2SearchFranchiseData | null {
     const related = (data as { related?: Record<string, unknown> } | null)?.related;
     if (!related) return null;
+    rememberRelatedHeroInfo(related);
     const first = content[0] as { id?: unknown } | undefined;
     const value: UiV2SearchFranchiseData = {
       images: Array.isArray(related.images) ? related.images.map(String) : [],
@@ -570,6 +573,7 @@
     }
     searchInput = '';
     ghostSuggestion = '';
+    ghostTag = '';
     replacePath(buildSearchRoute('', activeTab, 0));
   }
 
@@ -621,6 +625,7 @@
     }
     searchInput = next;
     ghostSuggestion = '';
+    ghostTag = '';
     saveToHistory(next, appliedFilter, searchBy);
     replacePath(buildSearchRoute(next, activeTab, activeTab === 'releases' ? searchBy : 0));
   }
@@ -1024,6 +1029,7 @@
     const qVal = query;
     const inputVal = searchInput;
     const ghostVal = dockSearchFocused ? ghostSuggestion : '';
+    const ghostTagVal = dockSearchFocused && ghostVal ? ghostTag : '';
     const curTab = activeTab;
     const searchOpen = dockSearchOpen;
     const menuKind = dockMenuKind;
@@ -1085,6 +1091,7 @@
         value: inputVal,
         placeholder,
         ghostText: ghostVal,
+        ghostTag: ghostTagVal,
         onOpenChange: (open) => {
           dockSearchOpen = open;
           if (!open) {
@@ -1385,7 +1392,10 @@
     onClearHistory={handleClearHistory}
     onSelectQuery={handleSelectSmartQuery}
     onSelectGenre={handleSelectSmartGenre}
-    onSuggestionChange={(ghost) => { ghostSuggestion = ghost; }}
+    onSuggestionChange={(ghost, tag) => {
+      ghostSuggestion = ghost;
+      ghostTag = tag ?? '';
+    }}
   />
 
   <UiV2PopupMenu

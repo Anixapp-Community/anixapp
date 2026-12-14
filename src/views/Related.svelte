@@ -6,21 +6,19 @@
   import { getSearchParams } from '../router';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
-  import { resolveCdnAssetUrl } from '../utils/posterUrl';
+  import {
+    getRelatedHeroInfo,
+    rememberRelatedHeroInfo,
+    type RelatedHeroInfo,
+  } from '../utils/related-hero-cache';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { infiniteScroll } from '../actions/infiniteScroll';
   import { titlebarPageDock } from '../stores/titlebar-page-dock';
+  import { openFeedMediaLightbox } from '../utils/feed-media-lightbox';
 
   interface Props {
     /** Franchise related id (GET /related/{id}/{page}) */
     id: number;
-  }
-
-  interface RelatedHeroInfo {
-    name: string;
-    description: string;
-    image: string;
-    releaseCount: number;
   }
 
   let { id }: Props = $props();
@@ -28,7 +26,8 @@
   let currentReleaseId = $state<number | undefined>(undefined);
 
   $effect(() => {
-    id;
+    const cached = getRelatedHeroInfo(id);
+    if (cached && !hero) hero = cached;
     const from = getSearchParams().get('from');
     const parsed = from ? parseInt(from, 10) : NaN;
     currentReleaseId = Number.isFinite(parsed) ? parsed : undefined;
@@ -44,13 +43,23 @@
   function extractRelatedInfo(data: any, content: any[]): RelatedHeroInfo | null {
     const rel = data?.related ?? content.find((row) => row?.related && typeof row.related === 'object')?.related;
     if (!rel || typeof rel !== 'object') return null;
-    const name = String(rel.name_ru || rel.name || '').trim();
-    const description = String(rel.description || '').trim();
-    const rawImg = typeof rel.image === 'string' && rel.image.trim() ? rel.image.trim() : '';
-    const image = rawImg ? resolveCdnAssetUrl(rawImg) : '';
-    const releaseCount = Number(rel.release_count ?? data?.total_count ?? 0) || 0;
-    if (!name && !description && !image) return null;
-    return { name, description, image, releaseCount };
+    return rememberRelatedHeroInfo(rel, id, Number(data?.total_count ?? 0) || undefined);
+  }
+
+  let heroProbeStarted = false;
+
+  async function hydrateHeroFromRelease(releaseId: number | undefined, totalCount?: number) {
+    if (heroProbeStarted || !releaseId || !window.anixApi?.release?.info) return;
+    heroProbeStarted = true;
+    try {
+      const res = await window.anixApi.release.info(releaseId, true) as any;
+      const rel = res?.release?.related ?? res?.related;
+      if (!rel || typeof rel !== 'object') return;
+      const info = rememberRelatedHeroInfo(rel, id, totalCount);
+      if (info) hero = info;
+    } catch {
+      // ignore — hero banner is optional metadata
+    }
   }
 
   function releaseCountWord(n: number): string {
@@ -79,7 +88,7 @@
     } else {
       const count = hero?.releaseCount || items.length;
       titlebarPageDock.set({
-        pageTitle: hero?.name || 'Связанные релизы',
+        pageTitle: 'Связанные релизы',
         subtitle: count > 0 ? `${count} ${releaseCountWord(count)}` : undefined,
       });
     }
@@ -115,9 +124,12 @@
       const data = await window.anixApi!.release.related(id, page) as any;
       const content = (data?.content ?? data?.releases ?? []) as any[];
 
-      if (!hero) {
-        const extracted = extractRelatedInfo(data, content);
-        if (extracted) hero = extracted;
+      const extracted = extractRelatedInfo(data, content);
+      if (extracted) {
+        hero = extracted;
+      } else if (!hero || (!hero.image && !hero.description)) {
+        const probeId = currentReleaseId ?? (typeof content[0]?.id === 'number' ? content[0].id : undefined);
+        void hydrateHeroFromRelease(probeId, Number(data?.total_count ?? 0) || undefined);
       }
 
       if (!content.length) {
@@ -174,18 +186,16 @@
   {#if loadState === 'ready' && hero && (hero.image || hero.description)}
     <header class="related-hero" class:related-hero--with-cover={!!hero.image}>
       {#if hero.image}
-        <div class="related-hero__cover" aria-hidden="true">
-          <img class="related-hero__cover-img" src={hero.image} alt="" loading="eager" />
-          <div class="related-hero__cover-fade"></div>
-        </div>
+        <button
+          type="button"
+          class="related-hero__cover"
+          aria-label="Открыть обложку"
+          onclick={(e) => hero?.image && openFeedMediaLightbox([{ url: hero.image, kind: 'image' }], 0, e.currentTarget)}
+        >
+          <img class="related-hero__cover-img" src={hero.image} alt={hero.name || ''} loading="eager" />
+        </button>
       {/if}
       <div class="related-hero__body">
-        <div class="related-hero__badges">
-          <span class="related-hero__badge related-hero__badge--accent">Связанные релизы</span>
-          {#if hero.releaseCount > 0}
-            <span class="related-hero__badge">{hero.releaseCount} {releaseCountWord(hero.releaseCount)}</span>
-          {/if}
-        </div>
         {#if hero.name}
           <h1 class="related-hero__title">{hero.name}</h1>
         {/if}

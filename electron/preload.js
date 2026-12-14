@@ -515,6 +515,7 @@ contextBridge.exposeInMainWorld('anixApi', {
   profile: {
     self: () => ipcRenderer.invoke('anix:selfProfile'),
     info: (id) => ipcRenderer.invoke('anix:profileById', id),
+    getRoleUsers: (roleId, page = 0) => ipcRenderer.invoke('anix:profileRoleUsers', roleId, page),
     getSocialPages: (profileId) => ipcRenderer.invoke('anix:profileSocial', profileId),
     getLoginHistory: (profileId, page = 0) => ipcRenderer.invoke('anix:loginHistory', profileId, page),
     deleteLoginHistory: () => ipcRenderer.invoke('anix:deleteLoginHistory'),

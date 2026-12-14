@@ -15,6 +15,7 @@
     formatCompactCount,
   } from '../../utils/feed-article';
   import { openFeedMediaLightbox } from '../../utils/feed-media-lightbox';
+  import { parseProfileRoles } from '../../utils/profile-roles';
   import { resolveFriendButtonState } from '../../utils/profile-friend';
   import { resolveJacksonRefs } from '../../utils/jackson-refs';
   import { fmtDate, fmtLastSeen } from '../../views/Profile/_utils';
@@ -71,11 +72,7 @@
     channelAvatarUrl(String(profile?.avatar ?? authorHint?.avatar ?? channel.avatar ?? '')),
   );
   const cover = $derived(channelCoverUrl(channel.cover));
-  const roles = $derived(
-    Array.isArray(profile?.roles)
-      ? (profile!.roles as { name?: string; color?: string }[]).filter((r) => r?.name)
-      : [],
-  );
+  const roles = $derived(parseProfileRoles(profile?.roles));
   const coverStyle = $derived.by(() => {
     if (cover) return `background-image:url('${cover}')`;
     const accent = roles[0]?.color;

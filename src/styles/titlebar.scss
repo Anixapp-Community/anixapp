@@ -591,23 +591,23 @@
 
 .titlebar__page-search-field {
   position: relative;
-  display: flex;
-  align-items: center;
+  display: block;
   flex: 1 1 auto;
   min-width: 0;
-  height: 100%;
+  height: 30px;
   overflow: hidden;
 }
 
 .titlebar__page-search-ghost {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  font: inherit;
+  display: block;
+  height: 30px;
+  font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1;
+  line-height: 30px;
+  letter-spacing: normal;
   white-space: pre;
   overflow: hidden;
   pointer-events: none;
@@ -626,18 +626,20 @@
 .titlebar__page-search-input {
   position: relative;
   z-index: 1;
-  flex: 1 1 auto;
+  display: block;
   width: 100%;
   min-width: 0;
-  height: 100%;
+  height: 30px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--shell-icon-active);
-  font: inherit;
+  font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1;
+  line-height: 30px;
+  letter-spacing: normal;
 
   &::placeholder {
     color: var(--shell-icon);
@@ -653,10 +655,26 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
-  max-width: 12rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 44%;
   pointer-events: none;
   user-select: none;
+}
+
+.titlebar__page-search-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--uikit-v2-accent, #7fa650) 18%, transparent);
+  color: color-mix(in srgb, var(--uikit-v2-accent, #7fa650) 84%, #fff);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .titlebar__page-search-fix-text {

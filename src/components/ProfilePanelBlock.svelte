@@ -36,6 +36,12 @@
     posterUrl,
   } from '../views/Profile/_utils';
   import { resolveJacksonRefs } from '../utils/jackson-refs';
+  import {
+    parseProfileRoles,
+    rolePillStyle,
+    type ProfileRoleItem,
+  } from '../utils/profile-roles';
+  import ProfilePanelRoleView from './ProfilePanelRoleView.svelte';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
   import BadgeTip from './BadgeTip.svelte';
   import { isSupportBadge, onSupportBadgeActivate } from '../stores/support-promo';
@@ -86,6 +92,7 @@
   let isMyProfile = $state(false);
   let selfProfileId = $state(0);
   let panelView = $state<ProfilePanelInnerView>('overview');
+  let activeRole = $state<ProfileRoleItem | null>(null);
   let friendBusy = $state(false);
   let coverUrl = $state<string | null>(null);
   let coverAnimation = $state('');
@@ -151,11 +158,7 @@
     const ts = Number(profile.deletion_delete_at ?? 0);
     return ts ? `Ваш аккаунт будет удалён ${fmtDate(ts)}` : 'Ваш аккаунт будет удалён';
   });
-  const roles = $derived(
-    Array.isArray(profile?.roles)
-      ? (profile!.roles as { name?: string; color?: string }[]).filter((r) => r?.name)
-      : [],
-  );
+  const roles = $derived(parseProfileRoles(profile?.roles));
   const badge = $derived((profile?.badge as { image_url?: string; name?: string } | null) ?? null);
   $effect(() => {
     if (badge?.image_url && badge.name) rememberBadgeName(badge.image_url, badge.name);
@@ -295,8 +298,7 @@
   });
 
   function roleStyle(color?: string) {
-    const c = color || '#888';
-    return `--role-color:${c};border-color:${c};color:${c};`;
+    return rolePillStyle(color);
   }
 
   function destroyBadgeAnim() {
@@ -480,6 +482,15 @@
   }
 
   function closeBadgesView() {
+    panelView = 'overview';
+  }
+
+  function openRoleView(role: ProfileRoleItem) {
+    activeRole = role;
+    panelView = 'role';
+  }
+
+  function closeRoleView() {
     panelView = 'overview';
   }
 
@@ -877,6 +888,9 @@
                   <div class="profile-panel__identity-main">
                     <h2 class="profile-panel__name">
                       <span class="profile-panel__name-text">{login}</span>
+                      {#if profile.is_verified}
+                        <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
+                      {/if}
                       {#if badge?.image_url}
                         {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
                         <!-- Клик по значку Anixart → выбор значка (свой профиль) или витрина значков -->
@@ -910,9 +924,6 @@
                           {/if}
                         </span>
                         </BadgeTip>
-                      {/if}
-                      {#if profile.is_verified}
-                        <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
                       {/if}
                       {#if appBadgesLoaded}
                         {#each appBadges as ab (ab.slug)}
@@ -994,11 +1005,23 @@
 
                     {#if roles.length}
                       <div class="profile-panel__roles">
-                        {#each roles as role}
-                          <span class="profile-panel__role" style={roleStyle(role.color)}>
-                            <i class="profile-panel__role-dot" style="background:{role.color || '#888'}"></i>
-                            {role.name}
-                          </span>
+                        {#each roles as role (role.id ?? role.name)}
+                          {#if role.id}
+                            <button
+                              type="button"
+                              class="profile-panel__role profile-panel__role--btn"
+                              style={roleStyle(role.color)}
+                              onclick={() => openRoleView(role)}
+                            >
+                              <i class="profile-panel__role-dot"></i>
+                              <span>{role.name}</span>
+                            </button>
+                          {:else}
+                            <span class="profile-panel__role" style={roleStyle(role.color)}>
+                              <i class="profile-panel__role-dot"></i>
+                              <span>{role.name}</span>
+                            </span>
+                          {/if}
                         {/each}
                       </div>
                     {/if}
@@ -1219,6 +1242,14 @@
                 profileId={userId}
                 {login}
                 onBack={closeLoginHistoryView}
+              />
+            </Page>
+          {:else if panelView === 'role' && activeRole}
+            <Page scrollId={`profile-panel-role-${userId}`} extraClass="profile-panel__page">
+              <ProfilePanelRoleView
+                initialRole={activeRole}
+                onBack={closeRoleView}
+                onOpenProfile={openFriend}
               />
             </Page>
           {/if}

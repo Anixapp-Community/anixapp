@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../actions/portal';
@@ -7,6 +8,7 @@
   import { RELEASE_SEARCH_BY_OPTIONS, type SearchTab } from '../search-controller';
   import { searchCatalog } from '../services/catalog-search';
   import type { SearchHistoryEntry } from '../utils/search-history';
+  import { getKeyfixCandidate, highlightSmartSegments } from '../utils/search-keyfix';
   import {
     iconChevronDown,
     iconClock,
@@ -22,6 +24,7 @@
   }
 
   type NavItem =
+    | { kind: 'keyfix'; text: string }
     | { kind: 'history'; entry: SearchHistoryEntry }
     | { kind: 'phrase'; suggestion: PhraseSuggestion };
 
@@ -36,7 +39,7 @@
     onClearHistory: () => void;
     onSelectQuery: (q: string, by?: number) => void;
     onSelectGenre: (genre: string) => void;
-    onSuggestionChange?: (ghost: string) => void;
+    onSuggestionChange?: (ghost: string, tag?: string) => void;
   }
 
   let {
@@ -61,14 +64,37 @@
   let dropBg = $state('');
   let activeIndex = $state(-1);
   let historyExpanded = $state(false);
+  let dropEl = $state<HTMLDivElement | null>(null);
+  let phraseDrumEl = $state<HTMLDivElement | null>(null);
+  let phraseTopFade = $state(false);
+  let phraseBottomFade = $state(false);
 
   let remotePhrases = $state<string[]>([]);
+  let keyfixConfirmed = $state(false);
   let fetching = $state(false);
   let fetchSeq = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const trimmed = $derived(query.trim());
   const needle = $derived(trimmed.toLocaleLowerCase('ru-RU'));
+  const keyfixCandidate = $derived(getKeyfixCandidate(trimmed));
+  const keyfixNeedle = $derived(keyfixCandidate ? keyfixCandidate.text.toLocaleLowerCase('ru-RU') : '');
+
+  const keyfixLocalMatch = $derived.by(() => {
+    if (!keyfixCandidate || !keyfixNeedle) return false;
+    if (keyfixCandidate.strong) return true;
+    if (history.some((h) => h.query && h.query.toLocaleLowerCase('ru-RU').includes(keyfixNeedle))) {
+      return true;
+    }
+    if (activeTab === 'releases' && keyfixNeedle.length >= 2) {
+      if (ALL_GENRES.some((g) => g.toLocaleLowerCase('ru-RU').includes(keyfixNeedle))) return true;
+    }
+    return false;
+  });
+
+  const activeKeyfix = $derived(
+    keyfixCandidate && (keyfixConfirmed || keyfixLocalMatch) ? keyfixCandidate.text : '',
+  );
 
   const canExpandHistory = $derived(!needle && history.length > COLLAPSED_HISTORY_LIMIT);
 
@@ -76,15 +102,21 @@
     if (!needle) {
       return historyExpanded ? history : history.slice(0, COLLAPSED_HISTORY_LIMIT);
     }
+    const kfLow = activeKeyfix.toLocaleLowerCase('ru-RU');
     return history
-      .filter((h) => h.query.toLocaleLowerCase('ru-RU').includes(needle))
+      .filter((h) => {
+        const low = h.query.toLocaleLowerCase('ru-RU');
+        return low.includes(needle) || (!!kfLow && low.includes(kfLow));
+      })
       .slice(0, 3);
   });
 
   const matchingGenres = $derived.by(() => {
-    if (activeTab !== 'releases' || needle.length < 2) return [];
+    if (activeTab !== 'releases') return [];
+    const n = activeKeyfix ? activeKeyfix.toLocaleLowerCase('ru-RU') : needle;
+    if (n.length < 2) return [];
     return ALL_GENRES
-      .filter((g) => g.toLocaleLowerCase('ru-RU').includes(needle))
+      .filter((g) => g.toLocaleLowerCase('ru-RU').includes(n))
       .slice(0, 3);
   });
 
@@ -122,49 +154,56 @@
       for (const s of matchingStudios) push(s, 'studio');
     }
 
-    return [...prefixMatches, ...otherMatches].slice(0, 6);
+    return [...prefixMatches, ...otherMatches].slice(0, 14);
   });
 
   /** Главная подсказка для инлайн-автозаполнения в строке поиска (Tab). */
-  const defaultGhostSuggestion = $derived.by((): string => {
-    if (!open || !trimmed) return '';
+  const defaultGhost = $derived.by((): { text: string; tag: string } => {
+    if (!open || !trimmed) return { text: '', tag: '' };
+    if (activeKeyfix) return { text: activeKeyfix, tag: 'keyfix' };
+
     const histPrefix = matchingHistory.find(
       (h) => h.query && h.query.toLocaleLowerCase('ru-RU').startsWith(needle) && h.query.length > trimmed.length,
     );
-    if (histPrefix) return histPrefix.query;
+    if (histPrefix) return { text: histPrefix.query, tag: '' };
 
     const phrasePrefix = phraseSuggestions.find(
       (s) => s.text.toLocaleLowerCase('ru-RU').startsWith(needle) && s.text.length > trimmed.length,
     );
-    if (phrasePrefix) return phrasePrefix.text;
+    if (phrasePrefix) return { text: phrasePrefix.text, tag: '' };
 
     const firstFix = phraseSuggestions.find((s) => s.kind === 'query');
-    return firstFix?.text ?? '';
+    return { text: firstFix?.text ?? '', tag: '' };
   });
 
   const navItems = $derived.by((): NavItem[] => {
     const out: NavItem[] = [];
+    if (activeKeyfix) out.push({ kind: 'keyfix', text: activeKeyfix });
     for (const entry of matchingHistory) out.push({ kind: 'history', entry });
     for (const suggestion of phraseSuggestions) out.push({ kind: 'phrase', suggestion });
     return out;
   });
 
   /** Если пользователь выбрал пункт стрелками ↑/↓ — автозаполнение и бейдж Tab переходят на него. */
-  const activeGhostSuggestion = $derived.by((): string => {
-    if (!open) return '';
+  const activeGhost = $derived.by((): { text: string; tag: string } => {
+    if (!open) return { text: '', tag: '' };
     if (activeIndex >= 0 && activeIndex < navItems.length) {
       const item = navItems[activeIndex];
-      return item.kind === 'history' ? item.entry.query : item.suggestion.text;
+      if (item.kind === 'keyfix') return { text: item.text, tag: 'keyfix' };
+      return { text: item.kind === 'history' ? item.entry.query : item.suggestion.text, tag: '' };
     }
-    return defaultGhostSuggestion;
+    return defaultGhost;
   });
 
+  const activeGhostSuggestion = $derived(activeGhost.text);
+
   $effect(() => {
-    onSuggestionChange?.(activeGhostSuggestion);
+    onSuggestionChange?.(activeGhost.text, activeGhost.tag);
   });
 
   const hasContent = $derived(
-    matchingHistory.length > 0
+    !!activeKeyfix
+    || matchingHistory.length > 0
     || phraseSuggestions.length > 0
     || fetching,
   );
@@ -227,10 +266,12 @@
     if (!isOpen || !q) {
       fetchSeq += 1;
       remotePhrases = [];
+      keyfixConfirmed = false;
       fetching = false;
       return;
     }
 
+    keyfixConfirmed = false;
     const seq = ++fetchSeq;
     fetching = true;
     debounceTimer = setTimeout(() => {
@@ -269,29 +310,42 @@
     return out;
   }
 
+  async function fetchRawTitles(q: string, curTab: SearchTab, by: number): Promise<string[]> {
+    if (curTab === 'releases') {
+      const res = await searchCatalog(q, { by, limit: 14 });
+      return (res?.hits ?? [])
+        .map((h) => h.card.titleRu || h.card.titleEn || '')
+        .filter(Boolean);
+    }
+    if (curTab === 'collections') {
+      const data = (await window.anixApi?.search?.collections(q, 0)) as { content?: Record<string, unknown>[] } | null;
+      const rows = Array.isArray(data?.content) ? data.content : [];
+      return rows.slice(0, 14).map((r) => String(r.title ?? '')).filter(Boolean);
+    }
+    const data = (await window.anixApi?.search?.profiles(q, 0)) as { content?: Record<string, unknown>[] } | null;
+    const rows = Array.isArray(data?.content) ? data.content : [];
+    return rows.slice(0, 14).map((r) => String(r.login ?? '').trim()).filter(Boolean);
+  }
+
   async function runAutocomplete(q: string, curTab: SearchTab, by: number, seq: number) {
     try {
-      if (curTab === 'releases') {
-        const res = await searchCatalog(q, { by, limit: 8 });
+      const kf = getKeyfixCandidate(q);
+      const rawTitles = await fetchRawTitles(q, curTab, by);
+      if (seq !== fetchSeq) return;
+
+      let finalTitles = rawTitles;
+
+      // Если запрос похож на русское слово в английской раскладке и прямой поиск не дал результатов (или явная несуразница)
+      if (kf && (rawTitles.length === 0 || kf.strong)) {
+        const kfTitles = await fetchRawTitles(kf.text, curTab, by);
         if (seq !== fetchSeq) return;
-        const rawTitles = (res?.hits ?? [])
-          .map((h) => h.card.titleRu || h.card.titleEn || '')
-          .filter(Boolean);
-        remotePhrases = extractCleanPhrases(rawTitles);
-      } else if (curTab === 'collections') {
-        const data = (await window.anixApi?.search?.collections(q, 0)) as { content?: Record<string, unknown>[] } | null;
-        if (seq !== fetchSeq) return;
-        const rows = Array.isArray(data?.content) ? data.content : [];
-        remotePhrases = extractCleanPhrases(rows.slice(0, 8).map((r) => String(r.title ?? '')));
-      } else {
-        const data = (await window.anixApi?.search?.profiles(q, 0)) as { content?: Record<string, unknown>[] } | null;
-        if (seq !== fetchSeq) return;
-        const rows = Array.isArray(data?.content) ? data.content : [];
-        remotePhrases = rows
-          .slice(0, 8)
-          .map((r) => String(r.login ?? '').trim())
-          .filter(Boolean);
+        if (kfTitles.length > 0) {
+          keyfixConfirmed = true;
+          finalTitles = rawTitles.length === 0 || kf.strong ? kfTitles : [...kfTitles, ...rawTitles];
+        }
       }
+
+      remotePhrases = curTab === 'profiles' ? finalTitles : extractCleanPhrases(finalTitles);
     } catch {
       if (seq !== fetchSeq) return;
       remotePhrases = [];
@@ -300,7 +354,42 @@
     }
   }
 
+  function updatePhraseDrumFades() {
+    const el = phraseDrumEl;
+    if (!el) {
+      phraseTopFade = false;
+      phraseBottomFade = false;
+      return;
+    }
+    phraseTopFade = el.scrollTop > 4;
+    phraseBottomFade = el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+  }
+
+  $effect(() => {
+    void phraseSuggestions.length;
+    void open;
+    void tick().then(updatePhraseDrumFades);
+  });
+
+  function scrollActiveIntoView() {
+    void tick().then(() => {
+      const activeEl = dropEl?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!activeEl) return;
+      const inDrum = !!phraseDrumEl?.contains(activeEl);
+      activeEl.scrollIntoView({ block: inDrum ? 'center' : 'nearest', behavior: 'smooth' });
+      updatePhraseDrumFades();
+    });
+  }
+
   export function moveSelection(dir: 1 | -1) {
+    // Если стоим на последнем свернутом пункте истории и жмём ↓ — плавно раскрываем историю и идём дальше
+    if (dir === 1 && canExpandHistory && !historyExpanded && activeIndex === matchingHistory.length - 1) {
+      const nextIndex = matchingHistory.length;
+      historyExpanded = true;
+      activeIndex = nextIndex;
+      scrollActiveIntoView();
+      return;
+    }
     const len = navItems.length;
     if (len === 0) return;
     if (activeIndex < 0) {
@@ -308,12 +397,15 @@
     } else {
       activeIndex = (activeIndex + dir + len) % len;
     }
+    scrollActiveIntoView();
   }
 
   export function activateSelection(): boolean {
     if (activeIndex < 0 || activeIndex >= navItems.length) return false;
     const item = navItems[activeIndex];
-    if (item.kind === 'history') {
+    if (item.kind === 'keyfix') {
+      onSelectQuery(item.text, searchBy);
+    } else if (item.kind === 'history') {
       onSelectHistory(item.entry);
     } else if (item.suggestion.kind === 'genre') {
       onSelectGenre(item.suggestion.text.toLocaleLowerCase('ru-RU'));
@@ -357,17 +449,6 @@
     return navItems.findIndex((it) => it.kind === 'phrase' && it.suggestion.text === text);
   }
 
-  function splitHighlight(text: string): { before: string; match: string; after: string } {
-    if (!needle) return { before: text, match: '', after: '' };
-    const idx = text.toLocaleLowerCase('ru-RU').indexOf(needle);
-    if (idx < 0) return { before: '', match: '', after: text };
-    return {
-      before: text.slice(0, idx),
-      match: text.slice(idx, idx + trimmed.length),
-      after: text.slice(idx + trimmed.length),
-    };
-  }
-
   function cap(s: string): string {
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
@@ -375,8 +456,10 @@
 
 {#if open && hasContent}
   <div
+    bind:this={dropEl}
     class="search-smart-drop"
     class:search-smart-drop--expanded={historyExpanded}
+    data-uiv2-popup-outside-host
     use:portal
     style={`top:${dropTop}px;left:${dropLeft}px;width:${dropWidth}px;${dropBg ? `background:${dropBg};` : ''}`}
     role="listbox"
@@ -386,6 +469,32 @@
     in:fly={{ y: -8, duration: 200, easing: cubicOut }}
     out:fly={{ y: -6, duration: 150, easing: cubicOut }}
   >
+    {#if activeKeyfix}
+      {@const kfIdx = 0}
+      {@const isKfGhost = activeIndex >= 0 ? activeIndex === kfIdx : activeGhost.tag === 'keyfix'}
+      <div class="search-smart-drop__section" transition:slide={{ duration: 160, easing: cubicOut }}>
+        <div
+          class="search-smart-drop__row search-smart-drop__row--keyfix"
+          class:search-smart-drop__row--active={activeIndex === kfIdx}
+          role="option"
+          aria-selected={activeIndex === kfIdx}
+          tabindex="-1"
+          onpointerenter={() => { activeIndex = kfIdx; }}
+          onclick={() => onSelectQuery(activeKeyfix, searchBy)}
+          onkeydown={(e) => { if (e.key === 'Enter') onSelectQuery(activeKeyfix, searchBy); }}
+        >
+          <span class="search-smart-drop__ico search-smart-drop__ico--keyfix" aria-hidden="true">{@html shellIconSearch(13)}</span>
+          <div class="search-smart-drop__main">
+            <span class="search-smart-drop__title">{activeKeyfix}</span>
+          </div>
+          <span class="search-smart-drop__tag search-smart-drop__tag--keyfix">keyfix</span>
+          {#if isKfGhost}
+            <kbd class="search-smart-drop__kbd">Tab</kbd>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
     {#if matchingHistory.length > 0}
       <div class="search-smart-drop__section" transition:slide={{ duration: 180, easing: cubicOut }}>
         <div class="search-smart-drop__head">
@@ -425,7 +534,13 @@
                   <span class="search-smart-drop__ico" aria-hidden="true">{@html iconClock(14)}</span>
                   <div class="search-smart-drop__main">
                     <span class="search-smart-drop__title">
-                      {entry.query || 'Каталог по фильтрам'}
+                      {#if entry.query && needle}
+                        {#each highlightSmartSegments(entry.query, trimmed, activeKeyfix) as seg}
+                          {#if seg.kind === 'exact'}<mark class="search-smart-drop__hit">{seg.text}</mark>{:else if seg.kind === 'fuzzy'}<mark class="search-smart-drop__hit search-smart-drop__hit--fuzzy">{seg.text}</mark>{:else}{seg.text}{/if}
+                        {/each}
+                      {:else}
+                        {entry.query || 'Каталог по фильтрам'}
+                      {/if}
                     </span>
                     {#if pills.length > 0}
                       <div class="search-smart-drop__pills">
@@ -489,52 +604,80 @@
         </div>
 
         {#if phraseSuggestions.length > 0}
-          <div class="search-smart-drop__list">
-            {#each phraseSuggestions as s (s.text)}
-              {@const idx = navIndexOfPhrase(s.text)}
-              {@const parts = splitHighlight(s.text)}
-              {@const isGhost = activeIndex >= 0
-                ? idx === activeIndex
-                : (!!activeGhostSuggestion && s.text === activeGhostSuggestion)}
-              <div
-                class="search-smart-drop__row"
-                class:search-smart-drop__row--active={idx === activeIndex}
-                role="option"
-                aria-selected={idx === activeIndex}
-                tabindex="-1"
-                onpointerenter={() => { activeIndex = idx; }}
-                onclick={() => applySuggestion(s)}
-                onkeydown={(e) => { if (e.key === 'Enter') applySuggestion(s); }}
-              >
-                <span class="search-smart-drop__ico" aria-hidden="true">
-                  {#if s.kind === 'genre'}
-                    {@html iconTags(14)}
-                  {:else if s.kind === 'studio'}
-                    {@html iconFilm(14)}
-                  {:else}
-                    {@html shellIconSearch(14)}
-                  {/if}
-                </span>
-                <div class="search-smart-drop__main">
-                  <span class="search-smart-drop__phrase">
-                    {#if parts.match}
-                      <span class="search-smart-drop__phrase-match">{parts.before}{parts.match}</span><span class="search-smart-drop__phrase-rest">{parts.after}</span>
-                    {:else}
-                      <span class="search-smart-drop__phrase-rest">{s.text}</span>
+          <div
+            class="search-smart-drop__drum uiv2-scroll-area uiv2-scroll-area--y"
+            class:search-smart-drop__drum--fade-top={phraseTopFade}
+            class:search-smart-drop__drum--fade-bottom={phraseBottomFade}
+            use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.search-smart-drop__drum-viewport' }}
+          >
+            <div
+              bind:this={phraseDrumEl}
+              class="search-smart-drop__drum-viewport uiv2-scroll-area__viewport"
+              data-uiv2-scroll
+              onscroll={updatePhraseDrumFades}
+            >
+              <div class="search-smart-drop__list">
+                {#each phraseSuggestions as s (s.text)}
+                  {@const idx = navIndexOfPhrase(s.text)}
+                  {@const segments = highlightSmartSegments(s.text, trimmed, activeKeyfix)}
+                  {@const isGhost = activeIndex >= 0
+                    ? idx === activeIndex
+                    : (!!activeGhostSuggestion && !activeGhost.tag && s.text === activeGhostSuggestion)}
+                  <div
+                    class="search-smart-drop__row"
+                    class:search-smart-drop__row--active={idx === activeIndex}
+                    role="option"
+                    aria-selected={idx === activeIndex}
+                    tabindex="-1"
+                    onpointerenter={() => { activeIndex = idx; }}
+                    onclick={() => applySuggestion(s)}
+                    onkeydown={(e) => { if (e.key === 'Enter') applySuggestion(s); }}
+                  >
+                    <span class="search-smart-drop__ico" aria-hidden="true">
+                      {#if s.kind === 'genre'}
+                        {@html iconTags(14)}
+                      {:else if s.kind === 'studio'}
+                        {@html iconFilm(14)}
+                      {:else}
+                        {@html shellIconSearch(14)}
+                      {/if}
+                    </span>
+                    <div class="search-smart-drop__main">
+                      <span class="search-smart-drop__phrase">
+                        {#each segments as seg}
+                          {#if seg.kind === 'exact'}<mark class="search-smart-drop__hit">{seg.text}</mark>{:else if seg.kind === 'fuzzy'}<mark class="search-smart-drop__hit search-smart-drop__hit--fuzzy">{seg.text}</mark>{:else}{seg.text}{/if}
+                        {/each}
+                      </span>
+                    </div>
+                    {#if s.kind === 'genre'}
+                      <span class="search-smart-drop__tag">жанр</span>
+                    {:else if s.kind === 'studio'}
+                      <span class="search-smart-drop__tag">студия</span>
                     {/if}
-                  </span>
-                </div>
-                {#if s.kind === 'genre'}
-                  <span class="search-smart-drop__tag">жанр</span>
-                {:else if s.kind === 'studio'}
-                  <span class="search-smart-drop__tag">студия</span>
-                {/if}
-                {#if isGhost}
-                  <kbd class="search-smart-drop__kbd">Tab</kbd>
-                {/if}
+                    {#if isGhost}
+                      <kbd class="search-smart-drop__kbd">Tab</kbd>
+                    {/if}
+                  </div>
+                {/each}
               </div>
-            {/each}
+            </div>
+            <div class="uiv2-scroll-area__v-track" aria-hidden="true">
+              <div class="uiv2-scroll-area__v-thumb"></div>
+            </div>
           </div>
+          {#if phraseBottomFade}
+            <button
+              type="button"
+              class="search-smart-drop__drum-more"
+              aria-label="Показать ещё подсказки"
+              onclick={() => {
+                phraseDrumEl?.scrollBy({ top: 120, behavior: 'smooth' });
+              }}
+              transition:slide={{ duration: 150, easing: cubicOut }}
+            >
+              <span class="search-smart-drop__drum-more-chev" aria-hidden="true">{@html iconChevronDown(14)}</span>
+            </button>
+          {/if}
         {/if}
       </div>
     {/if}

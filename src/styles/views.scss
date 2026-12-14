@@ -2586,18 +2586,38 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .related-hero {
   position: relative;
+  display: flex;
+  flex-direction: column;
   margin-bottom: 0.9rem;
+  padding: 1rem;
   border-radius: 20px;
   background: var(--uiv2-surface-subtle);
   overflow: hidden;
+
+  &--with-cover {
+    display: grid;
+    grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.25rem;
+  }
 }
 
 .related-hero__cover {
   position: relative;
+  z-index: 1;
+  display: block;
   width: 100%;
-  height: clamp(11rem, 24vw, 17.5rem);
+  padding: 0;
+  border: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--uiv2-surface-raised);
+  cursor: zoom-in;
+
+  &:hover .related-hero__cover-img {
+    transform: scale(1.03);
+  }
 }
 
 .related-hero__cover-img {
@@ -2605,19 +2625,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 35%;
-}
-
-.related-hero__cover-fade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.06) 0%,
-    rgba(0, 0, 0, 0.28) 55%,
-    var(--uiv2-surface-subtle) 100%
-  );
-  pointer-events: none;
+  object-position: center;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .related-hero__body {
@@ -2625,43 +2634,14 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.25rem 1.4rem 1.35rem;
-
-  .related-hero--with-cover & {
-    margin-top: -2.75rem;
-    padding-top: 0;
-  }
-}
-
-.related-hero__badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.related-hero__badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent);
-  backdrop-filter: blur(10px);
-  color: var(--uiv2-fg-soft);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.2;
-
-  &--accent {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 20%, transparent);
-    color: var(--uikit-v2-accent);
-  }
+  gap: 0.48rem;
+  min-width: 0;
+  padding: 0.15rem 0.35rem 0.15rem 0;
 }
 
 .related-hero__title {
   margin: 0;
-  font-size: clamp(1.3rem, 2.6vw, 1.7rem);
+  font-size: clamp(1.2rem, 2.2vw, 1.55rem);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.015em;
@@ -2670,9 +2650,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .related-hero__desc {
   margin: 0;
-  max-width: 58rem;
-  font-size: 0.88rem;
-  line-height: 1.55;
+  font-size: 0.86rem;
+  line-height: 1.52;
   color: var(--uiv2-fg-soft);
 }
 
@@ -2680,14 +2659,16 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   background: color-mix(in srgb, $color-bg 82%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+}
 
-  .related-hero__cover-fade {
-    background: linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.08) 0%,
-      rgba(0, 0, 0, 0.36) 58%,
-      color-mix(in srgb, $color-bg 86%, transparent) 100%
-    );
+@media (max-width: 720px) {
+  .related-hero--with-cover {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .related-hero__body {
+    padding: 0.1rem 0.2rem 0.2rem;
   }
 }
 

@@ -28,6 +28,7 @@
   import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
   import UserBadge from '../UserBadge.svelte';
   import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal } from '../icons';
+  import { normalizeRoleColor, rolePillStyle } from '../../utils/profile-roles';
 
   interface Props {
     kind: ProfileMediaKind;
@@ -137,7 +138,9 @@
   const previewAvatarStyle = $derived(isAvatar && hasImage ? cropBg : urlBg(avatarUrl));
   const previewCoverStyle = $derived(!isAvatar && hasImage ? cropBg : urlBg(coverUrl));
   const hasPreviewCover = $derived(isAvatar ? !!coverUrl : hasImage || !!coverUrl);
-  const firstRoleColor = $derived(preview.roles?.[0]?.color);
+  const firstRoleColor = $derived(
+    preview.roles?.[0]?.color ? normalizeRoleColor(preview.roles[0].color) : undefined,
+  );
   const emptyBannerStyle = $derived(
     firstRoleColor ? `background:linear-gradient(160deg, ${firstRoleColor} 0%, #1a1a1a 70%)` : '',
   );
@@ -387,10 +390,10 @@
                       {#each preview.roles as role}
                         <span
                           class="profile-panel__role"
-                          style="--role-color:{role.color || '#888'};border-color:{role.color || '#888'};color:{role.color || '#888'};"
+                          style={rolePillStyle(role.color)}
                         >
-                          <i class="profile-panel__role-dot" style="background:{role.color || '#888'}"></i>
-                          {role.name}
+                          <i class="profile-panel__role-dot"></i>
+                          <span>{role.name}</span>
                         </span>
                       {/each}
                     </div>

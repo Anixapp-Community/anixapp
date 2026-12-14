@@ -114,6 +114,7 @@ function buildWebAnixApi(): AnixApi {
     profile: {
       self: () => invoke('anix:selfProfile'),
       info: (id) => invoke('anix:profileById', id),
+      getRoleUsers: (roleId, page = 0) => invoke('anix:profileRoleUsers', roleId, page),
       getSocialPages: (profileId) => invoke('anix:profileSocial', profileId),
       getLoginHistory: (profileId, page = 0) => invoke('anix:loginHistory', profileId, page),
       deleteLoginHistory: () => invoke('anix:deleteLoginHistory'),

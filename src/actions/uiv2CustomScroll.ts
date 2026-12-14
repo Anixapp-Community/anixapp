@@ -167,6 +167,7 @@ export function uiv2CustomScroll(
       jogOutsideSide = 'right';
       vTrack.classList.remove(
         'uiv2-scroll-area__v-track--drawer-outside',
+        'uiv2-scroll-area__v-track--drawer-outside-left',
         'uiv2-scroll-area__v-track--popup-outside',
         'uiv2-scroll-area__v-track--popup-outside-left',
       );
@@ -175,24 +176,7 @@ export function uiv2CustomScroll(
       return;
     }
 
-    const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
-    if (drawer) {
-      if (vTrack.parentElement !== drawer) {
-        drawer.appendChild(vTrack);
-      }
-      jogDrawerHost = drawer;
-      jogOutsideSide = 'right';
-      vTrack.classList.remove(
-        'uiv2-scroll-area__v-track--rail-outside',
-        'uiv2-scroll-area__v-track--rail-tight',
-        'uiv2-scroll-area__v-track--popup-outside',
-        'uiv2-scroll-area__v-track--popup-outside-left',
-      );
-      vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside');
-      return;
-    }
-
-    const popup = root.closest<HTMLElement>('.uiv2-popup-menu__panel');
+    const popup = root.closest<HTMLElement>('.uiv2-popup-menu__panel, [data-uiv2-popup-outside-host]');
     if (popup) {
       if (vTrack.parentElement !== popup) {
         popup.appendChild(vTrack);
@@ -207,6 +191,7 @@ export function uiv2CustomScroll(
         'uiv2-scroll-area__v-track--rail-outside',
         'uiv2-scroll-area__v-track--rail-tight',
         'uiv2-scroll-area__v-track--drawer-outside',
+        'uiv2-scroll-area__v-track--drawer-outside-left',
         'uiv2-scroll-area__v-track--popup-outside',
         'uiv2-scroll-area__v-track--popup-outside-left',
       );
@@ -215,6 +200,54 @@ export function uiv2CustomScroll(
           ? 'uiv2-scroll-area__v-track--popup-outside-left'
           : 'uiv2-scroll-area__v-track--popup-outside',
       );
+      return;
+    }
+
+    const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
+    if (drawer) {
+      if (vTrack.parentElement !== drawer) {
+        drawer.appendChild(vTrack);
+      }
+      jogDrawerHost = drawer;
+      jogOutsideSide = 'right';
+      vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--rail-outside',
+        'uiv2-scroll-area__v-track--rail-tight',
+        'uiv2-scroll-area__v-track--drawer-outside-left',
+        'uiv2-scroll-area__v-track--popup-outside',
+        'uiv2-scroll-area__v-track--popup-outside-left',
+      );
+      vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside');
+      return;
+    }
+
+    const rightDrawer = root.closest<HTMLElement>(
+      [
+        '.schedule-panel-shell:not(.schedule-panel-shell--left)',
+        '.channel-create-modal__panel',
+        '.blog-create-modal__panel',
+        '.feed-dir-modal__panel',
+        '.feed-sug-modal__panel',
+        '.uiv2-menu-sheet.release-filter .uiv2-menu-sheet__panel',
+        '.uiv2-choice-sheet--drawer .uiv2-choice-sheet__panel',
+        '.aniai-drawer',
+        '[data-uiv2-right-drawer-host]',
+      ].join(', '),
+    );
+    if (rightDrawer && rightDrawer.getBoundingClientRect().left >= 44) {
+      if (vTrack.parentElement !== rightDrawer) {
+        rightDrawer.appendChild(vTrack);
+      }
+      jogDrawerHost = rightDrawer;
+      jogOutsideSide = 'left';
+      vTrack.classList.remove(
+        'uiv2-scroll-area__v-track--rail-outside',
+        'uiv2-scroll-area__v-track--rail-tight',
+        'uiv2-scroll-area__v-track--drawer-outside',
+        'uiv2-scroll-area__v-track--popup-outside',
+        'uiv2-scroll-area__v-track--popup-outside-left',
+      );
+      vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside-left');
     }
   }
 
@@ -225,6 +258,7 @@ export function uiv2CustomScroll(
       'uiv2-scroll-area__v-track--rail-outside',
       'uiv2-scroll-area__v-track--rail-tight',
       'uiv2-scroll-area__v-track--drawer-outside',
+      'uiv2-scroll-area__v-track--drawer-outside-left',
       'uiv2-scroll-area__v-track--popup-outside',
       'uiv2-scroll-area__v-track--popup-outside-left',
       'uiv2-scroll-area__v-track--jog',

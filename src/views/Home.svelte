@@ -4,15 +4,44 @@
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
-  import { FILTER_HINT } from '../data/filterOptions';
+  import {
+    AGE_RATINGS,
+    ALL_GENRES,
+    CATEGORIES,
+    COUNTRIES,
+    FILTER_HINT,
+    PROFILE_LIST_EXCLUSIONS,
+    SEASONS,
+    SORT_OPTIONS,
+    STATUSES,
+  } from '../data/filterOptions';
+  import { popularYearOptions } from '../data/popularFilters';
   import HomeTabRenameModal from '../components/HomeTabRenameModal.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { requireAuth } from '../stores/auth';
   import Tabs, { type TabItem } from '../components/Tabs.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconShuffle, iconSlidersHorizontal } from '../components/icons';
-  import { shellIconEdit, shellIconShuffle, shellIconSliders, shellNavIcon } from '../components/shell-icons';
+  import {
+    iconArrowUpDown,
+    iconBookmark,
+    iconCalendar,
+    iconFilm,
+    iconFlag,
+    iconGlobe,
+    iconRotateCcw,
+    iconShuffle,
+    iconSlidersHorizontal,
+    iconSun,
+    iconTags,
+  } from '../components/icons';
+  import {
+    shellIconEdit,
+    shellIconShield,
+    shellIconShuffle,
+    shellIconSliders,
+    shellNavIcon,
+  } from '../components/shell-icons';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { toIpcArgs } from '../utils/ipc-args';
@@ -36,6 +65,11 @@
     setDefaultHomeTab,
     toFilterRequest,
     DEFAULT_CUSTOM_FILTER,
+    GENRES_MODE_ALL,
+    GENRES_MODE_ANY,
+    GENRES_MODE_EXCLUDE,
+    type CustomFilterStorage,
+    type GenresMode,
     type HomeCustomTabData,
   } from '../utils/homeCustomTab';
 
@@ -153,9 +187,295 @@
   let tabMenuPlacement = $state<'point' | 'anchor'>('point');
   let tabMenuAnchor = $state<HTMLElement | null>(null);
   let tabMenuDropdown = $state(false);
-  let tabMenuKind = $state<'my-tab' | 'tab-default' | 'settings' | null>(null);
+  let tabMenuKind = $state<'my-tab' | 'tab-default' | 'settings' | 'my-filters' | null>(null);
   let tabMenuTabId = $state<string | null>(null);
   let tabsSettingsBtn = $state<HTMLButtonElement | undefined>();
+
+  const yearOptions = popularYearOptions();
+  const sortedGenres = [...ALL_GENRES].sort((a, b) => a.localeCompare(b, 'ru'));
+
+  const myFilter = $derived<CustomFilterStorage>(customTabData.filter ?? DEFAULT_CUSTOM_FILTER);
+
+  function yearKeyFromRange(start: number | null, end: number | null): string {
+    if (start == null && end == null) return 'any';
+    if (start != null && end != null && start === end) return String(start);
+    const match = yearOptions.find((o) => o.start === start && o.end === end);
+    return match ? match.value : 'any';
+  }
+
+  function yearRangeFromKey(key: string): { selected_start_year: number | null; selected_end_year: number | null } {
+    const opt = yearOptions.find((o) => o.value === key);
+    if (!opt) return { selected_start_year: null, selected_end_year: null };
+    return { selected_start_year: opt.start, selected_end_year: opt.end };
+  }
+
+  const myTabActiveFilterCount = $derived.by(() => {
+    const f = customTabData.filter;
+    if (!f) return 0;
+    let n = 0;
+    if (f.selected_category_id != null) n += 1;
+    if (f.selected_status_id != null) n += 1;
+    if (f.selected_start_year != null || f.selected_end_year != null) n += 1;
+    if (f.selected_season != null) n += 1;
+    if (f.selected_genres.length > 0) n += 1;
+    if (f.selected_country.trim()) n += 1;
+    if (f.selected_age_ratings.length > 0) n += 1;
+    if (f.selected_profile_list_exclusions.length > 0) n += 1;
+    if (f.selected_sort !== 0) n += 1;
+    return n;
+  });
+
+  let myFilterSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let suppressOwnCustomTabEvent = false;
+
+  function patchMyTabFilter(patch: Partial<CustomFilterStorage>) {
+    const base = customTabData.filter ?? { ...DEFAULT_CUSTOM_FILTER };
+    const nextFilter: CustomFilterStorage = {
+      ...base,
+      ...patch,
+      is_genres_exclude_mode_enabled:
+        (patch.selected_genres_mode ?? base.selected_genres_mode) === GENRES_MODE_EXCLUDE,
+    };
+    const nextData = serializeHomeCustomTabData({ ...customTabData, filter: nextFilter });
+    customTabData = nextData;
+
+    if (myFilterSaveTimer) clearTimeout(myFilterSaveTimer);
+    myFilterSaveTimer = setTimeout(() => {
+      myFilterSaveTimer = null;
+      suppressOwnCustomTabEvent = true;
+      void saveHomeCustomTab(nextData).finally(() => {
+        suppressOwnCustomTabEvent = false;
+      });
+      if (activeTab === 'my') {
+        resetList();
+        loadState = 'loading';
+        loadPage();
+      }
+    }, 200);
+  }
+
+  function resetMyTabFilter() {
+    patchMyTabFilter({ ...DEFAULT_CUSTOM_FILTER });
+  }
+
+  const myTabFilterMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    const f = myFilter;
+    const sortLabel = SORT_OPTIONS.find((s) => s.value === f.selected_sort)?.label ?? 'По дате ↓';
+    const catLabel = f.selected_category_id == null
+      ? 'Любая'
+      : (CATEGORIES.find((c) => c.id === f.selected_category_id)?.label ?? 'Любая');
+    const statusLabel = f.selected_status_id == null
+      ? 'Любой'
+      : (STATUSES.find((s) => s.id === f.selected_status_id)?.label ?? 'Любой');
+    const activeYearKey = yearKeyFromRange(f.selected_start_year, f.selected_end_year);
+    const activeYearLabel = yearOptions.find((o) => o.value === activeYearKey)?.label ?? 'Любой год';
+    const seasonLabel = f.selected_season == null
+      ? 'Любой сезон'
+      : (SEASONS.find((s) => s.id === f.selected_season)?.label ?? 'Любой сезон');
+    const genresLabel = f.selected_genres.length === 0
+      ? 'Любой жанр'
+      : f.selected_genres.length === 1
+        ? f.selected_genres[0].charAt(0).toUpperCase() + f.selected_genres[0].slice(1)
+        : `${f.selected_genres.length} выбр.`;
+    const countryLabel = f.selected_country.trim() || 'Любая';
+    const ageLabel = f.selected_age_ratings.length === 0
+      ? 'Любой'
+      : f.selected_age_ratings
+          .map((id) => AGE_RATINGS.find((a) => String(a.id) === id)?.label ?? id)
+          .join(', ');
+    const exclLabel = f.selected_profile_list_exclusions.length === 0
+      ? 'Нет'
+      : f.selected_profile_list_exclusions.length === 1
+        ? (PROFILE_LIST_EXCLUSIONS.find((e) => String(e.id) === f.selected_profile_list_exclusions[0])?.label ?? '1')
+        : `${f.selected_profile_list_exclusions.length} выбр.`;
+
+    const menu: UiV2PopupMenuItem[] = [
+      {
+        id: 'mf:sort',
+        label: 'Сортировка',
+        icon: iconArrowUpDown(18),
+        valueText: sortLabel,
+        children: SORT_OPTIONS.map((opt) => ({
+          id: `mf-sort:${opt.value}`,
+          label: opt.label,
+          type: 'radio' as const,
+          checked: f.selected_sort === opt.value,
+          keepOpen: true,
+        })),
+      },
+      {
+        id: 'mf:category',
+        label: 'Категория',
+        icon: iconFilm(18),
+        valueText: catLabel,
+        children: [
+          { id: 'mf-category:any', label: 'Любая', type: 'radio', checked: f.selected_category_id == null, keepOpen: true },
+          ...CATEGORIES.map((c) => ({
+            id: `mf-category:${c.id}`,
+            label: c.label,
+            type: 'radio' as const,
+            checked: f.selected_category_id === c.id,
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:status',
+        label: 'Статус',
+        icon: iconFlag(18),
+        valueText: statusLabel,
+        children: [
+          { id: 'mf-status:any', label: 'Любой', type: 'radio', checked: f.selected_status_id == null, keepOpen: true },
+          ...STATUSES.map((s) => ({
+            id: `mf-status:${s.id}`,
+            label: s.label,
+            type: 'radio' as const,
+            checked: f.selected_status_id === s.id,
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:year',
+        label: 'Год',
+        icon: iconCalendar(18),
+        valueText: activeYearLabel,
+        children: yearOptions.map((opt) => ({
+          id: `mf-year:${opt.value}`,
+          label: opt.label,
+          type: 'radio' as const,
+          checked: activeYearKey === opt.value,
+          keepOpen: true,
+        })),
+      },
+      {
+        id: 'mf:season',
+        label: 'Сезон',
+        icon: iconSun(18),
+        valueText: seasonLabel,
+        children: [
+          { id: 'mf-season:any', label: 'Любой сезон', type: 'radio', checked: f.selected_season == null, keepOpen: true },
+          ...SEASONS.map((s) => ({
+            id: `mf-season:${s.id}`,
+            label: s.label,
+            type: 'radio' as const,
+            checked: f.selected_season === s.id,
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:genre',
+        label: 'Жанры',
+        icon: iconTags(18),
+        valueText: genresLabel,
+        children: [
+          {
+            id: 'mf-genre:any',
+            label: 'Сбросить жанры',
+            type: 'radio',
+            checked: f.selected_genres.length === 0,
+            keepOpen: true,
+          },
+          {
+            id: `mf-gmode:${GENRES_MODE_ALL}`,
+            label: 'Режим: все выбранные',
+            type: 'radio',
+            checked: f.selected_genres_mode === GENRES_MODE_ALL,
+            dividerBefore: true,
+            keepOpen: true,
+          },
+          {
+            id: `mf-gmode:${GENRES_MODE_ANY}`,
+            label: 'Режим: хотя бы один',
+            type: 'radio',
+            checked: f.selected_genres_mode === GENRES_MODE_ANY,
+            keepOpen: true,
+          },
+          {
+            id: `mf-gmode:${GENRES_MODE_EXCLUDE}`,
+            label: 'Режим: исключить',
+            type: 'radio',
+            checked: f.selected_genres_mode === GENRES_MODE_EXCLUDE,
+            keepOpen: true,
+          },
+          ...sortedGenres.map((g, idx) => ({
+            id: `mf-genre:${g}`,
+            label: g.charAt(0).toUpperCase() + g.slice(1),
+            type: 'toggle' as const,
+            checked: f.selected_genres.includes(g),
+            dividerBefore: idx === 0,
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:country',
+        label: 'Страна',
+        icon: iconGlobe(18),
+        valueText: countryLabel,
+        children: [
+          { id: 'mf-country:any', label: 'Любая', type: 'radio', checked: !f.selected_country.trim(), keepOpen: true },
+          ...COUNTRIES.map((c) => ({
+            id: `mf-country:${c}`,
+            label: c,
+            type: 'radio' as const,
+            checked: f.selected_country === c,
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:age',
+        label: 'Возраст',
+        icon: shellIconShield(18),
+        valueText: ageLabel,
+        children: [
+          { id: 'mf-age:any', label: 'Любой', type: 'radio', checked: f.selected_age_ratings.length === 0, keepOpen: true },
+          ...AGE_RATINGS.map((a) => ({
+            id: `mf-age:${a.id}`,
+            label: a.label,
+            type: 'toggle' as const,
+            checked: f.selected_age_ratings.includes(String(a.id)),
+            keepOpen: true,
+          })),
+        ],
+      },
+      {
+        id: 'mf:excl',
+        label: 'Исключить списки',
+        icon: iconBookmark(18),
+        valueText: exclLabel,
+        children: [
+          { id: 'mf-excl:any', label: 'Не исключать', type: 'radio', checked: f.selected_profile_list_exclusions.length === 0, keepOpen: true },
+          ...PROFILE_LIST_EXCLUSIONS.map((e) => ({
+            id: `mf-excl:${e.id}`,
+            label: e.label,
+            type: 'toggle' as const,
+            checked: f.selected_profile_list_exclusions.includes(String(e.id)),
+            keepOpen: true,
+          })),
+        ],
+      },
+    ];
+
+    if (myTabActiveFilterCount > 0) {
+      menu.push({
+        id: 'mf-reset',
+        label: 'Сбросить фильтры',
+        icon: iconRotateCcw(18),
+        dividerBefore: true,
+        keepOpen: true,
+      });
+    }
+    menu.push({
+      id: 'mf-rename',
+      label: 'Переименовать вкладку',
+      icon: shellIconEdit(17),
+      dividerBefore: myTabActiveFilterCount === 0,
+    });
+    return menu;
+  });
 
   const tabMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
     const currentDefaultTab = resolveHomeTab(customTabData.activeTab ?? activeTab);
@@ -164,7 +484,12 @@
       case 'my-tab':
         return [
           { id: 'rename', label: 'Переименовать', icon: shellIconEdit(17) },
-          { id: 'configure', label: 'Настроить вкладку', icon: shellIconSliders(17) },
+          {
+            id: 'configure',
+            label: 'Настроить вкладку',
+            icon: shellIconSliders(17),
+            children: !isMobileMode() ? myTabFilterMenuItems : undefined,
+          },
           { id: 'set-default', label: 'Назначить по умолчанию', icon: shellNavIcon('home', false, 17) },
         ];
       case 'tab-default':
@@ -183,8 +508,15 @@
               keepOpen: true,
             })),
           },
-          { id: 'configure-my', label: 'Настроить мою вкладку', icon: shellIconSliders(17) },
+          {
+            id: 'configure-my',
+            label: 'Настроить мою вкладку',
+            icon: shellIconSliders(17),
+            children: !isMobileMode() ? myTabFilterMenuItems : undefined,
+          },
         ];
+      case 'my-filters':
+        return myTabFilterMenuItems;
       default:
         return [];
     }
@@ -217,8 +549,80 @@
     tabMenuDropdown = false;
   }
 
+  function handleMyFilterAction(id: string) {
+    if (id === 'mf-reset') {
+      resetMyTabFilter();
+      return true;
+    }
+    if (id === 'mf-rename') {
+      closeTabMenu();
+      openRenameTabModal();
+      return true;
+    }
+    const colon = id.indexOf(':');
+    if (colon < 0) return false;
+    const kind = id.slice(0, colon);
+    const val = id.slice(colon + 1);
+    const f = myFilter;
+    if (kind === 'mf-sort') {
+      patchMyTabFilter({ selected_sort: Number(val) || 0 });
+    } else if (kind === 'mf-category') {
+      patchMyTabFilter({ selected_category_id: val === 'any' ? null : Number(val) });
+    } else if (kind === 'mf-status') {
+      patchMyTabFilter({ selected_status_id: val === 'any' ? null : Number(val) });
+    } else if (kind === 'mf-year') {
+      patchMyTabFilter(yearRangeFromKey(val));
+    } else if (kind === 'mf-season') {
+      patchMyTabFilter({ selected_season: val === 'any' ? null : Number(val) });
+    } else if (kind === 'mf-gmode') {
+      patchMyTabFilter({ selected_genres_mode: Number(val) as GenresMode });
+    } else if (kind === 'mf-genre') {
+      if (val === 'any') {
+        patchMyTabFilter({ selected_genres: [] });
+      } else {
+        const exists = f.selected_genres.includes(val);
+        patchMyTabFilter({
+          selected_genres: exists
+            ? f.selected_genres.filter((g) => g !== val)
+            : [...f.selected_genres, val],
+        });
+      }
+    } else if (kind === 'mf-country') {
+      patchMyTabFilter({ selected_country: val === 'any' ? '' : val });
+    } else if (kind === 'mf-age') {
+      if (val === 'any') {
+        patchMyTabFilter({ selected_age_ratings: [] });
+      } else {
+        const exists = f.selected_age_ratings.includes(val);
+        patchMyTabFilter({
+          selected_age_ratings: exists
+            ? f.selected_age_ratings.filter((a) => a !== val)
+            : [...f.selected_age_ratings, val],
+        });
+      }
+    } else if (kind === 'mf-excl') {
+      if (val === 'any') {
+        patchMyTabFilter({ selected_profile_list_exclusions: [] });
+      } else {
+        const exists = f.selected_profile_list_exclusions.includes(val);
+        patchMyTabFilter({
+          selected_profile_list_exclusions: exists
+            ? f.selected_profile_list_exclusions.filter((x) => x !== val)
+            : [...f.selected_profile_list_exclusions, val],
+        });
+      }
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   function handleTabMenuSelect(id: string) {
     if (id.startsWith('home-default-')) return;
+    if (id.startsWith('mf-') || id.startsWith('mf:')) {
+      handleMyFilterAction(id);
+      return;
+    }
 
     if (tabMenuKind === 'my-tab') {
       if (id === 'rename') openRenameTabModal();
@@ -233,6 +637,10 @@
   }
 
   function handleTabMenuCheckedChange(id: string, checked: boolean) {
+    if (id.startsWith('mf-') || id.startsWith('mf:')) {
+      handleMyFilterAction(id);
+      return;
+    }
     if (!checked || !id.startsWith('home-default-')) return;
     void applyDefaultHomeTab(id.slice('home-default-'.length));
   }
@@ -390,8 +798,21 @@
     loadPage();
   }
 
-  function openFilterModal() {
+  function openFilterModal(e?: MouseEvent) {
     if (!requireAuth()) return;
+    if (!isMobileMode()) {
+      const target = (e?.currentTarget as HTMLElement | null) ?? tabsSettingsBtn ?? null;
+      const rect = target?.getBoundingClientRect();
+      openTabMenu({
+        x: rect ? rect.left : Math.round(window.innerWidth / 2 - 140),
+        y: rect ? rect.bottom + 8 : 64,
+        kind: 'my-filters',
+        placement: rect ? 'anchor' : 'point',
+        anchor: target,
+        dropdown: !!rect,
+      });
+      return;
+    }
     filterModalOpen = true;
   }
 
@@ -455,6 +876,7 @@
   }
 
   async function onCustomTabChanged() {
+    if (suppressOwnCustomTabEvent) return;
     customTabData = await loadHomeCustomTab();
     if (activeTab === 'my') {
       resetList();
@@ -552,6 +974,7 @@
     const tabs = homeTabs;
     const current = activeTab;
     const loadingRand = randomLoading;
+    const filterBadge = current === 'my' && myTabActiveFilterCount > 0 ? myTabActiveFilterCount : undefined;
     titlebarPageDock.set({
       pageTitle: 'Главная',
       tabs: tabs.map((t) => ({ id: t.id, label: t.label })),
@@ -567,6 +990,8 @@
           label: 'Настройки вкладок',
           icon: shellIconSliders(16),
           position: 'left',
+          active: filterBadge != null,
+          badge: filterBadge,
           onClick: (e, el) => handleTabsSettingsClick(e, el),
         },
         {
@@ -582,6 +1007,7 @@
   });
 
   onDestroy(() => {
+    if (myFilterSaveTimer) clearTimeout(myFilterSaveTimer);
     titlebarPageDock.set(null);
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
     window.removeEventListener('anix:refresh-page', forceRefreshHome);
@@ -708,6 +1134,7 @@
   placement={tabMenuPlacement}
   anchor={tabMenuAnchor}
   dropdown={tabMenuDropdown}
+  title={tabMenuKind === 'my-filters' ? getMyTabLabel(customTabData) : undefined}
   items={tabMenuItems}
   onClose={closeTabMenu}
   onSelect={handleTabMenuSelect}

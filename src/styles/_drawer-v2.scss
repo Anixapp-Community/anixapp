@@ -166,6 +166,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-sug-modal__panel,
   .uiv2-menu-sheet.release-filter .uiv2-menu-sheet__panel,
   .uiv2-choice-sheet--drawer .uiv2-choice-sheet__panel {
+    overflow: visible;
     border: 0;
     border-left: 1px solid color-mix(in srgb, #{$color-text} 8%, transparent);
     border-radius: 18px 0 0 18px;

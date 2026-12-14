@@ -930,6 +930,8 @@ export function createBrowserAnixBridge() {
       })),
     'anix:channelBlog': h((c, id) => c.getClient().endpoints.channel.getBlog(id)),
     'anix:profileById': h((c, id) => c.getClient().endpoints.profile.info(id)),
+    'anix:profileRoleUsers': h((c, roleId, page = 0) =>
+      c.getClient().endpoints.profileRoleList.all(page, roleId)),
     'anix:collectionById': h((c, id) => c.getClient().endpoints.collection.info(id)),
     'anix:collectionReleases': h((c, id, page = 0) => c.getClient().endpoints.collection.getCollectionReleases(id, page)),
     'anix:collectionRandomRelease': h((c, id) => c.getClient().endpoints.collection.getRandomRelease(id, true)),

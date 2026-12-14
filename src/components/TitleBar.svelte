@@ -1143,8 +1143,10 @@
           {#if pageDockSearchOpen && pageDock.search}
             {@const curVal = pageDock.search.value}
             {@const ghost = pageDock.search.ghostText?.trim() ?? ''}
-            {@const isPrefixGhost = !!curVal && !!ghost && ghost.toLocaleLowerCase('ru-RU').startsWith(curVal.toLocaleLowerCase('ru-RU')) && ghost.length > curVal.length}
+            {@const ghostTag = pageDock.search.ghostTag?.trim() ?? ''}
+            {@const isPrefixGhost = !!curVal && !!ghost && !ghostTag && ghost.toLocaleLowerCase('ru-RU').startsWith(curVal.toLocaleLowerCase('ru-RU')) && ghost.length > curVal.length}
             {@const isFixGhost = !!curVal && !!ghost && !isPrefixGhost && ghost.toLocaleLowerCase('ru-RU') !== curVal.toLocaleLowerCase('ru-RU')}
+            {@const showFixPreviewText = isFixGhost && (!!ghostTag || curVal.length <= 14)}
             <UiV2Tooltip text="К вкладкам (Esc)">
               <button
                 type="button"
@@ -1181,7 +1183,12 @@
               </span>
               {#if isFixGhost}
                 <span class="titlebar__page-search-fix" aria-hidden="true">
-                  <span class="titlebar__page-search-fix-text">→ {ghost}</span>
+                  {#if ghostTag}
+                    <span class="titlebar__page-search-tag">{ghostTag}</span>
+                  {/if}
+                  {#if showFixPreviewText}
+                    <span class="titlebar__page-search-fix-text">→ {ghost}</span>
+                  {/if}
                   <kbd class="titlebar__page-search-tab">Tab</kbd>
                 </span>
               {:else if isPrefixGhost}

@@ -6,6 +6,7 @@
   import { requireAuth, isAuthenticated } from '../../stores/auth';
   import { openWatchModal } from '../../stores/modals';
   import { buildPosterUrl, buildScreenshotUrl, toPosterDisplayUrl } from '../../utils/posterUrl';
+  import { rememberRelatedHeroInfo } from '../../utils/related-hero-cache';
   import { extractPosterColors, type PosterThemeColors } from '../../utils/poster-colors';
   import {
     applyReleaseDynamicTheme,
@@ -389,6 +390,11 @@
   });
 
   const related          = $derived(release?.related as { id?: number; name_ru?: string; release_count?: number } | null | undefined);
+  $effect(() => {
+    if (related?.id) {
+      rememberRelatedHeroInfo(related, related.id, Number(release?.related_count) || undefined);
+    }
+  });
   const relatedReleases  = $derived((release?.related_releases  ?? []) as Record<string, unknown>[]);
   const recommended      = $derived((release?.recommended_releases ?? []) as Record<string, unknown>[]);
   const comments         = $derived((release?.comments ?? []) as Record<string, unknown>[]);

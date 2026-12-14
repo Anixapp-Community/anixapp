@@ -33,7 +33,6 @@
   );
 
   const thumbs = $derived(data.images.slice(0, 3));
-  const glowUrl = $derived(thumbs[0] ? resolveCdnAssetUrl(thumbs[0]) : '');
 
   const metaLabel = $derived.by(() => {
     const count = data.releaseCount;
@@ -64,9 +63,6 @@
     disabled={!canNavigate && !onclick}
     aria-label={`Связанные релизы: ${data.name || 'подборка'}. ${metaLabel}`}
   >
-    {#if glowUrl}
-      <span class="uiv2-franchise__glow" style={`background-image:url('${glowUrl}')`} aria-hidden="true"></span>
-    {/if}
     <div class="uiv2-franchise__deck" aria-hidden="true">
       {#each thumbs as url, index (url + index)}
         <div

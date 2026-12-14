@@ -22,6 +22,8 @@ export interface TitleBarPageDockSearch {
   placeholder: string;
   /** Подсказка автозаполнения (Tab для применения). */
   ghostText?: string;
+  /** Короткий тег подсказки (например, 'keyfix' при исправлении раскладки). */
+  ghostTag?: string;
   onOpenChange: (open: boolean) => void;
   onInput: (value: string) => void;
   onClear: () => void;
