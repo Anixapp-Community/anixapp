@@ -5,6 +5,7 @@
     iconChevronRight,
     iconClock,
     iconFlag,
+    iconMessageCircle,
     iconMoreHorizontal,
     iconPencil,
     iconPlay,
@@ -118,6 +119,8 @@
     posterNote?: string | null;
     /** Номер места в рейтинге (например, на странице «Популярное») */
     rank?: number | null;
+    /** Счётчик комментариев за сегодня (для блока «Обсуждаемое сегодня») */
+    discussCommentCount?: number | null;
     class?: string;
     onclick?: (e: MouseEvent) => void;
     onMore?: (e: MouseEvent) => void;
@@ -170,6 +173,7 @@
     compact = false,
     posterNote = null,
     rank = null,
+    discussCommentCount = null,
     class: className = '',
     onclick,
     onMore,
@@ -192,6 +196,21 @@
   let moreGenresTriggerEl = $state<HTMLElement | null>(null);
   let moreGenresX = $state(0);
   let moreGenresY = $state(0);
+
+  const discussCommentInfo = $derived.by(() => {
+    if (discussCommentCount == null || !Number.isFinite(discussCommentCount)) return null;
+    const n = Math.max(0, Math.floor(discussCommentCount));
+    const abs = n % 100;
+    const last = abs % 10;
+    let word = 'комментариев';
+    if (abs > 10 && abs < 20) word = 'комментариев';
+    else if (last === 1) word = 'комментарий';
+    else if (last >= 2 && last <= 4) word = 'комментария';
+    return {
+      count: n.toLocaleString('ru-RU'),
+      word,
+    };
+  });
 
   function toggleMoreGenres(e: MouseEvent) {
     e.preventDefault();
@@ -1134,7 +1153,15 @@
             class="uiv2-anime-card__head-right"
             class:uiv2-anime-card__head-right--dual-actions={hasHistoryView && !!onDeleteHistory && hasMenu}
           >
-            {#if hasHistoryView}
+            {#if discussCommentInfo}
+              <div class="uiv2-anime-card__discuss-col" title="Комментарии за сегодня">
+                <span class="uiv2-anime-card__discuss-big">
+                  <span class="uiv2-anime-card__discuss-icon" aria-hidden="true">{@html iconMessageCircle(14)}</span>
+                  <span class="uiv2-anime-card__discuss-val">{discussCommentInfo.count}</span>
+                </span>
+                <span class="uiv2-anime-card__discuss-sub">{discussCommentInfo.word}</span>
+              </div>
+            {:else if hasHistoryView}
               <div class="uiv2-anime-card__history-col">
                 {#if historyEpisode || historyDubber}
                   <span class="uiv2-anime-card__history-pill">
@@ -1378,7 +1405,7 @@
                 <span>{status}</span>
               </span>
             {/if}
-            {#if (hasHistoryView || myVoteValue != null) && rate && !isAnnounce}
+            {#if (hasHistoryView || myVoteValue != null || discussCommentInfo != null) && rate && !isAnnounce}
               {#if desktopSpecParts.length || status}
                 <span class="uiv2-anime-card__fact-sep" aria-hidden="true">·</span>
               {/if}
@@ -1386,6 +1413,11 @@
                 <span class="uiv2-anime-card__rating-star" aria-hidden="true">{@html iconStar(11)}</span>
                 <span>{rate}</span>
               </span>
+            {:else if discussCommentInfo != null && isAnnounce}
+              {#if desktopSpecParts.length || status}
+                <span class="uiv2-anime-card__fact-sep" aria-hidden="true">·</span>
+              {/if}
+              <span class="uiv2-anime-card__fact">Анонс{seasonLabel ? ` ${seasonLabel}` : ''}</span>
             {/if}
           </span>
         </div>

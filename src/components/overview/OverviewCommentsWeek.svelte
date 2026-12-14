@@ -16,7 +16,6 @@
 
   let { items }: Props = $props();
 
-  /** Голоса, поставленные здесь: список приходит снаружи, поэтому храним поверх него */
   let votes = $state<Record<number, { userVote: CommentVoteValue; voteCount: number }>>({});
 
   const nodes = $derived.by((): UiV2CommentNode[] =>
@@ -31,6 +30,7 @@
         id: item.profileId,
         login: item.profileLogin,
         avatar: item.profileAvatar,
+        isVerified: item.profileIsVerified,
         badgeUrl: item.profileBadgeUrl ?? null,
         badgeName: item.profileBadgeName ?? null,
       },
@@ -47,7 +47,6 @@
     if (node.releaseId) navigate(`/release/${node.releaseId}`);
   }
 
-  /** Стрелки голосования: сразу меняем счётчик, при ошибке сервера возвращаем прежний */
   async function handleVote(updated: UiV2CommentNode) {
     if (!requireAuth()) return;
     const id = Number(updated.id);
@@ -69,7 +68,10 @@
 {#if nodes.length > 0}
   <div class="overview-comments-week">
     <UiV2CommentThread
-      nodes={nodes}
+      class="overview-comments-week__thread"
+      {nodes}
+      segmented={true}
+      showReply={false}
       enableInlineReply={false}
       onAuthorClick={openProfile}
       onReleaseClick={openRelease}

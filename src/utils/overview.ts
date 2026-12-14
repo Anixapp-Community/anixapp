@@ -34,6 +34,7 @@ export interface OverviewCommentWeekItem {
   profileId: number;
   profileLogin: string;
   profileAvatar: string;
+  profileIsVerified?: boolean;
   profileBadgeUrl?: string | null;
   profileBadgeName?: string;
   releaseId: number;
@@ -105,6 +106,7 @@ export function mapOverviewCommentWeek(
     profileId: Number(profile.id ?? 0),
     profileLogin: String(profile.login ?? profile.nickname ?? 'Пользователь'),
     profileAvatar: resolveCdnAssetUrl(String(profile.avatar ?? '')),
+    profileIsVerified: Boolean(profile.is_verified ?? profile.isVerified),
     profileBadgeUrl:
       resolveBadgeImageUrl(badgeRaw) ??
       resolveBadgeImageUrl(profile.badge_url) ??

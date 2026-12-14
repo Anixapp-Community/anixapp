@@ -5314,6 +5314,45 @@ html:not(.mobile-mode) {
   }
 }
 
+.uiv2-anime-card__discuss-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.14rem;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.uiv2-anime-card__discuss-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--uikit-v2-accent, #{$color-accent});
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.uiv2-anime-card__discuss-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.uiv2-anime-card__discuss-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--uiv2-fg-muted);
+  white-space: nowrap;
+}
+
 .uiv2-anime-card__season-chip {
   display: inline-flex;
   align-items: center;

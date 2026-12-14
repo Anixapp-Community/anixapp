@@ -4,7 +4,7 @@
   import { navigate } from '../stores/navigation';
   import { isMobileMode } from '../platform/mobile';
   import { iconFolder, iconFlame, iconCalendar, iconSlidersHorizontal, iconShuffle } from '../components/icons';
-  import OverviewSteamCarousel from '../components/overview/OverviewSteamCarousel.svelte';
+  import OverviewBannerCarousel from '../components/overview/OverviewBannerCarousel.svelte';
   import OverviewSectionHeader from '../components/overview/OverviewSectionHeader.svelte';
   import OverviewReleaseCarousel from '../components/overview/OverviewReleaseCarousel.svelte';
   import OverviewDiscussList from '../components/overview/OverviewDiscussList.svelte';
@@ -47,7 +47,7 @@
   type LoadState = 'loading' | 'ready' | 'error';
 
   interface OverviewUiState {
-    steamActiveIndex: number;
+    bannerActiveIndex?: number;
     carouselScroll: Partial<Record<'recommendations' | 'watching', number>>;
   }
 
@@ -63,13 +63,13 @@
   let collectionsWeek = $state<CollectionCardData[]>([]);
   let commentsWeek = $state<OverviewCommentWeekItem[]>([]);
   let heroOverrides = $state<OverviewOverride[]>([]);
-  let steamActiveIndex = $state(0);
+  let bannerActiveIndex = $state(0);
   let carouselScroll = $state<Partial<Record<'recommendations' | 'watching', number>>>({});
   let pendingScrollTop = $state(0);
   let unregisterScrollKey: (() => void) | null = null;
 
   function overviewUiSnapshot(): OverviewUiState {
-    return { steamActiveIndex, carouselScroll };
+    return { bannerActiveIndex, carouselScroll };
   }
 
   function onBeforeNavigate() {
@@ -176,7 +176,7 @@
     window.addEventListener('anix:beforeNavigate', onBeforeNavigate);
     const cached = getViewState<OverviewUiState>(OVERVIEW_UI_KEY());
     if (cached?.data) {
-      steamActiveIndex = cached.data.steamActiveIndex ?? 0;
+      bannerActiveIndex = cached.data.bannerActiveIndex ?? 0;
       carouselScroll = { ...cached.data.carouselScroll };
       pendingScrollTop = cached.scrollTop;
       logViewStateRestore(OVERVIEW_UI_KEY(), cached.scrollTop, cached.data);
@@ -190,7 +190,7 @@
     unregisterScrollKey?.();
     unregisterScrollKey = null;
     saveViewStateData(OVERVIEW_UI_KEY(), {
-      steamActiveIndex,
+      bannerActiveIndex,
       carouselScroll,
     });
   });
@@ -259,34 +259,15 @@
     {:else if loadState === 'error'}
       <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadOverview(true)} />
     {:else}
-      <OverviewSteamCarousel
-        items={banners}
-        overrides={heroOverrides}
-        initialActiveIndex={steamActiveIndex}
-        onActiveIndexChange={(index) => { steamActiveIndex = index; }}
-      />
-
       <div class="overview-page__content">
-        {#if recommendations.length > 0}
-          <section class="overview-section">
-            <OverviewSectionHeader
-              title="Рекомендации"
-              subtitle="На основе ваших оценок"
-              onShowAll={() => navigate('/catalog')}
+        {#if banners.length > 0}
+          <section class="overview-section overview-section--banners" aria-label="Подборка">
+            <OverviewBannerCarousel
+              items={banners}
+              overrides={heroOverrides}
+              initialActiveIndex={bannerActiveIndex}
+              onActiveIndexChange={(idx) => { bannerActiveIndex = idx; }}
             />
-            <OverviewReleaseCarousel
-              items={recommendations}
-              sectionId="recommendations"
-              initialScrollLeft={carouselScroll.recommendations ?? 0}
-              onScrollLeftChange={(left) => { carouselScroll = { ...carouselScroll, recommendations: left }; }}
-            />
-          </section>
-        {/if}
-
-        {#if discussing.length > 0}
-          <section class="overview-section">
-            <OverviewSectionHeader title="Обсуждают сегодня" />
-            <OverviewDiscussList items={discussing} />
           </section>
         {/if}
 
@@ -294,6 +275,7 @@
           <section class="overview-section">
             <OverviewSectionHeader
               title="Смотрят сейчас"
+              showAllLabel="Показать все"
               onShowAll={() => navigate('/catalog')}
             />
             <OverviewReleaseCarousel
@@ -305,13 +287,38 @@
           </section>
         {/if}
 
+        {#if discussing.length > 0}
+          <section class="overview-section">
+            <OverviewSectionHeader title="Обсуждаемое сегодня" />
+            <OverviewDiscussList items={discussing} />
+          </section>
+        {/if}
+
         {#if collectionsWeek.length > 0}
           <section class="overview-section">
             <OverviewSectionHeader
               title="Коллекции недели"
+              showAllLabel="Показать все"
               onShowAll={() => navigate('/collections?week=1')}
             />
             <OverviewCollectionsWeek items={collectionsWeek} />
+          </section>
+        {/if}
+
+        {#if recommendations.length > 0}
+          <section class="overview-section">
+            <OverviewSectionHeader
+              title="Рекомендации"
+              subtitle="На основе ваших оценок"
+              showAllLabel="Показать все"
+              onShowAll={() => navigate('/catalog')}
+            />
+            <OverviewReleaseCarousel
+              items={recommendations}
+              sectionId="recommendations"
+              initialScrollLeft={carouselScroll.recommendations ?? 0}
+              onScrollLeftChange={(left) => { carouselScroll = { ...carouselScroll, recommendations: left }; }}
+            />
           </section>
         {/if}
 
@@ -322,7 +329,7 @@
           </section>
         {/if}
 
-        {#if recommendations.length === 0 && discussing.length === 0 && watching.length === 0 && collectionsWeek.length === 0 && commentsWeek.length === 0}
+        {#if banners.length === 0 && recommendations.length === 0 && discussing.length === 0 && watching.length === 0 && collectionsWeek.length === 0 && commentsWeek.length === 0}
           <div class="overview-page__empty">Пока нечего показать в обзоре</div>
         {/if}
       </div>

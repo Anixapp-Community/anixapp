@@ -39,6 +39,8 @@
     compact?: boolean;
     /** Номер места в рейтинге */
     rank?: number | null;
+    /** Счётчик комментариев (для блока «Обсуждаемое сегодня») */
+    discussCommentCount?: number | null;
   }
 
   let {
@@ -54,6 +56,7 @@
     voteBusy = false,
     compact = false,
     rank = null,
+    discussCommentCount = null,
   }: Props = $props();
 
   const id = $derived(data.id);
@@ -180,6 +183,7 @@
   {showTvOpenHint}
   {compact}
   {rank}
+  {discussCommentCount}
   posterNote={hiddenInAnixart ? 'скрыт в Anixart' : null}
   onclick={openRelease}
   onFavoriteChange={handleFavoriteChange}

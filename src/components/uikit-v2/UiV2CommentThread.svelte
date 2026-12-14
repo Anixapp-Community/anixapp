@@ -5,6 +5,7 @@
     id: number;
     login: string;
     avatar?: string | null;
+    isVerified?: boolean;
     badgeUrl?: string | null;
     badgeName?: string | null;
   };
@@ -45,7 +46,9 @@
     iconReply,
     iconTrash2,
     iconTriangleAlert,
+    iconVerifiedSeal,
   } from '../icons';
+  import { segmentedGrid } from '../../utils/segmented-grid';
   import UserAvatar from '../UserAvatar.svelte';
   import UserBadge from '../UserBadge.svelte';
   import AppBadges from '../AppBadges.svelte';
@@ -84,6 +87,8 @@
     depth?: number;
     /** После этой глубины отступ больше не растёт */
     maxIndentDepth?: number;
+    /** Сегментированная сетка карточек (скругление крайних углов блока через segmentedGrid) */
+    segmented?: boolean;
     class?: string;
     onReply?: (node: UiV2CommentNode) => void;
     onVote?: (node: UiV2CommentNode) => void;
@@ -112,6 +117,8 @@
     selfProfileId?: number | null;
     /** Показывать inline-композер при «Ответить» (по умолчанию да) */
     enableInlineReply?: boolean;
+    /** Показывать кнопку «Ответить» (по умолчанию да) */
+    showReply?: boolean;
     composerAppearance?: 'default' | 'release';
   };
 
@@ -119,6 +126,7 @@
     nodes,
     depth = 0,
     maxIndentDepth = 4,
+    segmented = false,
     class: className = '',
     onReply,
     onVote,
@@ -133,6 +141,7 @@
     onDelete,
     selfProfileId = null,
     enableInlineReply = true,
+    showReply = true,
     composerAppearance = 'default',
   }: Props = $props();
 
@@ -477,6 +486,7 @@
     class:uiv2-comments--nested={depth > 0}
     style:--uiv2-comment-depth={indentDepth}
     role="list"
+    use:segmentedGrid={{ active: segmented, centerFew: false }}
   >
     {#each nodes as node (node.id)}
       {@const data = asCommentData(node)}
@@ -521,6 +531,11 @@
                   onclick={() => onAuthorClick?.(node)}
                 >
                   {node.profile.login}
+                  {#if node.profile.isVerified}
+                    <span class="uiv2-comment__verified" aria-label="Подтверждён">
+                      {@html iconVerifiedSeal(15)}
+                    </span>
+                  {/if}
                   <UserBadge
                     url={node.profile.badgeUrl}
                     name={node.profile.badgeName}
@@ -647,10 +662,12 @@
 
           {#if !node.isDeleted}
             <div class="uiv2-comment__footer">
-              <button type="button" class="uiv2-comment__reply" onclick={() => startReply(node)}>
-                <span class="uiv2-comment__reply-icon" aria-hidden="true">{@html iconReply(13)}</span>
-                <span>Ответить</span>
-              </button>
+              {#if showReply}
+                <button type="button" class="uiv2-comment__reply" onclick={() => startReply(node)}>
+                  <span class="uiv2-comment__reply-icon" aria-hidden="true">{@html iconReply(13)}</span>
+                  <span>Ответить</span>
+                </button>
+              {/if}
 
               <div class="uiv2-comment__vote">
                 <button
