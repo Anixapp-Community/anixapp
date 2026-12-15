@@ -15,12 +15,13 @@ export function getNativeInvoke() {
   return nativeInvoke;
 }
 
-/** Capacitor / production TV: Anixart API directly (CapacitorHttp обходит CORS). */
+/** Capacitor / production web (app.anixapp.com, tv.anixapp.com): Anixart API directly. */
 export async function initNativeAnixApi(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  // Live APK → Vite на ПК: тот же /__anix, что у electron:dev-tv. Не подменять мостом.
+  // Live APK / dev web → Vite на ПК: тот же /__anix, что у electron:dev. Не подменять мостом.
   if (import.meta.env.DEV) return false;
-  const useNative = isCapacitorNative() || (isTvBuild() && import.meta.env.PROD);
+  const isElectron = !!(window as { electron?: unknown }).electron;
+  const useNative = isCapacitorNative() || (!isElectron && import.meta.env.PROD);
   if (!useNative) return false;
 
   try {

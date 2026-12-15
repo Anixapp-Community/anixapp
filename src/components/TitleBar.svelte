@@ -735,7 +735,7 @@
         isInsideTitlebarX(event.clientX)
         && event.clientY > rect.top + 2
         && (event.clientY <= rect.bottom + 16 || lastClientY <= rect.bottom + 44);
-      dragHovered = enteringFromBelow;
+      dragHovered = hasWindowApi && enteringFromBelow;
       titlebarHovered = enteringFromBelow;
     };
 
@@ -750,6 +750,10 @@
       }
       const inBar = isInsideTitlebarDragZone(event.clientX, event.clientY);
       titlebarHovered = inBar;
+      if (!hasWindowApi) {
+        if (dragHovered) dragHovered = false;
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const overInteractive = !!target?.closest(
         '.titlebar__nav, .titlebar__search-btn, .titlebar__release-dock, .titlebar-island, .titlebar__menu, .titlebar__controls, .schedule-panel-shell, .schedule-panel-backdrop'
@@ -919,11 +923,13 @@
 {/if}
 
 <div class="titlebar__scrim" aria-hidden="true"></div>
-<div
-  class="titlebar__grab-bar"
-  class:titlebar__grab-bar--visible={dragHovered}
-  aria-hidden="true"
-></div>
+{#if hasWindowApi}
+  <div
+    class="titlebar__grab-bar"
+    class:titlebar__grab-bar--visible={dragHovered}
+    aria-hidden="true"
+  ></div>
+{/if}
 
 <div
   bind:this={titlebarEl}
@@ -931,7 +937,7 @@
   class:titlebar--mobile={mobileLayout}
   class:titlebar--mobile-searching={mobileSearchExpanded}
   class:titlebar--mobile-single-row={mobileSingleRow}
-  class:titlebar--drag-hover={dragHovered}
+  class:titlebar--drag-hover={hasWindowApi && dragHovered}
   class:titlebar--page-dock={showPageDock}
   class:titlebar--media-lightbox={showMediaDock}
   style:--titlebar-pill-bg-left={zoneColors?.left}
@@ -939,8 +945,10 @@
   style:--titlebar-pill-bg-right={zoneColors?.right}
   role="banner"
 >
-  <div class="titlebar__drag-surface" aria-hidden="true"></div>
-  <span class="titlebar__grab-pill" aria-hidden="true"></span>
+  {#if hasWindowApi}
+    <div class="titlebar__drag-surface" aria-hidden="true"></div>
+    <span class="titlebar__grab-pill" aria-hidden="true"></span>
+  {/if}
 
   {#if mobileLayout}
     <div class="titlebar__mobile-top">

@@ -3938,8 +3938,9 @@ html.appearance-bg-preview {
   align-items: center;
   justify-content: center;
   width: 84px;
-  height: 22px;
-  padding-top: 6px;
+  height: 18px;
+  padding-top: 0;
+  margin-top: -5px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -3970,7 +3971,7 @@ html.appearance-bg-preview {
 
 .mobile-arc-nav__stage {
   position: absolute;
-  top: 16px;
+  top: 22px;
   left: 0;
   right: 0;
   height: 76px;
