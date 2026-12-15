@@ -634,13 +634,27 @@ export function uiv2CustomScroll(
 
     if (!isRootActiveInHost()) {
       vThumb.style.display = 'none';
+      if (jogRoot) jogRoot.style.display = 'none';
+      if (jogMode) {
+        jogMode = false;
+        root.classList.remove('uiv2-scroll-area--v-jog');
+        vTrack.classList.remove('uiv2-scroll-area__v-track--jog');
+        restoreVTrackFromDrawer();
+      }
       vVisible = false;
       return;
     }
 
     const { scrollHeight, clientHeight, scrollTop } = scrollEl;
-    if (scrollHeight <= clientHeight + 1) {
+    if (scrollHeight <= clientHeight + 6) {
       vThumb.style.display = 'none';
+      if (jogRoot) jogRoot.style.display = 'none';
+      if (jogMode) {
+        jogMode = false;
+        root.classList.remove('uiv2-scroll-area--v-jog');
+        vTrack.classList.remove('uiv2-scroll-area__v-track--jog');
+        restoreVTrackFromDrawer();
+      }
       vVisible = false;
       return;
     }

@@ -279,6 +279,7 @@ contextBridge.exposeInMainWorld('electron', {
   showDownloadFile: (filePath) => ipcRenderer.invoke('downloads:showFile', filePath),
   openDownloadFile: (filePath) => ipcRenderer.invoke('downloads:openFile', filePath),
   listDownloadLibrary: () => ipcRenderer.invoke('downloads:listLibrary'),
+  saveDownloadPoster: (payload) => ipcRenderer.invoke('downloads:savePoster', payload),
   listDownloadsByRelease: (releaseId) => ipcRenderer.invoke('downloads:listByRelease', releaseId),
   readDownloadSkipMarks: (filePath) => ipcRenderer.invoke('downloads:readSkipMarks', filePath),
   saveDownloadSkipMarks: (payload) => ipcRenderer.invoke('downloads:saveSkipMarks', payload),

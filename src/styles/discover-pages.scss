@@ -162,11 +162,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  padding: 3rem 1.5rem;
-  border-radius: 18px;
-  border: 1px dashed var(--uiv2-border-strong);
+  gap: 0.45rem;
+  width: 100%;
+  max-width: 26rem;
+  margin: clamp(3rem, 22vh, 14rem) auto 2rem;
+  padding: 2rem 1.75rem;
+  border: 0;
+  border-radius: 20px;
   background: var(--uiv2-surface-subtle);
   text-align: center;
 
@@ -175,30 +177,37 @@
   }
 }
 
+.layout--custom-bg-active .discover-empty {
+  background: color-mix(in srgb, $color-bg 82%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
 .discover-empty__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-bottom: 0.35rem;
-  border-radius: 50%;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.25rem;
+  border-radius: 14px;
   color: var(--uiv2-fg-soft);
-  background: var(--uiv2-surface-raised);
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
 }
 
 .discover-empty__title {
   margin: 0;
   font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--uikit-v2-text);
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--uiv2-fg-strong);
 }
 
 .discover-empty__text {
-  max-width: 22rem;
+  max-width: 21rem;
   margin: 0;
-  font-size: 0.85rem;
-  line-height: 1.45;
+  font-size: 0.84rem;
+  line-height: 1.4;
   color: var(--uiv2-fg-muted);
 }
 

@@ -20,6 +20,7 @@ const ANIXART_APP_HOSTS = new Set([
  * Остальные http(s)-ссылки блокируются.
  */
 const TRUSTED_EXTERNAL_HOSTS = [
+  'anixapp.com',
   'anixart-app.com',
   'anixart.io',
   'anixart.tv',

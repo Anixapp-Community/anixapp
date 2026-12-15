@@ -14,7 +14,7 @@ const state = require('../lib/app-state');
 const { formatDownloadError, extractRawMessage } = require('../lib/download-errors');
 const downloadQueue = require('../lib/download-queue');
 const downloadThrottle = require('../lib/download-throttle');
-const { nodeFetchBuffer } = downloadQueue;
+const { nodeFetchBuffer, nodeFetchToFile } = downloadQueue;
 const { saveFolderMeta, getFolderMeta, parseEpisodeFromFilename } = require('../lib/download-meta');
 const { writeSkipSidecar, readSkipSidecar, normalizeSkipMarks } = require('../lib/skip-marks');
 const { isPathInside, isTraversalSegment } = require('../lib/safe-path');
@@ -260,7 +260,10 @@ function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgress = nu
       let lastEmit = 0;
       res.on('data', (chunk) => {
         received += chunk.length;
-        ws.write(chunk);
+        if (!ws.write(chunk)) {
+          res.pause();
+          ws.once('drain', () => res.resume());
+        }
         downloadThrottle.throttleStream(res, chunk.length);
         const now = Date.now();
         if (onProgress && now - lastEmit >= 300) {
@@ -377,6 +380,68 @@ async function sessionFetchBufferForHls(url, headers = {}, signal = null, opts =
   }
 }
 
+async function sessionFetchToFileWithTimeout(url, destPath, headers, signal, timeoutMs) {
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const ws = fs.createWriteStream(destPath);
+  let reader = null;
+  let bytes = 0;
+  try {
+    const res = await session.defaultSession.fetch(url, { headers, redirect: 'follow', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
+    if (!res.body) throw new Error(`Empty body @ ${url}`);
+    reader = res.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (!ws.write(Buffer.from(value))) {
+        await new Promise((resolve, reject) => {
+          ws.once('drain', resolve);
+          ws.once('error', reject);
+        });
+      }
+      await downloadThrottle.take(value.length, signal);
+    }
+    await new Promise((resolve, reject) => {
+      ws.end(() => resolve());
+      ws.on('error', reject);
+    });
+    return { bytes };
+  } catch (err) {
+    try { await reader?.cancel(); } catch (_) {}
+    try { ws.destroy(); } catch (_) {}
+    if (signal?.aborted) throw new Error('cancelled');
+    if (ctrl.signal.aborted) throw new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${url}`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function sessionFetchToFileForHls(url, destPath, headers = {}, signal = null, opts = {}) {
+  if (signal?.aborted) throw new Error('cancelled');
+  try {
+    return await nodeFetchToFile(url, destPath, headers, signal, { ...opts, timeoutMs: HLS_SEGMENT_IDLE_TIMEOUT_MS });
+  } catch (err) {
+    const raw = extractRawMessage(err);
+    if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled');
+    if (opts.insecureTls) throw err;
+    if (/CERT_|UNABLE_TO_VERIFY|certificate|SSL|TLS|ERR_CERT/i.test(raw)) {
+      try {
+        return await nodeFetchToFile(url, destPath, headers, signal, { insecureTls: true, timeoutMs: HLS_SEGMENT_IDLE_TIMEOUT_MS });
+      } catch (_) { /* fall through */ }
+    }
+    if (typeof session?.defaultSession?.fetch === 'function') {
+      return sessionFetchToFileWithTimeout(url, destPath, headers, signal, HLS_SEGMENT_SESSION_TIMEOUT_MS);
+    }
+    throw err;
+  }
+}
+
 /** HLS → MP4: быстрая параллельная загрузка сегментов (как Kodik-Download-Watch) */
 async function downloadHlsToFile(m3u8Url, outputPath, headers = {}, onProgress = null, signal = null, opts = {}) {
   const insecureTls = !!opts.insecureTls;
@@ -385,14 +450,11 @@ async function downloadHlsToFile(m3u8Url, outputPath, headers = {}, onProgress =
   const budgetLimit = resolveBudgetLimit(rawConcurrency);
   globalSegmentBudget.setLimit(budgetLimit);
 
-  const baseFetch = (url, hdrs, sig) => sessionFetchBufferForHls(url, hdrs, sig, { insecureTls });
-  const fetchBuffer = async (url, hdrs, sig) => {
+  // Потоковая запись каждого сегмента сразу на диск — без буферизации гигабайтов в RAM.
+  const fetchToFile = async (url, destPath, hdrs, sig) => {
     const release = await globalSegmentBudget.acquire();
     try {
-      const buf = await baseFetch(url, hdrs, sig);
-      // Лимит скорости: слот сегмента держим, пока «не оплатили» байты
-      await downloadThrottle.take(buf?.length || 0, sig);
-      return buf;
+      return await sessionFetchToFileForHls(url, destPath, hdrs, sig, { insecureTls });
     } finally {
       release();
     }
@@ -410,7 +472,7 @@ async function downloadHlsToFile(m3u8Url, outputPath, headers = {}, onProgress =
     segments,
     outputPath,
     headers,
-    fetchBuffer,
+    fetchToFile,
     ffmpegPath: ffmpeg,
     onProgress,
     signal,
@@ -696,6 +758,23 @@ function scanDownloadLibrary(rootDir) {
     if (!sourceName && nestedMeta?.sourceName) sourceName = nestedMeta.sourceName;
 
     const group = ensureGroup(title);
+    if (parts.length >= 1 && !group.folderPath) {
+      const candidateDir = path.join(rootDir, parts[0]);
+      if (fs.existsSync(candidateDir)) {
+        group.folderPath = candidateDir;
+        if (!group.posterPath) {
+          for (const fname of ['poster.webp', 'poster.jpg', 'poster.png', 'cover.jpg', 'cover.png', 'cover.webp']) {
+            const p = path.join(candidateDir, fname);
+            try {
+              if (fs.existsSync(p) && fs.statSync(p).size > 200) {
+                group.posterPath = p;
+                break;
+              }
+            } catch {}
+          }
+        }
+      }
+    }
     if (titleMeta?.releaseId && !group.releaseId) {
       group.releaseId = titleMeta.releaseId;
       group.releaseTitle = titleMeta.releaseTitle || title;
@@ -779,7 +858,7 @@ function scanAllLibraryRoots() {
         continue;
       }
       prev.files.push(...g.files);
-      for (const k of ['releaseId', 'dubberId', 'sourceId', 'dubberName', 'sourceName']) {
+      for (const k of ['releaseId', 'dubberId', 'sourceId', 'dubberName', 'sourceName', 'folderPath', 'posterPath']) {
         if (prev[k] == null || prev[k] === '') prev[k] = g[k];
       }
     }
@@ -1143,6 +1222,57 @@ ipcMain.handle('downloads:listLibrary', () => {
     }
   }
   return scanAllLibraryRoots();
+});
+
+ipcMain.handle('downloads:savePoster', async (_, payload) => {
+  try {
+    let posterUrl = typeof payload?.posterUrl === 'string' ? payload.posterUrl.trim() : '';
+    if (posterUrl.startsWith('anix-cdn://')) {
+      try {
+        posterUrl = new URL(posterUrl).searchParams.get('u') || '';
+      } catch {
+        posterUrl = '';
+      }
+    } else if (posterUrl.startsWith('/__cdn/')) {
+      try {
+        posterUrl = new URL(`http://local${posterUrl}`).searchParams.get('u') || '';
+      } catch {
+        posterUrl = '';
+      }
+    }
+    if (!posterUrl || !/^https?:\/\//i.test(posterUrl)) {
+      return { ok: false, error: 'bad-url' };
+    }
+    let targetDir = typeof payload?.folderPath === 'string' && payload.folderPath.trim()
+      ? path.resolve(payload.folderPath.trim())
+      : '';
+    if (!targetDir || !rootContaining(targetDir) || !fs.existsSync(targetDir)) {
+      return { ok: false, error: 'bad-folder' };
+    }
+    for (const fname of ['poster.webp', 'poster.jpg', 'poster.png', 'cover.jpg', 'cover.png', 'cover.webp']) {
+      const existing = path.join(targetDir, fname);
+      try {
+        if (fs.existsSync(existing) && fs.statSync(existing).size > 200) {
+          return { ok: true, posterPath: existing, cached: true };
+        }
+      } catch {}
+    }
+    const { fetchRemoteImage } = require('../cdn-proxy');
+    const img = await fetchRemoteImage(posterUrl);
+    const ct = String(img?.mimeType || '').toLowerCase();
+    const ext = ct.includes('webp') ? '.webp' : ct.includes('png') ? '.png' : '.jpg';
+    const buf = Buffer.from(img.data);
+    if (buf.length < 200 || buf.length > 8 * 1024 * 1024) {
+      return { ok: false, error: 'bad-size' };
+    }
+    const outPath = path.join(targetDir, `poster${ext}`);
+    const tmpPath = `${outPath}.part`;
+    fs.writeFileSync(tmpPath, buf);
+    fs.renameSync(tmpPath, outPath);
+    return { ok: true, posterPath: outPath };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'save-failed' };
+  }
 });
 
 ipcMain.handle('downloads:deleteFile', (_, filePath) => {

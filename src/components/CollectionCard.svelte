@@ -16,6 +16,7 @@
     favoritesCount?: number;
     /** Сколько релизов коллекции уже просмотрено — для «Совпадение N%» */
     watchedCount?: number;
+    creatorId?: number;
     creatorLogin?: string;
     creatorAvatar?: string;
     isFavorite?: boolean;
@@ -57,6 +58,7 @@
     commentCount: data.commentCount,
     favoritesCount: data.favoritesCount,
     watchedCount: data.watchedCount,
+    creatorId: data.creatorId,
     creatorLogin: data.creatorLogin,
     creatorAvatar: data.creatorAvatar,
     isFavorite: data.isFavorite,

@@ -1,28 +1,43 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   let {
     label,
     description,
     checked = false,
     disabled = false,
     onChange,
+    extra,
+    class: className = '',
   }: {
     label: string;
     description?: string;
     checked?: boolean;
     disabled?: boolean;
     onChange: (checked: boolean) => void;
+    extra?: Snippet;
+    class?: string;
   } = $props();
 
   const id = $props.id();
 </script>
 
-<label class="uiv2-setting-control settings-toggle" class:settings-toggle--disabled={disabled}>
+<label
+  class="uiv2-setting-control settings-toggle {className}"
+  class:settings-toggle--disabled={disabled}
+>
   <span class="uiv2-setting-control__label">
     <span id="{id}-label">{label}</span>
     {#if description}
       <span id="{id}-description" class="uiv2-setting-control__description">{description}</span>
     {/if}
   </span>
+  {#if extra}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <span class="settings-toggle__extra" onclick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+      {@render extra()}
+    </span>
+  {/if}
   <input
     type="checkbox"
     role="switch"
@@ -39,6 +54,7 @@
   .settings-toggle {
     position: relative;
     cursor: pointer;
+    user-select: none;
   }
 
   .settings-toggle--disabled {
@@ -46,27 +62,60 @@
     cursor: default;
   }
 
+  .settings-toggle__extra {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+  }
+
   .settings-toggle input {
     position: absolute;
     width: 1px;
     height: 1px;
     opacity: 0;
+    pointer-events: none;
   }
 
   .settings-toggle__status {
     flex-shrink: 0;
-    min-width: 3.2rem;
-    padding: 0.35rem 0.55rem;
-    border-radius: 0.4rem;
-    background: var(--uiv2-chrome-bg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.5rem;
+    height: 2rem;
+    padding: 0 0.72rem;
+    border: 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 7%, transparent);
     color: var(--uiv2-fg-muted);
-    font-size: 0.8125rem;
-    font-weight: 650;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1;
     text-align: center;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  }
+
+  .settings-toggle:hover:not(.settings-toggle--disabled) .settings-toggle__status {
+    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 13%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+
+  .settings-toggle:active:not(.settings-toggle--disabled) .settings-toggle__status {
+    transform: scale(0.96);
   }
 
   input:checked + .settings-toggle__status {
-    background: var(--settings-selected-bg, var(--uiv2-chrome-active-bg));
-    color: var(--uikit-v2-accent);
+    background: color-mix(in srgb, var(--uikit-v2-accent) 20%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-accent) 76%, var(--uikit-v2-text, #fff));
+  }
+
+  .settings-toggle:hover:not(.settings-toggle--disabled) input:checked + .settings-toggle__status {
+    background: color-mix(in srgb, var(--uikit-v2-accent) 28%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-accent) 60%, #fff);
+  }
+
+  input:focus-visible + .settings-toggle__status {
+    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 60%, transparent);
+    outline-offset: 2px;
   }
 </style>

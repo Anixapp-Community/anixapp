@@ -141,12 +141,23 @@ function getLogDir() {
   return dir;
 }
 
+const DEV_LOG_MAX_BYTES = 2 * 1024 * 1024;
+const DEV_LOG_MAX_LINE_CHARS = 4096;
+
 function appendLog(name, payload, isDev) {
   if (!isDev) return;
   try {
     const dir = getLogDir();
     const file = path.join(dir, `${name}.log`);
-    const line = `[${new Date().toISOString()}] ${JSON.stringify(payload)}\n`;
+    try {
+      const st = fs.statSync(file);
+      if (st.size > DEV_LOG_MAX_BYTES) fs.truncateSync(file, 0);
+    } catch (_) { /* file may not exist yet */ }
+    let body = JSON.stringify(payload);
+    if (body.length > DEV_LOG_MAX_LINE_CHARS) {
+      body = `${body.slice(0, DEV_LOG_MAX_LINE_CHARS)}…[truncated ${body.length} chars]`;
+    }
+    const line = `[${new Date().toISOString()}] ${body}\n`;
     fs.appendFile(file, line, () => {});
   } catch (err) {
     console.error('Failed to write log', err);

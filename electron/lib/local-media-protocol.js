@@ -21,8 +21,12 @@ function registerLocalMediaScheme() {
   ]);
 }
 
-function guessVideoMime(filePath) {
+function guessLocalMime(filePath) {
   const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.avif') return 'image/avif';
   if (ext === '.webm') return 'video/webm';
   if (ext === '.mkv') return 'video/x-matroska';
   if (ext === '.mov') return 'video/quicktime';
@@ -60,7 +64,7 @@ function setupLocalMediaProtocol(getDownloadRoot, logger) {
       const stat = fs.statSync(resolved);
       if (!stat.isFile()) return new Response('Forbidden', { status: 403 });
 
-      const mime = guessVideoMime(resolved);
+      const mime = guessLocalMime(resolved);
       const size = stat.size;
       const rangeHeader = request.headers.get('Range');
 

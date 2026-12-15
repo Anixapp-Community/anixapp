@@ -729,7 +729,7 @@
           <span>Сброс в {formatResetTime(quota.resets_at)} МСК</span>
           {#if quota.tier !== 'teer-3'}
             <button type="button" class="aniai-plus-link" onclick={() => { drawerOpen = false; openSupportModal(); }}>
-              Anix+
+              Supporter+
             </button>
           {/if}
         </div>

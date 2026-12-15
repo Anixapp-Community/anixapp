@@ -74,7 +74,7 @@
     <div class="support-modal__panel" transition:scale={{ duration: 200, start: 0.96, easing: cubicOut }}>
       <header class="support-modal__head">
         <div>
-          <h3 id={titleId} class="support-modal__title">Anix+</h3>
+          <h3 id={titleId} class="support-modal__title">Supporter+</h3>
           <p class="support-modal__lead">
             AnixApp развивает небольшая команда, без рекламы. Поддержка идёт на развитие приложения,
             а у вашего ника навсегда появляется значок и открывается чат-агент.

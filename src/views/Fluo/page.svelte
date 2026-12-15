@@ -5,7 +5,11 @@
   import { cubicOut } from 'svelte/easing';
   import { listFluoRooms, type FluoRoomListItem } from '../../fluo/rooms-api';
   import { subscribeFluoCatalog } from '../../fluo/catalog-ws';
-  import type { FluoControlMode, FluoCreateRoomOptions } from '../../fluo/types';
+  import type {
+    FluoControlMode,
+    FluoCreateRoomOptions,
+    FluoRoomVisibility,
+  } from '../../fluo/types';
   import { fluoPlaybackControlMode, fluoAnimeSelectModeOf } from '../../fluo/types';
   import {
     createLobbyRoomAndOpenPlayer,
@@ -15,32 +19,61 @@
   import { resolveCdnAssetUrl } from '../../utils/posterUrl';
   import { fmtTime } from '../Watch/_utils';
   import { handleUserProfileClick } from '../../stores/user-profile';
+  import { navigate } from '../../stores/navigation';
+  import { showToast } from '../../stores/toast';
+  import { isMobileMode } from '../../platform/mobile';
+  import { getCardLayout, type CardLayout } from '../../prefs';
   import {
+    titlebarPageDock,
+    type TitleBarPageDockAction,
+    type TitleBarPageDockTab,
+  } from '../../stores/titlebar-page-dock';
+  import { segmentedGrid } from '../../utils/segmented-grid';
+  import {
+    iconArrowUpDown,
+    iconCopy,
+    iconExternalLink,
+    iconKeyRound,
     iconLock,
+    iconMessageCircle,
+    iconPause,
+    iconPlay,
     iconPlus,
     iconSignal,
     iconUsers,
     iconVote,
-    iconMessageCircle,
     iconX,
-    iconPlay,
-    iconPause,
   } from '../../components/icons';
+  import { shellIconSearch } from '../../components/shell-icons';
   import UiV2Button from '../../components/uikit-v2/UiV2Button.svelte';
   import DiscoverHero from '../../components/DiscoverHero.svelte';
   import UiV2OutlinedField from '../../components/uikit-v2/UiV2OutlinedField.svelte';
   import UiV2PillField from '../../components/uikit-v2/UiV2PillField.svelte';
   import UiV2Tooltip from '../../components/uikit-v2/UiV2Tooltip.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../components/uikit-v2/UiV2PopupMenu.svelte';
   import FluoCreateRoomModal from '../../components/FluoCreateRoomModal.svelte';
   import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+
+  type FluoFilterTab = 'all' | 'public' | 'closed';
+  type FluoSortMode = 'viewers' | 'playing' | 'newest';
+
+  const desktopLayout = !isMobileMode();
 
   let rooms = $state<FluoRoomListItem[]>([]);
   let loadState = $state<'loading' | 'ready' | 'error'>('loading');
   let errorMsg = $state('');
+  let cardLayout = $state<CardLayout>(getCardLayout());
+
+  let activeTab = $state<FluoFilterTab>('all');
+  let sortMode = $state<FluoSortMode>('viewers');
+  let searchOpen = $state(false);
+  let searchQuery = $state('');
+
   let joinCode = $state('');
   let joinBusy = $state(false);
   let joinHint = $state('');
   let joinHintError = $state(false);
+  let joinModalOpen = $state(false);
 
   let createOpen = $state(false);
   let createBusy = $state(false);
@@ -52,8 +85,117 @@
   let passwordBusy = $state(false);
   let passwordHint = $state('');
 
+  let sortMenuOpen = $state(false);
+  let sortMenuAnchor = $state<HTMLButtonElement | null>(null);
+  let sortMenuX = $state(0);
+  let sortMenuY = $state(0);
+
+  let ctxRoom = $state<FluoRoomListItem | null>(null);
+  let ctxX = $state(0);
+  let ctxY = $state(0);
+
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let unsubCatalog: (() => void) | null = null;
+
+  const publicCount = $derived(rooms.filter((r) => r.visibility === 'public').length);
+  const closedCount = $derived(rooms.filter((r) => r.visibility === 'closed').length);
+
+  const normalizedQuery = $derived(searchQuery.trim().toLocaleLowerCase('ru-RU'));
+  const looksLikeCode = $derived(/^[A-Za-z0-9_-]{3,16}$/.test(searchQuery.trim()));
+
+  const filteredRooms = $derived.by(() => {
+    let list = rooms;
+    if (activeTab === 'public') {
+      list = list.filter((r) => r.visibility === 'public');
+    } else if (activeTab === 'closed') {
+      list = list.filter((r) => r.visibility === 'closed');
+    }
+
+    if (normalizedQuery) {
+      list = list.filter((r) => {
+        const hay = [
+          displayName(r),
+          r.code,
+          r.content?.title,
+          r.content?.dubberName,
+          r.content?.sourceName,
+          r.hostLogin,
+          ...r.participants.map((p) => p.login),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLocaleLowerCase('ru-RU');
+        return hay.includes(normalizedQuery);
+      });
+    }
+
+    const sorted = [...list];
+    if (sortMode === 'viewers') {
+      sorted.sort((a, b) => (b.participantCount - a.participantCount) || (b.createdAt - a.createdAt));
+    } else if (sortMode === 'playing') {
+      sorted.sort((a, b) => {
+        const score = (r: FluoRoomListItem) => (r.content ? (r.content.paused ? 1 : 2) : 0);
+        return (score(b) - score(a)) || (b.participantCount - a.participantCount) || (b.createdAt - a.createdAt);
+      });
+    } else {
+      sorted.sort((a, b) => b.createdAt - a.createdAt);
+    }
+    return sorted;
+  });
+
+  const sortMenuItems = $derived<UiV2PopupMenuItem[]>([
+    {
+      id: 'viewers',
+      label: 'По числу зрителей',
+      type: 'radio',
+      checked: sortMode === 'viewers',
+    },
+    {
+      id: 'playing',
+      label: 'Сначала идёт просмотр',
+      type: 'radio',
+      checked: sortMode === 'playing',
+    },
+    {
+      id: 'newest',
+      label: 'Сначала новые',
+      type: 'radio',
+      checked: sortMode === 'newest',
+    },
+  ]);
+
+  const ctxMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (!ctxRoom) return [];
+    const items: UiV2PopupMenuItem[] = [
+      {
+        id: 'join',
+        label: ctxRoom.visibility === 'closed' ? 'Войти по паролю' : 'Войти в комнату',
+        icon: ctxRoom.visibility === 'closed' ? iconLock(16) : iconPlay(16),
+      },
+    ];
+    if (ctxRoom.code) {
+      items.push({
+        id: 'copy-code',
+        label: `Копировать код (${ctxRoom.code})`,
+        icon: iconCopy(16),
+      });
+    }
+    if (ctxRoom.content?.releaseId) {
+      items.push({
+        id: 'open-release',
+        label: 'Открыть страницу аниме',
+        icon: iconExternalLink(16),
+        dividerBefore: true,
+      });
+    }
+    return items;
+  });
+
+  function sortLabel(mode: FluoSortMode): string {
+    if (mode === 'playing') return 'Сначала идёт просмотр';
+    if (mode === 'newest') return 'Сначала новые';
+    return 'По числу зрителей';
+  }
 
   function applyRooms(next: FluoRoomListItem[], source: 'ws' | 'http' = 'http'): void {
     // Закешированный пустой GET не должен затирать живой каталог с WS
@@ -87,6 +229,170 @@
     void refreshRooms(true);
   }
 
+  function handleCardLayoutChanged(e: Event) {
+    const detail = (e as CustomEvent<{ layout: CardLayout }>).detail;
+    cardLayout = detail?.layout ?? getCardLayout();
+  }
+
+  function handleGlobalKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    if (passwordOpen) {
+      passwordOpen = false;
+    } else if (joinModalOpen) {
+      joinModalOpen = false;
+    } else if (createOpen) {
+      createOpen = false;
+    }
+  }
+
+  function openSortMenu(e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.stopPropagation();
+    if (sortMenuOpen) {
+      sortMenuOpen = false;
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    sortMenuAnchor = anchorEl;
+    sortMenuX = r.right;
+    sortMenuY = r.bottom + 8;
+    sortMenuOpen = true;
+  }
+
+  function handleSortSelect(id: string) {
+    if (id === 'viewers' || id === 'playing' || id === 'newest') {
+      sortMode = id;
+    }
+    sortMenuOpen = false;
+  }
+
+  function openRoomContextMenu(e: MouseEvent, room: FluoRoomListItem) {
+    e.preventDefault();
+    e.stopPropagation();
+    ctxRoom = room;
+    ctxX = e.clientX;
+    ctxY = e.clientY;
+  }
+
+  async function handleRoomContextSelect(id: string) {
+    const room = ctxRoom;
+    ctxRoom = null;
+    if (!room) return;
+    if (id === 'join') {
+      onRoomActivate(room);
+    } else if (id === 'copy-code' && room.code) {
+      try {
+        await navigator.clipboard.writeText(room.code);
+        showToast(`Код ${room.code} скопирован`, 'ok', 2200);
+      } catch {
+        showToast('Не удалось скопировать код', 'err', 2200);
+      }
+    } else if (id === 'open-release' && room.content?.releaseId) {
+      navigate(`/release/${room.content.releaseId}`);
+    }
+  }
+
+  /** Верхний динамический островок на ПК: создать, вкладки, вход по коду, сортировка и поиск. */
+  $effect(() => {
+    if (!desktopLayout) return;
+    const total = rooms.length;
+    const pub = publicCount;
+    const cls = closedCount;
+    const curTab = activeTab;
+    const curSort = sortMode;
+    const isSortOpen = sortMenuOpen;
+    const isSearchOpen = searchOpen;
+    const q = searchQuery;
+    const hasSearch = q.trim().length > 0;
+    const isCreateOpen = createOpen;
+    const isJoinOpen = joinModalOpen;
+
+    const tabs: TitleBarPageDockTab[] = [
+      { id: 'all', label: 'Все', badge: total > 0 ? total : undefined },
+      { id: 'public', label: 'Открытые', badge: pub > 0 ? pub : undefined },
+      { id: 'closed', label: 'По паролю', badge: cls > 0 ? cls : undefined },
+    ];
+
+    const actions: TitleBarPageDockAction[] = [
+      {
+        id: 'create',
+        label: 'Создать комнату',
+        icon: iconPlus(15),
+        text: 'Создать',
+        position: 'left',
+        active: isCreateOpen,
+        onClick: () => openCreate(),
+      },
+      {
+        id: 'join-code',
+        label: 'Войти по коду комнаты',
+        icon: iconKeyRound(15),
+        text: 'По коду',
+        position: 'right',
+        active: isJoinOpen,
+        keepInSearch: true,
+        onClick: () => openJoinModal(),
+      },
+      {
+        id: 'sort',
+        label: `Сортировка: ${sortLabel(curSort)}`,
+        icon: iconArrowUpDown(15),
+        position: 'right',
+        active: isSortOpen || curSort !== 'viewers',
+        accentDot: curSort !== 'viewers',
+        ariaHaspopup: 'menu',
+        ariaExpanded: isSortOpen,
+        onClick: (e, el) => openSortMenu(e, el),
+      },
+      {
+        id: 'search',
+        label: hasSearch ? `Поиск: ${q.trim()}` : 'Поиск комнат',
+        icon: shellIconSearch(15),
+        position: 'right',
+        active: hasSearch,
+        accentDot: hasSearch,
+        onClick: () => {
+          searchOpen = true;
+        },
+      },
+    ];
+
+    titlebarPageDock.set({
+      pageTitle: 'Fluo',
+      tabs,
+      activeTabId: curTab,
+      onSelectTab: (id) => {
+        if (id === 'all' || id === 'public' || id === 'closed') {
+          activeTab = id;
+        }
+      },
+      search: {
+        open: isSearchOpen,
+        value: q,
+        placeholder: 'Поиск комнаты, аниме или кода…',
+        onOpenChange: (next) => {
+          searchOpen = next;
+        },
+        onInput: (val) => {
+          searchQuery = val;
+        },
+        onClear: () => {
+          searchQuery = '';
+        },
+        onKeydown: (e) => {
+          if (e.key === 'Enter' && !e.isComposing) {
+            const raw = searchQuery.trim();
+            if (raw && filteredRooms.length === 0 && /^[A-Za-z0-9_-]{3,16}$/.test(raw)) {
+              e.preventDefault();
+              joinCode = raw.toUpperCase();
+              void handleQuickJoin();
+            }
+          }
+        },
+      },
+      actions,
+    });
+  });
+
   onMount(() => {
     void refreshRooms();
     unsubCatalog = subscribeFluoCatalog((next) => applyRooms(next, 'ws'));
@@ -98,6 +404,8 @@
     window.addEventListener('lobby:left', onLobbySession);
     window.addEventListener('fluo:session', onLobbySession);
     window.addEventListener('fluo:left', onLobbySession);
+    window.addEventListener('anix:cardLayoutChanged', handleCardLayoutChanged);
+    window.addEventListener('keydown', handleGlobalKeydown);
     return () => {
       unsubCatalog?.();
       unsubCatalog = null;
@@ -108,29 +416,32 @@
       window.removeEventListener('lobby:left', onLobbySession);
       window.removeEventListener('fluo:session', onLobbySession);
       window.removeEventListener('fluo:left', onLobbySession);
+      window.removeEventListener('anix:cardLayoutChanged', handleCardLayoutChanged);
+      window.removeEventListener('keydown', handleGlobalKeydown);
     };
   });
 
   onDestroy(() => {
     unsubCatalog?.();
     if (pollTimer) clearInterval(pollTimer);
+    if (desktopLayout) titlebarPageDock.set(null);
   });
 
   function controlLabel(mode: FluoControlMode | undefined): string {
-    return fluoPlaybackControlMode({ controlMode: mode }) === 'host' ? 'Хост' : 'Могут все';
+    return fluoPlaybackControlMode({ controlMode: mode }) === 'host' ? 'Хост' : 'Все';
   }
 
   function animeSelectLabel(room: FluoRoomListItem): string {
     const mode = fluoAnimeSelectModeOf(room.settings);
     if (mode === 'host') return 'Тайтл: хост';
-    if (mode === 'vote') return 'Тайтл: голосование';
+    if (mode === 'vote') return 'Голосование';
     return 'Тайтл: все';
   }
 
   function visibilityLabel(vis: FluoRoomVisibility | undefined): string {
-    if (vis === 'closed') return 'Закрытый';
-    if (vis === 'private') return 'Приватный';
-    return 'Публичный';
+    if (vis === 'closed') return 'По паролю';
+    if (vis === 'private') return 'Приватная';
+    return 'Открытая';
   }
 
   function displayName(room: FluoRoomListItem): string {
@@ -175,8 +486,14 @@
     }
   }
 
-  async function handleQuickJoin() {
-    const code = joinCode.trim().toUpperCase();
+  function openJoinModal() {
+    joinHint = '';
+    joinHintError = false;
+    joinModalOpen = true;
+  }
+
+  async function handleQuickJoin(codeOverride?: string) {
+    const code = (codeOverride ?? joinCode).trim().toUpperCase();
     if (!code) {
       joinHint = 'Введите код комнаты';
       joinHintError = true;
@@ -187,9 +504,12 @@
     joinHintError = false;
     try {
       await joinLobbyRoomAndOpenPlayer(code);
+      joinModalOpen = false;
+      joinCode = '';
     } catch (err: unknown) {
       if (err instanceof FluoJoinError) {
         if (err.code === 'password_required') {
+          joinModalOpen = false;
           passwordRoom = {
             roomId: '',
             code,
@@ -288,144 +608,224 @@
       passwordBusy = false;
     }
   }
+
+  function resetFilters() {
+    activeTab = 'all';
+    searchQuery = '';
+    searchOpen = false;
+  }
 </script>
 
-<div class="view view-fluo fluo-page">
-  <DiscoverHero title="Fluo" subtitle="Комнаты совместного просмотра">
-    <div class="fluo-page__toolbar" role="group" aria-label="Вход по коду комнаты">
-      <UiV2PillField
-        label="Код комнаты"
-        bind:value={joinCode}
-        maxlength={12}
-        autocomplete="off"
-        spellcheck={false}
-        error={joinHintError}
-        class="fluo-page__code"
-        oninput={() => { joinHint = ''; joinHintError = false; }}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            void handleQuickJoin();
-          }
-        }}
-      />
-      <UiV2Button
-        label={joinBusy ? 'Вход…' : 'Войти'}
-        variant="chrome"
-        disabled={joinBusy || !joinCode.trim()}
-        onclick={() => void handleQuickJoin()}
-      />
-      <UiV2Button
-        label="Создать комнату"
-        variant="chrome"
-        class="fluo-page__create"
-        onclick={openCreate}
+<div class="view view-fluo fluo-page" class:fluo-page--desktop={desktopLayout}>
+  {#if !desktopLayout}
+    <DiscoverHero title="Fluo" subtitle="Комнаты совместного просмотра">
+      <div class="fluo-page__toolbar" role="group" aria-label="Вход по коду комнаты">
+        <UiV2PillField
+          label="Код комнаты"
+          bind:value={joinCode}
+          maxlength={12}
+          autocomplete="off"
+          spellcheck={false}
+          error={joinHintError}
+          class="fluo-page__code"
+          oninput={() => { joinHint = ''; joinHintError = false; }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void handleQuickJoin();
+            }
+          }}
+        />
+        <UiV2Button
+          label={joinBusy ? 'Вход…' : 'Войти'}
+          variant="chrome"
+          disabled={joinBusy || !joinCode.trim()}
+          onclick={() => void handleQuickJoin()}
+        />
+        <UiV2Button
+          label="Создать комнату"
+          variant="chrome"
+          class="fluo-page__create"
+          onclick={openCreate}
+        >
+          {#snippet icon()}{@html iconPlus(16)}{/snippet}
+        </UiV2Button>
+      </div>
+    </DiscoverHero>
+  {/if}
+
+  {#if joinHint && !joinModalOpen}
+    <div
+      class="fluo-page__banner"
+      class:fluo-page__banner--error={joinHintError}
+      role="status"
+      transition:fly={{ y: -8, duration: 180, easing: cubicOut }}
+    >
+      <span class="fluo-page__banner-text">{joinHint}</span>
+      <button
+        type="button"
+        class="fluo-page__banner-close"
+        aria-label="Скрыть уведомление"
+        onclick={() => { joinHint = ''; joinHintError = false; }}
       >
-        {#snippet icon()}{@html iconPlus(16)}{/snippet}
-      </UiV2Button>
+        {@html iconX(15)}
+      </button>
     </div>
-    {#if joinHint}
-      <p class="fluo-page__hint" class:fluo-page__hint--error={joinHintError} role="status">{joinHint}</p>
-    {/if}
-  </DiscoverHero>
+  {/if}
 
   {#if loadState === 'loading'}
-    <div class="fluo-page__state fluo-page__state--loading" aria-busy="true" aria-live="polite" transition:fade={{ duration: 160 }}>
-      <div class="fluo-page__skeleton-grid" aria-hidden="true">
-        {#each [1, 2, 3] as n (n)}
-          <div class="fluo-skel">
+    <div class="fluo-page__state fluo-page__state--loading" aria-busy="true" aria-live="polite" in:fade={{ duration: 140 }}>
+      <div
+        class="fluo-page__skeleton-grid"
+        class:fluo-page__skeleton-grid--list={cardLayout === 'list'}
+        use:segmentedGrid={{ active: true, centerFew: false }}
+        aria-hidden="true"
+      >
+        {#each [1, 2, 3, 4] as n (n)}
+          <div class="fluo-skel" class:fluo-skel--list={cardLayout === 'list'}>
             <div class="fluo-skel__frame"></div>
-            <div class="fluo-skel__line fluo-skel__line--lg"></div>
-            <div class="fluo-skel__line"></div>
-            <div class="fluo-skel__line fluo-skel__line--sm"></div>
+            <div class="fluo-skel__body">
+              <div class="fluo-skel__line fluo-skel__line--lg"></div>
+              <div class="fluo-skel__line"></div>
+              <div class="fluo-skel__line fluo-skel__line--sm"></div>
+            </div>
           </div>
         {/each}
       </div>
-      <p class="fluo-page__state-sub">Загрузка комнат…</p>
     </div>
   {:else if loadState === 'error'}
     <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void refreshRooms(true)} />
   {:else if rooms.length === 0}
-    <div class="fluo-page__state" transition:fade={{ duration: 180 }}>
-      <div class="fluo-page__state-icon" aria-hidden="true">{@html iconSignal(36)}</div>
-      <p class="fluo-page__state-title">Пока нет активных комнат</p>
-      <p class="fluo-page__state-sub">Создайте комнату сверху или войдите по коду</p>
+    <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-card">
+        <span class="search-state-card__icon" aria-hidden="true">{@html iconSignal(22)}</span>
+        <p class="search-state-card__title">Пока нет активных комнат</p>
+        <p class="search-state-card__text">Создайте комнату для совместного просмотра или подключитесь по коду</p>
+        <div class="search-state-card__actions">
+          <button type="button" class="search-state-card__pill" onclick={openCreate}>Создать комнату</button>
+          <button type="button" class="search-state-card__pill search-state-card__pill--muted" onclick={openJoinModal}>Войти по коду</button>
+        </div>
+      </div>
+    </div>
+  {:else if filteredRooms.length === 0}
+    <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-card">
+        <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
+        <p class="search-state-card__title">Ничего не найдено</p>
+        <p class="search-state-card__text">
+          {#if searchQuery.trim()}
+            По запросу «{searchQuery.trim()}» активных комнат нет
+          {:else if activeTab === 'closed'}
+            Сейчас нет комнат по паролю — попробуйте другой раздел
+          {:else}
+            Сейчас нет открытых комнат — попробуйте другой раздел
+          {/if}
+        </p>
+        <div class="search-state-card__actions">
+          {#if looksLikeCode}
+            <button
+              type="button"
+              class="search-state-card__pill"
+              disabled={joinBusy}
+              onclick={() => void handleQuickJoin(searchQuery.trim())}
+            >Войти по коду «{searchQuery.trim().toUpperCase()}»</button>
+          {/if}
+          <button type="button" class="search-state-card__pill" onclick={resetFilters}>Все комнаты</button>
+          <button type="button" class="search-state-card__pill search-state-card__pill--muted" onclick={openCreate}>Создать</button>
+        </div>
+      </div>
     </div>
   {:else}
-    <div class="fluo-page__section-head">
-      <h2 class="fluo-page__section-title">Активные комнаты</h2>
-      <span class="fluo-page__section-meta">{rooms.length}</span>
-    </div>
-    <ul class="fluo-page__grid" role="list">
-      {#each rooms as room (room.roomId || room.code)}
+    <ul
+      class="fluo-page__grid"
+      class:fluo-page__grid--list={cardLayout === 'list'}
+      use:segmentedGrid={{ active: true, centerFew: cardLayout === 'grid' }}
+      role="list"
+    >
+      {#each filteredRooms as room (room.roomId || room.code)}
         <li
-          animate:flip={{ duration: 360, easing: cubicOut }}
-          in:fly={{ y: 18, duration: 300, easing: cubicOut }}
-          out:fly={{ y: -10, duration: 220, easing: cubicOut }}
+          class="fluo-room-slot"
+          animate:flip={{ duration: 320, easing: cubicOut }}
+          in:fly={{ y: 14, duration: 260, easing: cubicOut }}
+          out:fade={{ duration: 150 }}
         >
-          <button
-            type="button"
+          <div
             class="fluo-room"
+            class:fluo-room--list={cardLayout === 'list'}
+            role="button"
+            tabindex="0"
             aria-label={`Войти в ${displayName(room)}`}
             onclick={() => onRoomActivate(room)}
             onkeydown={(e) => onCardKeydown(e, room)}
+            oncontextmenu={(e) => openRoomContextMenu(e, room)}
           >
             <div class="fluo-room__frame" aria-hidden="true">
               {#if frameOf(room)}
-                <img src={frameOf(room)!} alt="" />
+                <img src={frameOf(room)!} alt="" loading="lazy" />
               {:else}
                 <span class="fluo-room__frame-fallback">{@html iconSignal(28)}</span>
               {/if}
+
               {#if room.content}
                 <span class="fluo-room__live" data-paused={room.content.paused ? '1' : '0'}>
                   {#if room.content.paused}
-                    {@html iconPause(14)}
+                    {@html iconPause(12)}
+                    <span>Пауза</span>
                   {:else}
-                    {@html iconPlay(14)}
+                    <span class="fluo-room__live-dot"></span>
+                    <span>В эфире</span>
                   {/if}
                 </span>
               {/if}
+
               {#if room.visibility === 'closed'}
-                <span class="fluo-room__lock" title="Закрытая">{@html iconLock(14)}</span>
-              {/if}
-            </div>
-            <div class="fluo-room__body">
-              <div class="fluo-room__name-row">
-                <span class="fluo-room__name">{displayName(room)}</span>
-                <span class="fluo-room__badge" data-vis={room.visibility}>
-                  {visibilityLabel(room.visibility)}
-                </span>
-              </div>
-              {#if room.content?.title}
-                <p class="fluo-room__title">{room.content.title}</p>
-                <p class="fluo-room__meta">
-                  {#if room.content.dubberName || room.content.sourceName}
-                    {room.content.dubberName || room.content.sourceName}
-                  {/if}
-                  {#if episodeLabel(room.content.ep)}
-                    {#if room.content.dubberName || room.content.sourceName} – {/if}{episodeLabel(room.content.ep)}
-                  {/if}
-                </p>
-              {:else}
-                <p class="fluo-room__meta">Ожидание контента</p>
+                <span class="fluo-room__lock" title="Комната по паролю">{@html iconLock(13)}</span>
               {/if}
 
               {#if (room.content?.duration ?? 0) > 0}
-                <div
-                  class="fluo-room__progress"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(progressPct(room))}
-                  aria-label={`Прогресс ${fmtTime(room.content?.currentTime ?? 0)} из ${fmtTime(room.content?.duration ?? 0)}`}
-                >
+                <span class="fluo-room__time-pill">
+                  {fmtTime(room.content?.currentTime ?? 0)} / {fmtTime(room.content?.duration ?? 0)}
+                </span>
+                <div class="fluo-room__progress">
                   <span class="fluo-room__progress-fill" style={`width: ${progressPct(room)}%`}></span>
                 </div>
-                <p class="fluo-room__time">{fmtTime(room.content?.currentTime ?? 0)} / {fmtTime(room.content?.duration ?? 0)}</p>
               {/if}
+            </div>
+
+            <div class="fluo-room__body">
+              <div class="fluo-room__head">
+                <div class="fluo-room__name-row">
+                  <span class="fluo-room__name">{displayName(room)}</span>
+                  <span class="fluo-room__badge" data-vis={room.visibility}>
+                    {visibilityLabel(room.visibility)}
+                  </span>
+                </div>
+                <span class="fluo-room__count" title={`${room.participantCount} в комнате`}>
+                  {@html iconUsers(13)}
+                  <span>{room.participantCount}</span>
+                </span>
+              </div>
+
+              <div class="fluo-room__content">
+                {#if room.content?.title}
+                  <p class="fluo-room__title">{room.content.title}</p>
+                  {#if room.content.dubberName || room.content.sourceName || episodeLabel(room.content.ep)}
+                    <p class="fluo-room__meta">
+                      {#if room.content.dubberName || room.content.sourceName}
+                        {room.content.dubberName || room.content.sourceName}
+                      {/if}
+                      {#if episodeLabel(room.content.ep)}
+                        {#if room.content.dubberName || room.content.sourceName} · {/if}{episodeLabel(room.content.ep)}
+                      {/if}
+                    </p>
+                  {/if}
+                {:else}
+                  <p class="fluo-room__meta fluo-room__meta--idle">Ожидание выбора аниме</p>
+                {/if}
+              </div>
 
               <div class="fluo-room__foot">
-                <div class="fluo-room__people">
+                {#if room.participants.length > 0}
                   <div class="fluo-room__avatars">
                     {#each room.participants.slice(0, 5) as p, i (p.peerId ?? `${p.login}-${i}`)}
                       {@const pid = typeof p.profileId === 'number' ? p.profileId : null}
@@ -450,44 +850,63 @@
                         {/if}
                       </UiV2Tooltip>
                     {/each}
+                    {#if room.participantCount > 5}
+                      <span class="fluo-room__avatar fluo-room__avatar--more">+{room.participantCount - 5}</span>
+                    {/if}
                   </div>
-                  <span class="fluo-room__count">
-                    {@html iconUsers(14)}
-                    {room.participantCount} смотрят
-                  </span>
-                </div>
+                {/if}
 
                 <div class="fluo-room__flags">
-                  <span>
+                  <span class="fluo-room__chip">
                     {#if fluoPlaybackControlMode(room.settings) === 'host'}
-                      {@html iconLock(14)}
+                      {@html iconLock(12)}
                     {:else}
-                      {@html iconUsers(14)}
+                      {@html iconPlay(12)}
                     {/if}
                     Плеер: {controlLabel(room.settings?.controlMode)}
                   </span>
-                  <span>
+                  <span class="fluo-room__chip">
                     {#if fluoAnimeSelectModeOf(room.settings) === 'vote'}
-                      {@html iconVote(14)}
+                      {@html iconVote(12)}
                     {:else if fluoAnimeSelectModeOf(room.settings) === 'host'}
-                      {@html iconLock(14)}
+                      {@html iconLock(12)}
                     {:else}
-                      {@html iconUsers(14)}
+                      {@html iconUsers(12)}
                     {/if}
                     {animeSelectLabel(room)}
                   </span>
                   {#if room.settings && !room.settings.chatEnabled}
-                    <span>{@html iconMessageCircle(14)} Чат выкл.</span>
+                    <span class="fluo-room__chip">{@html iconMessageCircle(12)} Без чата</span>
                   {/if}
                 </div>
               </div>
             </div>
-          </button>
+          </div>
         </li>
       {/each}
     </ul>
   {/if}
 </div>
+
+<UiV2PopupMenu
+  open={sortMenuOpen}
+  x={sortMenuX}
+  y={sortMenuY}
+  align="right"
+  anchorEl={sortMenuAnchor}
+  items={sortMenuItems}
+  onSelect={handleSortSelect}
+  onClose={() => { sortMenuOpen = false; }}
+/>
+
+<UiV2PopupMenu
+  open={!!ctxRoom}
+  x={ctxX}
+  y={ctxY}
+  items={ctxMenuItems}
+  onSelect={(id) => void handleRoomContextSelect(id)}
+  onClose={() => { ctxRoom = null; }}
+/>
 
 {#if createOpen}
   <FluoCreateRoomModal
@@ -498,6 +917,58 @@
   />
 {/if}
 
+{#if joinModalOpen}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div
+    class="fluo-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Войти по коду комнаты"
+    tabindex="-1"
+    transition:fade={{ duration: 150 }}
+    onclick={(e) => { if (e.target === e.currentTarget) joinModalOpen = false; }}
+  >
+    <div class="fluo-modal fluo-modal--sm" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
+      <div class="fluo-modal__head">
+        <h2>Войти по коду</h2>
+        <button type="button" class="fluo-modal__close" aria-label="Закрыть" onclick={() => { joinModalOpen = false; }}>
+          {@html iconX(18)}
+        </button>
+      </div>
+      <div class="fluo-modal__body">
+        <p class="fluo-modal__lead">Введите код приглашения для подключения к приватной или открытой комнате</p>
+        <UiV2OutlinedField
+          label="Код комнаты"
+          bind:value={joinCode}
+          maxlength={16}
+          autocomplete="off"
+          spellcheck={false}
+          error={joinHintError}
+          oninput={() => { joinHint = ''; joinHintError = false; }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void handleQuickJoin();
+            }
+          }}
+        />
+        {#if joinHint}
+          <p class="fluo-page__hint" class:fluo-page__hint--error={joinHintError} role="alert">{joinHint}</p>
+        {/if}
+      </div>
+      <div class="fluo-modal__foot">
+        <UiV2Button label="Отмена" variant="ghost" disabled={joinBusy} onclick={() => { joinModalOpen = false; }} />
+        <UiV2Button
+          label={joinBusy ? 'Вход…' : 'Войти'}
+          variant="primary"
+          disabled={joinBusy || !joinCode.trim()}
+          onclick={() => void handleQuickJoin()}
+        />
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if passwordOpen && passwordRoom}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div
@@ -506,30 +977,37 @@
     aria-modal="true"
     aria-label="Пароль комнаты"
     tabindex="-1"
+    transition:fade={{ duration: 150 }}
     onclick={(e) => { if (e.target === e.currentTarget) passwordOpen = false; }}
   >
-    <div class="fluo-modal fluo-modal--sm">
+    <div class="fluo-modal fluo-modal--sm" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
       <div class="fluo-modal__head">
-        <h2>{passwordRoom.name}</h2>
+        <h2>{displayName(passwordRoom)}</h2>
         <button type="button" class="fluo-modal__close" aria-label="Закрыть" onclick={() => { passwordOpen = false; }}>
           {@html iconX(18)}
         </button>
       </div>
       <div class="fluo-modal__body">
-        <p class="fluo-modal__lead">Закрытая комната — введите пароль</p>
+        <p class="fluo-modal__lead">Комната защищена паролем — введите его для входа</p>
         <UiV2OutlinedField
           label="Пароль"
           type="password"
           revealable
           bind:value={passwordValue}
           maxlength={64}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' && passwordValue.trim() && !passwordBusy) {
+              e.preventDefault();
+              void submitPassword();
+            }
+          }}
         />
         {#if passwordHint}
           <p class="fluo-page__hint fluo-page__hint--error" role="alert">{passwordHint}</p>
         {/if}
       </div>
       <div class="fluo-modal__foot">
-        <UiV2Button label="Отмена" variant="ghost" onclick={() => { passwordOpen = false; }} />
+        <UiV2Button label="Отмена" variant="ghost" disabled={passwordBusy} onclick={() => { passwordOpen = false; }} />
         <UiV2Button
           label={passwordBusy ? 'Вход…' : 'Войти'}
           variant="primary"
@@ -544,11 +1022,11 @@
 <style>
   .fluo-page {
     width: 100%;
-    max-width: 56rem;
+    max-width: var(--page-max-width, 56rem);
     margin: 0 auto;
     min-width: 0;
     box-sizing: border-box;
-    padding-bottom: 2.5rem;
+    padding: 0.35rem 0 2.5rem;
     container-type: inline-size;
   }
 
@@ -568,95 +1046,104 @@
     max-width: 22rem;
   }
 
+  .fluo-page__banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    margin-bottom: 0.85rem;
+    border-radius: 14px;
+    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.05));
+    color: var(--uiv2-fg-strong, var(--color-text, #fff));
+    font-size: 0.85rem;
+  }
+
+  .fluo-page__banner--error {
+    background: color-mix(in srgb, var(--uikit-v2-danger, #f07178) 16%, var(--color-surface, #16181d));
+    color: color-mix(in srgb, var(--uikit-v2-danger, #f07178) 82%, #fff);
+  }
+
+  .fluo-page__banner-close {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.14s ease, opacity 0.14s ease;
+  }
+
+  .fluo-page__banner-close:hover {
+    background: rgba(255, 255, 255, 0.08);
+    opacity: 1;
+  }
+
   .fluo-page__hint {
-    margin: 0.6rem 0 0;
+    margin: 0;
     font-size: 0.82rem;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.58));
   }
 
   .fluo-page__hint--error {
     color: var(--uikit-v2-danger, var(--color-error, #f07178));
   }
 
-  .fluo-page__section-head {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0 0 0.85rem;
-  }
-
-  .fluo-page__section-title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--uiv2-fg-strong, var(--color-text, #fff));
-  }
-
-  .fluo-page__section-meta {
-    font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.5));
-  }
-
-  .fluo-page__state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    padding: 3rem 1rem 2.5rem;
-    text-align: center;
-  }
-
+  /* ── Loading Skeleton ── */
   .fluo-page__state--loading {
-    align-items: stretch;
-    padding-top: 0.25rem;
-  }
-
-  .fluo-page__state-icon {
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.5));
-    opacity: 0.35;
-    margin-bottom: 0.25rem;
-  }
-
-  .fluo-page__state-title {
-    margin: 0;
-    font-size: 0.95rem;
-    font-weight: 550;
-    color: var(--uiv2-fg-strong, var(--color-text, #fff));
-  }
-
-  .fluo-page__state-sub {
-    margin: 0 0 0.65rem;
-    font-size: 0.82rem;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
+    padding: 0;
   }
 
   .fluo-page__skeleton-grid {
+    --grid-cols: 2;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: 3px;
+  }
+
+  .fluo-page__skeleton-grid--list {
+    --grid-cols: 1;
+    grid-template-columns: 1fr;
   }
 
   .fluo-skel {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.7rem;
-    border-radius: var(--uikit-v2-radius, 8px);
-    border: 0;
-    background: var(--uiv2-card-bg, transparent);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 6px;
+    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.04));
   }
+
+  .fluo-skel--list {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  :global(.layout--custom-bg-active) .fluo-skel {
+    background: color-mix(in srgb, var(--color-bg, #0d0e11) 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .fluo-skel:global([data-seg-tl]) { border-top-left-radius: 20px; }
+  .fluo-skel:global([data-seg-tr]) { border-top-right-radius: 20px; }
+  .fluo-skel:global([data-seg-br]) { border-bottom-right-radius: 20px; }
+  .fluo-skel:global([data-seg-bl]) { border-bottom-left-radius: 20px; }
 
   .fluo-skel__frame,
   .fluo-skel__line {
-    border-radius: 6px;
+    border-radius: 10px;
     background: linear-gradient(
       90deg,
-      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.07)) 0%,
-      var(--uiv2-skeleton-highlight, rgba(255, 255, 255, 0.12)) 50%,
-      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.07)) 100%
+      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06)) 0%,
+      var(--uiv2-skeleton-highlight, rgba(255, 255, 255, 0.11)) 50%,
+      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06)) 100%
     );
     background-size: 200% 100%;
     animation: fluo-skel-shine 1.2s ease-in-out infinite;
@@ -664,20 +1151,36 @@
 
   .fluo-skel__frame {
     aspect-ratio: 16 / 9;
+    width: 100%;
+    border-radius: 12px;
+  }
+
+  .fluo-skel--list .fluo-skel__frame {
+    width: 14.5rem;
+    flex-shrink: 0;
+  }
+
+  .fluo-skel__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
   .fluo-skel__line {
-    height: 0.7rem;
-    width: 72%;
+    height: 0.72rem;
+    width: 68%;
+    border-radius: 6px;
   }
 
   .fluo-skel__line--lg {
-    width: 88%;
-    height: 0.85rem;
+    width: 82%;
+    height: 0.92rem;
   }
 
   .fluo-skel__line--sm {
-    width: 42%;
+    width: 44%;
   }
 
   @keyframes fluo-skel-shine {
@@ -685,83 +1188,147 @@
     100% { background-position: -100% 0; }
   }
 
+  /* ── Segmented Room Grid / List ── */
   .fluo-page__grid {
+    --grid-cols: 2;
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 3px;
   }
 
-  .fluo-page__grid > li {
-    min-width: 0;
+  .fluo-page__grid:global([data-seg-centered]) {
+    grid-template-columns: repeat(var(--seg-center-cols), var(--seg-center-track));
+    justify-content: center;
   }
+
+  .fluo-page__grid--list {
+    --grid-cols: 1;
+    grid-template-columns: 1fr;
+  }
+
+  .fluo-room-slot {
+    min-width: 0;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .fluo-room-slot:global([data-seg-tl]) { border-top-left-radius: 20px; }
+  .fluo-room-slot:global([data-seg-tr]) { border-top-right-radius: 20px; }
+  .fluo-room-slot:global([data-seg-br]) { border-bottom-right-radius: 20px; }
+  .fluo-room-slot:global([data-seg-bl]) { border-bottom-left-radius: 20px; }
 
   .fluo-room {
     display: flex;
     flex-direction: column;
     width: 100%;
     height: 100%;
+    box-sizing: border-box;
     text-align: left;
-    padding: 0.7rem;
+    padding: 0.75rem;
     border: 0;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: var(--uiv2-card-bg, var(--color-surface, #161616));
+    border-radius: inherit;
+    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.04));
     color: inherit;
     font: inherit;
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background 0.16s ease;
+  }
+
+  .fluo-room--list {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 1rem;
+    padding: 0.75rem 0.9rem 0.75rem 0.75rem;
+  }
+
+  :global(.layout--custom-bg-active) .fluo-room {
+    background: color-mix(in srgb, var(--color-bg, #0d0e11) 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
   }
 
   .fluo-room:hover,
   .fluo-room:focus-visible {
-    background: var(--uiv2-hover-bg, var(--color-surface-hover));
+    background: var(--uiv2-hover-bg, rgba(255, 255, 255, 0.075));
     outline: none;
   }
 
-  .fluo-room:focus-visible {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 35%, transparent);
+  :global(.layout--custom-bg-active) .fluo-room:hover,
+  :global(.layout--custom-bg-active) .fluo-room:focus-visible {
+    background: color-mix(in srgb, var(--color-bg, #0d0e11) 72%, rgba(255, 255, 255, 0.06));
   }
 
+  .fluo-room:focus-visible {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, transparent);
+  }
+
+  /* ── 16:9 Live Preview Frame ── */
   .fluo-room__frame {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    border-radius: calc(var(--uikit-v2-radius, 8px) - 2px);
+    border-radius: 12px;
     overflow: hidden;
-    background: color-mix(in srgb, #000 45%, transparent);
+    background: rgba(0, 0, 0, 0.42);
     display: grid;
     place-items: center;
+    flex-shrink: 0;
+  }
+
+  .fluo-room--list .fluo-room__frame {
+    width: 15.25rem;
+    align-self: center;
   }
 
   .fluo-room__frame img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    image-rendering: auto;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .fluo-room:hover .fluo-room__frame img {
+    transform: scale(1.03);
   }
 
   .fluo-room__frame-fallback {
-    opacity: 0.45;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.5));
+    opacity: 0.38;
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
   }
 
   .fluo-room__live,
-  .fluo-room__lock {
+  .fluo-room__lock,
+  .fluo-room__time-pill {
     position: absolute;
-    display: grid;
-    place-items: center;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: var(--uiv2-media-control-bg, rgba(0, 0, 0, 0.62));
-    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 8px;
+    background: rgba(12, 14, 18, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    pointer-events: none;
   }
 
   .fluo-room__live {
     left: 8px;
-    bottom: 8px;
-    width: 28px;
-    height: 28px;
+    bottom: 10px;
+    padding: 0.32rem 0.5rem;
+  }
+
+  .fluo-room__live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--uikit-v2-accent, var(--color-accent));
+    box-shadow: 0 0 8px var(--uikit-v2-accent, var(--color-accent));
   }
 
   .fluo-room__lock {
@@ -769,26 +1336,70 @@
     right: 8px;
     width: 26px;
     height: 26px;
+    justify-content: center;
   }
 
+  .fluo-room__time-pill {
+    right: 8px;
+    bottom: 10px;
+    padding: 0.32rem 0.48rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 550;
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .fluo-room__progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+  }
+
+  .fluo-room__progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--uikit-v2-accent, var(--color-accent));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, transparent);
+    transition: width 0.35s linear;
+  }
+
+  /* ── Card Body ── */
   .fluo-room__body {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.4rem;
     padding: 0.75rem 0.15rem 0.1rem;
+  }
+
+  .fluo-room--list .fluo-room__body {
+    padding: 0.15rem 0;
+    justify-content: space-between;
+  }
+
+  .fluo-room__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-width: 0;
   }
 
   .fluo-room__name-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    min-width: 0;
   }
 
   .fluo-room__name {
     font-weight: 650;
-    font-size: 0.95rem;
+    font-size: 0.98rem;
+    line-height: 1.25;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -797,108 +1408,119 @@
 
   .fluo-room__badge {
     flex-shrink: 0;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 0.15rem 0.4rem;
-    border-radius: 4px;
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.06));
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.65));
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.18rem 0.45rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.68));
   }
 
   .fluo-room__badge[data-vis='closed'] {
-    background: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 25%, transparent);
-    color: var(--uiv2-fg-strong, #fff);
+    background: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 20%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, #fff);
+  }
+
+  .fluo-room__count {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.2rem 0.48rem;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--uiv2-fg-strong, rgba(255, 255, 255, 0.88));
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fluo-room__content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
   }
 
   .fluo-room__title {
     margin: 0;
-    font-size: 0.9rem;
-    font-weight: 600;
+    font-size: 0.88rem;
+    font-weight: 550;
     line-height: 1.35;
+    color: var(--uiv2-fg, rgba(255, 255, 255, 0.86));
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
-  }
-
-  .fluo-room__meta,
-  .fluo-room__time,
-  .fluo-room__count,
-  .fluo-room__flags {
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
   }
 
   .fluo-room__meta {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.54));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .fluo-room__progress {
-    height: 3px;
-    border-radius: 99px;
-    background: var(--uiv2-border-subtle, rgba(255, 255, 255, 0.1));
-    overflow: hidden;
-    margin-top: 0.2rem;
-  }
-
-  .fluo-room__progress-fill {
-    display: block;
-    height: 100%;
-    background: var(--uikit-v2-accent, var(--color-accent));
-  }
-
-  .fluo-room__time {
-    margin: 0;
-    font-size: 0.7rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .fluo-room__people {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+  .fluo-room__meta--idle {
+    font-style: italic;
+    opacity: 0.8;
   }
 
   .fluo-room__foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem 0.85rem;
-    margin-top: 0.2rem;
+    gap: 0.45rem 0.65rem;
+    margin-top: auto;
+    padding-top: 0.35rem;
   }
 
   .fluo-room__avatars {
     display: flex;
+    align-items: center;
   }
 
   .fluo-room__avatar {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid var(--uikit-v2-bg, var(--color-bg, #111));
+    box-shadow: 0 0 0 2px var(--color-bg, #111318);
     margin-left: -6px;
-    background: var(--uiv2-surface-subtle, #333);
-    font-size: 0.65rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--uiv2-fg-strong, #fff);
+    font-size: 0.66rem;
+    font-weight: 600;
     display: inline-grid;
     place-items: center;
   }
 
+  .fluo-room__avatars > :first-child .fluo-room__avatar,
   .fluo-room__avatar:first-child {
     margin-left: 0;
+  }
+
+  .fluo-room__avatar--more {
+    font-size: 0.64rem;
+    background: rgba(255, 255, 255, 0.14);
   }
 
   .fluo-room__avatar-btn {
     display: inline-flex;
     padding: 0;
-    border: none;
+    border: 0;
     background: transparent;
     cursor: pointer;
     border-radius: 50%;
+    transition: transform 0.14s ease;
+  }
+
+  .fluo-room__avatar-btn:hover {
+    transform: translateY(-1px) scale(1.06);
+    z-index: 1;
   }
 
   .fluo-room__avatar-btn:focus-visible {
@@ -906,26 +1528,27 @@
     outline-offset: 1px;
   }
 
-  .fluo-room__count {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.75rem;
-  }
-
   .fluo-room__flags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    font-size: 0.72rem;
+    gap: 0.32rem;
+    min-width: 0;
   }
 
-  .fluo-room__flags span {
+  .fluo-room__chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.26rem;
+    padding: 0.18rem 0.45rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.055);
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.62));
+    font-size: 0.72rem;
+    line-height: 1.2;
+    white-space: nowrap;
   }
 
+  /* ── Glass UI v2 Modals ── */
   .fluo-modal-overlay {
     position: fixed;
     inset: 0;
@@ -933,33 +1556,40 @@
     display: grid;
     place-items: center;
     padding: 1rem;
-    background: var(--uiv2-overlay, rgba(0, 0, 0, 0.55));
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .fluo-modal {
-    width: min(480px, 100%);
+    width: min(460px, 100%);
     max-height: min(88vh, 720px);
     overflow: auto;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: var(--uiv2-panel-bg, var(--color-surface, #1c1c1e));
-    border: 1px solid var(--uiv2-panel-border, var(--color-border, #333));
-    box-shadow: var(--uiv2-panel-shadow, 0 16px 48px rgba(0, 0, 0, 0.45));
+    border-radius: 20px;
+    border: 0;
+    background: color-mix(in srgb, var(--uiv2-panel-bg, #181a20) 92%, transparent);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   }
 
   .fluo-modal--sm {
-    width: min(360px, 100%);
+    width: min(390px, 100%);
   }
 
   .fluo-modal__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1rem 1rem 0.5rem;
+    gap: 0.75rem;
+    padding: 1.15rem 1.2rem 0.55rem;
   }
 
   .fluo-modal__head h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.08rem;
+    font-weight: 650;
+    color: var(--uiv2-fg-strong, var(--color-text, #fff));
   }
 
   .fluo-modal__close {
@@ -967,15 +1597,17 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border: none;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: transparent;
-    color: inherit;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.72));
     cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
   }
 
   .fluo-modal__close:hover {
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--uiv2-fg-strong, #fff);
   }
 
   .fluo-modal__close:focus-visible {
@@ -987,33 +1619,38 @@
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    padding: 0.5rem 1rem 1rem;
+    padding: 0.45rem 1.2rem 1.1rem;
   }
 
   .fluo-modal__lead {
     margin: 0;
-    font-size: 0.9rem;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
+    font-size: 0.86rem;
+    line-height: 1.45;
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.58));
   }
 
   .fluo-modal__foot {
     display: flex;
     justify-content: flex-end;
     gap: 0.5rem;
-    padding: 0 1rem 1rem;
+    padding: 0 1.2rem 1.15rem;
   }
 
-  @container (min-width: 720px) {
+  @container (max-width: 620px) {
     .fluo-page__grid,
     .fluo-page__skeleton-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @container (max-width: 560px) {
-    .fluo-page__grid,
-    .fluo-page__skeleton-grid {
+      --grid-cols: 1;
       grid-template-columns: 1fr;
+    }
+
+    .fluo-room--list,
+    .fluo-skel--list {
+      flex-direction: column;
+    }
+
+    .fluo-room--list .fluo-room__frame,
+    .fluo-skel--list .fluo-skel__frame {
+      width: 100%;
     }
 
     .fluo-page__toolbar {
@@ -1029,7 +1666,18 @@
   @media (max-width: 640px) {
     .fluo-page__grid,
     .fluo-page__skeleton-grid {
+      --grid-cols: 1;
       grid-template-columns: 1fr;
+    }
+
+    .fluo-room--list,
+    .fluo-skel--list {
+      flex-direction: column;
+    }
+
+    .fluo-room--list .fluo-room__frame,
+    .fluo-skel--list .fluo-skel__frame {
+      width: 100%;
     }
 
     .fluo-page__toolbar {

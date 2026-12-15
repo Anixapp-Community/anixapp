@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { flip } from 'svelte/animate';
+  import { fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { AnimationConfig } from 'svelte/animate';
   import {
@@ -49,7 +50,20 @@
     iconMic,
     iconRotateCcw,
     iconRotateCw,
+    iconArrowUpDown,
+    iconGlobe,
+    iconLayoutGrid,
+    iconLayoutList,
   } from '../components/icons';
+  import { shellIconSearch, shellIconSliders } from '../components/shell-icons';
+  import { isMobileMode } from '../platform/mobile';
+  import { segmentedGrid } from '../utils/segmented-grid';
+  import {
+    titlebarPageDock,
+    type TitleBarPageDockAction,
+  } from '../stores/titlebar-page-dock';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  import UiV2SettingsToggle from '../components/uikit-v2/UiV2SettingsToggle.svelte';
 
   interface LibrarySourceBucket {
     id: string;
@@ -110,6 +124,16 @@
   import UiV2Select, { type UiV2SelectOption } from '../components/uikit-v2/UiV2Select.svelte';
 
   type LibSort = 'name' | 'date-desc' | 'date-asc' | 'size-desc' | 'size-asc';
+  type LibViewMode = 'folders' | 'rows' | 'cards';
+
+  const LIB_VIEW_KEY = 'anix.downloads.libView';
+  function loadLibViewMode(): LibViewMode {
+    try {
+      const v = localStorage.getItem(LIB_VIEW_KEY);
+      if (v === 'folders' || v === 'rows' || v === 'cards') return v;
+    } catch {}
+    return 'folders';
+  }
 
   type LibQueryToken =
     | { kind: 'text'; value: string }
@@ -135,6 +159,20 @@
   }
 
   const DOWNLOADS_VIEW_KEY = () => buildViewStateKey('/downloads');
+  const desktopLayout = !isMobileMode();
+
+  let libView = $state<LibViewMode>(loadLibViewMode());
+  let selectedCardGroupId = $state<string | null>(null);
+  let dockSearchOpen = $state(false);
+  let dockMenuKind = $state<'view' | 'sort' | 'filters' | null>(null);
+  let dockMenuAnchor = $state<HTMLButtonElement | null>(null);
+  let dockMenuX = $state(0);
+  let dockMenuY = $state(0);
+
+  function setLibView(next: LibViewMode) {
+    libView = next;
+    try { localStorage.setItem(LIB_VIEW_KEY, next); } catch {}
+  }
 
   let expandedGroups = $state<Record<string, boolean>>({});
   let expandedDubs = $state<Record<string, boolean>>({});
@@ -198,6 +236,7 @@
     stopMoveProgress?.();
     unregisterScrollKey?.();
     unregisterScrollKey = null;
+    if (desktopLayout) titlebarPageDock.set(null);
     if (playBlockedTimer) clearTimeout(playBlockedTimer);
     persistDownloadsView();
   });
@@ -639,23 +678,101 @@
     return 'Загрузка';
   }
 
-  // Постеры для карточек очереди (кэш на время жизни экрана)
+  // Постеры для карточек очереди и библиотеки + локальное сохранение в папку тайтла
   let posters = $state<Record<number, string>>({});
+  let rawPosterByRelease = $state<Record<number, string>>({});
+  let savedLocalPosters = $state<Record<string, string>>({});
   const posterRequested = new Set<number>();
+  const posterSaveAttempted = new Set<string>();
+
+  function localPosterUrl(filePath?: string): string {
+    if (!filePath) return '';
+    return `anix-local://file?p=${encodeURIComponent(filePath)}`;
+  }
+
+  function groupPosterUrl(group: DownloadLibraryGroup): string {
+    const localPath = savedLocalPosters[group.id] || group.posterPath;
+    if (localPath) return localPosterUrl(localPath);
+    if (group.releaseId != null && posters[group.releaseId]) return posters[group.releaseId];
+    return '';
+  }
+
+  function persistGroupPosterIfPossible(group: DownloadLibraryGroup, rawUrl: string) {
+    if (!rawUrl || !group.folderPath) return;
+    if (savedLocalPosters[group.id] || group.posterPath) return;
+    if (posterSaveAttempted.has(group.folderPath)) return;
+    const saver = (window.electron as { saveDownloadPoster?: (p: { folderPath: string; posterUrl: string }) => Promise<{ ok?: boolean; posterPath?: string }> } | undefined)?.saveDownloadPoster;
+    if (typeof saver !== 'function') return;
+    posterSaveAttempted.add(group.folderPath);
+    void saver({ folderPath: group.folderPath, posterUrl: rawUrl })
+      .then((res) => {
+        if (res?.ok && res.posterPath) {
+          savedLocalPosters = { ...savedLocalPosters, [group.id]: res.posterPath };
+        }
+      })
+      .catch(() => {});
+  }
+
   $effect(() => {
+    const rids = new Set<number>();
     for (const e of liveItems) {
-      const rid = e.releaseId;
-      if (rid == null || posterRequested.has(rid) || !window.anixApi?.release?.info) continue;
+      if (e.releaseId != null) rids.add(e.releaseId);
+    }
+    for (const g of libraryGroups) {
+      if (g.releaseId != null) {
+        const cachedRaw = rawPosterByRelease[g.releaseId];
+        if (cachedRaw && !g.posterPath && !savedLocalPosters[g.id]) {
+          persistGroupPosterIfPossible(g, cachedRaw);
+        }
+        if (!g.posterPath && !savedLocalPosters[g.id]) {
+          rids.add(g.releaseId);
+        }
+      }
+    }
+    for (const rid of rids) {
+      if (posterRequested.has(rid) || !window.anixApi?.release?.info) continue;
       posterRequested.add(rid);
       void window.anixApi.release.info(rid, false)
         .then((data) => {
           const rel = data?.release as Record<string, unknown> | undefined;
           const raw = rel ? mapCardData(rel).poster : '';
-          if (raw) posters = { ...posters, [rid]: toPosterDisplayUrl(raw, 'cardVertical') };
+          if (!raw) return;
+          rawPosterByRelease = { ...rawPosterByRelease, [rid]: raw };
+          posters = { ...posters, [rid]: toPosterDisplayUrl(raw, 'cardVertical') };
+          for (const g of libraryGroups) {
+            if (g.releaseId === rid) persistGroupPosterIfPossible(g, raw);
+          }
         })
         .catch(() => {});
     }
   });
+
+  const selectedCardGroup = $derived(
+    selectedCardGroupId ? filteredLibraryGroups.find((g) => g.id === selectedCardGroupId) ?? null : null,
+  );
+
+  function episodeWord(n: number): string {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return 'серия';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'серии';
+    return 'серий';
+  }
+
+  function playFirstInGroup(group: DownloadLibraryGroup) {
+    const first = group.files[0];
+    if (!first) return;
+    void playInApp({
+      filePath: first.path,
+      title: group.releaseTitle || group.name,
+      releaseId: group.releaseId,
+      sourceId: first.sourceId ?? group.sourceId,
+      dubberId: first.dubberId ?? group.dubberId,
+      episodePosition: first.episodePosition,
+      sourceName: first.sourceName || group.sourceName,
+      dubberName: first.dubberName || group.dubberName,
+    });
+  }
 
   let dragJobId = $state<string | null>(null);
   let dropTargetJobId = $state<string | null>(null);
@@ -1061,40 +1178,314 @@
     return `${(bps / (1024 * 1024)).toFixed(1)} МБ/с`;
   }
 
-  /** Последний включённый лимит — чтобы тумблер возвращал его, а не сбрасывал на дефолт. */
-  let lastSpeedLimit = $state(5);
-  $effect(() => {
-    if ($downloadSettings.speedLimitMBps > 0) lastSpeedLimit = $downloadSettings.speedLimitMBps;
-  });
-
-  /** Шаг стрелок: мелкий на малых лимитах, крупный на больших. */
+  /** Шаг стрелок: 0 = выкл, мелкий на малых лимитах, крупный на больших. */
   function stepSpeedLimit(dir: 1 | -1) {
-    const cur = $downloadSettings.speedLimitMBps || lastSpeedLimit;
+    const cur = $downloadSettings.speedLimitMBps || 0;
     const step = cur < 5 || (dir < 0 && cur <= 5) ? 0.5 : cur < 20 || (dir < 0 && cur <= 20) ? 1 : 5;
     const next = Math.round((cur + dir * step) * 10) / 10;
-    void downloads.saveSettings({ speedLimitMBps: Math.min(1000, Math.max(0.5, next)) });
+    void downloads.saveSettings({ speedLimitMBps: Math.min(1000, Math.max(0, next)) });
   }
 
   function saveSpeedLimit(raw: string) {
-    const n = Math.round(Number(String(raw).replace(',', '.')) * 10) / 10;
-    void downloads.saveSettings({ speedLimitMBps: Number.isFinite(n) && n > 0 ? Math.min(1000, n) : lastSpeedLimit });
+    const trimmed = String(raw).trim();
+    if (!trimmed) {
+      void downloads.saveSettings({ speedLimitMBps: 0 });
+      return;
+    }
+    const n = Math.round(Number(trimmed.replace(',', '.')) * 10) / 10;
+    if (!Number.isFinite(n) || n <= 0) {
+      void downloads.saveSettings({ speedLimitMBps: 0 });
+      return;
+    }
+    void downloads.saveSettings({ speedLimitMBps: Math.min(1000, n) });
   }
 
   function onTabChange(id: string) {
     activeTab = id;
+    dockMenuKind = null;
+    if (id !== 'library') dockSearchOpen = false;
     // Размеры папок и свободное место меняются по мере загрузок
     if (id === 'settings') void downloads.loadFolders();
     persistDownloadsView(id);
   }
+
+  const libFilterCount = $derived((libSource ? 1 : 0) + (libDubber ? 1 : 0));
+
+  function openDockMenu(kind: 'view' | 'sort' | 'filters', e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.stopPropagation();
+    if (dockMenuKind === kind) {
+      dockMenuKind = null;
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    dockMenuAnchor = anchorEl;
+    dockMenuX = r.right;
+    dockMenuY = r.bottom + 8;
+    dockMenuKind = kind;
+  }
+
+  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (dockMenuKind === 'view') {
+      return [
+        { id: 'view:folders', label: 'Папками', icon: iconFolder(16), type: 'radio', checked: libView === 'folders' },
+        { id: 'view:rows', label: 'Строчками', icon: iconLayoutList(16), type: 'radio', checked: libView === 'rows' },
+        { id: 'view:cards', label: 'Коллекциями', icon: iconLayoutGrid(16), type: 'radio', checked: libView === 'cards' },
+      ];
+    }
+    if (dockMenuKind === 'sort') {
+      return librarySortOptions.map((o) => ({
+        id: `sort:${o.value}`,
+        label: o.label,
+        type: 'radio' as const,
+        checked: libSort === o.value,
+      }));
+    }
+    if (dockMenuKind === 'filters') {
+      const items: UiV2PopupMenuItem[] = [
+        {
+          id: 'source',
+          label: 'Источник',
+          icon: iconGlobe(16),
+          valueText: libSource || 'Все',
+          children: librarySourceOptions.map((o) => ({
+            id: `source:${o.value}`,
+            label: o.label,
+            type: 'radio' as const,
+            checked: libSource === o.value,
+          })),
+        },
+        {
+          id: 'dubber',
+          label: 'Озвучка',
+          icon: iconMic(16),
+          valueText: libDubber || 'Все',
+          children: libraryDubberOptions.map((o) => ({
+            id: `dubber:${o.value}`,
+            label: o.label,
+            type: 'radio' as const,
+            checked: libDubber === o.value,
+          })),
+        },
+      ];
+      if (libFilterCount > 0 || libSort !== 'name' || libQuery.trim()) {
+        items.push({
+          id: 'reset',
+          label: 'Сбросить все фильтры',
+          icon: iconRotateCcw(16),
+          dividerBefore: true,
+        });
+      }
+      return items;
+    }
+    return [];
+  });
+
+  function resetAllLibFilters() {
+    libQuery = '';
+    libSort = 'name';
+    libSource = '';
+    libDubber = '';
+    dockSearchOpen = false;
+    persistLibFilters();
+  }
+
+  function handleDockMenuSelect(id: string) {
+    if (id === 'reset') {
+      resetAllLibFilters();
+      dockMenuKind = null;
+      return;
+    }
+    const colon = id.indexOf(':');
+    if (colon < 0) return;
+    const kind = id.slice(0, colon);
+    const val = id.slice(colon + 1);
+    if (kind === 'view') {
+      if (val === 'folders' || val === 'rows' || val === 'cards') setLibView(val);
+      dockMenuKind = null;
+    } else if (kind === 'sort') {
+      libSort = (val || 'name') as LibSort;
+      persistLibFilters();
+      dockMenuKind = null;
+    } else if (kind === 'source') {
+      libSource = val;
+      persistLibFilters();
+      dockMenuKind = null;
+    } else if (kind === 'dubber') {
+      libDubber = val;
+      persistLibFilters();
+      dockMenuKind = null;
+    }
+  }
+
+  /** Верхний динамический островок на ПК */
+  $effect(() => {
+    if (!desktopLayout) return;
+    const curTabs = tabs;
+    const curTab = activeTab;
+    const curView = libView;
+    const curViewLabel = curView === 'cards' ? 'Коллекциями' : curView === 'rows' ? 'Строчками' : 'Папками';
+    const curViewIcon = curView === 'cards' ? iconLayoutGrid(15) : curView === 'rows' ? iconLayoutList(15) : iconFolder(15);
+    const curSort = libSort;
+    const curSortLabel = librarySortOptions.find((o) => o.value === curSort)?.label ?? 'По названию';
+    const fCount = libFilterCount;
+    const mKind = dockMenuKind;
+    const isSearchOpen = dockSearchOpen;
+    const q = libQuery;
+    const hasSearch = q.trim().length > 0;
+    const hasLib = libraryGroups.length > 0;
+    const canPause = canPauseAll;
+    const pCount = pausedCount;
+    const lCount = liveItems.length;
+    const resumeBlocked = $downloadResumeBlocked;
+    const busyFolders = folderBusy;
+
+    const actions: TitleBarPageDockAction[] = [];
+
+    if (curTab === 'library' && hasLib) {
+      actions.push(
+        {
+          id: 'view',
+          label: `Вид: ${curViewLabel}`,
+          icon: curViewIcon,
+          text: curViewLabel,
+          position: 'left',
+          active: mKind === 'view',
+          ariaHaspopup: 'menu',
+          ariaExpanded: mKind === 'view',
+          onClick: (e, el) => openDockMenu('view', e, el),
+        },
+        {
+          id: 'sort',
+          label: `Сортировка: ${curSortLabel}`,
+          icon: iconArrowUpDown(15),
+          position: 'right',
+          active: mKind === 'sort' || curSort !== 'name',
+          accentDot: curSort !== 'name',
+          ariaHaspopup: 'menu',
+          ariaExpanded: mKind === 'sort',
+          onClick: (e, el) => openDockMenu('sort', e, el),
+        },
+        {
+          id: 'filters',
+          label: fCount > 0 ? `Фильтры (${fCount})` : 'Фильтры',
+          icon: shellIconSliders(16),
+          position: 'right',
+          active: mKind === 'filters' || fCount > 0,
+          badge: fCount > 0 ? fCount : undefined,
+          ariaHaspopup: 'menu',
+          ariaExpanded: mKind === 'filters',
+          onClick: (e, el) => openDockMenu('filters', e, el),
+        },
+        {
+          id: 'search',
+          label: hasSearch ? `Поиск: ${q.trim()}` : 'Поиск по библиотеке',
+          icon: shellIconSearch(15),
+          position: 'right',
+          active: hasSearch,
+          accentDot: hasSearch,
+          onClick: () => {
+            dockSearchOpen = true;
+          },
+        },
+      );
+    } else if (curTab === 'active') {
+      if (canPause) {
+        actions.push({
+          id: 'pause-all',
+          label: 'Пауза всем',
+          icon: iconPause(15),
+          text: 'Пауза',
+          position: 'left',
+          onClick: () => void downloads.pauseAllActive(),
+        });
+      } else if (pCount > 0) {
+        actions.push({
+          id: 'resume-all',
+          label: 'Продолжить всё',
+          icon: iconPlay(15),
+          text: 'Продолжить',
+          position: 'left',
+          disabled: resumeBlocked,
+          onClick: () => void downloads.resumeAllActive(),
+        });
+      }
+      if (lCount > 0) {
+        actions.push({
+          id: 'cancel-all',
+          label: 'Остановить все загрузки',
+          icon: iconX(15),
+          position: 'right',
+          onClick: () => void downloads.cancelAllActive(),
+        });
+      }
+      actions.push({
+        id: 'refresh-lib',
+        label: 'Обновить библиотеку',
+        icon: iconRefreshCw(15),
+        position: 'right',
+        onClick: () => void downloads.loadLibrary(),
+      });
+    } else if (curTab === 'settings') {
+      actions.push(
+        {
+          id: 'add-folder',
+          label: 'Добавить папку библиотеки',
+          icon: iconPlus(15),
+          text: 'Папка',
+          position: 'left',
+          disabled: busyFolders,
+          onClick: () => void addLibraryFolder(),
+        },
+        {
+          id: 'refresh-settings',
+          label: 'Обновить диски и FFmpeg',
+          icon: iconRefreshCw(15),
+          position: 'right',
+          onClick: () => {
+            void downloads.loadFolders();
+            void ffmpegInstall.refreshStatus();
+          },
+        },
+      );
+    }
+
+    titlebarPageDock.set({
+      pageTitle: 'Загрузки',
+      tabs: curTabs,
+      activeTabId: curTab,
+      onSelectTab: (id) => onTabChange(id),
+      search: curTab === 'library' && hasLib
+        ? {
+            open: isSearchOpen,
+            value: q,
+            placeholder: 'Поиск по тайтлу, озвучке, серии…',
+            onOpenChange: (next) => {
+              dockSearchOpen = next;
+            },
+            onInput: (val) => {
+              libQuery = val;
+              persistLibFilters();
+            },
+            onClear: () => {
+              libQuery = '';
+              persistLibFilters();
+            },
+          }
+        : undefined,
+      actions,
+    });
+  });
 </script>
 
-<div class="view view-downloads">
-  <UiV2Tabs
-    {tabs}
-    activeId={activeTab}
-    onChange={onTabChange}
-    class="dl-v2-tabs"
-  />
+<div class="view view-downloads" class:view-downloads--desktop={desktopLayout}>
+  {#if !desktopLayout}
+    <UiV2Tabs
+      {tabs}
+      activeId={activeTab}
+      onChange={onTabChange}
+      class="dl-v2-tabs"
+    />
+  {/if}
 
   {#if (!ffmpegAvailable || ffmpegBusy) && activeTab !== 'settings'}
     <div class="dl-v2-banner" role="status" aria-live="polite">
@@ -1135,118 +1526,383 @@
   {/if}
 
   {#if activeTab === 'library'}
-    <UiV2Card label="Библиотека загрузок" spaced class="dl-v2-card">
+    <div class="dl-v2-library">
       {#if libraryGroups.length === 0}
-        <div class="dl-v2-empty">
-          <div class="dl-v2-empty__icon" aria-hidden="true">{@html iconFileVideo(36)}</div>
-          <p class="dl-v2-empty__title">Пока нет скачанных серий</p>
-          <p class="dl-v2-empty__sub">Файлы появятся здесь после завершения загрузки</p>
+        <div class="search-state-stage" in:fade={{ duration: 160 }}>
+          <div class="search-state-card">
+            <span class="search-state-card__icon" aria-hidden="true">{@html iconFileVideo(22)}</span>
+            <p class="search-state-card__title">Пока нет скачанных серий</p>
+            <p class="search-state-card__text">Файлы появятся здесь после завершения загрузки</p>
+          </div>
         </div>
       {:else}
-        <div class="dl-v2-lib-toolbar">
-          <div class="dl-v2-lib-search">
-            <UiV2OutlinedField
-              label="Поиск по тайтлу, озвучке, источнику…"
-              type="search"
-              inputmode="search"
-              bind:value={libQuery}
-              oninput={() => persistLibFilters()}
-              class="dl-v2-lib-search__field"
-            />
+        {#if !desktopLayout}
+          <div class="dl-v2-lib-toolbar">
+            <div class="dl-v2-lib-search">
+              <UiV2OutlinedField
+                label="Поиск по тайтлу, озвучке, источнику…"
+                type="search"
+                inputmode="search"
+                bind:value={libQuery}
+                oninput={() => persistLibFilters()}
+                class="dl-v2-lib-search__field"
+              />
+            </div>
+            <div class="dl-v2-lib-filters">
+              <div class="dl-v2-lib-filter">
+                <div class="dl-v2-lib-filter__label-row">
+                  <span class="dl-v2-lib-filter__label">Сортировка</span>
+                  {#if libSort !== 'name'}
+                    <button
+                      type="button"
+                      class="dl-v2-lib-filter__reset"
+                      aria-label="Сбросить сортировку"
+                      title="Сбросить"
+                      onclick={clearLibSort}
+                    >
+                      {@html iconRotateCcw(12)}
+                    </button>
+                  {/if}
+                </div>
+                <UiV2Select
+                  options={librarySortOptions}
+                  value={libSort}
+                  onChange={(v) => {
+                    libSort = (v || 'name') as LibSort;
+                    persistLibFilters();
+                  }}
+                />
+              </div>
+              <div class="dl-v2-lib-filter">
+                <div class="dl-v2-lib-filter__label-row">
+                  <span class="dl-v2-lib-filter__label">Источник</span>
+                  {#if libSource}
+                    <button
+                      type="button"
+                      class="dl-v2-lib-filter__reset"
+                      aria-label="Сбросить источник"
+                      title="Сбросить"
+                      onclick={clearLibSource}
+                    >
+                      {@html iconRotateCcw(12)}
+                    </button>
+                  {/if}
+                </div>
+                <UiV2Select
+                  options={librarySourceOptions}
+                  value={libSource}
+                  onChange={(v) => {
+                    libSource = v || '';
+                    persistLibFilters();
+                  }}
+                />
+              </div>
+              <div class="dl-v2-lib-filter">
+                <div class="dl-v2-lib-filter__label-row">
+                  <span class="dl-v2-lib-filter__label">Озвучка</span>
+                  {#if libDubber}
+                    <button
+                      type="button"
+                      class="dl-v2-lib-filter__reset"
+                      aria-label="Сбросить озвучку"
+                      title="Сбросить"
+                      onclick={clearLibDubber}
+                    >
+                      {@html iconRotateCcw(12)}
+                    </button>
+                  {/if}
+                </div>
+                <UiV2Select
+                  options={libraryDubberOptions}
+                  value={libDubber}
+                  onChange={(v) => {
+                    libDubber = v || '';
+                    persistLibFilters();
+                  }}
+                />
+              </div>
+            </div>
           </div>
-          <div class="dl-v2-lib-filters">
-            <div class="dl-v2-lib-filter">
-              <div class="dl-v2-lib-filter__label-row">
-                <span class="dl-v2-lib-filter__label">Сортировка</span>
-                {#if libSort !== 'name'}
-                  <button
-                    type="button"
-                    class="dl-v2-lib-filter__reset"
-                    aria-label="Сбросить сортировку"
-                    title="Сбросить"
-                    onclick={clearLibSort}
-                  >
-                    {@html iconRotateCcw(12)}
-                  </button>
-                {/if}
-              </div>
-              <UiV2Select
-                options={librarySortOptions}
-                value={libSort}
-                onChange={(v) => {
-                  libSort = (v || 'name') as LibSort;
-                  persistLibFilters();
-                }}
-              />
-            </div>
-            <div class="dl-v2-lib-filter">
-              <div class="dl-v2-lib-filter__label-row">
-                <span class="dl-v2-lib-filter__label">Источник</span>
-                {#if libSource}
-                  <button
-                    type="button"
-                    class="dl-v2-lib-filter__reset"
-                    aria-label="Сбросить источник"
-                    title="Сбросить"
-                    onclick={clearLibSource}
-                  >
-                    {@html iconRotateCcw(12)}
-                  </button>
-                {/if}
-              </div>
-              <UiV2Select
-                options={librarySourceOptions}
-                value={libSource}
-                onChange={(v) => {
-                  libSource = v || '';
-                  persistLibFilters();
-                }}
-              />
-            </div>
-            <div class="dl-v2-lib-filter">
-              <div class="dl-v2-lib-filter__label-row">
-                <span class="dl-v2-lib-filter__label">Озвучка</span>
-                {#if libDubber}
-                  <button
-                    type="button"
-                    class="dl-v2-lib-filter__reset"
-                    aria-label="Сбросить озвучку"
-                    title="Сбросить"
-                    onclick={clearLibDubber}
-                  >
-                    {@html iconRotateCcw(12)}
-                  </button>
-                {/if}
-              </div>
-              <UiV2Select
-                options={libraryDubberOptions}
-                value={libDubber}
-                onChange={(v) => {
-                  libDubber = v || '';
-                  persistLibFilters();
-                }}
-              />
-            </div>
-          </div>
-          {#if libFiltersActive}
+        {/if}
+
+        {#if libFiltersActive}
+          <div class="dl-v2-lib-hint-bar">
             <p class="dl-v2-lib-hint">
-              Найдено {filteredLibraryFileCount}
-              из {libraryFileCount}
-              · {matchedLibraryTitleCount}
+              Найдено {filteredLibraryFileCount} из {libraryFileCount} · {matchedLibraryTitleCount}
               {matchedLibraryTitleCount === 1 ? 'тайтл' : matchedLibraryTitleCount < 5 ? 'тайтла' : 'тайтлов'}
             </p>
-          {/if}
-        </div>
+            <button type="button" class="dl-v2-lib-hint-reset" onclick={resetAllLibFilters}>
+              {@html iconRotateCcw(12)}
+              <span>Сбросить</span>
+            </button>
+          </div>
+        {/if}
 
         {#if filteredLibraryGroups.length === 0}
-          <div class="dl-v2-empty">
-            <div class="dl-v2-empty__icon" aria-hidden="true">{@html iconSearch(36)}</div>
-            <p class="dl-v2-empty__title">Ничего не найдено</p>
-            <p class="dl-v2-empty__sub">Измените фильтры источника или озвучки</p>
+          <div class="search-state-stage" in:fade={{ duration: 160 }}>
+            <div class="search-state-card">
+              <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
+              <p class="search-state-card__title">Ничего не найдено</p>
+              <p class="search-state-card__text">Измените запрос или фильтры источника и озвучки</p>
+              <div class="search-state-card__actions">
+                <button type="button" class="search-state-card__pill" onclick={resetAllLibFilters}>Сбросить фильтры</button>
+              </div>
+            </div>
+          </div>
+        {:else if libView === 'cards'}
+          <div class="dl-v2-cards-grid" use:segmentedGrid role="list">
+            {#each filteredLibraryGroups as group (group.id)}
+              {@const poster = groupPosterUrl(group)}
+              {@const dubbers = nestLibraryGroup(group, group.fileHits)}
+              <button
+                type="button"
+                class="dl-v2-card-tile"
+                class:dl-v2-group--dim={libQueryActive && !group.match}
+                role="listitem"
+                onclick={() => { selectedCardGroupId = group.id; }}
+              >
+                <span class="dl-v2-card-tile__media">
+                  {#if poster}
+                    <img src={poster} alt={group.name} loading="lazy" decoding="async" />
+                  {:else}
+                    <span class="dl-v2-card-tile__fallback" aria-hidden="true">{@html iconFilm(28)}</span>
+                  {/if}
+                  <span class="dl-v2-card-tile__badges" aria-hidden="true">
+                    <span class="dl-v2-card-tile__badge">{group.files.length} {episodeWord(group.files.length)}</span>
+                    <span class="dl-v2-card-tile__badge dl-v2-card-tile__badge--muted">{formatBytes(groupSize(group))}</span>
+                  </span>
+                </span>
+                <span class="dl-v2-card-tile__body">
+                  <span class="dl-v2-card-tile__title">
+                    {#if libQueryActive && group.match && libTextNeedles.length}
+                      {#each highlightParts(group.name, libTextNeedles) as part, i (`c-${i}`)}
+                        {#if part.hit}<mark class="dl-v2-hit">{part.text}</mark>{:else}{part.text}{/if}
+                      {/each}
+                    {:else}
+                      {group.name}
+                    {/if}
+                  </span>
+                  <span class="dl-v2-card-tile__sub">
+                    {dubbers.map((d) => d.dubberName).filter(Boolean).slice(0, 2).join(' · ') || 'Локальные файлы'}
+                  </span>
+                </span>
+              </button>
+            {/each}
+          </div>
+        {:else if libView === 'rows'}
+          <div class="dl-v2-list dl-v2-list--rows" role="list">
+            {#each filteredLibraryGroups as group (group.id)}
+              {@const poster = groupPosterUrl(group)}
+              {@const dubbers = nestLibraryGroup(group, group.fileHits)}
+              {@const flat = isFlatLibraryNest(dubbers)}
+              {@const flatSrc = flat ? dubbers[0].sources[0] : null}
+              {@const hasPartialFileHits = libQueryActive && group.match && group.files.some((f) => group.fileHits[f.path]) && group.files.some((f) => !group.fileHits[f.path])}
+              <div
+                class="dl-v2-group dl-v2-row-card"
+                class:dl-v2-group--dim={libQueryActive && !group.match}
+                role="listitem"
+                animate:libraryFlip
+              >
+                <div class="dl-v2-row-card__head">
+                  <button
+                    type="button"
+                    class="dl-v2-row-card__main"
+                    onclick={() => toggleGroup(group.id)}
+                    aria-expanded={isLibraryGroupExpanded(group.id)}
+                  >
+                    <span class="dl-v2-row-card__poster" aria-hidden="true">
+                      {#if poster}
+                        <img src={poster} alt="" loading="lazy" decoding="async" />
+                      {:else}
+                        {@html iconFilm(20)}
+                      {/if}
+                    </span>
+                    <span class="dl-v2-row-card__info">
+                      <span class="dl-v2-row-card__title">
+                        {#if libQueryActive && group.match && libTextNeedles.length}
+                          {#each highlightParts(group.name, libTextNeedles) as part, i (`r-${i}`)}
+                            {#if part.hit}<mark class="dl-v2-hit">{part.text}</mark>{:else}{part.text}{/if}
+                          {/each}
+                        {:else}
+                          {group.name}
+                        {/if}
+                      </span>
+                      <span class="dl-v2-row-card__meta">
+                        <span>{group.files.length} {episodeWord(group.files.length)}</span>
+                        <span>·</span>
+                        <span>{formatBytes(groupSize(group))}</span>
+                        {#if dubbers.length > 0 && dubbers[0].dubberName}
+                          <span>·</span>
+                          <span>{dubbers.map((d) => d.dubberName).filter(Boolean).slice(0, 2).join(', ')}</span>
+                        {/if}
+                      </span>
+                    </span>
+                  </button>
+                  <div class="dl-v2-group__actions">
+                    <button
+                      type="button"
+                      class="dl-v2-chip-btn dl-v2-chip-btn--primary"
+                      onclick={() => playFirstInGroup(group)}
+                    >
+                      {@html iconPlay(13)}
+                      <span>Смотреть</span>
+                    </button>
+                    {#if group.releaseId}
+                      <UiV2RoundButton
+                        label="Страница тайтла"
+                        size="sm"
+                        title="Страница тайтла"
+                        onclick={() => openRelease(group.releaseId)}
+                      >
+                        {@html iconFilm(14)}
+                      </UiV2RoundButton>
+                    {/if}
+                    {#if flatSrc && group.releaseId && flatSrc.sourceId && flatSrc.dubberId}
+                      <UiV2RoundButton
+                        label="Докачать остальные серии"
+                        size="sm"
+                        title="Докачать остальные серии"
+                        disabled={seasonBusy === flatSrc.id || deleteBusy === group.id}
+                        onclick={() => void downloadRestOfSeason({
+                          busyId: flatSrc.id,
+                          releaseId: group.releaseId!,
+                          sourceId: flatSrc.sourceId!,
+                          dubberId: flatSrc.dubberId!,
+                          releaseTitle: group.releaseTitle || group.name,
+                          dubberName: flatSrc.dubberName,
+                          sourceName: flatSrc.sourceName,
+                          files: flatSrc.files,
+                        })}
+                      >
+                        {@html iconDownload(14)}
+                      </UiV2RoundButton>
+                    {/if}
+                    <UiV2RoundButton
+                      label="Удалить тайтл"
+                      size="sm"
+                      title="Удалить тайтл"
+                      disabled={deleteBusy === group.id}
+                      onclick={() => void confirmDeleteGroup(group)}
+                    >
+                      {@html iconTrash2(14)}
+                    </UiV2RoundButton>
+                  </div>
+                </div>
+
+                {#if isLibraryGroupExpanded(group.id)}
+                  <div class="dl-v2-tree" class:dl-v2-tree--flat={flat}>
+                    {#if flat && flatSrc}
+                      <ul class="dl-v2-files">
+                        {#each flatSrc.files as file (file.path)}
+                          <li
+                            class="dl-v2-file"
+                            class:dl-v2-file--dim={hasPartialFileHits && !group.fileHits[file.path]}
+                            animate:libraryFlip
+                          >
+                            <button
+                              type="button"
+                              class="dl-v2-file__hit"
+                              title={fileEpisodeFlatLabel(file, flatSrc.dubberName, flatSrc.sourceName)}
+                              onclick={() => void playInApp({
+                                filePath: file.path,
+                                title: group.releaseTitle || group.name,
+                                releaseId: group.releaseId,
+                                sourceId: file.sourceId ?? flatSrc.sourceId,
+                                dubberId: file.dubberId ?? flatSrc.dubberId,
+                                episodePosition: file.episodePosition,
+                                sourceName: file.sourceName || flatSrc.sourceName,
+                                dubberName: file.dubberName || flatSrc.dubberName,
+                              })}
+                            >
+                              <span class="dl-v2-file__icon" aria-hidden="true">{@html iconPlay(13)}</span>
+                              <span class="dl-v2-file__main">
+                                <span class="dl-v2-file__name">{fileEpisodeFlatLabel(file, flatSrc.dubberName, flatSrc.sourceName)}</span>
+                                <span class="dl-v2-file__meta">{formatBytes(file.size)} · {formatDate(file.modifiedAt)}</span>
+                              </span>
+                            </button>
+                            <div class="dl-v2-file__actions">
+                              <UiV2RoundButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
+                                {@html iconFolder(14)}
+                              </UiV2RoundButton>
+                              <UiV2RoundButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                                {@html iconTrash2(14)}
+                              </UiV2RoundButton>
+                            </div>
+                          </li>
+                        {/each}
+                      </ul>
+                    {:else}
+                      {#each dubbers as dub (dub.id)}
+                        <section class="dl-v2-dub">
+                          <div class="dl-v2-dub__head">
+                            <button type="button" class="dl-v2-dub__toggle" onclick={() => toggleDub(dub.id)} aria-expanded={isLibraryDubExpanded(dub.id)}>
+                              <span class="dl-v2-group__chevron" class:dl-v2-group__chevron--open={isLibraryDubExpanded(dub.id)} aria-hidden="true">{@html iconChevronRight(14)}</span>
+                              <span class="dl-v2-dub__icon" aria-hidden="true">{@html iconMic(14)}</span>
+                              <span class="dl-v2-dub__name">{dub.dubberName}</span>
+                              <span class="dl-v2-dub__meta">{dub.fileCount} · {formatBytes(dub.size)}</span>
+                            </button>
+                          </div>
+                          {#if isLibraryDubExpanded(dub.id)}
+                            {#each dub.sources as src (src.id)}
+                              <div class="dl-v2-src">
+                                <div class="dl-v2-src__head">
+                                  <button type="button" class="dl-v2-src__toggle" onclick={() => toggleSource(src.id)} aria-expanded={isLibrarySourceExpanded(src.id)}>
+                                    <span class="dl-v2-group__chevron" class:dl-v2-group__chevron--open={isLibrarySourceExpanded(src.id)} aria-hidden="true">{@html iconChevronRight(14)}</span>
+                                    <span class="dl-v2-src__name">{src.sourceName}</span>
+                                    <span class="dl-v2-src__meta">{src.files.length} · {formatBytes(sourceBucketSize(src))}</span>
+                                  </button>
+                                </div>
+                                {#if isLibrarySourceExpanded(src.id)}
+                                  <ul class="dl-v2-files">
+                                    {#each src.files as file (file.path)}
+                                      <li class="dl-v2-file" animate:libraryFlip>
+                                        <button
+                                          type="button"
+                                          class="dl-v2-file__hit"
+                                          onclick={() => void playInApp({
+                                            filePath: file.path,
+                                            title: group.releaseTitle || group.name,
+                                            releaseId: group.releaseId,
+                                            sourceId: file.sourceId ?? src.sourceId,
+                                            dubberId: file.dubberId ?? src.dubberId,
+                                            episodePosition: file.episodePosition,
+                                            sourceName: file.sourceName || src.sourceName,
+                                            dubberName: file.dubberName || src.dubberName,
+                                          })}
+                                        >
+                                          <span class="dl-v2-file__icon" aria-hidden="true">{@html iconPlay(13)}</span>
+                                          <span class="dl-v2-file__main">
+                                            <span class="dl-v2-file__name">{fileEpisodeLabel(file)}</span>
+                                            <span class="dl-v2-file__meta">{formatBytes(file.size)} · {formatDate(file.modifiedAt)}</span>
+                                          </span>
+                                        </button>
+                                        <div class="dl-v2-file__actions">
+                                          <UiV2RoundButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
+                                            {@html iconFolder(14)}
+                                          </UiV2RoundButton>
+                                          <UiV2RoundButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                                            {@html iconTrash2(14)}
+                                          </UiV2RoundButton>
+                                        </div>
+                                      </li>
+                                    {/each}
+                                  </ul>
+                                {/if}
+                              </div>
+                            {/each}
+                          {/if}
+                        </section>
+                      {/each}
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/each}
           </div>
         {:else}
           <div class="dl-v2-list" role="list">
             {#each filteredLibraryGroups as group (group.id)}
+              {@const poster = groupPosterUrl(group)}
               {@const dubbers = nestLibraryGroup(group, group.fileHits)}
               {@const flat = isFlatLibraryNest(dubbers)}
               {@const flatSrc = flat ? dubbers[0].sources[0] : null}
@@ -1267,7 +1923,11 @@
                     <span class="dl-v2-group__chevron" class:dl-v2-group__chevron--open={isLibraryGroupExpanded(group.id)} aria-hidden="true">
                       {@html iconChevronRight(16)}
                     </span>
-                    <span class="dl-v2-group__folder" aria-hidden="true">{@html iconFolder(16)}</span>
+                    {#if poster}
+                      <img class="dl-v2-group__thumb" src={poster} alt="" loading="lazy" decoding="async" />
+                    {:else}
+                      <span class="dl-v2-group__folder" aria-hidden="true">{@html iconFolder(16)}</span>
+                    {/if}
                     <span class="dl-v2-group__name">
                       {#if libQueryActive && group.match && libTextNeedles.length}
                         {#each highlightParts(group.name, libTextNeedles) as part, i (`n-${i}`)}
@@ -1545,34 +2205,36 @@
           </div>
         {/if}
       {/if}
-    </UiV2Card>
+    </div>
   {:else if activeTab === 'active'}
     <div class="dl-steam">
-      <div class="dl-v2-toolbar">
-        {#if canPauseAll}
-          <UiV2Button label="Пауза всем" size="sm" variant="chrome" onclick={() => void downloads.pauseAllActive()}>
-            {#snippet icon()}{@html iconPause(14)}{/snippet}
+      {#if !desktopLayout}
+        <div class="dl-v2-toolbar">
+          {#if canPauseAll}
+            <UiV2Button label="Пауза всем" size="sm" variant="chrome" onclick={() => void downloads.pauseAllActive()}>
+              {#snippet icon()}{@html iconPause(14)}{/snippet}
+            </UiV2Button>
+          {/if}
+          {#if pausedCount > 0}
+            <UiV2Button
+              label="Продолжить всё"
+              size="sm"
+              variant="chrome"
+              disabled={$downloadResumeBlocked}
+              onclick={() => void downloads.resumeAllActive()}
+            >
+              {#snippet icon()}{@html iconPlay(14)}{/snippet}
+            </UiV2Button>
+          {/if}
+          {#if liveItems.length > 0}
+            <UiV2Button label="Остановить все" size="sm" variant="danger" onclick={() => void downloads.cancelAllActive()} />
+          {/if}
+          <span class="dl-steam__toolbar-spacer"></span>
+          <UiV2Button label="Обновить библиотеку" size="sm" variant="ghost" onclick={() => void downloads.loadLibrary()}>
+            {#snippet icon()}{@html iconRefreshCw(14)}{/snippet}
           </UiV2Button>
-        {/if}
-        {#if pausedCount > 0}
-          <UiV2Button
-            label="Продолжить всё"
-            size="sm"
-            variant="chrome"
-            disabled={$downloadResumeBlocked}
-            onclick={() => void downloads.resumeAllActive()}
-          >
-            {#snippet icon()}{@html iconPlay(14)}{/snippet}
-          </UiV2Button>
-        {/if}
-        {#if liveItems.length > 0}
-          <UiV2Button label="Остановить все" size="sm" variant="danger" onclick={() => void downloads.cancelAllActive()} />
-        {/if}
-        <span class="dl-steam__toolbar-spacer"></span>
-        <UiV2Button label="Обновить библиотеку" size="sm" variant="ghost" onclick={() => void downloads.loadLibrary()}>
-          {#snippet icon()}{@html iconRefreshCw(14)}{/snippet}
-        </UiV2Button>
-      </div>
+        </div>
+      {/if}
 
       {#if $downloadResumeBlocked}
         <p class="dl-v2-stream-hold" role="status">
@@ -1581,10 +2243,12 @@
       {/if}
 
       {#if liveItems.length === 0 && finishedItems.length === 0}
-        <div class="dl-v2-empty">
-          <div class="dl-v2-empty__icon" aria-hidden="true">{@html iconDownload(36)}</div>
-          <p class="dl-v2-empty__title">Нет активных загрузок</p>
-          <p class="dl-v2-empty__sub">Запустите скачивание из окна выбора серий</p>
+        <div class="search-state-stage" in:fade={{ duration: 160 }}>
+          <div class="search-state-card">
+            <span class="search-state-card__icon" aria-hidden="true">{@html iconDownload(22)}</span>
+            <p class="search-state-card__title">Нет активных загрузок</p>
+            <p class="search-state-card__text">Запустите скачивание из окна выбора серий</p>
+          </div>
         </div>
       {/if}
 
@@ -1592,7 +2256,10 @@
         {@const cur = currentItem}
         {@const pct = progressPercent(cur)}
         {@const poster = cur.releaseId != null ? posters[cur.releaseId] : ''}
-        <UiV2Card title="Сейчас" class="dl-v2-card">
+        <section class="dl-v2-sec">
+          <div class="dl-v2-sec__head">
+            <h2 class="dl-v2-sec__title">Сейчас</h2>
+          </div>
           <div
             class="dl-steam__current dl-steam__current--{cur.status}"
             class:dl-steam__current--drop={heroDropActive}
@@ -1647,11 +2314,15 @@
               </UiV2RoundButton>
             </div>
           </div>
-        </UiV2Card>
+        </section>
       {/if}
 
       {#if upNextItems.length > 0}
-        <UiV2Card title="Далее" pill={String(upNextItems.length)} class="dl-v2-card">
+        <section class="dl-v2-sec">
+          <div class="dl-v2-sec__head">
+            <h2 class="dl-v2-sec__title">Далее</h2>
+            <span class="dl-v2-sec__count">{upNextItems.length}</span>
+          </div>
           <div class="dl-steam__list" role="list">
             {#each upNextItems as entry (entry.id)}
               {@const pct = progressPercent(entry)}
@@ -1702,16 +2373,20 @@
             {/each}
           </div>
           <p class="dl-steam__hint">Перетащите серию в «Сейчас», чтобы скачивать её первой.</p>
-        </UiV2Card>
+        </section>
       {/if}
 
       {#if finishedItems.length > 0}
-        <UiV2Card title="Завершённые" pill={String(finishedItems.length)} class="dl-v2-card">
-          {#if errorCount > 0}
-            <div class="dl-v2-toolbar">
-              <UiV2Button label="Очистить ошибки" size="sm" variant="ghost" onclick={() => downloads.clearErrors()} />
-            </div>
-          {/if}
+        <section class="dl-v2-sec">
+          <div class="dl-v2-sec__head">
+            <h2 class="dl-v2-sec__title">Завершённые</h2>
+            <span class="dl-v2-sec__count">{finishedItems.length}</span>
+            {#if errorCount > 0}
+              <button type="button" class="dl-v2-sec__action" onclick={() => downloads.clearErrors()}>
+                Очистить ошибки
+              </button>
+            {/if}
+          </div>
           <div class="dl-steam__list" role="list">
             {#each finishedItems as entry (entry.id)}
               <div class="dl-steam__row dl-steam__row--{entry.status}" role="listitem">
@@ -1744,21 +2419,24 @@
               </div>
             {/each}
           </div>
-        </UiV2Card>
+        </section>
       {/if}
     </div>
   {:else}
     <div class="dl-v2-settings">
-      <UiV2Card title="Папки" spaced class="dl-v2-card">
-        {#if folderDisks.length === 0}
-          <div class="dl-v2-path">
-            <span class="dl-v2-path__icon" aria-hidden="true">{@html iconFolder(16)}</span>
-            <span class="dl-v2-path__text">{downloadDir}</span>
-          </div>
-        {/if}
-        <div class="dl-v2-disks">
+      <section class="dl-v2-sec">
+        <div class="dl-v2-sec__head">
+          <h2 class="dl-v2-sec__title">Папки</h2>
+        </div>
+        <div class="dl-v2-seg-stack">
+          {#if folderDisks.length === 0}
+            <div class="dl-v2-seg-item dl-v2-path">
+              <span class="dl-v2-path__icon" aria-hidden="true">{@html iconFolder(16)}</span>
+              <span class="dl-v2-path__text">{downloadDir}</span>
+            </div>
+          {/if}
           {#each folderDisks as g (g.root)}
-            <section class="dl-v2-disk">
+            <div class="dl-v2-seg-item dl-v2-disk">
               <div class="dl-v2-disk__head">
                 <span class="dl-v2-disk__name">Диск {g.root.replace(/[\\/]+$/, '') || g.root}</span>
                 {#if g.disk}
@@ -1781,127 +2459,99 @@
                   <span><i class="dl-v2-disk__dot"></i>Свободно {formatSize(d.free)}</span>
                 </div>
               {/if}
-              <div class="dl-v2-folders">
-                {#each g.folders as f (f.path)}
-                  <div class="dl-v2-folder" class:dl-v2-folder--primary={f.primary} class:dl-v2-folder--missing={!f.exists}>
-                    <span class="dl-v2-path__icon" aria-hidden="true">{@html iconFolder(16)}</span>
-                    <div class="dl-v2-folder__info">
-                      <span class="dl-v2-folder__path">{f.path}</span>
-                      {#if f.primary && moveProgress}
-                        {@const movePct = moveProgress.total > 0 ? Math.round((moveProgress.done / moveProgress.total) * 100) : 0}
-                        <span class="dl-v2-folder__meta" role="status">
-                          Перенос… {formatSize(moveProgress.done)} из {formatSize(moveProgress.total)} · {movePct}%
-                        </span>
-                        <div class="dl-steam__mini-track" aria-hidden="true"><div class="dl-steam__fill" style="width:{movePct}%"></div></div>
-                      {:else}
-                        <span class="dl-v2-folder__meta">
-                          {#if !f.exists}Папка недоступна — диск отключён или папку удалили
-                          {:else if f.primary}Сюда скачиваются новые серии · {formatSize(f.bytes)}
-                          {:else}Только для библиотеки · {formatSize(f.bytes)}{/if}
-                        </span>
-                      {/if}
-                    </div>
-                    {#if f.primary}
-                      <span class="dl-v2-folder__badge">Основная</span>
-                      {#if !primaryIsDefault}
-                        <UiV2Button label="По умолчанию" size="sm" variant="ghost" disabled={folderBusy} onclick={() => void choosePrimary($downloadFolders.defaultDirectory)} />
-                      {/if}
-                      <UiV2Button label="Переместить" size="sm" variant="chrome" disabled={folderBusy} onclick={() => void choosePrimary()} />
-                    {:else}
-                      <UiV2Button label="Сделать основной" size="sm" variant="ghost" disabled={folderBusy || !f.exists} onclick={() => void applyPrimary(f.path, 'keep')} />
-                    {/if}
-                    <UiV2RoundButton label="Открыть папку" size="sm" disabled={!f.exists} onclick={() => void window.electron?.openDownloadDirectory?.(f.path)}>
-                      {@html iconFolder(14)}
-                    </UiV2RoundButton>
-                    {#if !f.primary}
-                      <UiV2RoundButton label="Убрать из библиотеки" size="sm" disabled={folderBusy} onclick={() => void downloads.removeLibraryFolder(f.path)}>
-                        {@html iconX(14)}
-                      </UiV2RoundButton>
-                    {/if}
-                  </div>
-                {/each}
+            </div>
+            {#each g.folders as f (f.path)}
+              <div class="dl-v2-seg-item dl-v2-folder" class:dl-v2-folder--primary={f.primary} class:dl-v2-folder--missing={!f.exists}>
+                <span class="dl-v2-path__icon" aria-hidden="true">{@html iconFolder(16)}</span>
+                <div class="dl-v2-folder__info">
+                  <span class="dl-v2-folder__path">{f.path}</span>
+                  {#if f.primary && moveProgress}
+                    {@const movePct = moveProgress.total > 0 ? Math.round((moveProgress.done / moveProgress.total) * 100) : 0}
+                    <span class="dl-v2-folder__meta" role="status">
+                      Перенос… {formatSize(moveProgress.done)} из {formatSize(moveProgress.total)} · {movePct}%
+                    </span>
+                    <div class="dl-steam__mini-track" aria-hidden="true"><div class="dl-steam__fill" style="width:{movePct}%"></div></div>
+                  {:else}
+                    <span class="dl-v2-folder__meta">
+                      {#if !f.exists}Папка недоступна — диск отключён или папку удалили
+                      {:else if f.primary}Сюда скачиваются новые серии · {formatSize(f.bytes)}
+                      {:else}Только для библиотеки · {formatSize(f.bytes)}{/if}
+                    </span>
+                  {/if}
+                </div>
+                {#if f.primary}
+                  <span class="dl-v2-folder__badge">Основная</span>
+                  {#if !primaryIsDefault}
+                    <button type="button" class="dl-v2-chip-btn" disabled={folderBusy} onclick={() => void choosePrimary($downloadFolders.defaultDirectory)}>По умолчанию</button>
+                  {/if}
+                  <button type="button" class="dl-v2-chip-btn" disabled={folderBusy} onclick={() => void choosePrimary()}>Переместить</button>
+                {:else}
+                  <button type="button" class="dl-v2-chip-btn" disabled={folderBusy || !f.exists} onclick={() => void applyPrimary(f.path, 'keep')}>Сделать основной</button>
+                {/if}
+                <UiV2RoundButton label="Открыть папку" size="sm" disabled={!f.exists} onclick={() => void window.electron?.openDownloadDirectory?.(f.path)}>
+                  {@html iconFolder(14)}
+                </UiV2RoundButton>
+                {#if !f.primary}
+                  <UiV2RoundButton label="Убрать из библиотеки" size="sm" disabled={folderBusy} onclick={() => void downloads.removeLibraryFolder(f.path)}>
+                    {@html iconX(14)}
+                  </UiV2RoundButton>
+                {/if}
               </div>
-            </section>
+            {/each}
           {/each}
+          <button type="button" class="dl-v2-seg-item dl-v2-folder-add" disabled={folderBusy} onclick={() => void addLibraryFolder()}>
+            {@html iconPlus(15)}
+            <span>Добавить папку</span>
+          </button>
         </div>
-
-        <button type="button" class="dl-v2-folder-add" disabled={folderBusy} onclick={() => void addLibraryFolder()}>
-          {@html iconPlus(16)}
-          <span>Добавить папку</span>
-        </button>
         {#if folderMsg}
           <p class="dl-v2-folder-msg" role="alert">{folderMsg}</p>
         {/if}
         <p class="dl-v2-folders-note">
           Новые серии скачиваются в основную папку. Остальные только показываются в библиотеке — файлы в них не трогаются.
         </p>
-      </UiV2Card>
+      </section>
 
-      <UiV2Card title="Скачивание" spaced class="dl-v2-card">
-        <div class="dl-v2-pref">
-          <div class="dl-v2-pref__info">
-            <div class="dl-v2-pref__label">Папки по тайтлам</div>
-            <div class="dl-v2-pref__desc">
-              {#if $downloadSettings.organizeByTitle}
-                Вкл: у каждого тайтла своя папка — «Тайтл / Озвучка / Источник / Название 01.mp4»
-              {:else}
-                Выкл: все серии лежат прямо в папке загрузок, без подпапок — «Название 01.mp4»
-              {/if}
-            </div>
-          </div>
-          <label class="dl-v2-switch" aria-label="Папки по тайтлам">
-            <input
-              type="checkbox"
-              checked={$downloadSettings.organizeByTitle}
-              onchange={(e) => void downloads.saveSettings({
-                organizeByTitle: (e.currentTarget as HTMLInputElement).checked,
-              })}
-            />
-            <span class="dl-v2-switch__track" aria-hidden="true">
-              <span class="dl-v2-switch__thumb"></span>
-            </span>
-          </label>
+      <section class="dl-v2-sec">
+        <div class="dl-v2-sec__head">
+          <h2 class="dl-v2-sec__title">Скачивание</h2>
         </div>
+        <div class="dl-v2-seg-stack">
+          <UiV2SettingsToggle
+            class="dl-v2-seg-item dl-v2-pref"
+            label="Папки по тайтлам"
+            description={$downloadSettings.organizeByTitle
+              ? 'Вкл: у каждого тайтла своя папка — «Тайтл / Озвучка / Источник / Название 01.mp4»'
+              : 'Выкл: все серии лежат прямо в папке загрузок, без подпапок — «Название 01.mp4»'}
+            checked={$downloadSettings.organizeByTitle}
+            onChange={(checked) => void downloads.saveSettings({ organizeByTitle: checked })}
+          />
 
-        <div class="dl-v2-pref">
-          <div class="dl-v2-pref__info">
-            <div class="dl-v2-pref__label">Скачивать всё сразу</div>
-            <div class="dl-v2-pref__desc">
-              Выкл — по очереди (1 файл, быстрее). Вкл — все файлы параллельно
-            </div>
-          </div>
-          <label class="dl-v2-switch" aria-label="Скачивать всё сразу">
-            <input
-              type="checkbox"
-              checked={$downloadSettings.allAtOnce}
-              onchange={(e) => void downloads.saveSettings({
-                allAtOnce: (e.currentTarget as HTMLInputElement).checked,
-              })}
-            />
-            <span class="dl-v2-switch__track" aria-hidden="true">
-              <span class="dl-v2-switch__thumb"></span>
-            </span>
-          </label>
-        </div>
+          <UiV2SettingsToggle
+            class="dl-v2-seg-item dl-v2-pref"
+            label="Скачивать всё сразу"
+            description="Выкл — по очереди (1 файл, быстрее). Вкл — все файлы параллельно"
+            checked={$downloadSettings.allAtOnce}
+            onChange={(checked) => void downloads.saveSettings({ allAtOnce: checked })}
+          />
 
-        <div class="dl-v2-pref">
-          <div class="dl-v2-pref__info">
-            <div class="dl-v2-pref__label">Ограничить скорость</div>
-            <div class="dl-v2-pref__desc">
-              {#if $downloadSettings.speedLimitMBps > 0}
-                Все загрузки вместе — не быстрее {$downloadSettings.speedLimitMBps} МБ/с, чтобы не забивать интернет
-              {:else}
-                Без ограничений — качать на полной скорости
-              {/if}
+          <div class="dl-v2-seg-item dl-v2-pref">
+            <div class="dl-v2-pref__info">
+              <div class="dl-v2-pref__label">Ограничить скорость</div>
+              <div class="dl-v2-pref__desc">
+                {#if $downloadSettings.speedLimitMBps > 0}
+                  Все загрузки вместе — не быстрее {$downloadSettings.speedLimitMBps} МБ/с (0 — без ограничений)
+                {:else}
+                  Выкл (0) — качать на полной скорости
+                {/if}
+              </div>
             </div>
-          </div>
-          {#if $downloadSettings.speedLimitMBps > 0}
             <div class="dl-v2-speed">
               <div class="dl-v2-speed__field">
                 <input
                   type="text"
                   inputmode="decimal"
-                  aria-label="Лимит скорости, МБ/с"
+                  aria-label="Лимит скорости, МБ/с (0 — выкл)"
                   value={$downloadSettings.speedLimitMBps}
                   onchange={(e) => saveSpeedLimit((e.currentTarget as HTMLInputElement).value)}
                   onkeydown={(e) => {
@@ -1912,115 +2562,277 @@
                 />
                 <div class="dl-v2-speed__arrows">
                   <button type="button" tabindex="-1" aria-label="Больше" onclick={() => stepSpeedLimit(1)}>{@html iconChevronUp(12)}</button>
-                  <button type="button" tabindex="-1" aria-label="Меньше" disabled={$downloadSettings.speedLimitMBps <= 0.5} onclick={() => stepSpeedLimit(-1)}>{@html iconChevronDown(12)}</button>
+                  <button type="button" tabindex="-1" aria-label="Меньше" disabled={$downloadSettings.speedLimitMBps <= 0} onclick={() => stepSpeedLimit(-1)}>{@html iconChevronDown(12)}</button>
                 </div>
               </div>
               <span>МБ/с</span>
             </div>
-          {/if}
-          <label class="dl-v2-switch" aria-label="Ограничить скорость">
-            <input
-              type="checkbox"
-              checked={$downloadSettings.speedLimitMBps > 0}
-              onchange={(e) => void downloads.saveSettings({
-                speedLimitMBps: (e.currentTarget as HTMLInputElement).checked ? lastSpeedLimit : 0,
-              })}
-            />
-            <span class="dl-v2-switch__track" aria-hidden="true">
-              <span class="dl-v2-switch__thumb"></span>
-            </span>
-          </label>
-        </div>
-
-        <div class="dl-v2-pref">
-          <div class="dl-v2-pref__info">
-            <div class="dl-v2-pref__label">Убирать завершённые</div>
-            <div class="dl-v2-pref__desc">Готовые файлы исчезают из «Скачивается» через несколько секунд</div>
           </div>
-          <label class="dl-v2-switch" aria-label="Убирать завершённые">
-            <input
-              type="checkbox"
-              checked={$downloadSettings.autoClearFinished}
-              onchange={(e) => void downloads.saveSettings({
-                autoClearFinished: (e.currentTarget as HTMLInputElement).checked,
-              })}
-            />
-            <span class="dl-v2-switch__track" aria-hidden="true">
-              <span class="dl-v2-switch__thumb"></span>
-            </span>
-          </label>
+
+          <UiV2SettingsToggle
+            class="dl-v2-seg-item dl-v2-pref"
+            label="Убирать завершённые"
+            description="Готовые файлы исчезают из «Скачивается» через несколько секунд"
+            checked={$downloadSettings.autoClearFinished}
+            onChange={(checked) => void downloads.saveSettings({ autoClearFinished: checked })}
+          />
         </div>
-      </UiV2Card>
+      </section>
 
-      <UiV2Card
-        title="FFmpeg"
-        pill={ffmpegAvailable ? 'OK' : 'Нет'}
-        spaced
-        class="dl-v2-card"
-      >
-        {#if ffmpegAvailable}
-          <p class="dl-v2-ffmpeg-ok">
-            Установлен{#if ffmpegSource} · {ffmpegSource}{/if}
-          </p>
-          {#if ffmpegPath}
-            <p class="dl-v2-ffmpeg-path" title={ffmpegPath}>{ffmpegPath}</p>
-          {/if}
-        {:else}
-          <p class="dl-v2-ffmpeg-warn">
-            Без FFmpeg часть HLS-источников не соберётся в MP4.
-          </p>
-        {/if}
-
-        {#if ffmpegMsg}
-          <p class="dl-v2-ffmpeg-msg">{ffmpegMsg}</p>
-        {/if}
-        {#if ffmpegBusy}
-          <p class="dl-v2-ffmpeg-msg">
-            Скачивание…
-            {#if ffmpegPercent != null}
-              {ffmpegPercent}%
+      <section class="dl-v2-sec">
+        <div class="dl-v2-sec__head">
+          <h2 class="dl-v2-sec__title">FFmpeg</h2>
+          <span class="dl-v2-sec__pill" class:dl-v2-sec__pill--ok={ffmpegAvailable}>{ffmpegAvailable ? 'OK' : 'Нет'}</span>
+        </div>
+        <div class="dl-v2-seg-stack">
+          <div class="dl-v2-seg-item dl-v2-ffmpeg-box">
+            {#if ffmpegAvailable}
+              <p class="dl-v2-ffmpeg-ok">
+                Установлен{#if ffmpegSource} · {ffmpegSource}{/if}
+              </p>
+              {#if ffmpegPath}
+                <p class="dl-v2-ffmpeg-path" title={ffmpegPath}>{ffmpegPath}</p>
+              {/if}
+            {:else}
+              <p class="dl-v2-ffmpeg-warn">
+                Без FFmpeg часть HLS-источников не соберётся в MP4.
+              </p>
             {/if}
-          </p>
-          <div
-            class="dl-v2-ffmpeg-track"
-            class:dl-v2-ffmpeg-track--indeterminate={ffmpegPercent == null}
-            aria-hidden="true"
-          >
-            <div
-              class="dl-v2-ffmpeg-fill"
-              style={ffmpegPercent != null ? `width:${ffmpegPercent}%` : undefined}
-            ></div>
-          </div>
-        {/if}
 
-        <div class="dl-v2-row-actions">
-          {#if !ffmpegAvailable || ffmpegBusy}
-            <UiV2Button
-              label={ffmpegBusy ? 'Скачивание…' : 'Скачать FFmpeg'}
-              size="sm"
-              variant="primary"
-              disabled={ffmpegBusy}
-              onclick={() => void ffmpegInstall.install()}
-            />
-          {/if}
-          <UiV2Button
-            label="Сайт FFmpeg"
-            size="sm"
-            variant="ghost"
-            disabled={ffmpegBusy}
-            onclick={() => void window.electron?.openFfmpegPage?.()}
-          />
-          <UiV2Button
-            label="Проверить"
-            size="sm"
-            variant="ghost"
-            disabled={ffmpegBusy}
-            onclick={() => void ffmpegInstall.refreshStatus()}
-          />
+            {#if ffmpegMsg}
+              <p class="dl-v2-ffmpeg-msg">{ffmpegMsg}</p>
+            {/if}
+            {#if ffmpegBusy}
+              <p class="dl-v2-ffmpeg-msg">
+                Скачивание…
+                {#if ffmpegPercent != null}
+                  {ffmpegPercent}%
+                {/if}
+              </p>
+              <div
+                class="dl-v2-ffmpeg-track"
+                class:dl-v2-ffmpeg-track--indeterminate={ffmpegPercent == null}
+                aria-hidden="true"
+              >
+                <div
+                  class="dl-v2-ffmpeg-fill"
+                  style={ffmpegPercent != null ? `width:${ffmpegPercent}%` : undefined}
+                ></div>
+              </div>
+            {/if}
+
+            <div class="dl-v2-row-actions">
+              {#if !ffmpegAvailable || ffmpegBusy}
+                <button
+                  type="button"
+                  class="dl-v2-chip-btn dl-v2-chip-btn--primary"
+                  disabled={ffmpegBusy}
+                  onclick={() => void ffmpegInstall.install()}
+                >
+                  {ffmpegBusy ? 'Скачивание…' : 'Скачать FFmpeg'}
+                </button>
+              {/if}
+              <button
+                type="button"
+                class="dl-v2-chip-btn"
+                disabled={ffmpegBusy}
+                onclick={() => void window.electron?.openFfmpegPage?.()}
+              >
+                Сайт FFmpeg
+              </button>
+              <button
+                type="button"
+                class="dl-v2-chip-btn"
+                disabled={ffmpegBusy}
+                onclick={() => void ffmpegInstall.refreshStatus()}
+              >
+                Проверить
+              </button>
+            </div>
+          </div>
         </div>
-      </UiV2Card>
+      </section>
     </div>
   {/if}
+
+  {#if selectedCardGroup}
+    {@const g = selectedCardGroup}
+    {@const gPoster = groupPosterUrl(g)}
+    {@const gDubs = nestLibraryGroup(g, g.fileHits)}
+    {@const gFlat = isFlatLibraryNest(gDubs)}
+    {@const gFlatSrc = gFlat ? gDubs[0].sources[0] : null}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div
+      class="dl-v2-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={g.name}
+      tabindex="-1"
+      transition:fade={{ duration: 140 }}
+      onclick={(e) => { if (e.target === e.currentTarget) selectedCardGroupId = null; }}
+    >
+      <div class="dl-v2-modal">
+        <div class="dl-v2-modal__hero">
+          <span class="dl-v2-modal__poster">
+            {#if gPoster}
+              <img src={gPoster} alt={g.name} />
+            {:else}
+              {@html iconFilm(26)}
+            {/if}
+          </span>
+          <div class="dl-v2-modal__meta">
+            <h2 class="dl-v2-modal__title">{g.name}</h2>
+            <p class="dl-v2-modal__sub">
+              {g.files.length} {episodeWord(g.files.length)} · {formatBytes(groupSize(g))}
+            </p>
+            <div class="dl-v2-modal__actions">
+              <button
+                type="button"
+                class="dl-v2-chip-btn dl-v2-chip-btn--primary"
+                onclick={() => { playFirstInGroup(g); }}
+              >
+                {@html iconPlay(13)}
+                <span>Смотреть</span>
+              </button>
+              {#if g.releaseId}
+                <button
+                  type="button"
+                  class="dl-v2-chip-btn"
+                  onclick={() => { selectedCardGroupId = null; openRelease(g.releaseId); }}
+                >
+                  Страница тайтла
+                </button>
+              {/if}
+              {#if gFlatSrc && g.releaseId && gFlatSrc.sourceId && gFlatSrc.dubberId}
+                <button
+                  type="button"
+                  class="dl-v2-chip-btn"
+                  disabled={seasonBusy === gFlatSrc.id || deleteBusy === g.id}
+                  onclick={() => void downloadRestOfSeason({
+                    busyId: gFlatSrc.id,
+                    releaseId: g.releaseId!,
+                    sourceId: gFlatSrc.sourceId!,
+                    dubberId: gFlatSrc.dubberId!,
+                    releaseTitle: g.releaseTitle || g.name,
+                    dubberName: gFlatSrc.dubberName,
+                    sourceName: gFlatSrc.sourceName,
+                    files: gFlatSrc.files,
+                  })}
+                >
+                  Докачать серии
+                </button>
+              {/if}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="dl-v2-modal__close"
+            aria-label="Закрыть"
+            onclick={() => { selectedCardGroupId = null; }}
+          >
+            {@html iconX(16)}
+          </button>
+        </div>
+
+        <div class="dl-v2-modal__list">
+          {#if gFlat && gFlatSrc}
+            <ul class="dl-v2-files">
+              {#each gFlatSrc.files as file (file.path)}
+                <li class="dl-v2-file">
+                  <button
+                    type="button"
+                    class="dl-v2-file__hit"
+                    onclick={() => void playInApp({
+                      filePath: file.path,
+                      title: g.releaseTitle || g.name,
+                      releaseId: g.releaseId,
+                      sourceId: file.sourceId ?? gFlatSrc.sourceId,
+                      dubberId: file.dubberId ?? gFlatSrc.dubberId,
+                      episodePosition: file.episodePosition,
+                      sourceName: file.sourceName || gFlatSrc.sourceName,
+                      dubberName: file.dubberName || gFlatSrc.dubberName,
+                    })}
+                  >
+                    <span class="dl-v2-file__icon" aria-hidden="true">{@html iconPlay(13)}</span>
+                    <span class="dl-v2-file__main">
+                      <span class="dl-v2-file__name">{fileEpisodeFlatLabel(file, gFlatSrc.dubberName, gFlatSrc.sourceName)}</span>
+                      <span class="dl-v2-file__meta">{formatBytes(file.size)} · {formatDate(file.modifiedAt)}</span>
+                    </span>
+                  </button>
+                  <div class="dl-v2-file__actions">
+                    <UiV2RoundButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
+                      {@html iconFolder(14)}
+                    </UiV2RoundButton>
+                    <UiV2RoundButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                      {@html iconTrash2(14)}
+                    </UiV2RoundButton>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            {#each gDubs as dub (dub.id)}
+              <div class="dl-v2-modal__group">
+                <div class="dl-v2-modal__group-head">
+                  {@html iconMic(13)}
+                  <span>{dub.dubberName}</span>
+                  <span class="dl-v2-modal__group-meta">{dub.fileCount} · {formatBytes(dub.size)}</span>
+                </div>
+                {#each dub.sources as src (src.id)}
+                  <div class="dl-v2-modal__src-head">{src.sourceName}</div>
+                  <ul class="dl-v2-files">
+                    {#each src.files as file (file.path)}
+                      <li class="dl-v2-file">
+                        <button
+                          type="button"
+                          class="dl-v2-file__hit"
+                          onclick={() => void playInApp({
+                            filePath: file.path,
+                            title: g.releaseTitle || g.name,
+                            releaseId: g.releaseId,
+                            sourceId: file.sourceId ?? src.sourceId,
+                            dubberId: file.dubberId ?? src.dubberId,
+                            episodePosition: file.episodePosition,
+                            sourceName: file.sourceName || src.sourceName,
+                            dubberName: file.dubberName || src.dubberName,
+                          })}
+                        >
+                          <span class="dl-v2-file__icon" aria-hidden="true">{@html iconPlay(13)}</span>
+                          <span class="dl-v2-file__main">
+                            <span class="dl-v2-file__name">{fileEpisodeLabel(file)}</span>
+                            <span class="dl-v2-file__meta">{formatBytes(file.size)} · {formatDate(file.modifiedAt)}</span>
+                          </span>
+                        </button>
+                        <div class="dl-v2-file__actions">
+                          <UiV2RoundButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
+                            {@html iconFolder(14)}
+                          </UiV2RoundButton>
+                          <UiV2RoundButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                            {@html iconTrash2(14)}
+                          </UiV2RoundButton>
+                        </div>
+                      </li>
+                    {/each}
+                  </ul>
+                {/each}
+              </div>
+            {/each}
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <UiV2PopupMenu
+    open={dockMenuKind != null}
+    x={dockMenuX}
+    y={dockMenuY}
+    align="right"
+    anchorEl={dockMenuAnchor}
+    items={dockMenuItems}
+    onSelect={handleDockMenuSelect}
+    onClose={() => { dockMenuKind = null; }}
+  />
   {#if pendingPrimary}
     {@const pp = pendingPrimary}
     <UiV2ChoiceSheet

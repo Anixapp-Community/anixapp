@@ -96,7 +96,7 @@ function isConnectionResetError(err) {
  * сегмента до записи на диск. Без него 512 параллельных сегментов × несколько файлов
  * в режиме «всё сразу» съедают гигабайты и подвешивают приложение.
  */
-const SEGMENT_MEMORY_LIMIT = 384 * 1024 * 1024;
+const SEGMENT_MEMORY_LIMIT = 96 * 1024 * 1024;
 const SEGMENT_SIZE_ESTIMATE = 2 * 1024 * 1024;
 
 class SegmentMemoryGate {
@@ -167,6 +167,26 @@ class SegmentMemoryGate {
 }
 
 const segmentMemory = new SegmentMemoryGate();
+
+async function fetchToFileWithRetry(fetchToFile, url, destPath, headers, policy, signal) {
+  let lastErr;
+  for (let attempt = 0; attempt <= policy.maxRetries; attempt++) {
+    if (signal?.aborted) throw new Error('cancelled');
+    try {
+      return await fetchToFile(url, destPath, headers, signal);
+    } catch (err) {
+      try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
+      lastErr = err;
+      const raw = extractRawMessage(err);
+      if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled');
+      if (!isRetryableFetchError(err) || attempt === policy.maxRetries) throw err;
+      const base = isConnectionResetError(err) ? policy.retryBaseMs * 1.75 : policy.retryBaseMs;
+      const delay = base * Math.pow(1.5, attempt) + Math.random() * 300;
+      await sleep(delay, signal);
+    }
+  }
+  throw lastErr;
+}
 
 async function fetchBufferWithRetry(fetchBuffer, url, headers, policy, signal) {
   let lastErr;
@@ -298,6 +318,7 @@ async function downloadSegmentsToFilesThenConcat(
   onProgress,
   signal,
   policyOpts = {},
+  fetchToFile = null,
 ) {
   const total = segments.length;
   const policy = hlsFetchPolicy(segments, policyOpts);
@@ -353,15 +374,26 @@ async function downloadSegmentsToFilesThenConcat(
           if (i < 0) return;
           let mem = null;
           try {
-            mem = await segmentMemory.reserve(jobSignal);
-            const buf = await fetchBufferWithRetry(fetchBuffer, segments[i], headers, policy, jobSignal);
-            mem.resize(buf?.length || 0);
-            if (jobSignal.aborted) return;
             const tmp = `${partPaths[i]}.tmp`;
-            await fs.promises.writeFile(tmp, buf);
-            await fs.promises.rename(tmp, partPaths[i]);
-            done[i] = true;
-            tracker.addSegment(buf);
+            if (typeof fetchToFile === 'function') {
+              const info = await fetchToFileWithRetry(fetchToFile, segments[i], tmp, headers, policy, jobSignal);
+              if (jobSignal.aborted) {
+                try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {}
+                return;
+              }
+              await fs.promises.rename(tmp, partPaths[i]);
+              done[i] = true;
+              tracker.addSegment({ length: info?.bytes || 0 });
+            } else {
+              mem = await segmentMemory.reserve(jobSignal);
+              const buf = await fetchBufferWithRetry(fetchBuffer, segments[i], headers, policy, jobSignal);
+              mem.resize(buf?.length || 0);
+              if (jobSignal.aborted) return;
+              await fs.promises.writeFile(tmp, buf);
+              await fs.promises.rename(tmp, partPaths[i]);
+              done[i] = true;
+              tracker.addSegment({ length: buf?.length || 0 });
+            }
           } catch (err) {
             if (extractRawMessage(err) === 'cancelled' || jobSignal.aborted) return;
             failJob(new Error(formatDownloadError(err, {
@@ -447,6 +479,7 @@ async function fastDownloadHls(opts) {
     outputPath,
     headers = {},
     fetchBuffer,
+    fetchToFile = null,
     ffmpegPath = null,
     onProgress = null,
     signal = null,
@@ -475,6 +508,7 @@ async function fastDownloadHls(opts) {
     onProgress,
     signal,
     policyOpts,
+    fetchToFile,
   );
   return { mode: ffmpegPath ? 'parallel-concat' : 'parallel-ts' };
 }

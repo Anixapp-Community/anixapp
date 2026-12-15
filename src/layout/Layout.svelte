@@ -692,6 +692,45 @@
       || Number(await ensureProfileId() ?? 0);
     if (selfId) toggleProfilePanel(selfId);
   }
+
+  // Адаптивное сворачивание кнопок левого сайдбара при нехватке высоты окна
+  const SIDEBAR_BOTTOM_OVERFLOW_ORDER = ['discord', 'telegram', 'support', 'schedule', 'notifications'] as const;
+  let sidebarEl = $state<HTMLElement | null>(null);
+  let sidebarHeight = $state(0);
+  let sidebarPinnedCount = $state(5);
+
+  $effect(() => {
+    const el = sidebarEl;
+    if (!el) return;
+    const sync = () => {
+      sidebarHeight = el.clientHeight;
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  const sidebarBudget = $derived.by(() => {
+    if (sidebarHeight <= 0) {
+      return { hiddenBottom: new Set<string>(), maxTopPinned: null as number | null };
+    }
+    const SLOT_H = 44;
+    const BASE_H = 228;
+    const totalSlots = Math.max(0, Math.floor((sidebarHeight - BASE_H) / SLOT_H));
+    const totalDesired = sidebarPinnedCount + SIDEBAR_BOTTOM_OVERFLOW_ORDER.length;
+    let overflow = Math.max(0, totalDesired - totalSlots);
+    const hiddenBottom = new Set<string>();
+    // 1. Сначала прячем нижние кнопки (Discord → Telegram → Поддержка → Расписание → Уведомления) в меню профиля
+    for (const id of SIDEBAR_BOTTOM_OVERFLOW_ORDER) {
+      if (overflow <= 0) break;
+      hiddenBottom.add(id);
+      overflow -= 1;
+    }
+    // 2. Если места всё ещё не хватает — прячем закреплённые вкладки сверху в меню «⋯»
+    const maxTopPinned = overflow > 0 ? Math.max(0, sidebarPinnedCount - overflow) : null;
+    return { hiddenBottom, maxTopPinned };
+  });
 </script>
 
 <div
@@ -735,7 +774,7 @@
 
   <div class="layout__body">
     <div class="sidebar-column">
-      <aside class="sidebar" aria-label="Навигация">
+      <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
         <div class="sidebar__brand">
           <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
             <a
@@ -756,6 +795,8 @@
 
         <SidebarNavRail
           {currentPath}
+          maxVisiblePinned={sidebarBudget.maxTopPinned}
+          onPinnedCountChange={(n) => { sidebarPinnedCount = n; }}
           onNavigate={closeSchedule}
         />
 
@@ -766,6 +807,7 @@
           scheduleOpen={scheduleActive}
           notificationsOpen={notificationsActive}
           settingsOpen={settingsActive}
+          hiddenBottomIds={sidebarBudget.hiddenBottom}
           onSchedule={() => {
             if (notificationsActive) closeNotifications(true);
             toggleSchedule();

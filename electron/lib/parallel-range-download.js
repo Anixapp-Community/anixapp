@@ -40,12 +40,41 @@ function requestOnce(url, {
   timeoutMs = REQUEST_IDLE_TIMEOUT_MS,
 }) {
   return new Promise((resolve, reject) => {
-    let parsed;
-    try { parsed = new URL(url); } catch (e) { reject(e); return; }
+    try { new URL(url); } catch (e) { reject(e); return; }
+    let settled = false;
+    let currentReq = null;
+
+    const cleanupAbort = () => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    };
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      reject(err);
+    };
+    const onAbort = signal ? () => {
+      try { currentReq?.destroy(); } catch (_) {}
+      finishReject(new Error('cancelled'));
+    } : null;
+
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     const doRequest = (targetUrl, redirectsLeft) => {
+      if (settled) return;
       let p;
-      try { p = new URL(targetUrl); } catch (e) { reject(e); return; }
+      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
       const lib = p.protocol === 'https:' ? https : http;
       const agent = pickAgent(targetUrl, insecure, agents);
       const req = lib.request({
@@ -56,10 +85,11 @@ function requestOnce(url, {
         headers: { ...headers },
         agent,
       }, (res) => {
+        if (settled) { res.resume(); return; }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) {
-            reject(new Error(`Too many redirects @ ${targetUrl}`));
+            finishReject(new Error(`Too many redirects @ ${targetUrl}`));
             return;
           }
           const next = res.headers.location.startsWith('http')
@@ -68,21 +98,14 @@ function requestOnce(url, {
           doRequest(next, redirectsLeft - 1);
           return;
         }
-        resolve({ res, url: targetUrl });
+        finishResolve({ res, url: targetUrl });
       });
-      req.on('error', reject);
+      currentReq = req;
+      req.on('error', finishReject);
       // Без таймаута зависшее соединение с CDN (бывает у pN.solodcdn.com) держит загрузку вечно
       req.setTimeout(timeoutMs, () => {
         req.destroy(new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${targetUrl}`));
       });
-      if (signal) {
-        const onAbort = () => {
-          req.destroy();
-          reject(new Error('cancelled'));
-        };
-        if (signal.aborted) { onAbort(); return; }
-        signal.addEventListener('abort', onAbort, { once: true });
-      }
       req.end();
     };
     doRequest(url, 8);
@@ -197,11 +220,27 @@ async function downloadRangeToFile(url, range, partPath, headers, signal, insecu
   const expected = range.end - range.start + 1;
   const ws = fs.createWriteStream(partPath);
   let got = 0;
+  const onBodyAbort = signal ? () => {
+    try { res.destroy(); } catch (_) {}
+  } : null;
+  if (signal && onBodyAbort) {
+    if (signal.aborted) {
+      try { res.destroy(); } catch (_) {}
+      try { ws.destroy(); } catch (_) {}
+      throw new Error('cancelled');
+    }
+    signal.addEventListener('abort', onBodyAbort, { once: true });
+  }
   try {
     for await (const chunk of res) {
       if (signal?.aborted) throw new Error('cancelled');
       got += chunk.length;
-      ws.write(chunk);
+      if (!ws.write(chunk)) {
+        await new Promise((resolve, reject) => {
+          ws.once('drain', resolve);
+          ws.once('error', reject);
+        });
+      }
       if (onBytes) onBytes(chunk.length);
       await throttle.take(chunk.length, signal);
     }
@@ -212,6 +251,8 @@ async function downloadRangeToFile(url, range, partPath, headers, signal, insecu
   } catch (err) {
     try { ws.destroy(); } catch (_) {}
     throw err;
+  } finally {
+    if (signal && onBodyAbort) signal.removeEventListener('abort', onBodyAbort);
   }
 
   if (got < expected * 0.98) {

@@ -1653,3 +1653,676 @@
     box-shadow: none;
   }
 }
+
+// ——— UI v2: модульный сегментированный дизайн без рамок (в стиле Настроек) ———
+
+.view-downloads--desktop {
+  padding-top: 0.35rem;
+  padding-bottom: 2.5rem;
+}
+
+.dl-v2-library,
+.dl-steam,
+.dl-v2-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.dl-v2-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.dl-v2-sec__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+}
+
+.dl-v2-sec__title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--uiv2-fg-strong);
+}
+
+.dl-v2-sec__count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--uiv2-fg-muted);
+}
+
+.dl-v2-sec__pill {
+  padding: 0.16rem 0.5rem;
+  border-radius: 7px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--uikit-v2-danger, #{$color-error}) 18%, transparent);
+  color: var(--uikit-v2-danger, #{$color-error});
+
+  &--ok {
+    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 76%, var(--uikit-v2-text, #fff));
+  }
+}
+
+.dl-v2-sec__action {
+  margin-left: auto;
+  height: 1.75rem;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-soft);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--uikit-v2-text) 13%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+}
+
+.dl-v2-lib-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 14px;
+  background: var(--uiv2-surface-subtle);
+}
+
+.dl-v2-lib-hint-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+  color: var(--uiv2-fg-soft);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+}
+
+// Сегментированные стеки (Библиотека, Очередь, Настройки)
+.view-downloads .dl-v2-list,
+.view-downloads .dl-steam__list,
+.view-downloads .dl-v2-seg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.view-downloads .dl-v2-group,
+.view-downloads .dl-steam__row,
+.view-downloads .dl-v2-seg-item {
+  border: 0;
+  border-radius: 6px;
+  background: var(--uiv2-surface-subtle);
+  transition: background-color 0.15s ease;
+
+  &:first-child {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+  }
+
+  &:last-child {
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+  }
+}
+
+.view-downloads .dl-v2-group__head {
+  padding: 0.55rem 0.75rem;
+}
+
+.view-downloads .dl-v2-tree {
+  border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+  padding: 0.35rem 0.5rem 0.55rem;
+}
+
+.view-downloads .dl-steam__current {
+  border: 0;
+  border-radius: 20px;
+  padding: 0.9rem 1rem;
+  background: var(--uiv2-surface-subtle);
+}
+
+.view-downloads .dl-steam__row {
+  padding: 0.6rem 0.8rem;
+}
+
+.view-downloads .dl-v2-disk {
+  padding: 0.9rem 1.05rem;
+}
+
+.view-downloads .dl-v2-folder {
+  padding: 0.75rem 1.05rem;
+  margin: 0;
+}
+
+.view-downloads .dl-v2-folder__badge {
+  border-radius: 8px;
+  padding: 0.24rem 0.55rem;
+}
+
+.view-downloads .dl-v2-folder-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border: 0;
+  color: var(--uiv2-fg-soft);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--uiv2-hover-bg);
+    color: var(--uiv2-fg-strong);
+  }
+}
+
+.view-downloads .dl-v2-pref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.05rem;
+  border: 0;
+  margin: 0;
+}
+
+.view-downloads .dl-v2-ffmpeg-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.95rem 1.05rem;
+}
+
+.view-downloads .dl-v2-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+// Мини-постер в проводнике «Папками»
+.dl-v2-group__thumb {
+  width: 1.55rem;
+  height: 2.15rem;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+}
+
+// ── Режим «Коллекциями» (сетка локальных постеров) ──
+.dl-v2-cards-grid {
+  --grid-card-min: 172px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-card-min), 1fr));
+  gap: 3px;
+
+  &[data-seg-centered] {
+    grid-template-columns: repeat(var(--seg-center-cols), var(--seg-center-track));
+    justify-content: center;
+  }
+}
+
+.dl-v2-card-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--uiv2-surface-subtle);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+
+  &[data-seg-tl] { border-top-left-radius: 20px; }
+  &[data-seg-tr] { border-top-right-radius: 20px; }
+  &[data-seg-br] { border-bottom-right-radius: 20px; }
+  &[data-seg-bl] { border-bottom-left-radius: 20px; }
+
+  &:hover {
+    background: var(--uiv2-hover-bg);
+
+    .dl-v2-card-tile__media img {
+      transform: scale(1.03);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 60%, transparent);
+    outline-offset: -2px;
+  }
+}
+
+.dl-v2-card-tile__media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.dl-v2-card-tile__fallback {
+  color: var(--uiv2-fg-muted);
+  opacity: 0.45;
+}
+
+.dl-v2-card-tile__badges {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  pointer-events: none;
+}
+
+.dl-v2-card-tile__badge {
+  padding: 0.2rem 0.44rem;
+  border-radius: 7px;
+  background: rgba(12, 14, 18, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+
+  &--muted {
+    color: rgba(255, 255, 255, 0.78);
+  }
+}
+
+.dl-v2-card-tile__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0 0.15rem;
+}
+
+.dl-v2-card-tile__title {
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.28;
+  color: var(--uiv2-fg-strong);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dl-v2-card-tile__sub {
+  font-size: 0.73rem;
+  color: var(--uiv2-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// ── Режим «Строчками» (горизонтальные карточки) ──
+.dl-v2-row-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.65rem 0.85rem;
+}
+
+.dl-v2-row-card__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dl-v2-row-card__poster {
+  width: 3.1rem;
+  height: 4.35rem;
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-muted);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.dl-v2-row-card__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.dl-v2-row-card__title {
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.28;
+  color: var(--uiv2-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-v2-row-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--uiv2-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+// ── Модальное окно серий для режима «Коллекциями» ──
+.dl-v2-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dl-v2-modal {
+  width: min(36rem, 100%);
+  max-height: min(82vh, 44rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  border: 0;
+  background: color-mix(in srgb, var(--uiv2-panel-bg, #181a20) 94%, transparent);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.dl-v2-modal__hero {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.95rem;
+  padding: 1.1rem 1.15rem 0.95rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+}
+
+.dl-v2-modal__poster {
+  width: 4.6rem;
+  height: 6.5rem;
+  border-radius: 11px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-muted);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.dl-v2-modal__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-right: 2rem;
+}
+
+.dl-v2-modal__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--uiv2-fg-strong);
+}
+
+.dl-v2-modal__sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--uiv2-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-v2-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.dl-v2-modal__close {
+  position: absolute;
+  top: 0.95rem;
+  right: 0.95rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+}
+
+.dl-v2-modal__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.65rem 0.85rem 0.9rem;
+}
+
+.dl-v2-modal__group + .dl-v2-modal__group {
+  margin-top: 0.75rem;
+}
+
+.dl-v2-modal__group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--uiv2-fg-strong);
+}
+
+.dl-v2-modal__group-meta {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--uiv2-fg-muted);
+}
+
+.dl-v2-modal__src-head {
+  padding: 0.15rem 0.45rem 0.25rem;
+  font-size: 0.74rem;
+  color: var(--uiv2-fg-muted);
+}
+
+.dl-v2-chip-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-soft);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &--primary {
+    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 20%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 76%, var(--uikit-v2-text, #fff));
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 28%, transparent);
+      color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 60%, #fff);
+    }
+  }
+}
+
+.view-downloads .dl-v2-speed__field {
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+}
+
+.view-downloads .uiv2-round-btn {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  color: var(--uiv2-fg-soft);
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    color: var(--uiv2-fg-strong);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+}
+
+.view-downloads .dl-v2-folders-note {
+  padding: 0 0.35rem;
+}
+
+.view-downloads .dl-steam__hint {
+  margin: 0.2rem 0 0;
+  padding: 0 0.35rem;
+}
+
+// Матовое тёмное стекло поверх кастомного фона (как в Настройках и на Главной)
+.layout--custom-bg-active .view-downloads {
+  .dl-v2-group,
+  .dl-v2-card-tile,
+  .dl-steam__current,
+  .dl-steam__row,
+  .dl-v2-seg-item,
+  .dl-v2-lib-hint-bar {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .dl-v2-group:hover,
+  .dl-v2-card-tile:hover,
+  .dl-steam__row:hover,
+  .dl-v2-folder-add:hover:not(:disabled),
+  .dl-v2-pref:hover {
+    background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
+  }
+}

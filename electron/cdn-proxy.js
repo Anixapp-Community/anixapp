@@ -8,7 +8,11 @@ const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 
 const ANIXART_CDN_HOSTS = ['anixmirai.com', 'anixart.tv', 'anixsekai.com'];
 
-const CACHE_MAX = 256;
+const CACHE_MAX = 192;
+const CACHE_MAX_BYTES = 48 * 1024 * 1024;
+const CACHE_MAX_ENTRY_BYTES = 4 * 1024 * 1024;
+const THUMB_CACHE_MAX = 256;
+const THUMB_CACHE_MAX_BYTES = 24 * 1024 * 1024;
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** Сколько раз пробовать зеркало / origin / relay при полном провале. */
 const CDN_FETCH_ATTEMPTS = 3;
@@ -21,8 +25,10 @@ const CDN_MIRROR_TIMEOUT_MS = 8_000;
 const CDN_ORIGIN_TIMEOUT_MS = 5_000;
 /** @type {Map<string, { buffer: Buffer, mimeType: string, ts: number }>} */
 const cache = new Map();
+let cacheBytes = 0;
 /** @type {Map<string, { buffer: Buffer, mimeType: string, ts: number }>} */
 const thumbnailCache = new Map();
+let thumbnailCacheBytes = 0;
 
 /** Ограничение параллельных загрузок CDN: сотни обложек разом рвут сокеты и дают 502. */
 const CDN_MAX_CONCURRENCY = Math.max(1, Number(process.env.ANIX_CDN_CONCURRENCY) || 8);
@@ -170,11 +176,39 @@ function guessMime(url) {
 }
 
 function trimCache() {
-  while (cache.size > CACHE_MAX) {
+  const now = Date.now();
+  for (const [k, v] of cache) {
+    if (now - v.ts >= CACHE_TTL_MS) {
+      cacheBytes -= v.buffer?.length || 0;
+      cache.delete(k);
+    }
+  }
+  while (cache.size > CACHE_MAX || cacheBytes > CACHE_MAX_BYTES) {
     const first = cache.keys().next().value;
     if (first == null) break;
+    const removed = cache.get(first);
+    cacheBytes -= removed?.buffer?.length || 0;
     cache.delete(first);
   }
+  if (cacheBytes < 0) cacheBytes = 0;
+}
+
+function trimThumbnailCache() {
+  const now = Date.now();
+  for (const [k, v] of thumbnailCache) {
+    if (now - v.ts >= CACHE_TTL_MS) {
+      thumbnailCacheBytes -= v.buffer?.length || 0;
+      thumbnailCache.delete(k);
+    }
+  }
+  while (thumbnailCache.size > THUMB_CACHE_MAX || thumbnailCacheBytes > THUMB_CACHE_MAX_BYTES) {
+    const first = thumbnailCache.keys().next().value;
+    if (first == null) break;
+    const removed = thumbnailCache.get(first);
+    thumbnailCacheBytes -= removed?.buffer?.length || 0;
+    thumbnailCache.delete(first);
+  }
+  if (thumbnailCacheBytes < 0) thumbnailCacheBytes = 0;
 }
 
 function createThumbnail(buffer, width, height) {
@@ -210,18 +244,26 @@ function getThumbnail(url, sourceBuffer, width, height) {
     mimeType: 'image/jpeg',
     ts: Date.now(),
   };
+  const prev = thumbnailCache.get(key);
+  if (prev) thumbnailCacheBytes -= prev.buffer?.length || 0;
   thumbnailCache.set(key, entry);
-  while (thumbnailCache.size > CACHE_MAX) {
-    const first = thumbnailCache.keys().next().value;
-    if (first == null) break;
-    thumbnailCache.delete(first);
-  }
+  thumbnailCacheBytes += entry.buffer?.length || 0;
+  trimThumbnailCache();
   return entry;
 }
 
 function cacheEntry(url, buffer, mimeType) {
   const entry = { buffer, mimeType, ts: Date.now() };
+  const size = buffer?.length || 0;
+  const lowerMime = String(mimeType || '').toLowerCase();
+  // Не держим в RAM видео-баннеры (.mp4/.webm) и файлы больше 4 МБ
+  if (lowerMime.startsWith('video/') || /\.(mp4|webm|m4v)(\?|$)/i.test(url) || size > CACHE_MAX_ENTRY_BYTES) {
+    return entry;
+  }
+  const prev = cache.get(url);
+  if (prev) cacheBytes -= prev.buffer?.length || 0;
   cache.set(url, entry);
+  cacheBytes += size;
   trimCache();
   return entry;
 }

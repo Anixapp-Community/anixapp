@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
+  import { fade } from 'svelte/transition';
   import CollectionCard from '../components/CollectionCard.svelte';
   import type { CollectionCardData } from '../components/CollectionCard.svelte';
+  import CollectionsSpotlight from '../components/collections/CollectionsSpotlight.svelte';
   import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
   import DiscoverHero from '../components/DiscoverHero.svelte';
@@ -17,8 +19,10 @@
     iconLayoutGrid,
     iconPlus,
     iconSearch,
+    iconSparkles,
     iconX,
   } from '../components/icons';
+  import { shellIconSearch } from '../components/shell-icons';
   import { navigate } from '../stores/navigation';
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { ensureProfileId } from '../utils/profile';
@@ -28,6 +32,11 @@
   import { closeLocalSearch, localSearchLabel, localSearchQuery } from '../stores/mobile-local-search';
   import { isMobileMode } from '../platform/mobile';
   import { headlineFromLoadError } from '../utils/content-load-error';
+  import {
+    titlebarPageDock,
+    type TitleBarPageDockAction,
+    type TitleBarPageDockTab,
+  } from '../stores/titlebar-page-dock';
   import {
     COLLECTION_HUB_SORT_OPTIONS,
     collectionHubSortLabel,
@@ -46,6 +55,8 @@
     registerActiveScrollKey,
   } from '../stores/view-state';
 
+  type HubTab = 'overview' | 'recommended' | 'mine';
+
   interface CollectionsViewState {
     items: CollectionCardData[];
     page: number;
@@ -55,6 +66,8 @@
     errorMsg: string;
     selectedSort: number;
     totalCount: number | null;
+    hubTab?: HubTab;
+    spotlightIndex?: number;
   }
 
   interface Props {
@@ -66,6 +79,8 @@
   }
 
   let { week = false, mine = false, userId = null }: Props = $props();
+
+  const desktopLayout = !isMobileMode();
 
   /** Чужой профиль: шапка с аватаром и ником, без «Создать» */
   const foreign = $derived(userId != null && userId > 0);
@@ -90,14 +105,30 @@
   let loadToken = 0;
 
   // ——— Хаб: подборки недели, «созданные вами», «под ваш вкус» ———
+  let hubTab = $state<HubTab>('overview');
+  let spotlightIndex = $state(0);
   let hubWeekly = $state<CollectionCardData[]>([]);
   let hubMine = $state<CollectionCardData[]>([]);
   let hubRecommended = $state<CollectionCardData[]>([]);
   let hubState = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
   let hubToken = 0;
 
+  // Полный список «Мои» внутри вкладки хаба
+  let myFullLoaded = $state(false);
+  let myFullLoading = $state(false);
+  let myTotalCount = $state<number | null>(null);
+
+  // Сортировка (инлайн кнопка и кнопка в динамическом островке)
   let sortOpen = $state(false);
   let sortBtn = $state<HTMLButtonElement | null>(null);
+  let dockSortOpen = $state(false);
+  let dockSortAnchor = $state<HTMLButtonElement | null>(null);
+  let dockSortX = $state(0);
+  let dockSortY = $state(0);
+
+  // Поиск в динамическом островке
+  let dockSearchOpen = $state(false);
+  let deskQuery = $state('');
 
   const sortItems = $derived<UiV2PopupMenuItem[]>(
     COLLECTION_HUB_SORT_OPTIONS.map((o) => ({
@@ -111,31 +142,55 @@
   const isHub = $derived(mode === 'hub');
   const showHubSections = $derived(isHub && $isAuthenticated);
   const sortLabel = $derived(collectionHubSortLabel(selectedSort));
+  const defaultSort = defaultCollectionHubSort();
 
   const listSort = $derived(week ? 4 : selectedSort);
   const listWhere = $derived(week ? 2 : 1);
 
-  const pageTitle = $derived(week ? 'Коллекции недели' : 'Коллекции');
+  const pageTitle = $derived(
+    week ? 'Коллекции недели' : mode === 'mine' ? 'Мои коллекции' : 'Коллекции',
+  );
   const pageSubtitle = $derived(
     week
       ? 'Лучшие подборки за неделю'
       : foreign
         ? (ownerTotal != null ? collectionsCountLabel(ownerTotal) : '')
-        : '',
+        : mode === 'mine' && totalCount != null
+          ? collectionsCountLabel(totalCount)
+          : '',
   );
 
   const totalLabel = $derived(totalCount != null ? `${formatTotal(totalCount)} всего` : '');
 
   const skeletonCount = $derived(mode === 'foreign' || mode === 'mine' ? 4 : 6);
 
-  /** Поиск по коллекциям пользователя: у API его нет — фильтруем загруженное (и догружаем всё при вводе) */
-  let deskQuery = $state('');
   const searchQuery = $derived((isMobileMode() ? $localSearchQuery : deskQuery).trim().toLowerCase());
+
+  function matchesQuery(it: CollectionCardData, q: string): boolean {
+    if (!q) return true;
+    const hay = `${it.title ?? ''} ${it.description ?? ''} ${it.creatorLogin ?? ''}`.toLowerCase();
+    return hay.includes(q);
+  }
+
   const visibleItems = $derived(
-    foreign && searchQuery
-      ? items.filter((it) => `${it.title ?? ''} ${it.description ?? ''}`.toLowerCase().includes(searchQuery))
+    searchQuery
+      ? items.filter((it) => matchesQuery(it, searchQuery))
       : items,
   );
+
+  const visibleRecommended = $derived(
+    searchQuery
+      ? hubRecommended.filter((it) => matchesQuery(it, searchQuery))
+      : hubRecommended,
+  );
+
+  const visibleMine = $derived(
+    searchQuery
+      ? hubMine.filter((it) => matchesQuery(it, searchQuery))
+      : hubMine,
+  );
+
+  const myBadgeCount = $derived(myTotalCount ?? (hubMine.length > 0 ? hubMine.length : null));
 
   function collectionsCountLabel(n: number): string {
     const m10 = n % 10;
@@ -162,25 +217,295 @@
     return buildViewStateKey('/collections');
   }
 
+  function openDockSort(e: MouseEvent, anchorEl: HTMLButtonElement) {
+    e.stopPropagation();
+    if (dockSortOpen) {
+      dockSortOpen = false;
+      return;
+    }
+    const r = anchorEl.getBoundingClientRect();
+    dockSortAnchor = anchorEl;
+    dockSortX = r.right;
+    dockSortY = r.bottom + 8;
+    dockSortOpen = true;
+  }
+
+  function selectHubTab(next: HubTab) {
+    if (hubTab === next) return;
+    hubTab = next;
+    dockSortOpen = false;
+    sortOpen = false;
+    resetScrollTop();
+    if (next === 'mine' && !myFullLoaded && !myFullLoading) {
+      void loadAllMineForTab();
+    }
+  }
+
+  async function loadAllMineForTab() {
+    if (myFullLoading || myFullLoaded) return;
+    const api = window.anixApi;
+    if (!api?.collection?.profileCollections) return;
+    myFullLoading = true;
+    try {
+      if (profileId == null) profileId = await ensureProfileId();
+      if (!profileId) return;
+      const merged: CollectionCardData[] = [];
+      const seen = new Set<number>();
+      let p = 0;
+      while (p < 8) {
+        const data = (await api.collection.profileCollections(profileId, p)) as {
+          content?: unknown[];
+          last?: boolean;
+          total_count?: number;
+        };
+        if (p === 0 && typeof data?.total_count === 'number') {
+          myTotalCount = data.total_count;
+        }
+        const batch = (data?.content ?? []) as Record<string, unknown>[];
+        for (const raw of batch) {
+          const card = mapCollectionCard(raw);
+          if (!seen.has(card.id)) {
+            seen.add(card.id);
+            merged.push(card);
+          }
+        }
+        if (data?.last === true || batch.length < 25) break;
+        p += 1;
+      }
+      hubMine = merged;
+      myFullLoaded = true;
+    } catch {
+      /* оставляем данные из hub */
+    } finally {
+      myFullLoading = false;
+    }
+  }
+
+  /** Верхний динамический островок на ПК */
+  $effect(() => {
+    if (!desktopLayout) return;
+    const curMode = mode;
+    const auth = $isAuthenticated;
+    const curHubTab = hubTab;
+    const recCount = hubRecommended.length;
+    const myBadge = myBadgeCount;
+    const curSort = selectedSort;
+    const curSortLabel = sortLabel;
+    const sortDirty = curSort !== defaultSort;
+    const isDockSortOpen = dockSortOpen;
+    const isSearchOpen = dockSearchOpen;
+    const q = deskQuery;
+    const hasSearch = q.trim().length > 0;
+    const oLogin = ownerLogin;
+    const oAvatar = ownerAvatar;
+    const sub = pageSubtitle;
+    const title = pageTitle;
+
+    if (curMode === 'hub') {
+      const tabs: TitleBarPageDockTab[] = [
+        { id: 'overview', label: 'Обзор' },
+      ];
+      if (auth && recCount > 0) {
+        tabs.push({ id: 'recommended', label: 'Под ваш вкус', badge: recCount });
+      }
+      if (auth) {
+        tabs.push({
+          id: 'mine',
+          label: 'Мои',
+          badge: myBadge != null && myBadge > 0 ? myBadge : undefined,
+        });
+      }
+
+      const actions: TitleBarPageDockAction[] = [
+        {
+          id: 'create',
+          label: 'Создать коллекцию',
+          icon: iconPlus(15),
+          text: 'Создать',
+          position: 'left',
+          onClick: () => createCollection(),
+        },
+      ];
+
+      if (curHubTab === 'overview') {
+        actions.push({
+          id: 'sort',
+          label: `Сортировка: ${curSortLabel}`,
+          icon: iconArrowUpDown(15),
+          position: 'right',
+          active: isDockSortOpen || sortDirty,
+          accentDot: sortDirty,
+          ariaHaspopup: 'menu',
+          ariaExpanded: isDockSortOpen,
+          onClick: (e, el) => openDockSort(e, el),
+        });
+      }
+
+      actions.push({
+        id: 'search',
+        label: hasSearch ? `Поиск: ${q.trim()}` : 'Поиск коллекций',
+        icon: shellIconSearch(15),
+        position: 'right',
+        active: hasSearch,
+        accentDot: hasSearch,
+        onClick: () => {
+          dockSearchOpen = true;
+        },
+      });
+
+      titlebarPageDock.set({
+        pageTitle: 'Коллекции',
+        tabs,
+        activeTabId: curHubTab,
+        onSelectTab: (id) => {
+          if (id === 'overview' || id === 'recommended' || id === 'mine') {
+            selectHubTab(id);
+          }
+        },
+        search: {
+          open: isSearchOpen,
+          value: q,
+          placeholder: curHubTab === 'overview'
+            ? 'Фильтр или Enter для глобального поиска…'
+            : 'Поиск по коллекциям…',
+          onOpenChange: (next) => {
+            dockSearchOpen = next;
+          },
+          onInput: (val) => {
+            deskQuery = val;
+          },
+          onClear: () => {
+            deskQuery = '';
+          },
+          onKeydown: (e) => {
+            if (e.key === 'Enter' && !e.isComposing && curHubTab === 'overview') {
+              const trimmed = deskQuery.trim();
+              if (trimmed) {
+                e.preventDefault();
+                dockSearchOpen = false;
+                navigate(`/search?tab=collections&q=${encodeURIComponent(trimmed)}`);
+              }
+            }
+          },
+        },
+        actions,
+      });
+      return;
+    }
+
+    if (curMode === 'foreign') {
+      const actions: TitleBarPageDockAction[] = [
+        {
+          id: 'search',
+          label: hasSearch ? `Поиск: ${q.trim()}` : 'Поиск в коллекциях',
+          icon: shellIconSearch(15),
+          position: 'right',
+          active: hasSearch,
+          accentDot: hasSearch,
+          onClick: () => {
+            dockSearchOpen = true;
+          },
+        },
+      ];
+      titlebarPageDock.set({
+        pageTitle: 'Коллекции',
+        subtitle: sub || undefined,
+        profile: oLogin
+          ? {
+              label: oLogin,
+              avatarUrl: oAvatar || undefined,
+              title: `Профиль ${oLogin}`,
+              onClick: () => {
+                if (userId) openProfilePanel(userId, { login: oLogin });
+              },
+            }
+          : undefined,
+        search: {
+          open: isSearchOpen,
+          value: q,
+          placeholder: oLogin ? `Поиск в коллекциях у ${oLogin}…` : 'Поиск в коллекциях…',
+          onOpenChange: (next) => {
+            dockSearchOpen = next;
+          },
+          onInput: (val) => {
+            deskQuery = val;
+          },
+          onClear: () => {
+            deskQuery = '';
+          },
+        },
+        actions,
+      });
+      return;
+    }
+
+    // mode === 'mine' | 'week'
+    const actions: TitleBarPageDockAction[] = [
+      {
+        id: 'create',
+        label: 'Создать коллекцию',
+        icon: iconPlus(15),
+        text: 'Создать',
+        position: 'left',
+        onClick: () => createCollection(),
+      },
+    ];
+    if (curMode === 'mine') {
+      actions.push({
+        id: 'search',
+        label: hasSearch ? `Поиск: ${q.trim()}` : 'Поиск в моих коллекциях',
+        icon: shellIconSearch(15),
+        position: 'right',
+        active: hasSearch,
+        accentDot: hasSearch,
+        onClick: () => {
+          dockSearchOpen = true;
+        },
+      });
+    }
+    titlebarPageDock.set({
+      pageTitle: title,
+      subtitle: sub || undefined,
+      search: curMode === 'mine'
+        ? {
+            open: isSearchOpen,
+            value: q,
+            placeholder: 'Поиск в моих коллекциях…',
+            onOpenChange: (next) => {
+              dockSearchOpen = next;
+            },
+            onInput: (val) => {
+              deskQuery = val;
+            },
+            onClear: () => {
+              deskQuery = '';
+            },
+          }
+        : undefined,
+      actions,
+    });
+  });
+
   $effect(() => {
     if (!foreign) return;
     localSearchLabel.set(ownerLogin ? `Поиск в коллекциях у ${ownerLogin}` : 'Поиск в коллекциях');
   });
   $effect(() => {
     // Ищем по всем коллекциям, а не по первой странице
-    if (foreign && searchQuery && hasMore && !isLoading && loadState === 'ready') {
+    if ((foreign || mode === 'mine') && searchQuery && hasMore && !isLoading && loadState === 'ready') {
       void untrack(() => loadPage());
     }
   });
 
-  /** Хаб грузим один раз, когда известна авторизация */
+  /** Хаб грузим один раз (даже без авторизации можно подгрузить недельные подборки) */
   $effect(() => {
-    if (mode !== 'hub' || !$isAuthenticated) return;
+    if (mode !== 'hub') return;
     if (hubState !== 'idle') return;
-    untrack(() => void loadHub());
+    const auth = $isAuthenticated;
+    untrack(() => void loadHub(auth));
   });
 
-  async function loadHub() {
+  async function loadHub(authenticated: boolean) {
     if (hubState === 'loading' || hubState === 'ready') return;
     hubState = 'loading';
     const token = ++hubToken;
@@ -189,9 +514,8 @@
       hubState = 'error';
       return;
     }
-    // Старый мост (до Anixart 11 BETA 3) канала не знает — собираем секции из доступных запросов
-    if (typeof api.collection?.hub !== 'function') {
-      await loadHubFallback();
+    if (!authenticated || typeof api.collection?.hub !== 'function') {
+      await loadHubFallback(authenticated);
       if (token === hubToken) hubState = 'ready';
       return;
     }
@@ -199,7 +523,7 @@
       const data = await api.collection.hub();
       if (token !== hubToken) return;
       if (data?.code != null && data.code !== 0) {
-        await loadHubFallback();
+        await loadHubFallback(authenticated);
         if (token === hubToken) hubState = 'ready';
         return;
       }
@@ -211,17 +535,16 @@
       hubState = 'ready';
     } catch {
       if (token !== hubToken) return;
-      await loadHubFallback();
+      await loadHubFallback(authenticated);
       if (token === hubToken) hubState = 'ready';
     }
   }
 
   /**
-   * Запасной путь для сборок, где GET collection/hub ещё нет:
+   * Запасной путь для сборок, где GET collection/hub ещё нет (или без авторизации):
    * «Популярные за неделю» — discover/collectionsWeek, «Созданные вами» — коллекции профиля.
-   * «Под ваш вкус» строится только сервером, поэтому в этом режиме секции нет.
    */
-  async function loadHubFallback() {
+  async function loadHubFallback(authenticated: boolean) {
     const api = window.anixApi;
     if (!api) return;
     const toCards = (list: unknown[] | undefined) =>
@@ -237,12 +560,15 @@
         }
       })(),
       (async () => {
-        if (!api.collection?.profileCollections) return;
+        if (!authenticated || !api.collection?.profileCollections) return;
         try {
           if (profileId == null) profileId = await ensureProfileId();
           if (!profileId) return;
           const data = await api.collection.profileCollections(profileId, 0);
           hubMine = toCards(data?.content);
+          if (typeof (data as { total_count?: number })?.total_count === 'number') {
+            myTotalCount = (data as { total_count?: number }).total_count ?? null;
+          }
         } catch {
           /* секция просто не покажется */
         }
@@ -262,7 +588,18 @@
   }
 
   function snapshot(): CollectionsViewState {
-    return { items, page, previousPage, hasMore, loadState, errorMsg, selectedSort, totalCount };
+    return {
+      items,
+      page,
+      previousPage,
+      hasMore,
+      loadState,
+      errorMsg,
+      selectedSort,
+      totalCount,
+      hubTab,
+      spotlightIndex,
+    };
   }
 
   function applySnapshot(s: CollectionsViewState) {
@@ -274,6 +611,8 @@
     loadState = s.loadState;
     errorMsg = s.errorMsg;
     totalCount = s.totalCount ?? null;
+    if (s.hubTab) hubTab = s.hubTab;
+    if (typeof s.spotlightIndex === 'number') spotlightIndex = s.spotlightIndex;
   }
 
   function resetList() {
@@ -310,6 +649,10 @@
 
   function showAllMine() {
     if (!requireAuth()) return;
+    if (desktopLayout && isHub) {
+      selectHubTab('mine');
+      return;
+    }
     navigate('/collections/my');
   }
 
@@ -445,6 +788,7 @@
 
   function checkIfNeedsMore() {
     if (!scrollEl || !hasMore || isLoading) return;
+    if (desktopLayout && isHub && hubTab !== 'overview') return;
     const distance = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
     if (distance < 300) void loadPage();
   }
@@ -492,16 +836,22 @@
     unregisterScrollKey = null;
     if (mode === 'hub' || mode === 'week') saveViewStateData(viewKey(), snapshot());
     detachScroll();
+    if (desktopLayout) titlebarPageDock.set(null);
   });
 
   function onSortMenuChange(id: string) {
     sortOpen = false;
+    dockSortOpen = false;
     onSortChange(Number(id));
+  }
+
+  function clearSearch() {
+    deskQuery = '';
+    dockSearchOpen = false;
   }
 </script>
 
 {#snippet userSearch()}
-  <!-- Как поиск в «Списках»: поле на всю ширину под вкладками -->
   <div class="bm-tools" role="search">
     <div class="bm-tools__search">
       <UiV2PillField
@@ -555,51 +905,35 @@
 <div
   class="view view-collections-list discover-page collections-page"
   class:collections-page--mine={mode === 'mine'}
+  class:collections-page--desktop={desktopLayout}
   bind:this={wrapEl}
 >
-  {#if mode === 'mine'}
-    <UiV2SectionHeader title="Все созданные вами" />
-  {:else if !isHub}
-    <DiscoverHero
-      title={pageTitle}
-      subtitle={pageSubtitle}
-      avatarUrl={foreign ? ownerAvatar : undefined}
-      login={foreign ? ownerLogin : undefined}
-      onTitleClick={foreign && userId ? () => openProfilePanel(userId!, { login: ownerLogin }) : undefined}
-      actions={week ? weekHeaderActions : undefined}
-    >
-      {#if foreign && !isMobileMode()}
-        {@render userSearch()}
-      {/if}
-    </DiscoverHero>
-  {/if}
-
-  {#if showHubSections}
-    <section class="collections-hub__section">
-      <UiV2SectionHeader
-        title="Созданные вами"
-        moreLabel={hubMine.length > 0 ? 'Показать все' : undefined}
-        onShowAll={hubMine.length > 0 ? showAllMine : undefined}
+  {#if !desktopLayout}
+    {#if mode === 'mine'}
+      <UiV2SectionHeader title="Все созданные вами" />
+    {:else if !isHub}
+      <DiscoverHero
+        title={pageTitle}
+        subtitle={pageSubtitle}
+        avatarUrl={foreign ? ownerAvatar : undefined}
+        login={foreign ? ownerLogin : undefined}
+        onTitleClick={foreign && userId ? () => openProfilePanel(userId!, { login: ownerLogin }) : undefined}
+        actions={week ? weekHeaderActions : undefined}
       />
-      <UiV2ReleaseCarousel scrollbar={false} measureKey={hubMine.length}>
-        <div class="collections-hub__rail-item collections-hub__rail-item--wide">
-          {@render createTile()}
-        </div>
-        {#each hubMine as item (item.id)}
+    {/if}
+
+    {#if showHubSections}
+      <section class="collections-hub__section">
+        <UiV2SectionHeader
+          title="Созданные вами"
+          moreLabel={hubMine.length > 0 ? 'Показать все' : undefined}
+          onShowAll={hubMine.length > 0 ? showAllMine : undefined}
+        />
+        <UiV2ReleaseCarousel scrollbar={false} measureKey={hubMine.length}>
           <div class="collections-hub__rail-item collections-hub__rail-item--wide">
-            <CollectionCard data={item} layout="poster" variant="wide" />
+            {@render createTile()}
           </div>
-        {/each}
-      </UiV2ReleaseCarousel>
-    </section>
-  {/if}
-
-  {#if showHubSections && hubState === 'ready'}
-    {#if hubWeekly.length > 0}
-      <section class="collections-hub__section">
-        <UiV2SectionHeader title="Популярные за неделю" />
-        <UiV2ReleaseCarousel scrollbar={false} measureKey={hubWeekly.length}>
-          {#each hubWeekly as item (item.id)}
+          {#each hubMine as item (item.id)}
             <div class="collections-hub__rail-item collections-hub__rail-item--wide">
               <CollectionCard data={item} layout="poster" variant="wide" />
             </div>
@@ -608,69 +942,242 @@
       </section>
     {/if}
 
-    {#if hubRecommended.length > 0}
-      <section class="collections-hub__section">
-        <UiV2SectionHeader title="Под ваш вкус" />
-        <UiV2ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
-          {#each hubRecommended as item (item.id)}
-            <div class="collections-hub__rail-item collections-hub__rail-item--wide">
-              <CollectionCard data={item} layout="poster" variant="wide" />
-            </div>
-          {/each}
-        </UiV2ReleaseCarousel>
-      </section>
+    {#if showHubSections && hubState === 'ready'}
+      {#if hubWeekly.length > 0}
+        <section class="collections-hub__section">
+          <UiV2SectionHeader title="Популярные за неделю" />
+          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubWeekly.length}>
+            {#each hubWeekly as item (item.id)}
+              <div class="collections-hub__rail-item collections-hub__rail-item--wide">
+                <CollectionCard data={item} layout="poster" variant="wide" />
+              </div>
+            {/each}
+          </UiV2ReleaseCarousel>
+        </section>
+      {/if}
+
+      {#if hubRecommended.length > 0}
+        <section class="collections-hub__section">
+          <UiV2SectionHeader title="Под ваш вкус" />
+          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
+            {#each hubRecommended as item (item.id)}
+              <div class="collections-hub__rail-item collections-hub__rail-item--wide">
+                <CollectionCard data={item} layout="poster" variant="wide" />
+              </div>
+            {/each}
+          </UiV2ReleaseCarousel>
+        </section>
+      {/if}
     {/if}
   {/if}
 
-  {#if isHub}
-    <div class="collections-hub__toolbar">
-      <span class="collections-hub__total" aria-live="polite">{totalLabel}</span>
-      <button
-        bind:this={sortBtn}
-        type="button"
-        class="collections-hub__sort"
-        aria-haspopup="menu"
-        aria-expanded={sortOpen}
-        aria-label={`Сортировка: ${sortLabel}`}
-        onclick={() => (sortOpen = !sortOpen)}
-      >
-        <span class="collections-hub__sort-icon" aria-hidden="true">{@html iconArrowUpDown(15)}</span>
-        <span class="collections-hub__sort-label">{sortLabel}</span>
-        <span class="collections-hub__sort-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
-      </button>
-    </div>
-    <UiV2PopupMenu
-      open={sortOpen}
-      dropdown
-      anchor={sortBtn}
-      title={isMobileMode() ? 'Сортировка' : ''}
-      items={sortItems}
-      onClose={() => (sortOpen = false)}
-      onCheckedChange={(id) => onSortMenuChange(id)}
-    />
-  {/if}
-
-  {#if loadState === 'loading' && items.length === 0}
-    <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-      {#if mode === 'mine'}{@render createTile()}{/if}
-      <UiV2CollectionCardSkeleton layout="poster" bare count={skeletonCount} />
-    </div>
-  {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={retryLoad} />
-  {:else if loadState === 'empty' && mode !== 'mine'}
-    <div class="discover-empty">
-      <span class="discover-empty__icon" aria-hidden="true">{@html iconLayoutGrid(26)}</span>
-      <p class="discover-empty__title">Коллекций пока нет</p>
-    </div>
-  {:else}
-    {#if foreign && searchQuery && visibleItems.length === 0 && !isLoading && !hasMore}
-      <div class="discover-empty">
-        <span class="discover-empty__icon" aria-hidden="true">{@html iconSearch(26)}</span>
-        <p class="discover-empty__title">Ничего не найдено</p>
+  {#if desktopLayout && isHub && hubTab === 'recommended'}
+    <!-- ── Вкладка «Под ваш вкус» ── -->
+    {#if visibleRecommended.length === 0}
+      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-card">
+          <span class="search-state-card__icon" aria-hidden="true">
+            {@html searchQuery ? shellIconSearch(22) : iconSparkles(22)}
+          </span>
+          <p class="search-state-card__title">Ничего не найдено</p>
+          <p class="search-state-card__text">
+            {#if searchQuery}
+              По запросу «{deskQuery.trim()}» среди рекомендаций пусто
+            {:else}
+              Персональные рекомендации появятся после просмотра и оценок аниме
+            {/if}
+          </p>
+          <div class="search-state-card__actions">
+            {#if searchQuery}
+              <button type="button" class="search-state-card__pill" onclick={clearSearch}>Сбросить поиск</button>
+            {/if}
+            <button
+              type="button"
+              class="search-state-card__pill search-state-card__pill--muted"
+              onclick={() => selectHubTab('overview')}
+            >К обзору</button>
+          </div>
+        </div>
       </div>
     {:else}
       <div class="collections-hub__grid" use:segmentedGrid>
-        {#if mode === 'mine'}{@render createTile()}{/if}
+        {#each visibleRecommended as item (item.id)}
+          <CollectionCard data={item} layout="poster" variant="wide" />
+        {/each}
+      </div>
+    {/if}
+  {:else if desktopLayout && isHub && hubTab === 'mine'}
+    <!-- ── Вкладка «Мои коллекции» ── -->
+    {#if myFullLoading && hubMine.length === 0}
+      <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
+        <UiV2CollectionCardSkeleton layout="poster" bare count={4} />
+      </div>
+    {:else if visibleMine.length === 0}
+      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-card">
+          <span class="search-state-card__icon" aria-hidden="true">
+            {@html searchQuery ? shellIconSearch(22) : iconLayoutGrid(22)}
+          </span>
+          <p class="search-state-card__title">
+            {searchQuery ? 'Ничего не найдено' : 'У вас пока нет коллекций'}
+          </p>
+          <p class="search-state-card__text">
+            {#if searchQuery}
+              По запросу «{deskQuery.trim()}» среди ваших коллекций пусто
+            {:else}
+              Соберите любимые тайтлы в подборку и поделитесь с другими
+            {/if}
+          </p>
+          <div class="search-state-card__actions">
+            {#if searchQuery}
+              <button type="button" class="search-state-card__pill" onclick={clearSearch}>Сбросить поиск</button>
+            {:else}
+              <button type="button" class="search-state-card__pill" onclick={createCollection}>Создать коллекцию</button>
+            {/if}
+            <button
+              type="button"
+              class="search-state-card__pill search-state-card__pill--muted"
+              onclick={() => selectHubTab('overview')}
+            >К обзору</button>
+          </div>
+        </div>
+      </div>
+    {:else}
+      <div class="collections-hub__grid" use:segmentedGrid>
+        {#each visibleMine as item (item.id)}
+          <CollectionCard data={item} layout="poster" variant="wide" />
+        {/each}
+      </div>
+    {/if}
+  {:else}
+    <!-- ── Вкладка «Обзор» (ПК) или стандартные режимы (week / mine / foreign / mobile) ── -->
+    {#if desktopLayout && isHub && !searchQuery}
+      {#if hubWeekly.length > 0}
+        <div class="collections-hub__spotlight-wrap">
+          <CollectionsSpotlight
+            items={hubWeekly}
+            badgeLabel="Популярное за неделю"
+            initialActiveIndex={spotlightIndex}
+            onActiveIndexChange={(idx) => { spotlightIndex = idx; }}
+          />
+        </div>
+      {:else if hubState === 'loading'}
+        <div class="collections-hub__spotlight-wrap" aria-hidden="true">
+          <div class="collections-spotlight-skel">
+            <div class="collections-spotlight-skel__main">
+              <div class="collections-spotlight-skel__media"></div>
+              <div class="collections-spotlight-skel__bar"></div>
+            </div>
+            <div class="collections-spotlight-skel__rail">
+              <div class="collections-spotlight-skel__head"></div>
+              {#each [1, 2, 3, 4, 5] as n (n)}
+                <div class="collections-spotlight-skel__row"></div>
+              {/each}
+            </div>
+          </div>
+        </div>
+      {/if}
+
+      {#if showHubSections && hubState === 'ready' && hubRecommended.length > 0}
+        <section class="collections-hub__section">
+          <UiV2SectionHeader
+            title="Под ваш вкус"
+            moreLabel="Показать все"
+            onShowAll={() => selectHubTab('recommended')}
+          />
+          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
+            {#each hubRecommended as item (item.id)}
+              <div class="collections-hub__rail-item collections-hub__rail-item--wide">
+                <CollectionCard data={item} layout="poster" variant="wide" />
+              </div>
+            {/each}
+          </UiV2ReleaseCarousel>
+        </section>
+      {/if}
+    {/if}
+
+    {#if isHub}
+      <div class="collections-hub__toolbar">
+        <div class="collections-hub__toolbar-left">
+          {#if desktopLayout}
+            <h2 class="collections-hub__heading">
+              {searchQuery ? `Фильтр: «${deskQuery.trim()}»` : 'Все коллекции'}
+            </h2>
+          {/if}
+          {#if totalLabel && !searchQuery}
+            <span class="collections-hub__total" aria-live="polite">{totalLabel}</span>
+          {/if}
+        </div>
+        <button
+          bind:this={sortBtn}
+          type="button"
+          class="collections-hub__sort"
+          aria-haspopup="menu"
+          aria-expanded={sortOpen}
+          aria-label={`Сортировка: ${sortLabel}`}
+          onclick={() => (sortOpen = !sortOpen)}
+        >
+          <span class="collections-hub__sort-icon" aria-hidden="true">{@html iconArrowUpDown(15)}</span>
+          <span class="collections-hub__sort-label">{sortLabel}</span>
+          <span class="collections-hub__sort-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
+        </button>
+      </div>
+      <UiV2PopupMenu
+        open={sortOpen}
+        dropdown
+        anchor={sortBtn}
+        title={isMobileMode() ? 'Сортировка' : ''}
+        items={sortItems}
+        onClose={() => (sortOpen = false)}
+        onCheckedChange={(id) => onSortMenuChange(id)}
+      />
+    {/if}
+
+    {#if loadState === 'loading' && items.length === 0}
+      <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
+        {#if mode === 'mine' && !desktopLayout}{@render createTile()}{/if}
+        <UiV2CollectionCardSkeleton layout="poster" bare count={skeletonCount} />
+      </div>
+    {:else if loadState === 'error'}
+      <UiV2ContentRetryOverlay message={errorMsg} onRetry={retryLoad} />
+    {:else if loadState === 'empty'}
+      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-card">
+          <span class="search-state-card__icon" aria-hidden="true">{@html iconLayoutGrid(22)}</span>
+          <p class="search-state-card__title">
+            {mode === 'mine' ? 'У вас пока нет коллекций' : 'Коллекций пока нет'}
+          </p>
+          {#if mode === 'mine'}
+            <p class="search-state-card__text">Соберите любимые тайтлы в подборку и поделитесь с другими</p>
+            <div class="search-state-card__actions">
+              <button type="button" class="search-state-card__pill" onclick={createCollection}>Создать коллекцию</button>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {:else if searchQuery && visibleItems.length === 0 && !isLoading}
+      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-card">
+          <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
+          <p class="search-state-card__title">Ничего не найдено</p>
+          <p class="search-state-card__text">
+            По запросу «{deskQuery.trim()}» среди загруженных коллекций пусто
+          </p>
+          <div class="search-state-card__actions">
+            {#if isHub}
+              <button
+                type="button"
+                class="search-state-card__pill"
+                onclick={() => navigate(`/search?tab=collections&q=${encodeURIComponent(deskQuery.trim())}`)}
+              >Искать во всём каталоге</button>
+            {/if}
+            <button type="button" class="search-state-card__pill search-state-card__pill--muted" onclick={clearSearch}>Сбросить</button>
+          </div>
+        </div>
+      </div>
+    {:else}
+      <div class="collections-hub__grid" use:segmentedGrid>
+        {#if mode === 'mine' && !desktopLayout}{@render createTile()}{/if}
         {#each visibleItems as item (item.id)}
           <CollectionCard data={item} layout="poster" variant="wide" />
         {/each}
@@ -683,3 +1190,14 @@
     {/if}
   {/if}
 </div>
+
+<UiV2PopupMenu
+  open={dockSortOpen}
+  x={dockSortX}
+  y={dockSortY}
+  align="right"
+  anchorEl={dockSortAnchor}
+  items={sortItems}
+  onClose={() => { dockSortOpen = false; }}
+  onCheckedChange={(id) => onSortMenuChange(id)}
+/>

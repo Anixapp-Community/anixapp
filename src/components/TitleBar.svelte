@@ -257,10 +257,10 @@
         for (const item of items) {
           const ics = getComputedStyle(item);
           const imX = (parseFloat(ics.marginLeft) || 0) + (parseFloat(ics.marginRight) || 0);
-          total += imX + Math.ceil(item.getBoundingClientRect().width);
+          total += imX + item.getBoundingClientRect().width;
         }
       } else {
-        total += Math.ceil(kid.getBoundingClientRect().width);
+        total += kid.getBoundingClientRect().width;
       }
     }
     return Math.ceil(total);
@@ -276,7 +276,7 @@
     } else if (islandMode === 'media' && mediaPaneEl) {
       const natural = measureChildrenNaturalWidth(mediaPaneEl);
       if (natural > 0) {
-        next = Math.min(avail, natural + 2);
+        next = Math.min(avail, natural);
       }
     } else if (islandMode === 'page' && pagePaneEl) {
       if (pageDock?.search?.open) {
@@ -285,13 +285,13 @@
       } else {
         const natural = measureChildrenNaturalWidth(pagePaneEl);
         if (natural > 0) {
-          next = Math.min(avail, 1080, natural + 2);
+          next = Math.min(avail, 1080, natural);
         }
       }
     } else if (islandMode === 'release' && releasePaneEl) {
       const natural = measureChildrenNaturalWidth(releasePaneEl);
       if (natural > 0) {
-        next = Math.min(avail, natural + 2);
+        next = Math.min(avail, natural);
       }
     }
     if (next != null) {
@@ -482,9 +482,26 @@
       pageTabsFadeRight = false;
       return;
     }
+    const overflows = el.scrollWidth > el.clientWidth + 4;
+    if (!overflows) {
+      pageTabsFadeLeft = false;
+      pageTabsFadeRight = false;
+      return;
+    }
     pageTabsFadeLeft = el.scrollLeft > 4;
     pageTabsFadeRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
   }
+
+  $effect(() => {
+    const el = pageTabsEl;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      updatePageTabsFade();
+      syncPageTabIndicator(false);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 
   function syncPageTabIndicator(scrollActiveIntoView = false) {
     const el = pageTabsEl;

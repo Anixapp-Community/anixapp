@@ -48,6 +48,8 @@ export interface DownloadLibraryGroup {
   releaseTitle?: string;
   dubberName?: string;
   sourceName?: string;
+  folderPath?: string;
+  posterPath?: string;
 }
 
 export interface DownloadSettings {

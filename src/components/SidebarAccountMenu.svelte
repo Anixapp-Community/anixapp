@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { cubicInOut, cubicOut } from 'svelte/easing';
+  import type { TransitionConfig } from 'svelte/transition';
   import { resolveCdnAssetUrl, toCdnProxyUrl, fetchCdnJson } from '../utils/posterUrl';
   import { isLottieBadgeUrl } from '../views/Profile/_utils';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
@@ -51,6 +53,7 @@
     scheduleOpen?: boolean;
     notificationsOpen?: boolean;
     settingsOpen?: boolean;
+    hiddenBottomIds?: ReadonlySet<string>;
     onSchedule?: () => void;
     onNotifications?: () => void;
     onProfile?: (event: MouseEvent) => void;
@@ -62,12 +65,47 @@
     scheduleOpen = false,
     notificationsOpen = false,
     settingsOpen = false,
+    hiddenBottomIds = new Set<string>(),
     onSchedule,
     onNotifications,
     onProfile,
     onSettings,
     onAdmin,
   }: Props = $props();
+
+  let reducedMotion = $state(false);
+
+  function slotReveal(
+    node: HTMLElement,
+    params: { duration?: number; easing?: (t: number) => number } = {},
+  ): TransitionConfig {
+    const duration = params.duration ?? 220;
+    const easing = params.easing ?? cubicOut;
+    const height = node.getBoundingClientRect().height;
+    return {
+      duration,
+      easing,
+      css: (t, u) => {
+        const opacity = Math.min(1, t * 1.25);
+        const transform = `translate3d(${(-8 * u).toFixed(2)}px, 0, 0) scale(${(0.82 + 0.18 * t).toFixed(3)})`;
+        return (
+          `overflow: hidden;` +
+          `height: ${(height * t).toFixed(2)}px;` +
+          `opacity: ${opacity.toFixed(3)};` +
+          `transform: ${transform};`
+        );
+      },
+    };
+  }
+
+  const showDiscord = $derived(!hiddenBottomIds.has('discord'));
+  const showTelegram = $derived(!hiddenBottomIds.has('telegram'));
+  const showSupport = $derived(!hiddenBottomIds.has('support'));
+  const showSchedule = $derived(!hiddenBottomIds.has('schedule'));
+  const showNotifications = $derived(!hiddenBottomIds.has('notifications'));
+  const showSocialDivider = $derived(
+    (showDiscord || showTelegram || showSupport) && (showSchedule || showNotifications),
+  );
 
   type SavedAccount = { id: number; login: string; active: boolean };
 
@@ -228,6 +266,51 @@
         label: 'Команда',
         icon: shellIconShield(19),
       });
+    }
+
+    // Скрытые из-за нехватки высоты нижние кнопки переносятся сюда
+    const overflowItems: UiV2PopupMenuItem[] = [];
+    if (!showNotifications) {
+      overflowItems.push({
+        id: 'overflow-notifications',
+        label: 'Уведомления',
+        icon: shellIconBell(19, notificationsOpen),
+        checked: notificationsOpen,
+        badgeText: hasUnread ? 'новое' : undefined,
+      });
+    }
+    if (!showSchedule) {
+      overflowItems.push({
+        id: 'overflow-schedule',
+        label: 'Расписание',
+        icon: shellIconCalendar(19),
+        checked: scheduleOpen,
+      });
+    }
+    if (!showSupport) {
+      overflowItems.push({
+        id: 'overflow-support',
+        label: 'Поддержать AnixApp',
+        icon: shellIconDiamond(19),
+      });
+    }
+    if (!showTelegram) {
+      overflowItems.push({
+        id: 'overflow-telegram',
+        label: 'Telegram',
+        icon: shellIconTelegram(19),
+      });
+    }
+    if (!showDiscord) {
+      overflowItems.push({
+        id: 'overflow-discord',
+        label: 'Discord',
+        icon: shellIconDiscord(19),
+      });
+    }
+    if (overflowItems.length > 0) {
+      overflowItems[0].dividerBefore = list.length > 0;
+      list.push(...overflowItems);
     }
 
     return list;
@@ -417,6 +500,26 @@
       onAdmin?.();
       return;
     }
+    if (id === 'overflow-notifications') {
+      onNotifications?.();
+      return;
+    }
+    if (id === 'overflow-schedule') {
+      onSchedule?.();
+      return;
+    }
+    if (id === 'overflow-support') {
+      openSupportModal();
+      return;
+    }
+    if (id === 'overflow-telegram') {
+      requestOpenExternal('https://t.me/anixapp');
+      return;
+    }
+    if (id === 'overflow-discord') {
+      requestOpenExternal('https://discord.gg/qdFMFxzU9A');
+      return;
+    }
     if (id.startsWith('acc:')) {
       const accId = Number(id.slice(4));
       if (accId > 0) void handleSwitchAccount(accId);
@@ -424,6 +527,11 @@
   }
 
   onMount(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => { reducedMotion = mq.matches; };
+    syncMotion();
+    mq.addEventListener('change', syncMotion);
+
     syncProfileBase();
     const onProfileUpdated = () => {
       loadedDetailsForId = 0;
@@ -477,6 +585,7 @@
     window.addEventListener('app-update-progress', onUpdateProgress);
 
     return () => {
+      mq.removeEventListener('change', syncMotion);
       window.removeEventListener('anix:profileUpdated', onProfileUpdated);
       window.removeEventListener('app-update-progress', onUpdateProgress);
       unsubAuth();
@@ -490,94 +599,141 @@
 
 <div class="sidebar__bottom">
   <!-- Соцсети и поддержка на левой панели -->
-  <UiV2Tooltip text="Discord" placement="right" class="sidebar__tooltip">
-    <button
-      type="button"
-      class="sidebar__link sidebar__link--social sidebar__link--discord"
-      aria-label="Discord"
-      onclick={(e) => {
-        requestOpenExternal('https://discord.gg/qdFMFxzU9A');
-        (e.currentTarget as HTMLElement).blur();
-      }}
+  {#if showDiscord}
+    <div
+      class="sidebar__slot"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      {@html shellIconDiscord(22)}
-    </button>
-  </UiV2Tooltip>
+      <UiV2Tooltip text="Discord" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--social sidebar__link--discord"
+          aria-label="Discord"
+          onclick={(e) => {
+            requestOpenExternal('https://discord.gg/qdFMFxzU9A');
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconDiscord(22)}
+        </button>
+      </UiV2Tooltip>
+    </div>
+  {/if}
 
-  <UiV2Tooltip text="Telegram" placement="right" class="sidebar__tooltip">
-    <button
-      type="button"
-      class="sidebar__link sidebar__link--social sidebar__link--telegram"
-      aria-label="Telegram"
-      onclick={(e) => {
-        requestOpenExternal('https://t.me/anixapp');
-        (e.currentTarget as HTMLElement).blur();
-      }}
+  {#if showTelegram}
+    <div
+      class="sidebar__slot"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      {@html shellIconTelegram(22)}
-    </button>
-  </UiV2Tooltip>
+      <UiV2Tooltip text="Telegram" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--social sidebar__link--telegram"
+          aria-label="Telegram"
+          onclick={(e) => {
+            requestOpenExternal('https://t.me/anixapp');
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconTelegram(22)}
+        </button>
+      </UiV2Tooltip>
+    </div>
+  {/if}
 
-  <UiV2Tooltip text="Поддержать AnixApp" placement="right" class="sidebar__tooltip">
-    <button
-      type="button"
-      class="sidebar__link sidebar__link--social sidebar__link--support"
-      class:sidebar__link--support-new={$supportModalUnseen}
-      aria-label="Поддержать AnixApp"
-      onclick={(e) => {
-        openSupportModal();
-        (e.currentTarget as HTMLElement).blur();
-      }}
+  {#if showSupport}
+    <div
+      class="sidebar__slot"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      {@html shellIconDiamond(22)}
-    </button>
-  </UiV2Tooltip>
+      <UiV2Tooltip text="Поддержать AnixApp" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--social sidebar__link--support"
+          class:sidebar__link--support-new={$supportModalUnseen}
+          aria-label="Поддержать AnixApp"
+          onclick={(e) => {
+            openSupportModal();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconDiamond(22)}
+        </button>
+      </UiV2Tooltip>
+    </div>
+  {/if}
 
-  <div class="uiv2-sidenav__divider" aria-hidden="true"></div>
+  {#if showSocialDivider}
+    <div
+      class="uiv2-sidenav__divider"
+      aria-hidden="true"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 180, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 160, easing: cubicInOut }}
+    ></div>
+  {/if}
 
-  <UiV2Tooltip text="Расписание" placement="right" class="sidebar__tooltip">
-    <button
-      type="button"
-      class="sidebar__link"
-      class:sidebar__link--active={scheduleOpen}
-      id="titlebar-schedule"
-      aria-label="Расписание"
-      aria-expanded={scheduleOpen}
-      onclick={(e) => {
-        onSchedule?.();
-        (e.currentTarget as HTMLElement).blur();
-      }}
+  {#if showSchedule}
+    <div
+      class="sidebar__slot"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      {@html shellIconCalendar(22)}
-    </button>
-  </UiV2Tooltip>
+      <UiV2Tooltip text="Расписание" placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link"
+          class:sidebar__link--active={scheduleOpen}
+          id="titlebar-schedule"
+          aria-label="Расписание"
+          aria-expanded={scheduleOpen}
+          onclick={(e) => {
+            onSchedule?.();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconCalendar(22)}
+        </button>
+      </UiV2Tooltip>
+    </div>
+  {/if}
 
-  <UiV2Tooltip text={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'} placement="right" class="sidebar__tooltip">
-    <button
-      type="button"
-      class="sidebar__link sidebar__link--notif"
-      class:sidebar__link--active={notificationsOpen}
-      id="titlebar-notifications"
-      aria-label={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'}
-      aria-expanded={notificationsOpen}
-      onclick={(e) => {
-        onNotifications?.();
-        (e.currentTarget as HTMLElement).blur();
-      }}
+  {#if showNotifications}
+    <div
+      class="sidebar__slot"
+      in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
+      out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      {@html shellIconBell(22, notificationsOpen)}
-      {#if hasUnread}
-        <span class="sidebar__notif-dot" aria-hidden="true"></span>
-      {/if}
-    </button>
-  </UiV2Tooltip>
+      <UiV2Tooltip text={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'} placement="right" class="sidebar__tooltip">
+        <button
+          type="button"
+          class="sidebar__link sidebar__link--notif"
+          class:sidebar__link--active={notificationsOpen}
+          id="titlebar-notifications"
+          aria-label={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'}
+          aria-expanded={notificationsOpen}
+          onclick={(e) => {
+            onNotifications?.();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconBell(22, notificationsOpen)}
+          {#if hasUnread}
+            <span class="sidebar__notif-dot" aria-hidden="true"></span>
+          {/if}
+        </button>
+      </UiV2Tooltip>
+    </div>
+  {/if}
 
   <UiV2Tooltip text={profileLogin || 'Профиль и меню'} placement="right" disabled={menuOpen} class="sidebar__tooltip">
     <button
       bind:this={avatarBtnEl}
       type="button"
       class="sidebar__avatar-btn"
-      class:sidebar__avatar-btn--active={menuOpen || settingsOpen}
+      class:sidebar__avatar-btn--active={menuOpen || settingsOpen || (!showSchedule && scheduleOpen) || (!showNotifications && notificationsOpen)}
       id="titlebar-profile"
       aria-label="Меню профиля и настроек"
       aria-haspopup="menu"
@@ -591,6 +747,9 @@
         {#if !avatarUrl}{@html shellIconUser(18)}{/if}
         <AccountBanBadge size={13} />
       </span>
+      {#if !showNotifications && hasUnread}
+        <span class="sidebar__notif-dot" aria-hidden="true"></span>
+      {/if}
     </button>
   </UiV2Tooltip>
 

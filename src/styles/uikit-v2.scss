@@ -9216,6 +9216,27 @@ button.uiv2-air-cal__day {
   gap: 0.3rem;
   min-width: 0;
   max-width: 100%;
+
+  &--clickable {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: color 0.14s ease;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--uikit-v2-text);
+      outline: none;
+
+      .uiv2-collection__author-login {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+  }
 }
 
 .uiv2-collection__author-avatar {

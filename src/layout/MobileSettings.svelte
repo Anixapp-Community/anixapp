@@ -67,7 +67,7 @@
     qr: 'Вход по QR',
     update: 'Обновление',
     developer: 'Разработчик',
-    support: 'Anix+',
+    support: 'Supporter+',
     about: 'О программе',
   };
 

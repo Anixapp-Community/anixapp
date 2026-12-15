@@ -39,7 +39,8 @@ function isSegmentedCard(el: HTMLElement): boolean {
     el.classList.contains('uiv2-collection-skeleton') ||
     el.classList.contains('uiv2-comment') ||
     el.classList.contains('fluo-room-slot') ||
-    el.classList.contains('fluo-skel')
+    el.classList.contains('fluo-skel') ||
+    el.classList.contains('dl-v2-card-tile')
   );
 }
 

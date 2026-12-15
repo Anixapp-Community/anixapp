@@ -48,12 +48,12 @@
 {#each badges as b (b.slug)}
   <BadgeTip name={b.name} imageSrc={resolveAnixbackUploadUrl(b.image_url)}>
     {#if isSupportBadge(b.slug)}
-      <!-- Anix+ → модалка поддержки (span: значок часто лежит внутри кнопки профиля) -->
+      <!-- Supporter+ → страница поддержки (span: значок часто лежит внутри кнопки профиля) -->
       <span
         class="app-badge-hit"
         role="button"
         tabindex="0"
-        aria-label="{b.name} — подробнее об Anix+"
+        aria-label="{b.name} — подробнее о Supporter+"
         onclick={onSupportBadgeActivate}
         onkeydown={onSupportBadgeActivate}
       >

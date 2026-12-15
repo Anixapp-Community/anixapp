@@ -15,24 +15,27 @@ const { ExpiredCertTolerantAgent } = require('./tls-expired-tolerant');
 
 const MIN_PLAYABLE_BYTES = 512 * 1024;
 
-// Большой пул: пользователь может выставить до 512 параллельных сегментов.
+// Умеренный пул keep-alive сокетов: 512 idle TLS-сокетов держат лишние буферы OpenSSL.
 const httpAgent = new http.Agent({
   keepAlive: true,
-  maxSockets: 2048,
-  maxFreeSockets: 512,
+  maxSockets: 512,
+  maxFreeSockets: 32,
+  timeout: 30_000,
   scheduling: 'lifo',
 });
 const httpsAgent = new https.Agent({
   keepAlive: true,
-  maxSockets: 2048,
-  maxFreeSockets: 512,
+  maxSockets: 512,
+  maxFreeSockets: 32,
+  timeout: 30_000,
   scheduling: 'lifo',
 });
 /** Fallback для CDN с просроченным сертификатом (solodcdn и т.п.): игнорирует только срок действия. */
 const httpsInsecureAgent = new ExpiredCertTolerantAgent({
   keepAlive: true,
-  maxSockets: 2048,
-  maxFreeSockets: 512,
+  maxSockets: 512,
+  maxFreeSockets: 32,
+  timeout: 30_000,
   scheduling: 'lifo',
 });
 
@@ -260,15 +263,65 @@ function canRefreshUrl(job) {
 /** Зависшее соединение с CDN (сегмент HLS, solodcdn) иначе держит загрузку вечно. */
 const NODE_FETCH_IDLE_TIMEOUT_MS = 30_000;
 
+function waitForDrain(ws, signal = null) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      ws.removeListener('drain', onDrain);
+      ws.removeListener('error', onError);
+      ws.removeListener('close', onClose);
+      signal?.removeEventListener?.('abort', onAbort);
+    };
+    const onDrain = () => { cleanup(); resolve(); };
+    const onError = (err) => { cleanup(); reject(err); };
+    const onClose = () => { cleanup(); resolve(); };
+    const onAbort = () => { cleanup(); reject(new Error('cancelled')); };
+    if (signal?.aborted) { onAbort(); return; }
+    ws.once('drain', onDrain);
+    ws.once('error', onError);
+    ws.once('close', onClose);
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
+}
+
 function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
   return new Promise((resolve, reject) => {
-    let parsed;
-    try { parsed = new URL(url); } catch (e) { reject(e); return; }
+    try { new URL(url); } catch (e) { reject(e); return; }
     const insecure = !!opts.insecureTls;
     const timeoutMs = opts.timeoutMs || NODE_FETCH_IDLE_TIMEOUT_MS;
+    let settled = false;
+    let currentReq = null;
+
+    const cleanupAbort = () => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    };
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      reject(err);
+    };
+    const onAbort = signal ? () => {
+      try { currentReq?.destroy(); } catch (_) {}
+      finishReject(new Error('cancelled'));
+    } : null;
+
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     const doRequest = (targetUrl, redirectsLeft) => {
+      if (settled) return;
       let p;
-      try { p = new URL(targetUrl); } catch (e) { reject(e); return; }
+      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
       const rlib = p.protocol === 'https:' ? https : http;
       const agent = p.protocol === 'https:'
         ? (insecure ? httpsInsecureAgent : httpsAgent)
@@ -281,9 +334,10 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
         headers: { ...headers },
         agent,
       }, (res) => {
+        if (settled) { res.resume(); return; }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          if (redirectsLeft <= 0) { reject(new Error(`Too many redirects @ ${targetUrl}`)); return; }
+          if (redirectsLeft <= 0) { finishReject(new Error(`Too many redirects @ ${targetUrl}`)); return; }
           const next = res.headers.location.startsWith('http')
             ? res.headers.location
             : new URL(res.headers.location, targetUrl).href;
@@ -291,24 +345,150 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
           return;
         }
         if (res.statusCode && res.statusCode >= 400) {
-          reject(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
           res.resume();
+          finishReject(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
           return;
         }
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => resolve(Buffer.concat(chunks)));
-        res.on('error', reject);
+        let chunks = [];
+        res.on('data', (c) => { if (!settled) chunks.push(c); });
+        res.on('end', () => {
+          const out = Buffer.concat(chunks);
+          chunks = null;
+          finishResolve(out);
+        });
+        res.on('error', (err) => {
+          chunks = null;
+          finishReject(err);
+        });
       });
-      req.on('error', reject);
+      currentReq = req;
+      req.on('error', finishReject);
       req.setTimeout(timeoutMs, () => {
         req.destroy(new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${targetUrl}`));
       });
-      if (signal) {
-        const onAbort = () => { req.destroy(); reject(new Error('cancelled')); };
-        if (signal.aborted) { onAbort(); return; }
-        signal.addEventListener('abort', onAbort, { once: true });
-      }
+      req.end();
+    };
+    doRequest(url, 8);
+  });
+}
+
+/**
+ * Потоковая запись HTTP-ответа прямо в файл (без накопления chunks/Buffer.concat в RAM).
+ * Возвращает { bytes }.
+ */
+function nodeFetchToFile(url, outputPath, headers = {}, signal = null, opts = {}) {
+  return new Promise((resolve, reject) => {
+    try { new URL(url); } catch (e) { reject(e); return; }
+    const insecure = !!opts.insecureTls;
+    const timeoutMs = opts.timeoutMs || NODE_FETCH_IDLE_TIMEOUT_MS;
+    const useThrottle = opts.throttle !== false;
+    let settled = false;
+    let currentReq = null;
+    let ws = null;
+
+    const cleanupAbort = () => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    };
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      try { currentReq?.destroy(); } catch (_) {}
+      currentReq = null;
+      try { ws?.destroy(); } catch (_) {}
+      ws = null;
+      cleanupAbort();
+      reject(err);
+    };
+    const onAbort = signal ? () => {
+      finishReject(new Error('cancelled'));
+    } : null;
+
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    const doRequest = (targetUrl, redirectsLeft) => {
+      if (settled) return;
+      let p;
+      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
+      const rlib = p.protocol === 'https:' ? https : http;
+      const agent = p.protocol === 'https:'
+        ? (insecure ? httpsInsecureAgent : httpsAgent)
+        : httpAgent;
+      const req = rlib.request({
+        hostname: p.hostname,
+        port: p.port || undefined,
+        path: `${p.pathname}${p.search}`,
+        method: 'GET',
+        headers: { ...headers },
+        agent,
+      }, (res) => {
+        if (settled) { res.resume(); return; }
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) { finishReject(new Error(`Too many redirects @ ${targetUrl}`)); return; }
+          const next = res.headers.location.startsWith('http')
+            ? res.headers.location
+            : new URL(res.headers.location, targetUrl).href;
+          doRequest(next, redirectsLeft - 1);
+          return;
+        }
+        if (res.statusCode && res.statusCode >= 400) {
+          res.resume();
+          finishReject(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
+          return;
+        }
+        ws = fs.createWriteStream(outputPath);
+        let bytes = 0;
+        let pauseDepth = 0;
+        const pauseRes = () => {
+          pauseDepth += 1;
+          res.pause();
+        };
+        const resumeRes = () => {
+          pauseDepth = Math.max(0, pauseDepth - 1);
+          if (pauseDepth === 0 && !settled) res.resume();
+        };
+        ws.on('error', finishReject);
+        res.on('error', finishReject);
+        res.on('data', (chunk) => {
+          if (settled || !ws) return;
+          bytes += chunk.length;
+          if (!ws.write(chunk)) {
+            pauseRes();
+            ws.once('drain', resumeRes);
+          }
+          if (useThrottle) {
+            const delayMs = throttle.reserve(chunk.length);
+            if (delayMs > 0) {
+              pauseRes();
+              const t = setTimeout(resumeRes, delayMs);
+              if (signal) {
+                const clear = () => clearTimeout(t);
+                signal.addEventListener('abort', clear, { once: true });
+                res.once('close', () => signal.removeEventListener('abort', clear));
+              }
+            }
+          }
+        });
+        res.on('end', () => {
+          if (settled || !ws) return;
+          ws.end(() => finishResolve({ bytes }));
+        });
+      });
+      currentReq = req;
+      req.on('error', finishReject);
+      req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${targetUrl}`));
+      });
       req.end();
     };
     doRequest(url, 8);
@@ -317,22 +497,48 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
 
 function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null, signal = null, opts = {}) {
   return new Promise((resolve, reject) => {
-    let parsed;
     try {
-      parsed = new URL(url);
+      new URL(url);
     } catch (e) {
       reject(e);
       return;
     }
     const insecure = !!opts.insecureTls;
+    let settled = false;
+    let currentReq = null;
+    let ws = null;
 
+    const cleanupAbort = () => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    };
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      currentReq = null;
+      cleanupAbort();
+      resolve();
+    };
     const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      try { currentReq?.destroy(); } catch (_) {}
+      currentReq = null;
       try { ws?.destroy(); } catch (_) {}
+      ws = null;
+      cleanupAbort();
       reject(err);
     };
+    const onAbort = signal ? () => {
+      fail(new Error('cancelled'));
+    } : null;
 
-    let ws;
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     const doRequest = (targetUrl, redirectsLeft) => {
+      if (settled) return;
       let p;
       try { p = new URL(targetUrl); } catch (e) { fail(e); return; }
       const rlib = p.protocol === 'https:' ? https : http;
@@ -348,6 +554,7 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
         agent,
       };
       const req = rlib.request(rOpts, (res) => {
+        if (settled) { res.resume(); return; }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) {
@@ -361,18 +568,35 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
           return;
         }
         if (res.statusCode && res.statusCode >= 400) {
-          fail(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
           res.resume();
+          fail(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
           return;
         }
         const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
         let received = 0;
         let lastEmit = 0;
         ws = fs.createWriteStream(outputPath);
+        let pauseDepth = 0;
+        const pauseRes = () => {
+          pauseDepth += 1;
+          res.pause();
+        };
+        const resumeRes = () => {
+          pauseDepth = Math.max(0, pauseDepth - 1);
+          if (pauseDepth === 0 && !settled) res.resume();
+        };
         res.on('data', (chunk) => {
+          if (settled || !ws) return;
           received += chunk.length;
-          ws.write(chunk);
-          throttle.throttleStream(res, chunk.length);
+          if (!ws.write(chunk)) {
+            pauseRes();
+            ws.once('drain', resumeRes);
+          }
+          const delayMs = throttle.reserve(chunk.length);
+          if (delayMs > 0) {
+            pauseRes();
+            setTimeout(resumeRes, delayMs);
+          }
           const now = Date.now();
           if (onProgress && now - lastEmit >= 300) {
             lastEmit = now;
@@ -380,26 +604,20 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
           }
         });
         res.on('end', () => {
+          if (settled || !ws) return;
           ws.end(() => {
             if (onProgress) onProgress(received || 1, total || received || 1);
-            resolve();
+            succeed();
           });
         });
         res.on('error', fail);
         ws.on('error', fail);
       });
+      currentReq = req;
       req.on('error', fail);
       req.setTimeout(NODE_FETCH_IDLE_TIMEOUT_MS, () => {
         req.destroy(new Error(`ETIMEDOUT: нет ответа ${NODE_FETCH_IDLE_TIMEOUT_MS / 1000} с @ ${targetUrl}`));
       });
-      if (signal) {
-        const onAbort = () => {
-          req.destroy();
-          fail(new Error('cancelled'));
-        };
-        if (signal.aborted) { onAbort(); return; }
-        signal.addEventListener('abort', onAbort, { once: true });
-      }
       req.end();
     };
     doRequest(url, 8);
@@ -422,7 +640,9 @@ async function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgres
         const { done, value } = await reader.read();
         if (done) break;
         received += value.length;
-        ws.write(Buffer.from(value));
+        if (!ws.write(Buffer.from(value))) {
+          await waitForDrain(ws, signal);
+        }
         await throttle.take(value.length, signal);
         const now = Date.now();
         if (onProgress && now - lastEmit >= 300) {
@@ -437,6 +657,7 @@ async function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgres
       if (onProgress) onProgress(received || 1, total || received || 1);
       return;
     } catch (e) {
+      try { await reader.cancel(); } catch (_) {}
       try { ws.destroy(); } catch (_) {}
       throw e;
     }
@@ -1223,6 +1444,7 @@ module.exports = {
   MIN_PLAYABLE_BYTES,
   nodeFetchStreamToFile,
   nodeFetchBuffer,
+  nodeFetchToFile,
   sessionFetchStreamToFile,
   isSslCertError,
 };

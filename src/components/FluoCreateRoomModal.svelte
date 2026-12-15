@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import type { FluoAnimeSelectMode, FluoControlMode, FluoCreateRoomOptions, FluoRoomVisibility } from '../fluo/types';
   import { iconX } from './icons';
   import UiV2Button from './uikit-v2/UiV2Button.svelte';
@@ -70,9 +72,10 @@
   aria-modal="true"
   aria-label="Создать комнату"
   tabindex="-1"
+  transition:fade={{ duration: 150 }}
   onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}
 >
-  <div class="fluo-create-modal">
+  <div class="fluo-create-modal" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
     <div class="fluo-create-modal__head">
       <h2>Создать комнату</h2>
       <button type="button" class="fluo-create-modal__close" aria-label="Закрыть" onclick={onClose}>
@@ -156,29 +159,36 @@
     display: grid;
     place-items: center;
     padding: 1rem;
-    background: var(--uiv2-overlay, rgba(0, 0, 0, 0.55));
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .fluo-create-modal {
-    width: min(480px, 100%);
+    width: min(460px, 100%);
     max-height: min(88vh, 720px);
     overflow: auto;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: var(--uiv2-panel-bg, var(--color-surface, #1c1c1e));
-    border: 1px solid var(--uiv2-panel-border, var(--color-border, #333));
-    box-shadow: var(--uiv2-panel-shadow, 0 16px 48px rgba(0, 0, 0, 0.45));
+    border-radius: 20px;
+    border: 0;
+    background: color-mix(in srgb, var(--uiv2-panel-bg, #181a20) 92%, transparent);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   }
 
   .fluo-create-modal__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1rem 1rem 0.5rem;
+    gap: 0.75rem;
+    padding: 1.15rem 1.2rem 0.55rem;
   }
 
   .fluo-create-modal__head h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.08rem;
+    font-weight: 650;
+    color: var(--uiv2-fg-strong, var(--color-text, #fff));
   }
 
   .fluo-create-modal__close {
@@ -186,15 +196,17 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border: none;
-    border-radius: var(--uikit-v2-radius, 8px);
-    background: transparent;
-    color: inherit;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.72));
     cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
   }
 
   .fluo-create-modal__close:hover {
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--uiv2-fg-strong, #fff);
   }
 
   .fluo-create-modal__close:focus-visible {
@@ -206,12 +218,12 @@
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    padding: 0.5rem 1rem 1rem;
+    padding: 0.45rem 1.2rem 1.1rem;
   }
 
   .fluo-create-modal__hint {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: 0.84rem;
     color: var(--uikit-v2-danger, var(--color-error, #f07178));
   }
 
@@ -219,6 +231,6 @@
     display: flex;
     justify-content: flex-end;
     gap: 0.5rem;
-    padding: 0 1rem 1rem;
+    padding: 0 1.2rem 1.15rem;
   }
 </style>

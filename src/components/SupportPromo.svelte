@@ -89,11 +89,11 @@
     use:portal={{ lock: false }}
     transition:fade={{ duration: 180 }}
   >
-    <button type="button" class="support-promo__badge" aria-label="Подробнее об Anix+" onclick={details}>
+    <button type="button" class="support-promo__badge" aria-label="Подробнее о Supporter+" onclick={details}>
       <img src={teer3} alt="" width="28" height="28" />
     </button>
     <div class="support-promo__body">
-      <p class="support-promo__title">Значок Anix+ навсегда</p>
+      <p class="support-promo__title">Значок Supporter+ навсегда</p>
       <p class="support-promo__text">Поддержите AnixApp — и у вашего ника появится значок, который увидят все.</p>
       <div class="support-promo__actions">
         <UiV2Button label="Подробнее" size="sm" variant="primary" onclick={details} />

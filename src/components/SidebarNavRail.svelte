@@ -18,11 +18,15 @@
 
   interface Props {
     currentPath?: string;
+    maxVisiblePinned?: number | null;
+    onPinnedCountChange?: (count: number) => void;
     onNavigate?: () => void;
   }
 
   let {
     currentPath = '/',
+    maxVisiblePinned = null,
+    onPinnedCountChange,
     onNavigate,
   }: Props = $props();
 
@@ -165,9 +169,17 @@
   const pinnedItems = $derived(
     orderedMenuItems.filter((item) => pinnedIdSet.has(item.id)),
   );
-  const hasActiveHiddenItem = $derived(
-    orderedMenuItems.some((item) => !pinnedIdSet.has(item.id) && isActive(item.href)),
+  const visiblePinnedItems = $derived(
+    maxVisiblePinned == null ? pinnedItems : pinnedItems.slice(0, Math.max(0, maxVisiblePinned)),
   );
+  const visiblePinnedIdSet = $derived(new Set(visiblePinnedItems.map((item) => item.id)));
+  const hasActiveHiddenItem = $derived(
+    orderedMenuItems.some((item) => !visiblePinnedIdSet.has(item.id) && isActive(item.href)),
+  );
+
+  $effect(() => {
+    onPinnedCountChange?.(pinnedItems.length);
+  });
 
   const moreMenuItems = $derived<UiV2PopupMenuItem[]>(
     orderedMenuItems.map((item) => {
@@ -300,7 +312,7 @@
   aria-label="Навигация"
 >
   <div class="uiv2-sidenav__pinned-group">
-    {#each pinnedItems as item (item.id)}
+    {#each visiblePinnedItems as item (item.id)}
       <div
         class="uiv2-sidenav__pinned-slot"
         in:pinReveal={{ duration: reducedMotion ? 0 : 240, easing: cubicOut }}

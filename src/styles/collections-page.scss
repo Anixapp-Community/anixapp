@@ -8,7 +8,222 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding-bottom: 2rem;
+  padding-bottom: 2.5rem;
+}
+
+.collections-page--desktop {
+  padding-top: 0.35rem;
+}
+
+// ——— Витрина популярных коллекций недели (подобно Обзорам) ———
+
+.collections-hub__spotlight-wrap {
+  margin: 0 0 1.75rem;
+}
+
+.collections-spotlight__pill {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.32rem 0.56rem;
+  border-radius: 9px;
+  background: rgba(12, 14, 18, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+
+  &--tag {
+    top: 10px;
+    left: 10px;
+  }
+
+  &--stats {
+    top: 10px;
+    right: 10px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.86);
+  }
+}
+
+.collections-spotlight__pill-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--uikit-v2-accent, #{$color-accent});
+}
+
+.collections-spotlight__pill-dot {
+  opacity: 0.45;
+}
+
+.collections-spotlight__pill-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+.collections-spotlight__sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--uiv2-fg-muted, #{$color-text-muted});
+}
+
+.collections-spotlight__author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  flex-shrink: 0;
+  font-weight: 550;
+  color: var(--uiv2-fg-soft, #{$color-text});
+
+  &--clickable {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    transition: color 0.14s ease;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--uikit-v2-text, #{$color-text});
+      outline: none;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+}
+
+.collections-spotlight__avatar {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.collections-spotlight__sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.collections-spotlight__desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collections-spotlight__btn--fav-on {
+  background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
+  color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 76%, var(--uikit-v2-text, #fff));
+
+  &:hover {
+    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 26%, transparent);
+  }
+}
+
+.collections-spotlight__item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.collections-spotlight__item-meta {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// Скелетон витрины коллекций
+.collections-spotlight-skel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16.5rem;
+  gap: 3px;
+
+  @media (max-width: 820px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.collections-spotlight-skel__main,
+.collections-spotlight-skel__head,
+.collections-spotlight-skel__row {
+  background: var(--uiv2-surface-subtle);
+}
+
+.layout--custom-bg-active {
+  .collections-spotlight-skel__main,
+  .collections-spotlight-skel__head,
+  .collections-spotlight-skel__row {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+}
+
+.collections-spotlight-skel__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.6rem 0.6rem 0.72rem;
+  border-radius: 20px 6px 6px 20px;
+
+  @media (max-width: 820px) {
+    border-radius: 20px;
+  }
+}
+
+.collections-spotlight-skel__media {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  background: var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06));
+}
+
+.collections-spotlight-skel__bar {
+  height: 2.1rem;
+  border-radius: 10px;
+  background: var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06));
+}
+
+.collections-spotlight-skel__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  @media (max-width: 820px) {
+    display: none;
+  }
+}
+
+.collections-spotlight-skel__head {
+  height: 2.65rem;
+  border-radius: 6px 20px 6px 6px;
+}
+
+.collections-spotlight-skel__row {
+  flex: 1;
+  min-height: 3.4rem;
+  border-radius: 6px;
+
+  &:last-child {
+    border-radius: 6px 6px 20px 6px;
+  }
 }
 
 // ——— Хаб коллекций (как в Anixart 11): подборки недели, «созданные вами», «под ваш вкус» ———
@@ -63,21 +278,41 @@
   }
 }
 
-// Строка «N всего» + сортировка
+// Строка «Все коллекции / N всего» + сортировка
 .collections-hub__toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin: 0.15rem 0 0.9rem;
+  margin: 0.15rem 0 0.85rem;
+}
+
+.collections-hub__toolbar-left {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.collections-hub__heading {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--uiv2-fg-strong, #{$color-text});
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .collections-hub__total {
   color: var(--uiv2-fg-muted);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  flex-shrink: 0;
 }
 
 .collections-hub__sort {

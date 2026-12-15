@@ -1265,10 +1265,22 @@ img.poster-image--loaded {
 }
 
 // Custom background frosted glass matching Home / Release UI v2
-.layout--custom-bg-active .view-overview {
+.layout--custom-bg-active {
   .overview-spotlight__main,
   .overview-spotlight__rail-head,
-  .overview-spotlight__qitem,
+  .overview-spotlight__qitem {
+    background: color-mix(in srgb, $color-bg 82%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .overview-spotlight__qitem:hover,
+  .overview-spotlight__qitem--active {
+    background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
+  }
+}
+
+.layout--custom-bg-active .view-overview {
   .overview-discuss-cards > .uiv2-anime-card--horizontal,
   .overview-comments-week__thread.uiv2-comments > .uiv2-comment {
     background: color-mix(in srgb, $color-bg 82%, transparent);
@@ -1276,8 +1288,6 @@ img.poster-image--loaded {
     -webkit-backdrop-filter: blur(20px);
   }
 
-  .overview-spotlight__qitem:hover,
-  .overview-spotlight__qitem--active,
   .overview-discuss-cards > .uiv2-anime-card--horizontal:hover,
   .overview-comments-week__thread.uiv2-comments > .uiv2-comment:hover {
     background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));

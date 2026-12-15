@@ -934,7 +934,7 @@
                                 class="profile-panel__badge-hit"
                                 role="button"
                                 tabindex="0"
-                                aria-label="{ab.name} — подробнее об Anix+"
+                                aria-label="{ab.name} — подробнее о Supporter+"
                                 onclick={onSupportBadgeActivate}
                                 onkeydown={onSupportBadgeActivate}
                               >

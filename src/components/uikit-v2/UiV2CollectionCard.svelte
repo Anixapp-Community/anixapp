@@ -13,6 +13,7 @@
   import UiV2RoundButton from './UiV2RoundButton.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './UiV2PopupMenu.svelte';
   import { showToast } from '../../stores/toast';
+  import { handleUserProfileClick } from '../../stores/user-profile';
   import { toPosterDisplayUrl } from '../../utils/posterUrl';
 
   export type UiV2CollectionCardData = {
@@ -25,6 +26,7 @@
     favoritesCount?: number | null;
     /** Просмотрено релизов коллекции — «Совпадение N%» */
     watchedCount?: number | null;
+    creatorId?: number | null;
     creatorLogin?: string | null;
     creatorAvatar?: string | null;
     isFavorite?: boolean;
@@ -375,16 +377,38 @@
               class:uiv2-collection__caption-meta--count-only={!hasDesktopAuthorRow}
             >
               {#if !isCompact && data.creatorLogin}
-                <span class="uiv2-collection__author">
-                  {#if data.creatorAvatar}
-                    <span
-                      class="uiv2-collection__author-avatar"
-                      style:background-image={`url('${data.creatorAvatar}')`}
-                      aria-hidden="true"
-                    ></span>
-                  {/if}
-                  <span class="uiv2-collection__author-login">{data.creatorLogin}</span>
-                </span>
+                {#if data.creatorId && data.creatorId > 0}
+                  <button
+                    type="button"
+                    class="uiv2-collection__author uiv2-collection__author--clickable"
+                    aria-label={`Профиль ${data.creatorLogin}`}
+                    onclick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleUserProfileClick(data.creatorId, e);
+                    }}
+                  >
+                    {#if data.creatorAvatar}
+                      <span
+                        class="uiv2-collection__author-avatar"
+                        style:background-image={`url('${data.creatorAvatar}')`}
+                        aria-hidden="true"
+                      ></span>
+                    {/if}
+                    <span class="uiv2-collection__author-login">{data.creatorLogin}</span>
+                  </button>
+                {:else}
+                  <span class="uiv2-collection__author">
+                    {#if data.creatorAvatar}
+                      <span
+                        class="uiv2-collection__author-avatar"
+                        style:background-image={`url('${data.creatorAvatar}')`}
+                        aria-hidden="true"
+                      ></span>
+                    {/if}
+                    <span class="uiv2-collection__author-login">{data.creatorLogin}</span>
+                  </span>
+                {/if}
                 {#if matchPercent != null}
                   <span class="uiv2-collection__caption-dot" aria-hidden="true">·</span>
                 {:else if hasCaptionCount}

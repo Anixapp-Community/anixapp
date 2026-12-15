@@ -98,6 +98,8 @@ export function mapCollectionCard(raw: Record<string, unknown>): CollectionCardD
   const isDeleted = !!(raw.is_deleted ?? raw.delete ?? raw.isDeleted);
   const id = Number(raw.id ?? 0);
   const creator = (raw.creator ?? null) as Record<string, unknown> | null;
+  const creatorIdRaw = Number(creator?.id ?? 0);
+  const creatorId = Number.isFinite(creatorIdRaw) && creatorIdRaw > 0 ? creatorIdRaw : undefined;
   const creatorLogin = [creator?.login, creator?.nickname, creator?.username, creator?.name]
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
   const creatorAvatar = creator && typeof creator.avatar === 'string' ? creator.avatar : '';
@@ -117,6 +119,7 @@ export function mapCollectionCard(raw: Record<string, unknown>): CollectionCardD
     bookmarksCount: typeof raw.bookmarks_count === 'number' ? raw.bookmarks_count : undefined,
     favoritesCount: typeof raw.favorites_count === 'number' ? raw.favorites_count : undefined,
     watchedCount: typeof raw.watched_count === 'number' ? raw.watched_count : undefined,
+    creatorId,
     creatorLogin,
     creatorAvatar: creatorAvatar
       ? (resolveCdnAssetUrl(creatorAvatar) || buildPosterUrl(creatorAvatar) || undefined)
