@@ -1342,8 +1342,7 @@
                 class:watch-modal__source-card--selected={source.id === selectedSourceId}
                 class:watch-modal__source-card--unavailable={!sourceReady(status) && status !== 'checking'}
                 class:watch-modal__source-card--warned={warned}
-                disabled={!sourceReady(status)}
-                onclick={() => { if (sourceReady(sourceAvailability[source.id])) void selectSource(source); }}
+                onclick={() => void selectSource(source)}
               >
                 <span class="watch-modal__variant-info">
                   <span class="watch-modal__source-catalog">{catalog}</span>
@@ -1354,9 +1353,7 @@
                     {#if qualityLabel}<span class="watch-modal__quality-badge">{warned ? '≥' : ''}{qualityLabel}</span>{/if}
                   </span>
                 </span>
-                {#if sourceReady(status)}
-                  <span class="watch-modal__source-card-next" aria-hidden="true">{@html backIconSvg}</span>
-                {/if}
+                <span class="watch-modal__source-card-next" aria-hidden="true">{@html backIconSvg}</span>
               </button>
               {#if warned}
                 <span class="watch-modal__source-warning">
