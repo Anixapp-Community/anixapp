@@ -281,7 +281,7 @@ export function uiv2CustomScroll(
   }
 
   function ensureJogDom(): boolean {
-    if (!vTrack || isMobileDoc) return false;
+    if (!vTrack || isCompactOrTouch()) return false;
     if (jogRoot && vTrack.contains(jogRoot)) return true;
 
     const wrap = document.createElement('div');

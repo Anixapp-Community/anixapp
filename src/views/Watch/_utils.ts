@@ -156,6 +156,9 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
       ? undefined
       : (referer?.trim() || inferredRef);
     const cookie = getEmbedCookie();
+    if (!canUseViteMediaProxy()) {
+      return remoteMediaProxyUrl(parsed.href, ref, cookie);
+    }
     let out = `/__anix/media?u=${encodeURIComponent(parsed.href)}`;
     if (ref) out += `&ref=${encodeURIComponent(ref)}`;
     if (cookie) out += `&ck=${encodeURIComponent(cookie)}`;

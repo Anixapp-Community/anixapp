@@ -162,7 +162,9 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
       const next = lines.slice(variant + 1).find((line) => line && !line.startsWith('#'));
       if (!next) return 'manifest';
       const base = unwrapMediaProxyUrl(response.url || url);
-      url = new URL(next, next.startsWith('/__anix/media?') ? location.origin : base).href;
+      url = next.startsWith('/tv/media?')
+        ? new URL(next, 'https://api.anixapp.com').href
+        : new URL(next, next.startsWith('/__anix/media?') ? location.origin : base).href;
       if (variant >= 0) continue;
       mediaVerified = true;
       break;
