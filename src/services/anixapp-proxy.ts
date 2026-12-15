@@ -1,5 +1,6 @@
 import { writable, get } from 'svelte/store';
 import { getAnixbackOrigin } from './anixback-endpoint';
+import { isMobileMode } from '../platform/mobile';
 
 export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
 
@@ -33,9 +34,11 @@ const PREV_API_URL_KEY = 'anixapp.proxy.prevApiBaseUrl.v1';
 
 export function detectProxyPlatform(): AnixAppProxyPlatform {
   if (typeof window === 'undefined') return 'web';
-  if ((window as { electron?: unknown }).electron) return 'desktop';
-  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() || isMobileMode()) {
     return 'mobile';
+  }
+  if ((window as { electron?: unknown }).electron || /Electron\//i.test(navigator.userAgent || '')) {
+    return 'desktop';
   }
   return 'web';
 }
@@ -47,13 +50,16 @@ export function isWebPlatform(): boolean {
 export function getAnixAppProxyClientId(): string {
   if (typeof window === 'undefined') return 'web-ssr';
   try {
+    const plat = detectProxyPlatform();
+    const prefix = plat === 'desktop' ? 'pc' : plat === 'mobile' ? 'mob' : 'web';
     const existing = localStorage.getItem(CLIENT_ID_KEY)?.trim();
-    if (existing) return existing;
-    const prefix = detectProxyPlatform() === 'desktop' ? 'pc' : detectProxyPlatform() === 'mobile' ? 'mob' : 'web';
+    if (existing && existing.startsWith(`${prefix}-`)) return existing;
     const rand =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-        : Math.random().toString(36).slice(2, 14);
+      existing && existing.includes('-')
+        ? existing.split('-').slice(1).join('-')
+        : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+          : Math.random().toString(36).slice(2, 14);
     const id = `${prefix}-${rand}`;
     localStorage.setItem(CLIENT_ID_KEY, id);
     return id;
