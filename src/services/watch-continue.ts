@@ -1,6 +1,7 @@
 /** «Продолжить» on a release: the dub and episode the user really watched last, not the last ticked one. */
 import { episodeDisplayNumber } from '../utils/episode-display';
 import { fetchWatchProgress, isWatchFinished } from './watch-progress';
+import { isWebPlatform } from './anixapp-proxy';
 
 export interface ContinueTarget {
   sourceId: number;
@@ -13,6 +14,9 @@ export interface ContinueTarget {
 }
 
 type EpisodeRow = { position: number; name?: string | null };
+
+const CUSTOM_SOURCE_MIN_ID = 10_000_000;
+const CUSTOM_DUBBER_MIN_ID = 1_000_000_000;
 
 async function loadEpisodes(releaseId: number, dubberId: number | null, sourceId: number): Promise<EpisodeRow[]> {
   if (dubberId == null) return [];
@@ -28,7 +32,38 @@ export async function loadContinueTarget(releaseId: number): Promise<ContinueTar
   const latest = (await fetchWatchProgress(releaseId))?.[0];
   if (!latest?.source_id) return null;
 
-  const episodes = await loadEpisodes(releaseId, latest.dubber_id, latest.source_id);
+  let sourceId = latest.source_id;
+  let sourceName = latest.source_name ?? '';
+  let dubberId = latest.dubber_id ?? null;
+  let dubberName = latest.dubber_name ?? undefined;
+
+  // Если прогресс синхронизирован с ПК (кастомный источник вроде AnimeGO/AnimeLib),
+  // а на вебе этот источник недоступен — автоматически подбираем официальный источник той же озвучки.
+  const isCustomOnWeb = isWebPlatform() && sourceId >= CUSTOM_SOURCE_MIN_ID;
+  let episodes = isCustomOnWeb ? [] : await loadEpisodes(releaseId, dubberId, sourceId);
+
+  if (episodes.length === 0 && (isCustomOnWeb || sourceId >= CUSTOM_SOURCE_MIN_ID)) {
+    if (dubberId != null && dubberId < CUSTOM_DUBBER_MIN_ID && window.anixApi?.release?.getDubberSources) {
+      try {
+        const srcRes = await window.anixApi.release.getDubberSources(releaseId, dubberId);
+        const officialSources = ((srcRes?.sources ?? []) as Array<{ id: number; name?: string }>)
+          .filter((s) => s.id > 0 && s.id < CUSTOM_SOURCE_MIN_ID);
+        for (const s of officialSources) {
+          const eps = await loadEpisodes(releaseId, dubberId, s.id);
+          if (eps.length > 0) {
+            sourceId = s.id;
+            sourceName = s.name ?? sourceName;
+            episodes = eps;
+            break;
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (episodes.length === 0) return null;
+  }
+
   let episode = latest.episode_position;
   // Watched to the credits: go on with the next episode, if there is one yet.
   if (isWatchFinished(latest)) {
@@ -39,11 +74,11 @@ export async function loadContinueTarget(releaseId: number): Promise<ContinueTar
   const number = episodeDisplayNumber(row ?? { position: episode, name: null }, episodes);
   const episodeLabel = number != null ? `${number} серия` : row?.name?.trim() || `${episode} серия`;
   return {
-    sourceId: latest.source_id,
-    sourceName: latest.source_name ?? '',
-    dubberId: latest.dubber_id ?? undefined,
-    dubberName: latest.dubber_name ?? undefined,
+    sourceId,
+    sourceName,
+    dubberId: dubberId ?? undefined,
+    dubberName,
     episode,
-    label: [episodeLabel, latest.dubber_name].filter(Boolean).join(' · '),
+    label: [episodeLabel, dubberName].filter(Boolean).join(' · '),
   };
 }

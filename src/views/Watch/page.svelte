@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { isCustomSourceId } from '../../../electron/lib/custom-sources.mjs';
+  import { isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from '../../services/anixapp-proxy';
   import { getWatchParams } from '../../router';
   import { getCurrentRoomId, sendLobbyChat, isLobbyAwaitingPlayerSync, notifyFluoPlayerSynced, canLobbyLocalCommand } from '../../services/lobby-state';
   import { logLobbyAction, snapshotPlayback } from '../../services/lobby-action-log';
@@ -2007,16 +2008,33 @@
       onReresolve: (savedTime, wasPaused) => {
         const curEpUrl = core.origEpUrl;
         if (!curEpUrl) return;
+        const epKey = `${watchState.releaseId}:${watchState.sourceId}:${ep}`;
+        if (reresolveEpKey !== epKey) {
+          reresolveEpKey = epKey;
+          reresolveAttempts = 0;
+        }
+        reresolveAttempts += 1;
+        if (reresolveAttempts > 2) {
+          showPlayerError(curEpUrl);
+          return;
+        }
         setPlayerReconnecting(true);
         core.invalidateCache(curEpUrl);
-        core.resolve(curEpUrl, false).then(res => {
+        const rotateStep = isAnixAppProxySourcesEnabled()
+          ? rotateAnixAppProxyNode('player-reresolve', curEpUrl)
+          : Promise.resolve(false);
+        void rotateStep.then(() => core.resolve(curEpUrl, false)).then(res => {
           if (!res.useVideo || !res.playUrl) {
-            applyVideoAndUI(curEpUrl, false, ep, titleStr, srcName, dubId, undefined, undefined, res.error);
+            if (!isCustomSourceId(watchState.sourceId) && allowsIframeFallback(curEpUrl)) {
+              applyVideoAndUI(curEpUrl, false, ep, titleStr, srcName, dubId, undefined, undefined, res.error);
+            } else {
+              showPlayerError(curEpUrl, res.error ?? undefined);
+            }
             return;
           }
           const resolved = applyQualityMap(res.qualityMap, res.currentQuality, res.playUrl);
           applyVideoAndUI(resolved.url, true, ep, titleStr, srcName, dubId, savedTime, wasPaused);
-        }).catch(() => applyVideoAndUI(curEpUrl, false, ep, titleStr, srcName, dubId));
+        }).catch(() => showPlayerError(curEpUrl));
       },
       onWatchdogReresolve: async () => {
         const embedUrl = core.origEpUrl;
@@ -2034,7 +2052,11 @@
     void prefetchNearby();
   }
 
+  let reresolveEpKey = '';
+  let reresolveAttempts = 0;
+
   function setOrigEpisodeUrl(rawUrl: string) {
+    reresolveAttempts = 0;
     core.setOrigEpisodeUrl(rawUrl);
   }
 
