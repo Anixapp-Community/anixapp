@@ -78,7 +78,7 @@ function dashMediaSegment(mpd: Element, manifestUrl: string): string | null {
 
 async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<SourceAvailability> {
   let url = absolute(episode.url);
-  const proxy = /^(https?:\/\/[^/]+)?\/tv\/media\?/i.test(url);
+  const proxy = /^(https?:\/\/[^/]+)?\/(?:tv\/media|api\/anixapp-proxy\/media)\?/i.test(url);
   const good: SourceAvailability = proxy ? 'proxy' : 'available';
   if (episode.availabilityVerified && !episode.requireMediaBytes) return good;
   let referer: string | undefined;
@@ -162,7 +162,7 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
       const next = lines.slice(variant + 1).find((line) => line && !line.startsWith('#'));
       if (!next) return 'manifest';
       const base = unwrapMediaProxyUrl(response.url || url);
-      url = next.startsWith('/tv/media?')
+      url = next.startsWith('/tv/media?') || next.startsWith('/api/anixapp-proxy/media?')
         ? new URL(next, 'https://api.anixapp.com').href
         : new URL(next, next.startsWith('/__anix/media?') ? location.origin : base).href;
       if (variant >= 0) continue;

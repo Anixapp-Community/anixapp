@@ -3,6 +3,7 @@
  * Used by web/TV bridges; falls back to local kodik-direct when offline.
  */
 import { getAnixbackOrigin } from './anixback-endpoint';
+import { getAnixAppProxyHeaders } from './anixapp-proxy';
 
 const RESOLVE_TIMEOUT_MS = 28_000;
 
@@ -27,7 +28,11 @@ export async function resolveViaAnixback(embedUrl: string): Promise<DirectVideoR
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...getAnixAppProxyHeaders(),
+      },
       body: JSON.stringify({ embedUrl: url }),
       signal: ctrl.signal,
     });

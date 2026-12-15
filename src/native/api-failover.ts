@@ -6,6 +6,8 @@
  * `x-anixapp-proxy-key`, а мобильный клиент его не слал → 403 на каждый запрос, при том что прямые хосты
  * (api-s.anixsekai.com, api.anixart.app, api.anixart.tv) отвечали 200. Автопереключения не было.
  */
+import { getAnixAppProxyHeaders } from '../services/anixapp-proxy';
+
 export const PROXY_URL = '';
 export const DIRECT_HOSTS = [
   'https://api-s.anixsekai.com',
@@ -65,6 +67,14 @@ export function installNoReferrerFetch(): void {
     const next: RequestInit = { ...(init ?? {}) };
     if (next.referrerPolicy == null) next.referrerPolicy = 'no-referrer';
     if (next.referrer == null) next.referrer = '';
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    if (url.includes('/api/anixapp-proxy/')) {
+      const headers = new Headers(next.headers ?? (input instanceof Request ? input.headers : undefined));
+      for (const [k, v] of Object.entries(getAnixAppProxyHeaders())) {
+        if (!headers.has(k)) headers.set(k, v);
+      }
+      next.headers = headers;
+    }
     return original(input, next);
   };
 }

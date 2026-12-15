@@ -1,0 +1,221 @@
+import { writable, get } from 'svelte/store';
+import { getAnixbackOrigin } from './anixback-endpoint';
+
+export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
+
+export interface AnixAppProxySettings {
+  enabled: boolean;
+  proxySources: boolean;
+  proxyAnixartApi: boolean;
+}
+
+export interface AnixAppProxyRemoteStatus {
+  ok: boolean;
+  enabled: boolean;
+  blocked?: boolean;
+  allowSources: boolean;
+  allowAnixartApi: boolean;
+  mode: string;
+  poolReady: boolean;
+  poolSize: number;
+  healthyNodes: number;
+  assignedNode: {
+    label: string;
+    country: string | null;
+    exitIp: string | null;
+    latencyMs: number | null;
+  } | null;
+}
+
+const SETTINGS_KEY = 'anixapp.proxy.settings.v1';
+const CLIENT_ID_KEY = 'anixapp.proxy.clientId.v1';
+const PREV_API_URL_KEY = 'anixapp.proxy.prevApiBaseUrl.v1';
+
+export function detectProxyPlatform(): AnixAppProxyPlatform {
+  if (typeof window === 'undefined') return 'web';
+  if ((window as { electron?: unknown }).electron) return 'desktop';
+  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+    return 'mobile';
+  }
+  return 'web';
+}
+
+export function isWebPlatform(): boolean {
+  return detectProxyPlatform() === 'web';
+}
+
+export function getAnixAppProxyClientId(): string {
+  if (typeof window === 'undefined') return 'web-ssr';
+  try {
+    const existing = localStorage.getItem(CLIENT_ID_KEY)?.trim();
+    if (existing) return existing;
+    const prefix = detectProxyPlatform() === 'desktop' ? 'pc' : detectProxyPlatform() === 'mobile' ? 'mob' : 'web';
+    const rand =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+        : Math.random().toString(36).slice(2, 14);
+    const id = `${prefix}-${rand}`;
+    localStorage.setItem(CLIENT_ID_KEY, id);
+    return id;
+  } catch {
+    return 'web-anon';
+  }
+}
+
+function readUserMeta(): { userId: number | null; login: string | null } {
+  if (typeof window === 'undefined') return { userId: null, login: null };
+  try {
+    const nativeRaw = localStorage.getItem('anixapp.native.config');
+    if (nativeRaw) {
+      const cfg = JSON.parse(nativeRaw) as { profileId?: number; profileLogin?: string };
+      if (cfg.profileId || cfg.profileLogin) {
+        return {
+          userId: typeof cfg.profileId === 'number' && cfg.profileId > 0 ? cfg.profileId : null,
+          login: typeof cfg.profileLogin === 'string' && cfg.profileLogin.trim() ? cfg.profileLogin.trim() : null,
+        };
+      }
+    }
+    const authRaw = localStorage.getItem('anixapp.profile') || localStorage.getItem('anix_profile');
+    if (authRaw) {
+      const p = JSON.parse(authRaw) as { id?: number; login?: string };
+      return {
+        userId: typeof p.id === 'number' && p.id > 0 ? p.id : null,
+        login: typeof p.login === 'string' && p.login.trim() ? p.login.trim() : null,
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { userId: null, login: null };
+}
+
+export function getAnixAppProxyHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-AnixApp-Client-Id': getAnixAppProxyClientId(),
+    'X-AnixApp-Platform': detectProxyPlatform(),
+  };
+  const { userId, login } = readUserMeta();
+  if (userId) headers['X-AnixApp-User-Id'] = String(userId);
+  if (login) headers['X-AnixApp-User-Login'] = login;
+  return headers;
+}
+
+function defaultSettings(): AnixAppProxySettings {
+  const web = isWebPlatform();
+  return {
+    enabled: web,
+    proxySources: true,
+    proxyAnixartApi: false,
+  };
+}
+
+function loadSettings(): AnixAppProxySettings {
+  const def = defaultSettings();
+  if (typeof window === 'undefined') return def;
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return def;
+    const parsed = JSON.parse(raw) as Partial<AnixAppProxySettings>;
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : def.enabled,
+      proxySources: typeof parsed.proxySources === 'boolean' ? parsed.proxySources : def.proxySources,
+      proxyAnixartApi: typeof parsed.proxyAnixartApi === 'boolean' ? parsed.proxyAnixartApi : def.proxyAnixartApi,
+    };
+  } catch {
+    return def;
+  }
+}
+
+export const anixappProxySettings = writable<AnixAppProxySettings>(loadSettings());
+
+export function getAnixAppProxySettings(): AnixAppProxySettings {
+  return get(anixappProxySettings);
+}
+
+export function isAnixAppProxySourcesEnabled(): boolean {
+  const s = getAnixAppProxySettings();
+  return s.enabled && s.proxySources;
+}
+
+export function isAnixAppProxyAnixartEnabled(): boolean {
+  const s = getAnixAppProxySettings();
+  return s.enabled && s.proxyAnixartApi;
+}
+
+export function getAnixAppProxyAnixartBaseUrl(): string {
+  return `${getAnixbackOrigin()}/api/anixapp-proxy/anixart`;
+}
+
+export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, cookie?: string): string {
+  const q = new URLSearchParams({
+    u: targetUrl,
+    cid: getAnixAppProxyClientId(),
+    plat: detectProxyPlatform(),
+  });
+  const { userId, login } = readUserMeta();
+  if (userId) q.set('uid', String(userId));
+  if (login) q.set('ulogin', login);
+  if (referer) q.set('ref', referer);
+  if (cookie) q.set('ck', cookie);
+  return `${getAnixbackOrigin()}/api/anixapp-proxy/media?${q.toString()}`;
+}
+
+async function syncAnixartApiEndpoint(useProxy: boolean): Promise<void> {
+  if (typeof window === 'undefined' || !window.anixApi?.settings) return;
+  const proxyUrl = getAnixAppProxyAnixartBaseUrl();
+  try {
+    const current = await window.anixApi.settings.getApiBaseUrl?.();
+    if (useProxy) {
+      if (current && !current.includes('/api/anixapp-proxy/anixart')) {
+        localStorage.setItem(PREV_API_URL_KEY, current);
+      }
+      if (current !== proxyUrl) {
+        await window.anixApi.settings.setApiBaseUrl?.(proxyUrl);
+        window.dispatchEvent(new CustomEvent('anix:offline'));
+      }
+    } else if (current && current.includes('/api/anixapp-proxy/anixart')) {
+      const prev = localStorage.getItem(PREV_API_URL_KEY) || 'https://api-s.anixsekai.com';
+      await window.anixApi.settings.setApiBaseUrl?.(prev);
+      window.dispatchEvent(new CustomEvent('anix:offline'));
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function updateAnixAppProxySettings(
+  patch: Partial<AnixAppProxySettings>,
+): Promise<AnixAppProxySettings> {
+  const prev = getAnixAppProxySettings();
+  const next: AnixAppProxySettings = {
+    enabled: typeof patch.enabled === 'boolean' ? patch.enabled : prev.enabled,
+    proxySources: typeof patch.proxySources === 'boolean' ? patch.proxySources : prev.proxySources,
+    proxyAnixartApi: typeof patch.proxyAnixartApi === 'boolean' ? patch.proxyAnixartApi : prev.proxyAnixartApi,
+  };
+  anixappProxySettings.set(next);
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+  const prevApi = prev.enabled && prev.proxyAnixartApi;
+  const nextApi = next.enabled && next.proxyAnixartApi;
+  if (prevApi !== nextApi) {
+    await syncAnixartApiEndpoint(nextApi);
+  }
+  return next;
+}
+
+export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatus | null> {
+  try {
+    const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/status`, {
+      method: 'GET',
+      headers: getAnixAppProxyHeaders(),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AnixAppProxyRemoteStatus;
+  } catch {
+    return null;
+  }
+}

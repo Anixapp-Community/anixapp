@@ -1,12 +1,10 @@
 import { setEmbedMediaContext, getEmbedCookie } from './core/hls-media-context';
 import { normalizeSkipMarks, type SkipMarks } from './_skipMarks';
 import { matchesSourceHost, getSourceHeaders } from '../../../electron/lib/source-domains.mjs';
+import { buildAnixAppProxyMediaUrl, isAnixAppProxySourcesEnabled } from '../../services/anixapp-proxy';
 
 function remoteMediaProxyUrl(url: string, referer?: string, cookie?: string): string {
-  const q = new URLSearchParams({ u: url });
-  if (referer) q.set('ref', referer);
-  if (cookie) q.set('ck', cookie);
-  return `https://api.anixapp.com/tv/media?${q.toString()}`;
+  return buildAnixAppProxyMediaUrl(url, referer, cookie);
 }
 
 export function isVideoEmbedPageUrl(url: string): boolean {
@@ -134,10 +132,17 @@ export function backupMediaProxyUrl(url: string, referer?: string): string | nul
 }
 
 export function toCorsSafePlayUrl(url: string, referer?: string): string {
-  if (isCapacitorNative()) return url;
-  const useProxy = inBrowserWithoutElectron() || canUseViteMediaProxy();
+  const anixProxyOn = isAnixAppProxySourcesEnabled();
+  if (isCapacitorNative() && !anixProxyOn) return url;
+  const useProxy = anixProxyOn || inBrowserWithoutElectron() || canUseViteMediaProxy();
   if (!url || !useProxy) return url;
-  if (url.startsWith('/') || url.startsWith('anix-local:') || url.includes('/__anix/media') || url.includes('/tv/media')) return url;
+  if (
+    url.startsWith('/')
+    || url.startsWith('anix-local:')
+    || url.includes('/__anix/media')
+    || url.includes('/tv/media')
+    || url.includes('/api/anixapp-proxy/media')
+  ) return url;
   if (isUnplayableVideoSrc(url)) return url;
   try {
     const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
@@ -417,7 +422,8 @@ export function unwrapMediaProxyUrl(url: string): string {
   try {
     const u = url.startsWith('/') ? new URL(url, 'http://local.invalid') : new URL(url);
     if (u.pathname === '/__anix/media' || u.pathname.endsWith('/__anix/media')
-      || u.pathname === '/tv/media' || u.pathname.endsWith('/tv/media')) {
+      || u.pathname === '/tv/media' || u.pathname.endsWith('/tv/media')
+      || u.pathname === '/api/anixapp-proxy/media' || u.pathname.endsWith('/api/anixapp-proxy/media')) {
       const target = u.searchParams.get('u');
       if (target) return target;
     }
