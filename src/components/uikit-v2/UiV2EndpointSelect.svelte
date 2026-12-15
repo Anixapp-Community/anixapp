@@ -513,7 +513,9 @@
       stopBackupPolling();
     }
 
-    pingTimer = setInterval(() => void pingOnce(), pingIntervalMs);
+    if (typeof window !== 'undefined' && (window as { electron?: unknown }).electron) {
+      pingTimer = setInterval(() => void pingOnce(), pingIntervalMs);
+    }
   }
 
   async function handleChange(next: string) {

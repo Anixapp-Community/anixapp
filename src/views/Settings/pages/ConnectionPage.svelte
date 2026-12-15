@@ -53,10 +53,16 @@
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Сервер API</h3>
       <p class="uiv2-settings__desc">
-        Через какой адрес приложение обращается к Anixart. Если записи и серии не грузятся — попробуйте другой сервер
-        или включите AnixApp Proxy ниже.
+        {#if $anixappProxySettings.enabled && $anixappProxySettings.proxyAnixartApi}
+          Все запросы к API Anixart сейчас направляются через AnixApp Proxy ({statusLine}).
+        {:else}
+          Через какой адрес приложение обращается к Anixart. Если записи и серии не грузятся — попробуйте другой сервер
+          или включите AnixApp Proxy ниже.
+        {/if}
       </p>
-      <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
+      {#if !($anixappProxySettings.enabled && $anixappProxySettings.proxyAnixartApi)}
+        <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
+      {/if}
     </section>
 
     <section class="uiv2-settings__block">

@@ -161,21 +161,21 @@ export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, c
 }
 
 async function syncAnixartApiEndpoint(useProxy: boolean): Promise<void> {
-  if (typeof window === 'undefined' || !window.anixApi?.settings) return;
+  if (typeof window === 'undefined' || !window.anixApi?.client) return;
   const proxyUrl = getAnixAppProxyAnixartBaseUrl();
   try {
-    const current = await window.anixApi.settings.getApiBaseUrl?.();
+    const current = await window.anixApi.client.getBaseUrl?.();
     if (useProxy) {
       if (current && !current.includes('/api/anixapp-proxy/anixart')) {
         localStorage.setItem(PREV_API_URL_KEY, current);
       }
       if (current !== proxyUrl) {
-        await window.anixApi.settings.setApiBaseUrl?.(proxyUrl);
+        await window.anixApi.client.setBaseUrl?.(proxyUrl);
         window.dispatchEvent(new CustomEvent('anix:offline'));
       }
     } else if (current && current.includes('/api/anixapp-proxy/anixart')) {
       const prev = localStorage.getItem(PREV_API_URL_KEY) || 'https://api-s.anixsekai.com';
-      await window.anixApi.settings.setApiBaseUrl?.(prev);
+      await window.anixApi.client.setBaseUrl?.(prev);
       window.dispatchEvent(new CustomEvent('anix:offline'));
     }
   } catch {
