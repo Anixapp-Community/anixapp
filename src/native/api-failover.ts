@@ -6,7 +6,7 @@
  * `x-anixapp-proxy-key`, а мобильный клиент его не слал → 403 на каждый запрос, при том что прямые хосты
  * (api-s.anixsekai.com, api.anixart.app, api.anixart.tv) отвечали 200. Автопереключения не было.
  */
-import { getAnixAppProxyHeaders } from '../services/anixapp-proxy';
+import { getAnixAppProxyHeaders, rotateAnixAppProxyNode } from '../services/anixapp-proxy';
 
 export const PROXY_URL = '';
 export const DIRECT_HOSTS = [
@@ -59,15 +59,18 @@ let referrerPatched = false;
  * падали релиз, лента, история и профиль, хотя на ПК (Electron) тот же токен работал.
  * `referrerPolicy: 'no-referrer'` сервер принимает штатно (ответ 200).
  */
+let lastAutoRotateAt = 0;
+
 export function installNoReferrerFetch(): void {
   if (referrerPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   referrerPatched = true;
   const original = window.fetch.bind(window);
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const next: RequestInit = { ...(init ?? {}) };
     if (next.referrerPolicy == null) next.referrerPolicy = 'no-referrer';
     if (next.referrer == null) next.referrer = '';
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    const isAnixProxy = url.includes('/api/anixapp-proxy/') && !url.includes('/api/anixapp-proxy/rotate');
     if (url.includes('/api/anixapp-proxy/')) {
       const headers = new Headers(next.headers ?? (input instanceof Request ? input.headers : undefined));
       for (const [k, v] of Object.entries(getAnixAppProxyHeaders())) {
@@ -75,7 +78,30 @@ export function installNoReferrerFetch(): void {
       }
       next.headers = headers;
     }
-    return original(input, next);
+
+    const canAutoRetry = isAnixProxy && (!next.method || next.method.toUpperCase() === 'GET' || next.method.toUpperCase() === 'HEAD');
+    try {
+      const res = await original(input, next);
+      if (canAutoRetry && (res.status === 403 || res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504)) {
+        const now = Date.now();
+        if (now - lastAutoRotateAt > 3000) {
+          lastAutoRotateAt = now;
+          await rotateAnixAppProxyNode(`http-${res.status}`, url);
+        }
+        return original(input, next);
+      }
+      return res;
+    } catch (err) {
+      if (canAutoRetry && !(err instanceof DOMException && err.name === 'AbortError')) {
+        const now = Date.now();
+        if (now - lastAutoRotateAt > 3000) {
+          lastAutoRotateAt = now;
+          await rotateAnixAppProxyNode('network-error', url);
+        }
+        return original(input, next);
+      }
+      throw err;
+    }
   };
 }
 
