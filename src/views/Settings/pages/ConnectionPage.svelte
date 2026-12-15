@@ -6,12 +6,14 @@
     anixappProxySettings,
     fetchAnixAppProxyStatus,
     isWebPlatform,
+    rotateAnixAppProxyNode,
     updateAnixAppProxySettings,
     type AnixAppProxyRemoteStatus,
   } from '../../../services/anixapp-proxy';
 
   let remoteStatus = $state<AnixAppProxyRemoteStatus | null>(null);
   let statusLoading = $state(false);
+  let rotating = $state(false);
   const webPlatform = isWebPlatform();
 
   function onEndpointChange() {
@@ -24,6 +26,16 @@
       remoteStatus = await fetchAnixAppProxyStatus();
     } finally {
       statusLoading = false;
+    }
+  }
+
+  async function switchProxyServer() {
+    rotating = true;
+    try {
+      await rotateAnixAppProxyNode('manual-switch');
+      await refreshStatus();
+    } finally {
+      rotating = false;
     }
   }
 
@@ -49,6 +61,27 @@
 <div class="uiv2-settings">
   {#if typeof window !== 'undefined' && typeof window.anixApi === 'undefined'}
     <p class="uiv2-settings__status">Подключение к Anixart недоступно в этой сборке.</p>
+  {:else if webPlatform}
+    <section class="uiv2-settings__block">
+      <h3 class="uiv2-settings__title">Соединение</h3>
+      <p class="uiv2-settings__desc">
+        В веб-версии трафик источников и API Anixart автоматически идёт через AnixApp Proxy с автопереключением при сбоях.
+      </p>
+      <div class="uiv2-setting-control">
+        <span class="uiv2-setting-control__label">
+          <span>AnixApp Proxy</span>
+          <span class="uiv2-setting-control__description">{statusLine}</span>
+        </span>
+        <button
+          type="button"
+          class="uiv2-btn uiv2-btn--secondary"
+          disabled={rotating}
+          onclick={() => void switchProxyServer()}
+        >
+          {rotating ? 'Смена…' : 'Сменить сервер'}
+        </button>
+      </div>
+    </section>
   {:else}
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Сервер API</h3>
@@ -68,10 +101,7 @@
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
       <p class="uiv2-settings__desc">
-        Маршрутизация видео-источников и API через распределённый VLESS-пул AnixApp.
-        {#if webPlatform}
-          В веб-версии включён по умолчанию для стабильной работы источников.
-        {/if}
+        Маршрутизация видео-источников и API через распределённый VLESS-пул AnixApp с автопереключением при сбоях.
       </p>
 
       <div class="uiv2-settings__stack">

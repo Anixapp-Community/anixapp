@@ -105,13 +105,17 @@ function defaultSettings(): AnixAppProxySettings {
   return {
     enabled: web,
     proxySources: true,
-    proxyAnixartApi: false,
+    proxyAnixartApi: web,
   };
 }
 
 function loadSettings(): AnixAppProxySettings {
   const def = defaultSettings();
   if (typeof window === 'undefined') return def;
+  // В веб-версии AnixApp Proxy всегда включён по умолчанию и для источников, и для API Anixart.
+  if (isWebPlatform()) {
+    return { enabled: true, proxySources: true, proxyAnixartApi: true };
+  }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return def;
@@ -217,5 +221,22 @@ export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatu
     return (await res.json()) as AnixAppProxyRemoteStatus;
   } catch {
     return null;
+  }
+}
+
+export async function rotateAnixAppProxyNode(reason = 'auto-failover', url = ''): Promise<boolean> {
+  try {
+    const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/rotate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAnixAppProxyHeaders(),
+      },
+      body: JSON.stringify({ reason, url }),
+      signal: AbortSignal.timeout(6_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }

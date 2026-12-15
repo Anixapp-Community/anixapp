@@ -4,6 +4,7 @@ import { attachLegacyEndpoints } from './legacy-endpoints';
 import { attachApiFailover, installNoReferrerFetch, installProxyKeyFetch, isProxyUrl, proxyKey } from './api-failover';
 import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-errors';
 import { createCustomSources } from '../../electron/lib/custom-sources.mjs';
+import { getAnixAppProxyAnixartBaseUrl, isAnixAppProxyAnixartEnabled } from '../services/anixapp-proxy';
 
 const customSources = createCustomSources();
 
@@ -210,8 +211,11 @@ export function createBrowserAnixBridge() {
 
   function loadConfig(): NativeConfig {
     const raw = readJson<Partial<NativeConfig>>(CONFIG_KEY, {});
+    // В вебе (или когда включён «Весь API Anixart») всегда направляем API через AnixApp Proxy.
+    const forceProxyBase = isAnixAppProxyAnixartEnabled() ? getAnixAppProxyAnixartBaseUrl() : null;
     // Сохранённый прокси без ключа заведомо отвечает 403 — возвращаемся на прямой хост
-    const savedBase = raw.baseUrl && !(isProxyUrl(raw.baseUrl) && !proxyKey()) ? raw.baseUrl : DEFAULT_BASE_URL;
+    const savedBase = forceProxyBase
+      || (raw.baseUrl && !(isProxyUrl(raw.baseUrl) && !proxyKey()) ? raw.baseUrl : DEFAULT_BASE_URL);
     return {
       token: raw.token ?? null,
       baseUrl: savedBase,

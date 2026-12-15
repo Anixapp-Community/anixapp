@@ -3,7 +3,7 @@
  * Used by web/TV bridges; falls back to local kodik-direct when offline.
  */
 import { getAnixbackOrigin } from './anixback-endpoint';
-import { getAnixAppProxyHeaders } from './anixapp-proxy';
+import { getAnixAppProxyHeaders, isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from './anixapp-proxy';
 
 const RESOLVE_TIMEOUT_MS = 28_000;
 
@@ -58,6 +58,9 @@ export async function resolveViaAnixback(embedUrl: string): Promise<DirectVideoR
           skip: null,
           error: 'libria-release-missing',
         };
+      }
+      if (isAnixAppProxySourcesEnabled()) {
+        void rotateAnixAppProxyNode(`stream-resolve-${res.status}`, url);
       }
       throw new Error(json?.error || `HTTP ${res.status}`);
     }
