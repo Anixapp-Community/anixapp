@@ -1,8 +1,6 @@
 <script lang="ts">
   import { navigate } from '../stores/navigation';
   import { requireAuth } from '../stores/auth';
-  import { isTvMode } from '../platform/tv';
-  import { openTvReleaseFromCard } from '../services/tv-release-transition';
   import { toCdnProxyUrl } from '../utils/posterUrl';
   import { iconTrash2 } from './icons';
   import UiV2AnimeCard, {
@@ -100,15 +98,7 @@
   function openRelease(e: MouseEvent) {
     if (disableOpen || !id) return;
     e.preventDefault();
-    const path = `/release/${id}`;
-    if (isTvMode()) {
-      const card = (e.currentTarget as HTMLElement).closest('.uiv2-anime-card');
-      if (card instanceof HTMLElement) {
-        openTvReleaseFromCard(card, id, toCdnProxyUrl(data.poster || ''), title);
-        return;
-      }
-    }
-    navigate(path);
+    navigate(`/release/${id}`);
   }
 
   function handleFavoriteChange(next: boolean) {
@@ -130,7 +120,6 @@
   }
 
   function handleMetaClick(kind: UiV2AnimeCardMetaKind, value: string) {
-    if (isTvMode()) return;
     const searchByMap: Partial<Record<UiV2AnimeCardMetaKind, number>> = {
       studio: RELEASE_SEARCH_BY.studio,
       director: RELEASE_SEARCH_BY.director,
@@ -189,5 +178,5 @@
   onFavoriteChange={handleFavoriteChange}
   onListStatusChange={handleListStatusChange}
   onMenuSelect={handleMenuSelect}
-  onMetaClick={isTvMode() ? undefined : handleMetaClick}
+  onMetaClick={handleMetaClick}
 />

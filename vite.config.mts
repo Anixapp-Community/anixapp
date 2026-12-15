@@ -100,18 +100,15 @@ export default defineConfig(({ command, mode }) => {
     port: devPort,
     strictPort: true,
     allowedHosts: true,
-    warmup: tvMode
-      ? {
-          clientFiles: [
-            './src/main.ts',
-            './src/App.svelte',
-            './src/views/Home.tv.svelte',
-            './src/components/tv/TvHomeRow.svelte',
-            './src/layout/TvLayout.svelte',
-            './src/components/uikit-v2/UiV2AnimeCard.svelte',
-          ],
-        }
-      : undefined,
+    warmup: {
+      clientFiles: [
+        './src/main.ts',
+        './src/App.svelte',
+        './src/views/Home.svelte',
+        './src/layout/Layout.svelte',
+        './src/components/uikit-v2/UiV2AnimeCard.svelte',
+      ],
+    },
     watch: {
       ignored: ['**/release/**', '**/dist/**', '**/dist-android/**', '**/dist-mobile/**', '**/dist-tv-web/**', '**/android/**', '**/android-mobile/**'],
     },

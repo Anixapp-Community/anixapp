@@ -15,7 +15,6 @@
     iconInfo,
     iconTriangleAlert,
   } from '../../../components/icons';
-  import MobileDownloadFlow from '../../../components/MobileDownloadFlow.svelte';
   import { downloadsAvailable } from '../../../native/anix-downloads';
   import TitleInfoTrigger from '../../../components/TitleInfoTrigger.svelte';
   import ReleaseMetaInfoIcon from './ReleaseMetaInfoIcon.svelte';
@@ -26,7 +25,6 @@ import { requestOpenExternal } from '../../../utils/external-link';
   import { toPosterDisplayUrl } from '../../../utils/posterUrl';
   import AnimatedMediaOverlay from '../../../components/AnimatedMediaOverlay.svelte';
   import { isMobileMode } from '../../../platform/mobile';
-  import MobileReleaseBackdrop from './MobileReleaseBackdrop.svelte';
   import { openSearchPage } from '../../../search-controller';
 
   interface Props {
@@ -514,9 +512,6 @@ import { requestOpenExternal } from '../../../utils/external-link';
 {/snippet}
 
 <div class="release-page__head" class:release-page__head--narrow={!isWide}>
-  {#if isMobileMode() && displayPosterUrl}
-    <MobileReleaseBackdrop images={backdropImages} fallback={displayPosterUrl} />
-  {/if}
   <div class="release-page__head-top">
     <div class="release-page__head-intro">
       {#if !isWide}
@@ -551,11 +546,3 @@ import { requestOpenExternal } from '../../../utils/external-link';
     {@render bodyBlock()}
   {/if}
 </div>
-
-{#if downloadOpen}
-  <MobileDownloadFlow
-    releaseId={currentReleaseId()}
-    releaseTitle={titleRu || title}
-    onClose={() => (downloadOpen = false)}
-  />
-{/if}

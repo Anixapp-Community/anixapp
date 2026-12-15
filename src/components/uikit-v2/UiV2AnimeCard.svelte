@@ -29,7 +29,6 @@
   import { isReleaseAnnounce } from '../../utils/release-card';
   import { toPosterDisplayUrl, type PosterThumbPreset } from '../../utils/posterUrl';
   import { isTvMode } from '../../platform/tv';
-  import { tvLazyPoster } from '../../actions/tvLazyPoster';
   import PosterImage from '../PosterImage.svelte';
 
   export type UiV2AnimeCardVariant = 'vertical' | 'horizontal';
@@ -772,11 +771,7 @@
   >
     <div class="uiv2-anime-card__poster">
       {#if displayPosterUrl}
-        {#if deferPoster}
-          <img alt="" decoding="async" use:tvLazyPoster={displayPosterUrl} />
-        {:else}
-          <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
-        {/if}
+        <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
       {:else}
         <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
       {/if}
@@ -1109,11 +1104,7 @@
     <div class="uiv2-anime-card__media">
       <div class="uiv2-anime-card__poster uiv2-anime-card__poster--h">
         {#if displayPosterUrl}
-          {#if deferPoster}
-            <img alt="" decoding="async" use:tvLazyPoster={displayPosterUrl} />
-          {:else}
-            <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
-          {/if}
+          <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
         {:else}
           <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
         {/if}

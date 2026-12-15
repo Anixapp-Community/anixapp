@@ -29,7 +29,6 @@
   } from './icons';
   import { isMac, shortcutLabel } from '../utils/platform';
   import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
-  import { enterBigPicture } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
   import { notificationUnreadCount, refreshNotificationUnreadCount } from '../stores/notifications';

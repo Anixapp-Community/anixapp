@@ -20,10 +20,6 @@
   import { titlebarPageDock } from '../../stores/titlebar-page-dock';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
   import { loadContinueTarget, type ContinueTarget } from '../../services/watch-continue';
-  import {
-    getTvReleaseOpenTarget,
-    runTvReleaseOpenAnimation,
-  } from '../../services/tv-release-transition';
   import type { SelectOption } from '../../components/select';
   import { LIST_STATUSES, type ListStatusId } from './_types';
   import type { ReleaseMetaInfoRow } from './_metaInfo';
@@ -58,7 +54,7 @@
   interface Props { id: number; }
   let { id }: Props = $props();
 
-  const tvOpenTarget = $derived(isTvMode() ? getTvReleaseOpenTarget(id) : null);
+  const tvOpenTarget = null;
 
   // ── State ──────────────────────────────────────────────────────────────────
   let loadState   = $state<'loading' | 'error' | 'ready'>('loading');
@@ -619,10 +615,6 @@
   }
 
   onMount(() => {
-    if (tvOpenTarget) {
-      void tick().then(() => runTvReleaseOpenAnimation(id));
-    }
-
     window.addEventListener('anix:bookmarksChanged', onBookmarksChanged);
     window.addEventListener('anix:releaseAdaptiveThemeChanged', onAdaptiveThemeChanged);
     window.addEventListener('anix:themeChanged', onAppThemeChanged);

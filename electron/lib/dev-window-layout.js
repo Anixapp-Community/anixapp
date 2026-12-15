@@ -57,9 +57,8 @@ function devWindowOptions() {
   }[target];
   if (!bounds) return null;
 
-  // У ПК-версии свой заголовок окна: системная рамка его бы продублировала.
-  const frame = target === 'pc' ? {} : { frame: true, titleBarStyle: 'default' };
-  return { ...bounds, minWidth: 320, minHeight: 240, ...frame };
+  // Все окна используют единый интерфейс со своим заголовком — системная рамка не нужна.
+  return { ...bounds, minWidth: 320, minHeight: 240 };
 }
 
 /** Окна `dev:all` с версией под пальцы. */

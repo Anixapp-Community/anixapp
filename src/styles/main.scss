@@ -34,14 +34,7 @@
 @use 'downloads';
 @use 'feed';
 @use 'drawer-v2';
-@use 'tv';
-@use 'tv-pages';
-@use 'mobile-tokens';
-@use 'mobile-components';
-@use 'mobile-overrides';
-@use 'mobile-auth';
 @use 'auth-desktop';
-@use 'mobile-settings';
 
 *,
 *::before,

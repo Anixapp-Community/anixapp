@@ -29,7 +29,6 @@
   import { resolveJacksonRefs } from '../utils/jackson-refs';
   import { buildPosterUrl } from '../utils/posterUrl';
   import { openProfilePanel } from '../stores/profile-panel';
-  import { closeLocalSearch, localSearchLabel, localSearchQuery } from '../stores/mobile-local-search';
   import { isMobileMode } from '../platform/mobile';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import {
@@ -164,7 +163,7 @@
 
   const skeletonCount = $derived(mode === 'foreign' || mode === 'mine' ? 4 : 6);
 
-  const searchQuery = $derived((isMobileMode() ? $localSearchQuery : deskQuery).trim().toLowerCase());
+  const searchQuery = $derived(deskQuery.trim().toLowerCase());
 
   function matchesQuery(it: CollectionCardData, q: string): boolean {
     if (!q) return true;
@@ -487,10 +486,6 @@
   });
 
   $effect(() => {
-    if (!foreign) return;
-    localSearchLabel.set(ownerLogin ? `Поиск в коллекциях у ${ownerLogin}` : 'Поиск в коллекциях');
-  });
-  $effect(() => {
     // Ищем по всем коллекциям, а не по первой странице
     if ((foreign || mode === 'mine') && searchQuery && hasMore && !isLoading && loadState === 'ready') {
       void untrack(() => loadPage());
@@ -811,7 +806,6 @@
   onMount(() => {
     unregisterScrollKey = registerActiveScrollKey(() => viewKey());
     if (foreign && userId) void loadOwner(userId);
-    if (foreign) closeLocalSearch();
 
     const cached = mode === 'hub' || mode === 'week' ? getViewState<CollectionsViewState>(viewKey()) : null;
     if (cached?.data && cached.data.items.length > 0) {
@@ -831,7 +825,6 @@
   });
 
   onDestroy(() => {
-    if (foreign) closeLocalSearch();
     unregisterScrollKey?.();
     unregisterScrollKey = null;
     if (mode === 'hub' || mode === 'week') saveViewStateData(viewKey(), snapshot());

@@ -448,6 +448,7 @@
   >
     <div
       class="overview-spotlight__main"
+      role="group"
       oncontextmenu={(e) => onBannerContextMenu(activeBanner, e)}
     >
       <button

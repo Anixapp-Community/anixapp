@@ -1650,7 +1650,7 @@
             </div>
           </div>
         {:else if libView === 'cards'}
-          <div class="dl-v2-cards-grid" use:segmentedGrid role="list">
+          <div class="dl-v2-cards-grid" use:segmentedGrid>
             {#each filteredLibraryGroups as group (group.id)}
               {@const poster = groupPosterUrl(group)}
               {@const dubbers = nestLibraryGroup(group, group.fileHits)}
@@ -1658,7 +1658,6 @@
                 type="button"
                 class="dl-v2-card-tile"
                 class:dl-v2-group--dim={libQueryActive && !group.match}
-                role="listitem"
                 onclick={() => { selectedCardGroupId = group.id; }}
               >
                 <span class="dl-v2-card-tile__media">

@@ -12,10 +12,7 @@
   import AnixappTermsModal, { isAnixappAboutHidden } from '../components/AnixappTermsModal.svelte';
   import { isTvMode } from '../platform/tv';
   import { isMobileMode } from '../platform/mobile';
-  import { tvLoginQrSvg } from '../utils/tv-login-qr';
   import { anixartQrLoginSvg } from '../utils/anixart-qr-login';
-  import { startTvLanLogin, stopTvLanLogin, subscribeTvLanCredentials } from '../services/tv-lan-login';
-  import { startTvPairLogin, pollTvPairCredentials } from '../services/tv-pair-login';
   import { formatAnixError } from '../native/anix-errors';
 
   const ANIXART_TERMS_URL = 'https://anixart-app.com/terms';
@@ -804,50 +801,6 @@
   }
 
   onMount(() => {
-    let stopLan: (() => void) | undefined;
-    let stopPair: (() => void) | undefined;
-
-    function startLanFallback() {
-      void startTvLanLogin().then((res) => {
-        lanUrl = res.url ?? '';
-        lanError = res.error ?? '';
-        if (res.url) {
-          try {
-            qrSvg = tvLoginQrSvg(res.url);
-          } catch {
-            qrSvg = '';
-          }
-        }
-      });
-    }
-
-    if (tv) {
-      stopLan = subscribeTvLanCredentials(({ login: user, password: pass }) => {
-        void doSignIn(user, pass);
-      });
-
-      // Основной путь — пара через сервер: QR ведёт на tv.anixapp.com/?ref=…
-      // (телефону не нужна одна Wi‑Fi сеть с ТВ). Не получилось — локальный LAN-сервер.
-      void startTvPairLogin().then((res) => {
-        if ('ref' in res) {
-          pairMode = true;
-          lanUrl = res.url;
-          lanError = '';
-          try {
-            qrSvg = tvLoginQrSvg(res.url);
-          } catch {
-            qrSvg = '';
-          }
-          stopPair = pollTvPairCredentials(res.ref, ({ login: user, password: pass }) => {
-            void doSignIn(user, pass);
-          }, { expiresIn: res.expiresIn });
-          return;
-        }
-        pairMode = false;
-        startLanFallback();
-      });
-    }
-
     void (async () => {
       try {
         const versions = await window.electron?.getVersions?.();
@@ -905,9 +858,6 @@
       window.removeEventListener('app-update-progress', onProgress);
       stopMaximizedChanges?.();
       if (aboutTimer) clearTimeout(aboutTimer);
-      stopLan?.();
-      stopPair?.();
-      void stopTvLanLogin();
       if (qrLoginTimer) stopQrLogin();
     };
   });

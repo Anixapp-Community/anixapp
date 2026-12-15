@@ -3,8 +3,6 @@ import { Anixart, BookmarkSortType, BookmarkType, DefaultResult } from 'anixapi'
 import { attachLegacyEndpoints } from './legacy-endpoints';
 import { attachApiFailover, installNoReferrerFetch, installProxyKeyFetch, isProxyUrl, proxyKey } from './api-failover';
 import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-errors';
-import { isTvBuild } from '../platform/tv';
-import { tvBridgeInvokeUrl } from '../constants/tv-bridge';
 import { createCustomSources } from '../../electron/lib/custom-sources.mjs';
 
 const customSources = createCustomSources();
@@ -739,19 +737,6 @@ export function createBrowserAnixBridge() {
         if (remote?.error === 'libria-release-missing') return remote;
       } catch (e) {
         console.warn('[stream] anixback resolve failed:', e);
-      }
-      // TV web prod: dedicated bridge invoke if /api/stream unavailable on older deploy.
-      if (import.meta.env.PROD && isTvBuild()) {
-        const res = await fetch(tvBridgeInvokeUrl(), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channel: 'anix:getDirectVideoLink', args: [embedUrl] }),
-        });
-        const json = await res.json() as { ok?: boolean; data?: unknown; error?: string };
-        if (!res.ok || json.ok === false) {
-          throw new Error(json.error || `Не удалось получить ссылку (${res.status})`);
-        }
-        return json.data;
       }
       const { getDirectVideoLink } = await import('./kodik-direct');
       return getDirectVideoLink(embedUrl);

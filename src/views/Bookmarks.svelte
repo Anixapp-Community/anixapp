@@ -60,7 +60,6 @@
   import { shortcutLabel } from '../utils/platform';
   import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { openRandomRelease } from '../stores/random-release';
-  import { bookmarksForeign, bookmarksSearchLabel, bookmarksSearchQuery, closeBookmarksSearch } from '../stores/mobile-bookmarks-search';
   import {
     getDefaultBookmarksTab,
     resolveBookmarksTab,
@@ -611,23 +610,6 @@
       ? listUserId!
       : (cachedProfileId ?? selfProfileId ?? 0),
   );
-
-  // Мобильная версия: поле в верхней панели (MobileLayout), здесь подпись для него и применение запроса
-  $effect(() => {
-    if (!desktopLayout) bookmarksSearchLabel.set(searchPlaceholder);
-  });
-  $effect(() => {
-    bookmarksForeign.set(isOtherProfile);
-    return () => bookmarksForeign.set(false);
-  });
-  $effect(() => {
-    if (desktopLayout) return;
-    const query = $bookmarksSearchQuery;
-    untrack(() => {
-      searchInput = query;
-      applySearchQuery(query);
-    });
-  });
 
   function clearSearchTimer() {
     if (searchTimer) {
@@ -1635,7 +1617,6 @@
 
   onDestroy(() => {
     if (desktopLayout) titlebarPageDock.set(null);
-    closeBookmarksSearch();
     window.removeEventListener('anix:beforeNavigate', onBeforeNavigate);
     window.removeEventListener('anix:bookmarksChanged', onBookmarksChanged);
     window.removeEventListener('anix:navigate', onExternalNavigate);

@@ -27,7 +27,6 @@
     STATUSES,
     STUDIOS,
   } from '../data/filterOptions';
-  import { pushBackHandler } from '../platform/mobile-back';
   import { isMobileMode } from '../platform/mobile';
   import {
     DEFAULT_CUSTOM_FILTER,
@@ -339,19 +338,12 @@
   }
 
   onMount(() => {
-    const offBack = pushBackHandler(() => {
-      if (levelId) back();
-      else if (onClose) onClose();
-      else return false;
-      return true;
-    });
     void window.anixApi?.type?.all?.().then((data) => {
       voiceovers = (data?.types ?? [])
         .filter((t): t is { id: number; name: string } => typeof t?.id === 'number' && typeof t?.name === 'string')
         .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
         .map((t) => ({ value: String(t.id), label: t.name }));
     }).catch(() => { voiceovers = []; });
-    return offBack;
   });
 </script>
 

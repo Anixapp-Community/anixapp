@@ -50,26 +50,6 @@
   import { openProfileFromPath } from './stores/user-profile';
 
   import Layout from './layout/Layout.svelte';
-  import TvLayout from './layout/TvLayout.svelte';
-  import TvSystemMenu from './components/tv/TvSystemMenu.svelte';
-  import TvHintBar from './components/tv/TvHintBar.svelte';
-  import { isTvMode } from './platform/tv';
-  import { isMobileMode } from './platform/mobile';
-  import MobileWatch from './views/Watch.mobile/page.svelte';
-
-  /**
-   * Телефон: свой плеер под пальцы; лобби и локальные файлы — в полном desktop-плеере.
-   * Комната открывает плеер без lobby в адресе (lobbyIdle или обычные releaseId/ep), поэтому смотрим и на состояние комнаты:
-   * иначе пустая комната попадала в мобильный плеер с «Неверные параметры просмотра» и без кнопки выхода
-   */
-  function useMobileWatch(): boolean {
-    if (!isMobileMode()) return false;
-    if (getCurrentRoomId()) return false;
-    const q = new URLSearchParams(window.location.search);
-    return !q.get('localFile') && !q.get('lobby') && !q.get('lobbyCode') && !q.get('lobbyIdle') && !q.get('playbackMode');
-  }
-  import MobileLayout from './layout/MobileLayout.svelte';
-  import MobileDownloads from './views/MobileDownloads.svelte';
   import Login from './views/Login.svelte';
   import Home from './views/Home.svelte';
   import Overview from './views/Overview.svelte';
@@ -101,29 +81,6 @@
   import AdminLoginPage from './views/Admin/LoginPage.svelte';
   import AdminPanelPage from './views/Admin/PanelPage.svelte';
   import Downloads from './views/Downloads.svelte';
-  import HomeTv from './views/Home.tv.svelte';
-  import HomeCategoryTv from './views/HomeCategory.tv.svelte';
-  import OverviewTv from './views/Overview.tv.svelte';
-  import PopularTv from './views/Popular.tv.svelte';
-  import BookmarksTv from './views/Bookmarks.tv.svelte';
-  import BookmarksListTv from './views/BookmarksList.tv.svelte';
-  import SearchTv from './views/Search.tv.svelte';
-  import ReleaseTv from './views/Release.tv.svelte';
-  import TvPairPage from './views/TvPairPage.svelte';
-  import TvFallback from './views/TvFallback.svelte';
-  import TvKeepAlive from './components/tv/TvKeepAlive.svelte';
-  import TvPlayerShell from './components/tv/TvPlayerShell.svelte';
-  import TvRoutePage from './components/tv/TvRoutePage.svelte';
-  import {
-    rememberTvKeepAlive,
-    tvKeepAliveKey,
-    tvKeptBookmarkListIds,
-    tvKeptCategoryIds,
-    tvKeptPageKeys,
-    tvKeptReleaseIds,
-    tvPageKeepKey,
-  } from './tv/keepAlive';
-  import { isTvUnsupportedPath } from './tv/nav';
   import WebPlayerShell from './components/WebPlayerShell.svelte';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
@@ -137,33 +94,18 @@
   import Toast from './components/Toast.svelte';
   import BanAlertDialog from './components/BanAlertDialog.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
-  import TvDebugMetrics from './components/tv/TvDebugMetrics.svelte';
   import DevPagesPanel from './components/DevPagesPanel.svelte';
 
   initTheme();
 
   // ── Routing state ─────────────────────────────────────────────────────────
   let path = $state(getPath());
-  /** Страница пары для телефона: tv.anixapp.com/?ref=… (QR с телевизора). */
-  const pairRef = $derived(getSearchParams().get('ref')?.trim() ?? '');
   /** Ctrl+/ — список всех страниц (разметка на удаление). */
   let devPagesOpen = $state(false);
   let collectionsWeek = $state(false);
   let searchQ = $state('');
   let searchTab = $state<SearchTab>('releases');
   let searchBy = $state(0);
-
-  let tvKept = $state<string[]>(rememberTvKeepAlive([], getPath()));
-  const tvKeptCats = $derived(tvKeptCategoryIds(tvKept));
-  const tvKeptReleases = $derived(tvKeptReleaseIds(tvKept));
-  const tvKeptBookmarkLists = $derived(tvKeptBookmarkListIds(tvKept));
-  const tvKeptPages = $derived(tvKeptPageKeys(tvKept));
-  const tvKeepKey = $derived(tvKeepAliveKey(path));
-
-  $effect(() => {
-    const next = rememberTvKeepAlive(tvKept, path);
-    if (next !== tvKept) tvKept = next;
-  });
 
   // Local reactive mirror of isPlayerWindowOpen store (used in event handlers inside onMount)
   let _isPlayerOpen = false;
@@ -211,13 +153,6 @@
       syncSearchParams();
       resetScrollAfterRouteChange();
     }
-  });
-
-  // TV: ленты нет — уводим на главную.
-  $effect(() => {
-    const route = path;
-    if (!isTvMode() || !isTvUnsupportedPath(route)) return;
-    queueMicrotask(() => replacePath('/'));
   });
 
   // Старый полноэкранный профиль: открыть панель и уйти с маршрута
@@ -317,15 +252,11 @@
         : null,
   );
   const isWatchRoute = $derived(path === '/watch');
-  /** Страница релиза на TV — фуллскрин по макету (без левой панели). */
-  const isReleaseRoute = $derived(/^\/release\/\d+$/.test(path));
   const isComposerWindow = $derived(path === '/feed/composer');
 
-  // Комментарии на ПК — не страница, а правая панель поверх тайтла/коллекции.
+  // Комментарии — правая панель поверх тайтла/коллекции.
   // Прямой адрес /release/:id/comments открывает панель и нормализуется до страницы тайтла.
   $effect(() => {
-    if (isMobileMode() || isTvMode()) return;
-
     const releaseComments = releaseCommentsMatch;
     if (releaseComments) {
       const id = parseInt(releaseComments[1], 10);
@@ -933,89 +864,6 @@
   });
 </script>
 
-{#snippet tvRoutes()}
-  <div class="tv-route-stack">
-    {#if tvKept.includes('home')}
-      <TvKeepAlive keepKey="home" active={path === '/'}>
-        <HomeTv />
-      </TvKeepAlive>
-    {/if}
-
-    {#each tvKeptCats as tabId (tabId)}
-      <TvKeepAlive keepKey={`home-cat:${tabId}`} active={path === `/home/${tabId}`}>
-        <HomeCategoryTv {tabId} />
-      </TvKeepAlive>
-    {/each}
-
-    {#if tvKept.includes('overview')}
-      <TvKeepAlive keepKey="overview" active={path === '/overview'}>
-        <OverviewTv />
-      </TvKeepAlive>
-    {/if}
-
-    {#if tvKept.includes('popular')}
-      <TvKeepAlive keepKey="popular" active={path === '/overview/popular'}>
-        <PopularTv />
-      </TvKeepAlive>
-    {/if}
-
-    {#if tvKept.includes('bookmarks')}
-      <TvKeepAlive keepKey="bookmarks" active={path === '/bookmarks'}>
-        <BookmarksTv />
-      </TvKeepAlive>
-    {/if}
-
-    {#each tvKeptBookmarkLists as listId (listId)}
-      <TvKeepAlive keepKey={`bm-list:${listId}`} active={path === `/bookmarks/${listId}`}>
-        <BookmarksListTv {listId} />
-      </TvKeepAlive>
-    {/each}
-
-    {#if tvKept.includes('search')}
-      <TvKeepAlive keepKey="search" active={path === '/search'}>
-        <SearchTv />
-      </TvKeepAlive>
-    {/if}
-
-    {#each tvKeptPages as pageKey (pageKey)}
-      <TvKeepAlive keepKey={tvPageKeepKey(pageKey)} active={tvKeepKey === tvPageKeepKey(pageKey)}>
-        <TvRoutePage {pageKey} />
-      </TvKeepAlive>
-    {/each}
-
-    <!-- Не держим в keep-alive: при каждом входе список должен быть свежим -->
-    {#if path === '/notifications'}
-      <TvKeepAlive keepKey="notifications" active>
-        <NotificationsModal page />
-      </TvKeepAlive>
-    {/if}
-
-    {#if isWatchRoute}
-      <TvKeepAlive keepKey="watch" active>
-        <TvPlayerShell />
-      </TvKeepAlive>
-    {/if}
-
-    {#each tvKeptReleases as rid (rid)}
-      <TvKeepAlive keepKey={`release:${rid}`} active={releaseMatch?.[1] === rid && !isWatchRoute}>
-        <ReleaseTv id={parseInt(rid, 10)} />
-      </TvKeepAlive>
-    {/each}
-
-    {#if releaseMatch && !tvKeptReleases.includes(releaseMatch[1])}
-      <TvKeepAlive keepKey={`release:${releaseMatch[1]}`} active={!isWatchRoute}>
-        {#key releaseMatch[1]}
-          <ReleaseTv id={parseInt(releaseMatch[1], 10)} />
-        {/key}
-      </TvKeepAlive>
-    {:else if !tvKeepKey && !isWatchRoute && !releaseMatch}
-      <TvKeepAlive active>
-        <TvFallback {path} />
-      </TvKeepAlive>
-    {/if}
-  </div>
-{/snippet}
-
 {#snippet appRoutes()}
     {#if announcementChatMatch}
       {#key announcementChatMatch[1]}
@@ -1035,10 +883,6 @@
           releaseId={parseInt(releaseCommentRepliesMatch[1], 10)}
           commentId={parseInt(releaseCommentRepliesMatch[2], 10)}
         />
-      {/key}
-    {:else if releaseCommentsMatch && isMobileMode()}
-      {#key releaseCommentsMatch[1]}
-        <ReleaseCommentsPage releaseId={parseInt(releaseCommentsMatch[1], 10)} />
       {/key}
     {:else if releaseRouteId != null}
       {#key releaseRouteId}
@@ -1075,10 +919,6 @@
       {/key}
     {:else if path === '/collections/create'}
       <CollectionEditor />
-    {:else if collectionCommentsMatch && isMobileMode()}
-      {#key collectionCommentsMatch[1]}
-        <CollectionCommentsPage collectionId={parseInt(collectionCommentsMatch[1], 10)} />
-      {/key}
     {:else if collectionRouteId != null}
       {#key collectionRouteId}
         <Collection id={collectionRouteId} />
@@ -1093,10 +933,7 @@
       <FluoPage />
     {:else if path === '/aniai'}
       <AniAiPage />
-    {:else if path === '/feed/write'}
-      <!-- Телефон: экран редактора рисует MobileLayout поверх панелей; на ПК запись пишется в отдельном окне -->
-      {#if !isMobileMode()}<Feed />{/if}
-    {:else if path === '/feed' || articleMatch || channelMatch}
+    {:else if path === '/feed/write' || path === '/feed' || articleMatch || channelMatch}
       <Feed />
     {:else if path === '/overview/popular'}
       <Popular />
@@ -1123,7 +960,7 @@
     {:else if path === '/notifications'}
       <NotificationsModal page />
     {:else if path === '/downloads'}
-      {#if isMobileMode()}<MobileDownloads />{:else}<Downloads />{/if}
+      <Downloads />
     {:else if path === '/uikit'}
       <Uikit />
     {:else if path === '/uikit-v2'}
@@ -1133,10 +970,7 @@
     {/if}
 {/snippet}
 
-{#if pairRef}
-  <TvPairPage ref={pairRef} />
-
-{:else if isComposerWindow}
+{#if isComposerWindow}
   <FeedComposerWindow />
 
 {:else if !$authReady}
@@ -1156,54 +990,16 @@
     <SettingsModal onClose={() => settingsModalOpen.set(false)} standalone flushTop />
   {/if}
 
-{:else if isWatchRoute && !isTvMode()}
-  {#if useMobileWatch()}
-    <MobileWatch />
-  {:else}
-    <WebPlayerShell />
-  {/if}
+{:else if isWatchRoute}
+  <WebPlayerShell />
 
-{:else if isMobileMode()}
-  <MobileLayout currentPath={path} search={{ q: searchQ, tab: searchTab, by: searchBy }}>
+{:else}
+  <Layout currentPath={path} onConnectionRetry={checkAndShow}>
     {#key pageRefreshKey}
       {@render appRoutes()}
     {/key}
-  </MobileLayout>
+  </Layout>
 
-  {#if $watchModalOpen}
-    <WatchModal
-      releaseId={$watchModalReleaseId}
-      releaseTitle={$watchModalReleaseTitle}
-      onClose={() => watchModalOpen.set(false)}
-    />
-  {/if}
-  <UiV2ExternalLinkConfirm />
-  {#if $loginPromptOpen}
-    <Login
-      overlay
-      allowGuest
-      onSuccess={() => void onLoginSuccess()}
-      onDismiss={dismissLoginPrompt}
-      onConnectionRetry={checkAndShow}
-    />
-  {/if}
-
-{:else}
-  {#if isTvMode()}
-    <TvLayout currentPath={path} immersive={isWatchRoute || isReleaseRoute}>
-      {@render tvRoutes()}
-    </TvLayout>
-  {:else}
-    <Layout currentPath={path} onConnectionRetry={checkAndShow}>
-      {#key pageRefreshKey}
-        {@render appRoutes()}
-      {/key}
-    </Layout>
-  {/if}
-
-  {#if $notificationsModalOpen && !isTvMode() && isMobileMode()}
-    <NotificationsModal onClose={() => notificationsModalOpen.set(false)} />
-  {/if}
   {#if $watchModalOpen}
     <WatchModal
       releaseId={$watchModalReleaseId}
@@ -1226,18 +1022,13 @@
 <Toast />
 <BanAlertDialog />
 <ConfirmDialog />
-{#if devPagesOpen && !isTvMode()}
+{#if devPagesOpen}
   <DevPagesPanel currentPath={path} onClose={() => (devPagesOpen = false)} />
 {/if}
-<!-- Anix+: модалка (алмаз в боковой панели) и одноразовое уведомление после входа -->
-{#if !isTvMode() && !isEmbeddedWebPlayer() && path !== '/feed/composer'}
+<!-- Supporter+: одноразовое уведомление после входа -->
+{#if !isEmbeddedWebPlayer() && path !== '/feed/composer'}
   <SupportModal />
   <SupportPromo />
-{/if}
-{#if isTvMode()}
-  <TvDebugMetrics />
-  <TvSystemMenu />
-  <TvHintBar hidden={isWatchRoute} />
 {/if}
 
 <style>

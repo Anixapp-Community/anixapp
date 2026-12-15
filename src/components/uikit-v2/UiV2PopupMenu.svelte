@@ -8,7 +8,6 @@
   import { tick } from 'svelte';
   import { iconArrowLeft, iconCheck, iconChevronRight, iconSearch, iconX } from '../icons';
   import { isMobileMode } from '../../platform/mobile';
-  import { pushBackHandler } from '../../platform/mobile-back';
   import UiV2Tooltip from './UiV2Tooltip.svelte';
   import UiV2Skeleton from './UiV2Skeleton.svelte';
 
@@ -306,14 +305,6 @@
     if (openSubId) popSheetLevel();
     else onClose?.();
   }
-
-  $effect(() => {
-    if (!open || !sheetMode) return;
-    return pushBackHandler(() => {
-      onSheetBack();
-      return true;
-    });
-  });
 
   async function toggleSearch() {
     searchOpen = !searchOpen;

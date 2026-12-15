@@ -33,8 +33,7 @@
     {/if}
   </span>
   {#if extra}
-    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <span class="settings-toggle__extra" onclick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+    <span class="settings-toggle__extra" role="presentation" onclick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       {@render extra()}
     </span>
   {/if}

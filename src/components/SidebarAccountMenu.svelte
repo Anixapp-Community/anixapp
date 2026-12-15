@@ -14,7 +14,6 @@
   import { openSupportModal, supportModalUnseen } from '../stores/support-promo';
   import { showToast } from '../stores/toast';
   import { requestOpenExternal } from '../utils/external-link';
-  import { enterBigPicture } from '../platform/tv';
   import { isMac } from '../utils/platform';
   import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
   import {
@@ -251,15 +250,6 @@
       dividerBefore: list.length > 0,
     });
 
-    if (hasWindowApi) {
-      list.push({
-        id: 'big-picture',
-        label: 'Большой экран',
-        icon: shellIconTv(19),
-        badgeText: 'beta',
-      });
-    }
-
     if ($isTeamMember) {
       list.push({
         id: 'admin',
@@ -490,10 +480,6 @@
     }
     if (id === 'settings') {
       onSettings?.();
-      return;
-    }
-    if (id === 'big-picture') {
-      enterBigPicture();
       return;
     }
     if (id === 'admin') {

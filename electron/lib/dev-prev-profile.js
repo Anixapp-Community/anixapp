@@ -24,13 +24,23 @@ function isDevPrev() {
  * @param {string} devUserData
  */
 function seedFromProd(prodUserData, devUserData) {
-  if (fs.existsSync(path.join(devUserData, 'auth.json'))) return;
+  const devAuth = path.join(devUserData, 'auth.json');
+  const prodAuth = path.join(prodUserData, 'auth.json');
+  const firstSeed = !fs.existsSync(devAuth);
   fs.mkdirSync(devUserData, { recursive: true });
+
+  // Если в основном профиле обновились auth.json / вкладки — подтягиваем свежие.
   for (const name of SEED_FILES) {
     try {
-      fs.copyFileSync(path.join(prodUserData, name), path.join(devUserData, name));
+      const src = path.join(prodUserData, name);
+      const dst = path.join(devUserData, name);
+      if (!fs.existsSync(src)) continue;
+      if (!fs.existsSync(dst) || fs.statSync(src).mtimeMs > fs.statSync(dst).mtimeMs) {
+        fs.copyFileSync(src, dst);
+      }
     } catch { /* в проде файла может не быть */ }
   }
+  if (!firstSeed) return;
   for (const name of SEED_DIRS) {
     try {
       fs.cpSync(path.join(prodUserData, name), path.join(devUserData, name), {
