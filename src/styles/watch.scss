@@ -521,6 +521,30 @@ $p-skip-dark:   #66c94280;
   gap: 4px;
 }
 
+.watch-page__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.watch-page__back-btn {
+  flex-shrink: 0;
+}
+
+.watch-page__loading-top {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  right: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
 .watch-page__title {
   margin: 0;
   font-size: 1.15rem;
@@ -1195,6 +1219,17 @@ $p-skip-dark:   #66c94280;
 @media (max-width: 560px) {
   .watch-page__top-bar {
     padding: 10px 10px 0;
+    gap: 8px;
+  }
+
+  .watch-page__loading-top {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+  }
+
+  .watch-page__title-row {
     gap: 8px;
   }
 

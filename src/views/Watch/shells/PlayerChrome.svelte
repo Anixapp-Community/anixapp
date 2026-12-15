@@ -104,6 +104,7 @@
     inLobby?: boolean;
     sidebarOpen?: boolean;
     onopenLobby?: () => void;
+    onback?: () => void;
     lobby?: Snippet;
   }
 
@@ -150,6 +151,7 @@
     onopenDubbing={props.onopenDubbing}
     onopenSource={props.onopenSource}
     onopenLobby={props.onopenLobby}
+    onback={props.onback}
     onselectEp={props.onselectEp}
     onselectDub={props.onselectDub}
     onselectSource={props.onselectSource}

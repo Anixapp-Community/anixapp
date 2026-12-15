@@ -5,7 +5,7 @@
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import { fade } from 'svelte/transition';
-  import { iconChevronDown, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
+  import { iconArrowLeft, iconChevronDown, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
   import EpisodesPopover from './EpisodesPopover.svelte';
   import { isFillerEpisode } from '../../../utils/episode-filler';
   import DubbingPopover from './DubbingPopover.svelte';
@@ -35,6 +35,7 @@
     onopenDubbing: () => void;
     onopenSource: () => void;
     onopenLobby?: () => void;
+    onback?: () => void;
     onselectEp: (ep: number) => void;
     onselectDub: (dub: DubberItem) => void;
     onselectSource: (src: SourceItem) => void;
@@ -48,7 +49,7 @@
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
-    inLobby, sidebarOpen = false, onopenSeries, onopenDubbing, onopenSource, onopenLobby,
+    inLobby, sidebarOpen = false, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
     onselectEp, onselectDub, onselectSource, onselectDownloadedDub,
     ontogglePinDub, onclosePopover,
   }: Props = $props();
@@ -135,7 +136,19 @@
 
 <div class="watch-page__top-bar">
   <div class="watch-page__top-main">
-    <h1 class="watch-page__title">{title}</h1>
+    <div class="watch-page__title-row">
+      {#if onback}
+        <UiV2RoundButton
+          size="sm"
+          label="Назад"
+          class="watch-page__back-btn"
+          onclick={(e) => { e.stopPropagation(); onback(); }}
+        >
+          {@html iconArrowLeft(18)}
+        </UiV2RoundButton>
+      {/if}
+      <h1 class="watch-page__title">{title}</h1>
+    </div>
     <div class="watch-page__selects">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div

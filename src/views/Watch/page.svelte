@@ -63,6 +63,8 @@
   import ResumePrompt from './components/ResumePrompt.svelte';
   import { WatchResume } from './_useWatchResume.svelte';
   import UiV2Button from '../../components/uikit-v2/UiV2Button.svelte';
+  import UiV2RoundButton from '../../components/uikit-v2/UiV2RoundButton.svelte';
+  import { iconArrowLeft } from '../../components/icons';
   import { registerPlayerMuteToggle } from './core/player-mute';
   import type { PlayerChromeProps } from './shells/PlayerChrome.svelte';
   import { mapReleaseRawToCard } from '../../utils/release-card';
@@ -85,6 +87,8 @@
   } from '../../utils/adaptive-quality';
   import { getLobbyProfile, leaveLobbyRoomFromUi, joinLobbyRoomAndOpenPlayer } from '../../utils/lobby-player';
   import { resolveFirstAvailableEpisode } from '../../utils/episodeSource';
+
+  let { onback }: { onback?: () => void } = $props();
 
   // ── URL params ─────────────────────────────────────────────────────────────
   const params          = getWatchParams();
@@ -4916,6 +4920,7 @@
     onseekRewind: seekRewindTime,
     inLobby,
     sidebarOpen,
+    onback,
     onopenLobby: () => {
       if (inLobby) {
         sidebarOpen = !sidebarOpen;
@@ -4998,6 +5003,22 @@
                 Полный экран
               </button>
             </div>
+          </div>
+        {/if}
+
+        {#if onback && player.loadState !== 'ready' && player.loadState !== 'error'}
+          <div class="watch-page__loading-top">
+            <UiV2RoundButton
+              size="sm"
+              label="Назад"
+              class="watch-page__back-btn"
+              onclick={(e) => { e.stopPropagation(); onback(); }}
+            >
+              {@html iconArrowLeft(18)}
+            </UiV2RoundButton>
+            {#if watchState.title}
+              <h1 class="watch-page__title">{watchState.title}</h1>
+            {/if}
           </div>
         {/if}
 
