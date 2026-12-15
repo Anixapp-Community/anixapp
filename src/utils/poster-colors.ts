@@ -276,6 +276,13 @@ function extractFromImageData(
 }
 
 function loadImageForCanvas(url: string): Promise<HTMLImageElement | null> {
+  if (typeof window !== 'undefined') {
+    const isPlainBrowser = !(window as { electron?: unknown }).electron
+      && !(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    if (isPlainBrowser && /^https?:\/\/(?:[^/]+\.)?anixmirai\.com\//i.test(url)) {
+      return Promise.resolve(null);
+    }
+  }
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';

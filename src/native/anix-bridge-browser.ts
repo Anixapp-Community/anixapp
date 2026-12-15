@@ -719,12 +719,16 @@ export function createBrowserAnixBridge() {
       const dub = toPositiveInt(dubberId);
       const source = toPositiveInt(sourceId);
       if (id == null || dub == null || source == null) return { episodes: [] };
+      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
+      if (browserOnly && source >= 10_000_000) return { episodes: [] };
       return customSources.getEpisodes(c.getClient().endpoints.release, id, dub, source, sort);
     }),
     'anix:getEpisode': h((c, releaseId, sourceId, episodePosition, preferEmbed) => {
       const id = toPositiveInt(releaseId);
       const source = toPositiveInt(sourceId);
       if (id == null || source == null) return { episode: null };
+      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
+      if (browserOnly && source >= 10_000_000) return { episode: null };
       return customSources.getEpisode(c.getClient().endpoints.release, id, source, episodePosition, preferEmbed === true);
     }),
     'anix:getEpisodeUpdates': h((c, releaseId, page = 0) =>
