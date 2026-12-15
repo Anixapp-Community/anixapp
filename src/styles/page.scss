@@ -43,13 +43,23 @@
   --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.5rem) 0 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .page--padded {
-    --page-scroll-padding: 1rem;
+    --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.4rem) 0.75rem 1.25rem calc(var(--page-left-inset, 0px) + 0.75rem);
   }
 
   .page--feed {
-    --page-scroll-padding: 1rem 0 0;
+    --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.4rem) 0 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .page--padded {
+    --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.25rem) 0.35rem calc(130px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) 0.35rem;
+  }
+
+  .page--feed {
+    --page-scroll-padding: calc(var(--page-top-inset, 0px) + 0.25rem) 0 calc(130px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
 }
 

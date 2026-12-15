@@ -141,7 +141,7 @@
 
 {#if isAnnounce}
   {#if announceTotal > 0}
-    <div class="release-page__section release-page__announce-stats">
+    <div id="release-rating" class="release-page__section release-page__announce-stats">
       <h2 class="release-page__block-title">В списках у людей</h2>
 
       <div class="release-page__rating-stack">
@@ -188,7 +188,7 @@
     </div>
   {/if}
 {:else}
-<div class="release-page__section release-page__rating-block">
+<div id="release-rating" class="release-page__section release-page__rating-block">
   <h2 class="release-page__block-title">Оценки и списки</h2>
 
   <div class="release-page__rating-stack" class:release-page__rating-stack--no-stats={totalList <= 0}>

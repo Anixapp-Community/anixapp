@@ -19,6 +19,7 @@
   interface Props {
     currentPath?: string;
     maxVisiblePinned?: number | null;
+    mobileDock?: boolean;
     onPinnedCountChange?: (count: number) => void;
     onNavigate?: () => void;
   }
@@ -26,6 +27,7 @@
   let {
     currentPath = '/',
     maxVisiblePinned = null,
+    mobileDock = false,
     onPinnedCountChange,
     onNavigate,
   }: Props = $props();
@@ -287,7 +289,8 @@
     text={item.beta ? '' : item.label}
     title={item.beta ? item.label : ''}
     meta={item.beta ? 'beta' : undefined}
-    placement="right"
+    placement={mobileDock ? 'top' : 'right'}
+    disabled={mobileDock}
     class="uiv2-sidenav__tip"
   >
     <a
@@ -325,7 +328,7 @@
     {/each}
   </div>
 
-  <UiV2Tooltip text="Ещё" placement="right" disabled={moreOpen} class="uiv2-sidenav__tip">
+  <UiV2Tooltip text="Ещё" placement={mobileDock ? 'top' : 'right'} disabled={moreOpen || mobileDock} class="uiv2-sidenav__tip">
     <button
       bind:this={moreBtnEl}
       type="button"
@@ -346,6 +349,7 @@
   x={moreAnchor.x}
   y={moreAnchor.y}
   placement="point"
+  dropdown={mobileDock}
   anchor={moreBtnEl}
   items={moreMenuItems}
   reorderable={true}

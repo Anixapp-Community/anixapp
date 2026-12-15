@@ -605,6 +605,7 @@
       e.preventDefault();
       if (smartDropRef?.activateSelection()) {
         dockSearchFocused = false;
+        if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
         return;
       }
       const cur = searchInput.trim();
@@ -613,6 +614,10 @@
         replacePath(buildSearchRoute(cur, activeTab, activeTab === 'releases' ? searchBy : 0));
       }
       dockSearchFocused = false;
+      if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+        dockSearchOpen = false;
+        (e.currentTarget as HTMLInputElement | null)?.blur?.();
+      }
     }
   }
 
@@ -641,6 +646,7 @@
     const nextBy = activeTab === 'releases' ? (entry.searchBy ?? 0) : 0;
     replacePath(buildSearchRoute(entry.query, activeTab, nextBy));
     dockSearchFocused = false;
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
     if (entry.query) {
       lastLoadedQueryKey = `${entry.query.trim()}|${nextBy}`;
       reloadForQueryChange();
@@ -662,6 +668,7 @@
     saveToHistory(qStr, appliedFilter, by);
     replacePath(buildSearchRoute(qStr, activeTab, activeTab === 'releases' ? by : 0));
     dockSearchFocused = false;
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
   }
 
   function handleSelectSmartGenre(genre: string) {
@@ -669,6 +676,7 @@
     const nextGenres = exists ? appliedFilter.selected_genres : [...appliedFilter.selected_genres, genre];
     applySearchFilter({ ...appliedFilter, selected_genres: nextGenres });
     dockSearchFocused = false;
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
   }
 
   function openDockMenu(kind: DockMenuKind, event: MouseEvent, anchor: HTMLButtonElement) {

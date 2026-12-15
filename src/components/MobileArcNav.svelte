@@ -1,0 +1,806 @@
+<script lang="ts">
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { navigateSidebarTab } from '../stores/navigation';
+  import { isSidebarTabActive } from '../stores/tab-navigation';
+  import { isAuthenticated, requireAuth } from '../stores/auth';
+  import { activeDownloadsCount } from '../stores/downloads';
+  import {
+    SIDEBAR_NAV_ITEMS,
+    type SidebarNavId,
+    type SidebarNavItemDef,
+  } from '../constants/sidebar-nav';
+  import { shellIconPin, shellNavIcon } from './shell-icons';
+  import { iconGripVertical } from './icons';
+
+  interface Props {
+    currentPath?: string;
+    onNavigate?: () => void;
+  }
+
+  let { currentPath = '/', onNavigate }: Props = $props();
+
+  const DEFAULT_PINNED_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'bookmarks', 'popular'];
+  const PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs.v2';
+  const ORDER_STORAGE_KEY = 'anixapp.sidebarNavOrder.v1';
+
+  const itemsById = new Map(SIDEBAR_NAV_ITEMS.map((item) => [item.id, item]));
+  const defaultOrderIds: SidebarNavId[] = [
+    ...DEFAULT_PINNED_IDS.filter((id) => itemsById.has(id)),
+    ...SIDEBAR_NAV_ITEMS.map((item) => item.id).filter((id) => !DEFAULT_PINNED_IDS.includes(id)),
+  ];
+  const allIdsSet = new Set(defaultOrderIds);
+
+  function sanitizeIds(rawList: unknown[]): SidebarNavId[] {
+    const seen = new Set<SidebarNavId>();
+    const out: SidebarNavId[] = [];
+    for (const id of rawList) {
+      if (typeof id === 'string' && allIdsSet.has(id as SidebarNavId) && !seen.has(id as SidebarNavId)) {
+        seen.add(id as SidebarNavId);
+        out.push(id as SidebarNavId);
+      }
+    }
+    return out;
+  }
+
+  function loadMenuOrder(): SidebarNavId[] {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return [...defaultOrderIds];
+    }
+    try {
+      const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+      if (raw != null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = sanitizeIds(parsed);
+          const missing = defaultOrderIds.filter((id) => !valid.includes(id));
+          return [...valid, ...missing];
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return [...defaultOrderIds];
+  }
+
+  function loadPinnedIds(): SidebarNavId[] {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return DEFAULT_PINNED_IDS.filter((id) => allIdsSet.has(id));
+    }
+    try {
+      const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (raw != null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return sanitizeIds(parsed);
+      }
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_PINNED_IDS.filter((id) => allIdsSet.has(id));
+  }
+
+  function saveOrder(ids: SidebarNavId[]) {
+    try {
+      window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function savePinned(ids: SidebarNavId[]) {
+    try {
+      window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let menuOrder = $state<SidebarNavId[]>(loadMenuOrder());
+  let pinnedIds = $state<SidebarNavId[]>(loadPinnedIds());
+  const pinnedSet = $derived(new Set(pinnedIds));
+
+  const orderedAllItems = $derived<SidebarNavItemDef[]>(
+    menuOrder.map((id) => itemsById.get(id)).filter((x): x is SidebarNavItemDef => Boolean(x)),
+  );
+
+  const wheelItems = $derived.by<SidebarNavItemDef[]>(() => {
+    const pinned = orderedAllItems.filter((item) => pinnedSet.has(item.id));
+    return pinned.length > 0 ? pinned : orderedAllItems;
+  });
+
+  const downloadsBadge = $derived($activeDownloadsCount);
+
+  function mod(n: number, m: number): number {
+    if (m <= 0) return 0;
+    return ((n % m) + m) % m;
+  }
+
+  function shortestDelta(from: number, to: number, len: number): number {
+    if (len <= 0) return 0;
+    let d = mod(to - from, len);
+    if (d > len / 2) d -= len;
+    return d;
+  }
+
+  function findActiveIndex(list: SidebarNavItemDef[], path: string): number {
+    const idx = list.findIndex((i) => isSidebarTabActive(i.href, path));
+    return idx >= 0 ? idx : 0;
+  }
+
+  const COLLAPSED_H = 92;
+  const STEP_PX = 84;
+
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 760);
+  const expandedH = $derived(
+    Math.min(Math.round(viewportH * 0.86), Math.max(360, orderedAllItems.length * 50 + 84)),
+  );
+  const travelH = $derived(Math.max(200, expandedH - COLLAPSED_H));
+
+  // Единый непрерывный прогресс трансформации: 0 = безрамная дуга, 1 = раскрытая шторка
+  let expand = $state(0);
+  let expandTarget = 0;
+  let expandRaf = 0;
+  let scrollHidden = $state(false);
+  let lastPageScrollTop = 0;
+
+  const initialIdx = untrack(() => findActiveIndex(wheelItems, currentPath));
+  let pos = $state<number>(initialIdx);
+  let targetPos = $state<number>(initialIdx);
+  let lastHapticIdx = initialIdx;
+  let isDragging = $state(false);
+  let lastSyncedPath = untrack(() => currentPath);
+
+  function hapticTick(ms = 8) {
+    try {
+      navigator.vibrate?.(ms);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let dragPointerId: number | null = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartPos = 0;
+  let dragStartExpand = 0;
+  let dragAxis: 'none' | 'x' | 'y' = 'none';
+  let dragFromList = false;
+  let suppressClickUntil = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let lastTime = 0;
+  let velocityX = 0;
+  let velocityY = 0; // expand units per second (positive = upward)
+  let posRaf = 0;
+
+  // Перетаскивание порядка строк в раскрытом состоянии
+  let reorderId = $state<SidebarNavId | null>(null);
+  let listEl = $state<HTMLDivElement | null>(null);
+
+  function stopPosAnim() {
+    if (posRaf) {
+      cancelAnimationFrame(posRaf);
+      posRaf = 0;
+    }
+  }
+
+  function stopExpandAnim() {
+    if (expandRaf) {
+      cancelAnimationFrame(expandRaf);
+      expandRaf = 0;
+    }
+  }
+
+  function animatePosTo(nextTarget: number) {
+    targetPos = nextTarget;
+    stopPosAnim();
+    let prevTs = performance.now();
+
+    const step = (ts: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (ts - prevTs) / 1000));
+      prevTs = ts;
+      const diff = targetPos - pos;
+      if (Math.abs(diff) < 0.003) {
+        pos = targetPos;
+        posRaf = 0;
+        return;
+      }
+      pos += diff * Math.min(1, dt * 15);
+      const rounded = Math.round(pos);
+      if (rounded !== lastHapticIdx) {
+        lastHapticIdx = rounded;
+        hapticTick(7);
+      }
+      posRaf = requestAnimationFrame(step);
+    };
+
+    posRaf = requestAnimationFrame(step);
+  }
+
+  function animateExpandTo(nextTarget: number) {
+    expandTarget = Math.max(0, Math.min(1, nextTarget));
+    stopExpandAnim();
+    let prevTs = performance.now();
+
+    const step = (ts: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (ts - prevTs) / 1000));
+      prevTs = ts;
+      const diff = expandTarget - expand;
+      if (Math.abs(diff) < 0.002) {
+        expand = expandTarget;
+        expandRaf = 0;
+        return;
+      }
+      expand += diff * Math.min(1, dt * 14);
+      expandRaf = requestAnimationFrame(step);
+    };
+
+    expandRaf = requestAnimationFrame(step);
+  }
+
+  function openItem(item: SidebarNavItemDef) {
+    if (item.href === '/bookmarks' && !$isAuthenticated) {
+      requireAuth();
+      return;
+    }
+    onNavigate?.();
+    navigateSidebarTab(item.href);
+  }
+
+  function togglePin(id: SidebarNavId) {
+    const next = pinnedSet.has(id)
+      ? pinnedIds.filter((x) => x !== id)
+      : [...pinnedIds, id];
+    pinnedIds = next;
+    savePinned(next);
+  }
+
+  $effect(() => {
+    const path = currentPath;
+    if (path === lastSyncedPath) return;
+    lastSyncedPath = path;
+    scrollHidden = false;
+    lastPageScrollTop = 0;
+    if (isDragging) return;
+    const len = wheelItems.length;
+    if (len <= 0) return;
+    const activeIdx = findActiveIndex(wheelItems, path);
+    const delta = shortestDelta(pos, activeIdx, len);
+    if (Math.abs(delta) > 0.01) {
+      animatePosTo(pos + delta);
+    }
+  });
+
+  function onPanelPointerDown(e: PointerEvent) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.mobile-arc-sheet__grip')) return;
+
+    const inList = expand > 0.5 && !!target?.closest('.mobile-arc-sheet__list');
+    stopPosAnim();
+    stopExpandAnim();
+    dragPointerId = e.pointerId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartPos = pos;
+    dragStartExpand = expand;
+    dragFromList = inList;
+    dragAxis = !inList && expand > 0.35 ? 'y' : 'none';
+    lastX = e.clientX;
+    lastY = e.clientY;
+    lastTime = performance.now();
+    velocityX = 0;
+    velocityY = 0;
+    isDragging = !inList;
+    if (!inList) {
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function onPanelPointerMove(e: PointerEvent) {
+    if (dragPointerId == null || dragPointerId !== e.pointerId) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTime) / 1000;
+
+    if (dragFromList && !isDragging) {
+      if (Math.hypot(dx, dy) < 8) return;
+      const atTop = !listEl || listEl.scrollTop <= 1;
+      if (dy > 0 && dy > Math.abs(dx) && atTop) {
+        isDragging = true;
+        dragAxis = 'y';
+        dragStartY = e.clientY;
+        dragStartExpand = expand;
+        lastY = e.clientY;
+        lastTime = now;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+      } else {
+        dragPointerId = null;
+        dragFromList = false;
+        return;
+      }
+    }
+
+    if (!isDragging) return;
+
+    if (dragAxis === 'none') {
+      if (Math.hypot(dx, dy) < 6) return;
+      dragAxis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+    }
+
+    if (dragAxis === 'y') {
+      const instVy = (-(e.clientY - lastY) / travelH) / dt;
+      velocityY = velocityY * 0.6 + instVy * 0.4;
+      lastY = e.clientY;
+      lastTime = now;
+      expand = Math.max(0, Math.min(1, dragStartExpand - (e.clientY - dragStartY) / travelH));
+      return;
+    }
+
+    const instVx = ((e.clientX - lastX) / STEP_PX) / dt;
+    velocityX = velocityX * 0.65 + instVx * 0.35;
+    lastX = e.clientX;
+    lastTime = now;
+    pos = dragStartPos - dx / STEP_PX;
+    const rounded = Math.round(pos);
+    if (rounded !== lastHapticIdx) {
+      lastHapticIdx = rounded;
+      hapticTick(8);
+    }
+  }
+
+  function onPanelPointerUp(e: PointerEvent) {
+    if (dragPointerId == null || dragPointerId !== e.pointerId) return;
+    const wasDragging = isDragging;
+    const wasFromList = dragFromList;
+    const axis = dragAxis;
+    const movedDist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+    isDragging = false;
+    dragPointerId = null;
+    dragAxis = 'none';
+    dragFromList = false;
+    if (!wasDragging) return;
+
+    if (wasFromList) {
+      suppressClickUntil = performance.now() + 260;
+    }
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+
+    if (movedDist < 7 && !wasFromList) {
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      if (el?.closest('[data-arc-handle]')) {
+        animateExpandTo(expand > 0.5 ? 0 : 1);
+        return;
+      }
+      if (expand < 0.35) {
+        const btn = el?.closest<HTMLElement>('[data-arc-delta]');
+        if (btn && wheelItems.length > 0) {
+          const slotDelta = Number(btn.dataset.arcDelta ?? '0');
+          const nextTarget = Math.round(pos) + slotDelta;
+          animatePosTo(nextTarget);
+          const targetItem = wheelItems[mod(nextTarget, wheelItems.length)];
+          if (targetItem) openItem(targetItem);
+          return;
+        }
+        animatePosTo(Math.round(pos));
+      }
+      return;
+    }
+
+    if (axis === 'y') {
+      const projected = expand + velocityY * 0.16;
+      animateExpandTo(projected >= 0.36 ? 1 : 0);
+      return;
+    }
+
+    const projected = pos - Math.max(-2.6, Math.min(2.6, velocityX * 0.14));
+    animatePosTo(Math.round(projected));
+  }
+
+  function onPanelClickCapture(e: MouseEvent) {
+    if (performance.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  // Надёжный touch-свайп вниз прямо за пункты списка в Android WebView
+  let listTouchActive = false;
+  let listTouchDragging = false;
+  let listTouchStartX = 0;
+  let listTouchStartY = 0;
+  let listTouchStartExpand = 1;
+  let listTouchLastY = 0;
+  let listTouchLastTime = 0;
+  let listTouchVy = 0;
+
+  function onListTouchStart(e: TouchEvent) {
+    if (e.touches.length !== 1 || expand < 0.5) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.mobile-arc-sheet__grip')) return;
+    const t = e.touches[0];
+    listTouchActive = true;
+    listTouchDragging = false;
+    listTouchStartX = t.clientX;
+    listTouchStartY = t.clientY;
+    listTouchStartExpand = expand;
+    listTouchLastY = t.clientY;
+    listTouchLastTime = performance.now();
+    listTouchVy = 0;
+  }
+
+  function onListTouchMove(e: TouchEvent) {
+    if (!listTouchActive || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - listTouchStartX;
+    const dy = t.clientY - listTouchStartY;
+
+    if (!listTouchDragging) {
+      if (Math.hypot(dx, dy) < 7) return;
+      const atTop = !listEl || listEl.scrollTop <= 1;
+      if (dy > 0 && dy > Math.abs(dx) && atTop) {
+        listTouchDragging = true;
+        stopExpandAnim();
+        listTouchStartY = t.clientY;
+        listTouchStartExpand = expand;
+        listTouchLastY = t.clientY;
+        listTouchLastTime = performance.now();
+      } else {
+        listTouchActive = false;
+        return;
+      }
+    }
+
+    e.preventDefault();
+    const now = performance.now();
+    const dt = Math.max(1, now - listTouchLastTime) / 1000;
+    const instVy = (-(t.clientY - listTouchLastY) / travelH) / dt;
+    listTouchVy = listTouchVy * 0.6 + instVy * 0.4;
+    listTouchLastY = t.clientY;
+    listTouchLastTime = now;
+    expand = Math.max(0, Math.min(1, listTouchStartExpand - (t.clientY - listTouchStartY) / travelH));
+  }
+
+  function onListTouchEnd() {
+    if (!listTouchActive) return;
+    listTouchActive = false;
+    if (!listTouchDragging) return;
+    listTouchDragging = false;
+    suppressClickUntil = performance.now() + 280;
+    const projected = expand + listTouchVy * 0.16;
+    animateExpandTo(projected >= 0.36 ? 1 : 0);
+  }
+
+  function onArcWheel(e: WheelEvent) {
+    if (expand > 0.35) return;
+    e.preventDefault();
+    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(raw) < 4) return;
+    const dir = raw > 0 ? 1 : -1;
+    animatePosTo(Math.round(targetPos) + dir);
+  }
+
+  // Перетаскивание строк для смены порядка
+  function onRowGripDown(id: SidebarNavId, e: PointerEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    reorderId = id;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function onRowGripMove(e: PointerEvent) {
+    if (!reorderId || !listEl) return;
+    const rows = Array.from(listEl.querySelectorAll<HTMLElement>('[data-order-id]'));
+    let targetIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i].getBoundingClientRect();
+      if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx < 0) return;
+    const curIdx = menuOrder.indexOf(reorderId);
+    if (curIdx < 0 || curIdx === targetIdx) return;
+    const next = [...menuOrder];
+    const [moved] = next.splice(curIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    menuOrder = next;
+    saveOrder(next);
+    hapticTick(10);
+  }
+
+  function onRowGripUp(e: PointerEvent) {
+    if (!reorderId) return;
+    reorderId = null;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  onMount(() => {
+    const onResize = () => { viewportH = window.innerHeight; };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === ORDER_STORAGE_KEY) menuOrder = loadMenuOrder();
+      if (ev.key === PINNED_STORAGE_KEY) pinnedIds = loadPinnedIds();
+    };
+    const onPageScroll = (ev: Event) => {
+      if (expand > 0.05 || isDragging) return;
+      const el = ev.target as HTMLElement | null;
+      if (!el || !el.classList?.contains('page__scroll')) return;
+      const top = el.scrollTop;
+      const diff = top - lastPageScrollTop;
+      lastPageScrollTop = top;
+      if (top <= 36) {
+        scrollHidden = false;
+      } else if (diff > 10) {
+        scrollHidden = true;
+      } else if (diff < -6) {
+        scrollHidden = false;
+      }
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('scroll', onPageScroll, true);
+    };
+  });
+
+  onDestroy(() => {
+    stopPosAnim();
+    stopExpandAnim();
+  });
+
+  const visibleSlots = $derived.by(() => {
+    const list = wheelItems;
+    const len = list.length;
+    if (len === 0) return [];
+    const centerInt = Math.round(pos);
+    const halfSpan = len <= 2 ? 0 : len <= 4 ? 1 : 2;
+    const out: Array<{
+      slotKey: number;
+      slotDelta: number;
+      delta: number;
+      item: SidebarNavItemDef;
+      x: number;
+      y: number;
+      rot: number;
+      scale: number;
+      opacity: number;
+      activeFactor: number;
+    }> = [];
+
+    for (let k = -halfSpan; k <= halfSpan; k++) {
+      const virtualIdx = centerInt + k;
+      const delta = virtualIdx - pos;
+      const item = list[mod(virtualIdx, len)];
+      const absD = Math.abs(delta);
+      const x = delta * 84;
+      const y = absD * absD * 3.2;
+      const rot = delta * 1.4;
+      const scale = Math.max(0.84, 1.04 - absD * 0.09);
+      const opacity = Math.max(0, 1 - Math.pow(absD / 2.45, 2));
+      const activeFactor = Math.max(0, 1 - absD * 1.4);
+      out.push({
+        slotKey: virtualIdx,
+        slotDelta: k,
+        delta,
+        item,
+        x,
+        y,
+        rot,
+        scale,
+        opacity,
+        activeFactor,
+      });
+    }
+    return out;
+  });
+
+  // Непрерывные производные: 0 = безрамные иконки над градиентной тенью, 1 = раскрытая шторка
+  const currentHeight = $derived(COLLAPSED_H + expand * travelH);
+  const arcOpacity = $derived(Math.max(0, 1 - expand * 2.5));
+  const sheetOpacity = $derived(Math.max(0, Math.min(1, (expand - 0.16) / 0.55)));
+  const deckOpacity = $derived(Math.min(1, expand * 2.2));
+</script>
+
+<div
+  class="mobile-arc-scrim"
+  class:mobile-arc-scrim--hidden={scrollHidden && expand < 0.05}
+  aria-hidden="true"
+></div>
+
+{#if expand > 0.01}
+  <button
+    type="button"
+    class="mobile-arc-backdrop"
+    aria-label="Свернуть разделы"
+    style:opacity={(expand * 0.95).toFixed(3)}
+    style:pointer-events={expand > 0.12 ? 'auto' : 'none'}
+    onclick={() => animateExpandTo(0)}
+  ></button>
+{/if}
+
+<nav
+  class="mobile-arc-nav"
+  class:mobile-arc-nav--dragging={isDragging}
+  class:mobile-arc-nav--expanded={expand > 0.5}
+  class:mobile-arc-nav--scroll-hidden={scrollHidden && expand < 0.05}
+  aria-label="Навигация"
+  style:height={`calc(${currentHeight.toFixed(1)}px + 14px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)))`}
+  onpointerdown={onPanelPointerDown}
+  onpointermove={onPanelPointerMove}
+  onpointerup={onPanelPointerUp}
+  onpointercancel={onPanelPointerUp}
+  onclickcapture={onPanelClickCapture}
+  onwheel={onArcWheel}
+>
+  <div
+    class="mobile-arc-nav__deck"
+    aria-hidden="true"
+    style:opacity={deckOpacity.toFixed(3)}
+  ></div>
+
+  <div class="mobile-arc-nav__handle" data-arc-handle="true" aria-hidden="true">
+    {#if expand < 0.25}
+      <svg
+        class="mobile-arc-nav__chevron"
+        style:opacity={(1 - expand * 4).toFixed(3)}
+        width="18"
+        height="8"
+        viewBox="0 0 18 8"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M2 6.2L9 1.8L16 6.2"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    {:else}
+      <span
+        class="mobile-arc-nav__handle-pill"
+        style:opacity={Math.min(1, (expand - 0.25) * 3).toFixed(3)}
+      ></span>
+    {/if}
+  </div>
+
+  <!-- Слой 1: Полукруглая карусель (плавно выравнивается и растворяется при подъёме) -->
+  {#if arcOpacity > 0.01}
+    <div
+      class="mobile-arc-nav__stage"
+      style:opacity={arcOpacity.toFixed(3)}
+      style:transform={`translate3d(0, ${(-expand * 18).toFixed(1)}px, 0) scale(${(1 - expand * 0.06).toFixed(3)})`}
+      style:pointer-events={expand < 0.25 ? 'auto' : 'none'}
+    >
+      {#each visibleSlots as slot (slot.slotKey)}
+        {@const isCenter = slot.activeFactor > 0.55}
+        {@const isCurrent = isSidebarTabActive(slot.item.href, currentPath)}
+        <div
+          class="mobile-arc-nav__slot"
+          class:mobile-arc-nav__slot--center={isCenter}
+          class:mobile-arc-nav__slot--current={isCurrent}
+          data-arc-delta={slot.slotDelta}
+          style:transform={`translate3d(${slot.x.toFixed(1)}px, ${(slot.y * (1 - expand)).toFixed(1)}px, 0) rotate(${(slot.rot * (1 - expand)).toFixed(1)}deg) scale(${slot.scale.toFixed(3)})`}
+          style:opacity={slot.opacity.toFixed(3)}
+          style:z-index={Math.round(10 - Math.abs(slot.delta) * 3)}
+          style:--slot-active={slot.activeFactor.toFixed(3)}
+        >
+          <div class="mobile-arc-nav__tile">
+            <span class="mobile-arc-nav__icon">
+              {@html shellNavIcon(slot.item.id, isCurrent || isCenter, 23)}
+            </span>
+            {#if slot.item.id === 'downloads' && downloadsBadge > 0}
+              <span class="mobile-arc-nav__badge">{downloadsBadge > 9 ? '9+' : downloadsBadge}</span>
+            {:else if slot.item.beta}
+              <span class="mobile-arc-nav__beta" aria-hidden="true">β</span>
+            {/if}
+          </div>
+          <span class="mobile-arc-nav__label">{slot.item.label}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <!-- Слой 2: Полный список разделов с закрепом и порядком (плавно проявляется прямо в процессе вытягивания) -->
+  {#if sheetOpacity > 0.01}
+    <div
+      class="mobile-arc-sheet__body"
+      style:opacity={sheetOpacity.toFixed(3)}
+      style:transform={`translate3d(0, ${((1 - sheetOpacity) * 18).toFixed(1)}px, 0)`}
+      style:pointer-events={expand > 0.45 ? 'auto' : 'none'}
+    >
+      <div class="mobile-arc-sheet__title-row">
+        <span class="mobile-arc-sheet__title">Разделы</span>
+        <span class="mobile-arc-sheet__hint">Порядок и закреп на колесо</span>
+      </div>
+
+      <div
+        class="mobile-arc-sheet__list"
+        role="list"
+        bind:this={listEl}
+        ontouchstart={onListTouchStart}
+        ontouchmove={onListTouchMove}
+        ontouchend={onListTouchEnd}
+        ontouchcancel={onListTouchEnd}
+      >
+        {#each orderedAllItems as item (item.id)}
+          {@const active = isSidebarTabActive(item.href, currentPath)}
+          {@const pinned = pinnedSet.has(item.id)}
+          <div
+            class="mobile-arc-sheet__row"
+            class:mobile-arc-sheet__row--active={active}
+            class:mobile-arc-sheet__row--dragging={reorderId === item.id}
+            data-order-id={item.id}
+          >
+            <button
+              type="button"
+              class="mobile-arc-sheet__grip"
+              aria-label={`Переместить «${item.label}»`}
+              onpointerdown={(e) => onRowGripDown(item.id, e)}
+              onpointermove={onRowGripMove}
+              onpointerup={onRowGripUp}
+              onpointercancel={onRowGripUp}
+            >
+              {@html iconGripVertical(15)}
+            </button>
+
+            <button
+              type="button"
+              class="mobile-arc-sheet__item"
+              onclick={() => {
+                animateExpandTo(0);
+                openItem(item);
+              }}
+            >
+              <span class="mobile-arc-sheet__icon">
+                {@html shellNavIcon(item.id, active, 19)}
+              </span>
+              <span class="mobile-arc-sheet__label">{item.label}</span>
+              {#if item.beta}
+                <span class="mobile-arc-sheet__beta">beta</span>
+              {/if}
+            </button>
+
+            <button
+              type="button"
+              class="mobile-arc-sheet__pin"
+              class:mobile-arc-sheet__pin--active={pinned}
+              aria-label={pinned ? `Открепить «${item.label}»` : `Закрепить «${item.label}»`}
+              onclick={(e) => {
+                e.stopPropagation();
+                togglePin(item.id);
+              }}
+            >
+              {@html shellIconPin(pinned, 15)}
+            </button>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</nav>

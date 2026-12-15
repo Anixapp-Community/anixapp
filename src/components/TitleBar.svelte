@@ -59,6 +59,15 @@
   );
 
   interface Props {
+    mobileLayout?: boolean;
+    appLogoSrc?: string;
+    currentPath?: string;
+    profileOpen?: boolean;
+    onHome?: () => void;
+    onSearch?: () => void;
+    onSearchUsers?: () => void;
+    searchActive?: boolean;
+    onMobileMenu?: () => void;
     onNotifications?: () => void;
     notificationsOpen?: boolean;
     onSchedule?: () => void;
@@ -70,6 +79,15 @@
   }
 
   let {
+    mobileLayout = false,
+    appLogoSrc = '',
+    currentPath = '/',
+    profileOpen = false,
+    onHome,
+    onSearch,
+    onSearchUsers,
+    searchActive = false,
+    onMobileMenu,
     onNotifications,
     notificationsOpen = false,
     onSchedule,
@@ -82,6 +100,7 @@
 
   let avatarUrl: string | null = $state(null);
   let hasUnreadNotifications = $state(false);
+  const unreadCount = $derived($notificationUnreadCount);
   let appVersion = $state('');
   let minimizeToTray = $state(false);
   let isMaximized = $state(false);
@@ -197,6 +216,58 @@
   const showMediaDock = $derived(!!mediaDock);
   const showReleaseDock = $derived(!mediaDock && !!releaseActions && !releaseSearchExpanded);
   const showPageDock = $derived(!mediaDock && !releaseActions && !!pageDock && !pageDockSearchExpanded);
+  const mobileSearchExpanded = $derived(
+    mobileLayout
+    && (
+      (showPageDock && !!pageDock?.search?.open)
+      || (islandMode === 'search' && (searchFocused || releaseSearchExpanded || pageDockSearchExpanded || scrolledSearchExpanded))
+    )
+  );
+  const mobileSingleRow = $derived(
+    mobileLayout && !mobileSearchExpanded && !showMediaDock && islandMode === 'search'
+  );
+  const mobileQueryPillInfo = $derived.by(() => {
+    if (!mobileLayout || showMediaDock) return null;
+    if (showPageDock && pageDock?.search) {
+      const qVal = pageDock.search.value?.trim() ?? '';
+      return {
+        text: qVal || pageDock.search.placeholder || 'Поиск…',
+        filled: !!qVal,
+        kind: 'page' as const,
+      };
+    }
+    if (profileOpen || currentPath.startsWith('/profile')) {
+      return {
+        text: 'Поиск пользователей',
+        filled: false,
+        kind: 'users' as const,
+      };
+    }
+    return {
+      text: 'Поиск тайтлов',
+      filled: false,
+      kind: 'global' as const,
+    };
+  });
+
+  function handleMobileQueryPillClick(e: MouseEvent) {
+    const info = mobileQueryPillInfo;
+    if (!info) return;
+    if (info.kind === 'page' && pageDock?.search) {
+      const searchAct = pageDock.actions?.find((a) => a.id === 'search' || a.id === 'search-trigger');
+      if (searchAct) {
+        searchAct.onClick(e, e.currentTarget as HTMLButtonElement);
+      } else {
+        pageDock.search.onOpenChange(true);
+      }
+      return;
+    }
+    if (info.kind === 'users') {
+      onSearchUsers?.();
+      return;
+    }
+    void expandReleaseSearch();
+  }
   const showCompactSearchBtn = $derived(
     !mediaDock
     && !(showPageDock && pageDock?.hideCompactSearch)
@@ -857,6 +928,9 @@
 <div
   bind:this={titlebarEl}
   class="titlebar"
+  class:titlebar--mobile={mobileLayout}
+  class:titlebar--mobile-searching={mobileSearchExpanded}
+  class:titlebar--mobile-single-row={mobileSingleRow}
   class:titlebar--drag-hover={dragHovered}
   class:titlebar--page-dock={showPageDock}
   class:titlebar--media-lightbox={showMediaDock}
@@ -868,12 +942,84 @@
   <div class="titlebar__drag-surface" aria-hidden="true"></div>
   <span class="titlebar__grab-pill" aria-hidden="true"></span>
 
-  <div class="titlebar__left" bind:this={leftZoneEl}>
-    {#if !effectiveIsMac}
-      {@render navButtons()}
-      {@render compactSearchBtn(-10)}
-    {/if}
-  </div>
+  {#if mobileLayout}
+    <div class="titlebar__mobile-top">
+      <a
+        href="#/"
+        class="titlebar__mobile-logo"
+        aria-label="AnixApp — Главная"
+        onclick={(e) => {
+          e.preventDefault();
+          onHome?.();
+          (e.currentTarget as HTMLElement).blur();
+        }}
+      >
+        {#if appLogoSrc}
+          <img src={appLogoSrc} alt="" class="titlebar__mobile-logo-img" />
+        {/if}
+      </a>
+
+      {#if mobileQueryPillInfo}
+        <button
+          type="button"
+          class="titlebar__mobile-query-pill"
+          class:titlebar__mobile-query-pill--filled={mobileQueryPillInfo.filled}
+          aria-label={mobileQueryPillInfo.text}
+          onclick={handleMobileQueryPillClick}
+        >
+          <span class="titlebar__mobile-query-icon" aria-hidden="true">{@html shellIconSearch(16)}</span>
+          <span class="titlebar__mobile-query-text">{mobileQueryPillInfo.text}</span>
+        </button>
+      {/if}
+
+      <div class="titlebar__mobile-actions">
+        <ConnectionBanner onRetry={onConnectionRetry} />
+
+        <button
+          type="button"
+          class="titlebar__mobile-icon-btn"
+          class:titlebar__mobile-icon-btn--active={notificationsOpen}
+          aria-label={hasUnreadNotifications ? `Уведомления (${unreadCount})` : 'Уведомления'}
+          onclick={(e) => {
+            onNotifications?.();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          {@html shellIconBell(19, notificationsOpen)}
+          {#if unreadCount > 0}
+            <span class="titlebar__mobile-badge" aria-hidden="true">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          {/if}
+        </button>
+
+        <button
+          type="button"
+          class="titlebar__mobile-avatar-btn"
+          aria-label="Меню профиля"
+          onclick={(e) => {
+            onMobileMenu?.();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          <span
+            class="titlebar__mobile-avatar {avatarUrl ? 'titlebar__mobile-avatar--image' : ''}"
+            style={avatarUrl ? `background-image:url(${avatarUrl})` : ''}
+          >
+            {#if !avatarUrl}{@html shellIconUser(18)}{/if}
+            <AccountBanBadge size={12} />
+          </span>
+        </button>
+      </div>
+    </div>
+  {:else}
+    <div class="titlebar__left" bind:this={leftZoneEl}>
+      {#if !effectiveIsMac}
+        {@render navButtons()}
+        {@render compactSearchBtn(-10)}
+      {/if}
+    </div>
+  {/if}
 
   <!-- Прозрачная середина: единый динамический островок (поиск ↔ вкладки страницы ↔ действия релиза) -->
   <div class="titlebar__space" bind:this={spaceEl}>
@@ -885,7 +1031,7 @@
       class:titlebar__dynamic-island--hidden={islandHidden}
       class:titlebar__dynamic-island--focused={islandMode === 'search' && searchFocused}
       class:titlebar__dynamic-island--search={islandMode === 'search'}
-      style:width={islandWidth != null ? `${islandWidth}px` : undefined}
+      style:width={!mobileLayout && islandWidth != null ? `${islandWidth}px` : undefined}
       onpointerenter={onInteractiveEnter}
       onpointerleave={onInteractiveLeave}
     >
@@ -1271,8 +1417,11 @@
               <span class="titlebar__release-sep" aria-hidden="true"></span>
             {/if}
 
-            {#if pageDockLeftActions.length > 0}
-              {#each pageDockLeftActions as act (act.id)}
+            {@const visibleLeftActions = mobileLayout && pageDock.search
+              ? pageDockLeftActions.filter((a) => a.id !== 'search-trigger' && a.id !== 'search')
+              : pageDockLeftActions}
+            {#if visibleLeftActions.length > 0}
+              {#each visibleLeftActions as act (act.id)}
                 <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
                   <button
                     type="button"
@@ -1369,9 +1518,12 @@
               </span>
             {/if}
 
-            {#if pageDockRightActions.length > 0}
+            {@const visibleRightActions = mobileLayout && pageDock.search
+              ? pageDockRightActions.filter((a) => a.id !== 'search-trigger' && a.id !== 'search')
+              : pageDockRightActions}
+            {#if visibleRightActions.length > 0}
               <span class="titlebar__release-sep" aria-hidden="true"></span>
-              {#each pageDockRightActions as act (act.id)}
+              {#each visibleRightActions as act (act.id)}
                 <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
                   <button
                     type="button"
@@ -1435,6 +1587,7 @@
     </div>
   </div>
 
+  {#if !mobileLayout}
   <div
     class="titlebar__right"
     role="group"
@@ -1481,4 +1634,5 @@
       </div>
     {/if}
   </div>
+  {/if}
 </div>

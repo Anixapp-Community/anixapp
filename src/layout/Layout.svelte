@@ -36,6 +36,8 @@
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
   import SidebarContinueButton from '../components/SidebarContinueButton.svelte';
   import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
+  import MobileAccountDrawer from '../components/MobileAccountDrawer.svelte';
+  import MobileArcNav from '../components/MobileArcNav.svelte';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
   import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
@@ -693,11 +695,30 @@
     if (selfId) toggleProfilePanel(selfId);
   }
 
-  // Адаптивное сворачивание кнопок левого сайдбара при нехватке высоты окна
+  // Адаптивное сворачивание кнопок левого сайдбара при нехватке высоты окна и адаптив под планшет/мобилку
   const SIDEBAR_BOTTOM_OVERFLOW_ORDER = ['discord', 'telegram', 'support', 'schedule', 'notifications'] as const;
   let sidebarEl = $state<HTMLElement | null>(null);
   let sidebarHeight = $state(0);
   let sidebarPinnedCount = $state(5);
+  let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  const isMobileViewport = $derived(viewportWidth > 0 && viewportWidth <= 640);
+  const isTabletViewport = $derived(viewportWidth > 640 && viewportWidth <= 900);
+  let mobileMenuOpen = $state(false);
+
+  $effect(() => {
+    if (!isMobileViewport && mobileMenuOpen) {
+      mobileMenuOpen = false;
+    }
+  });
+
+  $effect(() => {
+    const onWinResize = () => {
+      viewportWidth = window.innerWidth;
+    };
+    onWinResize();
+    window.addEventListener('resize', onWinResize);
+    return () => window.removeEventListener('resize', onWinResize);
+  });
 
   $effect(() => {
     const el = sidebarEl;
@@ -712,6 +733,12 @@
   });
 
   const sidebarBudget = $derived.by(() => {
+    if (isMobileViewport) {
+      return {
+        hiddenBottom: new Set<string>(SIDEBAR_BOTTOM_OVERFLOW_ORDER),
+        maxTopPinned: 4,
+      };
+    }
     if (sidebarHeight <= 0) {
       return { hiddenBottom: new Set<string>(), maxTopPinned: null as number | null };
     }
@@ -735,6 +762,8 @@
 
 <div
   class="layout"
+  class:layout--mobile={isMobileViewport}
+  class:layout--tablet={isTabletViewport}
   class:layout--release-immersive={isReleasePage}
   class:layout--aniai-space={isAniAiPage}
   class:layout--sidebar-transparent={transparentSidebar}
@@ -774,60 +803,93 @@
 
   <div class="layout__body">
     <div class="sidebar-column">
-      <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
-        <div class="sidebar__brand">
-          <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
-            <a
-              href="#/"
-              class="sidebar__logo-btn"
-              aria-label={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}
-              onclick={(e) => {
-                e.preventDefault();
-                closeSchedule();
-                navigateSidebarTab('/');
-                (e.currentTarget as HTMLElement).blur();
-              }}
-            >
-              <img src={appLogoSrc} alt="" class="sidebar__logo-img" />
-            </a>
-          </UiV2Tooltip>
-        </div>
+      {#if isMobileViewport}
+        <MobileArcNav {currentPath} onNavigate={closeSchedule} />
+      {:else}
+        <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
+          <div class="sidebar__brand">
+            <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
+              <a
+                href="#/"
+                class="sidebar__logo-btn"
+                aria-label={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}
+                onclick={(e) => {
+                  e.preventDefault();
+                  closeSchedule();
+                  navigateSidebarTab('/');
+                  (e.currentTarget as HTMLElement).blur();
+                }}
+              >
+                <img src={appLogoSrc} alt="" class="sidebar__logo-img" />
+              </a>
+            </UiV2Tooltip>
+          </div>
 
-        <SidebarNavRail
-          {currentPath}
-          maxVisiblePinned={sidebarBudget.maxTopPinned}
-          onPinnedCountChange={(n) => { sidebarPinnedCount = n; }}
-          onNavigate={closeSchedule}
-        />
+          <SidebarNavRail
+            {currentPath}
+            maxVisiblePinned={sidebarBudget.maxTopPinned}
+            onPinnedCountChange={(n) => { sidebarPinnedCount = n; }}
+            onNavigate={closeSchedule}
+          />
 
-        <SidebarContinueButton />
-        <LobbyNowWatching />
+          <SidebarContinueButton />
+          <LobbyNowWatching />
 
-        <SidebarAccountMenu
-          scheduleOpen={scheduleActive}
-          notificationsOpen={notificationsActive}
-          settingsOpen={settingsActive}
-          hiddenBottomIds={sidebarBudget.hiddenBottom}
-          onSchedule={() => {
-            if (notificationsActive) closeNotifications(true);
-            toggleSchedule();
-          }}
-          onNotifications={() => {
-            if (!requireAuth()) return;
-            toggleNotificationsModal();
-          }}
-          onProfile={onProfileClick}
-          onSettings={() => openSettingsModal()}
-          onAdmin={() => {
-            closeSchedule();
-            openAdminArea();
-          }}
-        />
-      </aside>
+          <SidebarAccountMenu
+            scheduleOpen={scheduleActive}
+            notificationsOpen={notificationsActive}
+            settingsOpen={settingsActive}
+            hiddenBottomIds={sidebarBudget.hiddenBottom}
+            onSchedule={() => {
+              if (notificationsActive) closeNotifications(true);
+              toggleSchedule();
+            }}
+            onNotifications={() => {
+              if (!requireAuth()) return;
+              toggleNotificationsModal();
+            }}
+            onProfile={onProfileClick}
+            onSettings={() => openSettingsModal()}
+            onAdmin={() => {
+              closeSchedule();
+              openAdminArea();
+            }}
+          />
+        </aside>
+      {/if}
     </div>
 
     <main class="layout__main">
-      <TitleBar {onConnectionRetry} />
+      <TitleBar
+        mobileLayout={isMobileViewport}
+        {appLogoSrc}
+        {currentPath}
+        profileOpen={profileActive}
+        notificationsOpen={notificationsActive}
+        searchActive={currentPath.startsWith('/search')}
+        onHome={() => {
+          closeSchedule();
+          navigateSidebarTab('/');
+        }}
+        onSearch={() => {
+          closeSchedule();
+          navigateSidebarTab('/search');
+        }}
+        onSearchUsers={() => {
+          closeSchedule();
+          if (profileActive) closeProfile();
+          (window as unknown as { __anixOpenSearchDock?: boolean }).__anixOpenSearchDock = true;
+          navigate('/search?tab=profiles');
+        }}
+        onNotifications={() => {
+          if (!requireAuth()) return;
+          toggleNotificationsModal();
+        }}
+        onMobileMenu={() => {
+          mobileMenuOpen = true;
+        }}
+        {onConnectionRetry}
+      />
       <div class="content-panel">
         <div class="content-panel__body">
           <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAniAiPage}>
@@ -1016,6 +1078,25 @@
       </div>
     </aside>
   {/if}
+
+  <MobileAccountDrawer
+    open={mobileMenuOpen && isMobileViewport}
+    onClose={() => { mobileMenuOpen = false; }}
+    onSchedule={() => {
+      if (notificationsActive) closeNotifications(true);
+      toggleSchedule();
+    }}
+    onNotifications={() => {
+      if (!requireAuth()) return;
+      toggleNotificationsModal();
+    }}
+    onProfile={onProfileClick}
+    onSettings={() => openSettingsModal()}
+    onAdmin={() => {
+      closeSchedule();
+      openAdminArea();
+    }}
+  />
 
   <UiV2MediaLightbox />
 </div>

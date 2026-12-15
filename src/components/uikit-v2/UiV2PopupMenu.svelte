@@ -275,8 +275,25 @@
   }
 
   // ── Телефон и планшет: то же меню шторкой снизу, подменю открываются внутри неё ──────────────
-  const sheetMode = $derived(sheet || isMobileMode());
-  const sheetStaysInPlace = $derived(sheetInPlace && !isMobileMode());
+  function checkCompactViewport(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (window.innerWidth <= 900) return true;
+    try {
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+      return false;
+    }
+  }
+  let compactViewport = $state(checkCompactViewport());
+  $effect(() => {
+    const sync = () => { compactViewport = checkCompactViewport(); };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  });
+
+  const sheetMode = $derived(sheet || isMobileMode() || compactViewport);
+  const sheetStaysInPlace = $derived(sheetInPlace && !isMobileMode() && !compactViewport);
 
   function sheetHost(node: HTMLElement) {
     return sheetStaysInPlace ? undefined : portal(node);
@@ -1376,12 +1393,10 @@
       role="menu"
       aria-label={sheetLevelItem?.label || title || 'Меню'}
       tabindex="-1"
+      use:sheetDrag={{ panel: () => sheetEl, onClose: () => onClose?.() }}
       transition:fly|global={{ y: '100%', duration: 280, easing: cubicOut, opacity: 1 }}
     >
-      <div
-        class="uiv2-menu-sheet__head"
-        use:sheetDrag={{ panel: () => sheetEl, onClose: () => onClose?.() }}
-      >
+      <div class="uiv2-menu-sheet__head">
         <span class="uiv2-menu-sheet__handle" aria-hidden="true"></span>
         {#if sheetLevelItem}
           <div class="uiv2-menu-sheet__bar">

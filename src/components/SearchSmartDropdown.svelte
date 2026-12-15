@@ -235,16 +235,30 @@
     }
     syncWithIsland();
     const island = document.querySelector('.titlebar__dynamic-island') as HTMLElement | null;
-    const ro = island && typeof ResizeObserver !== 'undefined'
+    const titlebar = document.querySelector('.titlebar') as HTMLElement | null;
+    const ro = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(() => syncWithIsland())
       : null;
     if (island && ro) ro.observe(island);
+    if (titlebar && ro) ro.observe(titlebar);
     const onResize = () => syncWithIsland();
     window.addEventListener('resize', onResize);
-    // Доп. замер после завершения width-transition островка
-    const t = setTimeout(syncWithIsland, 240);
+    // Плавное отслеживание смещения островка во время CSS-транзиции шапки
+    let trackRaf = 0;
+    const trackUntil = performance.now() + 340;
+    const trackTick = (now: number) => {
+      syncWithIsland();
+      if (now < trackUntil) {
+        trackRaf = requestAnimationFrame(trackTick);
+      } else {
+        trackRaf = 0;
+      }
+    };
+    trackRaf = requestAnimationFrame(trackTick);
+    const t = setTimeout(syncWithIsland, 360);
     return () => {
       clearTimeout(t);
+      if (trackRaf) cancelAnimationFrame(trackRaf);
       ro?.disconnect();
       window.removeEventListener('resize', onResize);
     };

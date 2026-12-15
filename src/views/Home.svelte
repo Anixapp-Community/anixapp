@@ -973,7 +973,6 @@
     const tabs = homeTabs;
     const current = activeTab;
     const loadingRand = randomLoading;
-    const filterBadge = current === 'my' && myTabActiveFilterCount > 0 ? myTabActiveFilterCount : undefined;
     titlebarPageDock.set({
       pageTitle: 'Главная',
       tabs: tabs.map((t) => ({ id: t.id, label: t.label })),
@@ -989,8 +988,6 @@
           label: 'Настройки вкладок',
           icon: shellIconSliders(16),
           position: 'left',
-          active: filterBadge != null,
-          badge: filterBadge,
           onClick: (e, el) => handleTabsSettingsClick(e, el),
         },
         {

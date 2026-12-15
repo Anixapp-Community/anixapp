@@ -66,49 +66,186 @@ interface SheetDragParams {
   onClose: () => void;
 }
 
-/** Вешается на шапку шторки: панель идёт за пальцем, далеко вниз — закрытие, иначе возврат. */
+/** Вешается на шторку (.uiv2-menu-sheet__panel): тянется вниз за шапку или за любые пункты/кнопки (когда список наверху). */
 export function sheetDrag(node: HTMLElement, params: SheetDragParams) {
   let current = params;
-  let start: number | null = null;
+  let pointerId: number | null = null;
+  let touchActive = false;
+  let startX = 0;
+  let startY = 0;
+  let lastY = 0;
+  let lastTs = 0;
+  let vy = 0;
+  let dragging = false;
+  let suppressClickUntil = 0;
 
-  function onDown(e: PointerEvent) {
-    if ((e.target as Element).closest('button, input')) return;
-    const panel = current.panel();
-    if (!panel) return;
-    start = e.clientY;
-    node.setPointerCapture(e.pointerId);
+  function isScrollableAtTop(target: Element | null): boolean {
+    const vp = target?.closest<HTMLElement>('.uiv2-menu-sheet__viewport');
+    return !vp || vp.scrollTop <= 1;
+  }
+
+  function isIgnoredTarget(target: Element | null): boolean {
+    return !!target?.closest('input, textarea, select, [type="range"], [data-no-sheet-drag]');
+  }
+
+  function beginDrag(clientY: number, panel: HTMLElement) {
+    dragging = true;
+    startY = clientY;
+    lastY = clientY;
+    lastTs = performance.now();
+    vy = 0;
     panel.style.transition = 'none';
   }
 
-  function onMove(e: PointerEvent) {
+  function updateDrag(clientY: number, panel: HTMLElement) {
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTs);
+    vy = vy * 0.6 + ((clientY - lastY) / dt) * 0.4;
+    lastY = clientY;
+    lastTs = now;
+    panel.style.transform = `translateY(${Math.max(0, clientY - startY)}px)`;
+  }
+
+  function finishDrag(clientY: number) {
+    dragging = false;
+    suppressClickUntil = performance.now() + 280;
     const panel = current.panel();
-    if (start == null || !panel) return;
-    panel.style.transform = `translateY(${Math.max(0, e.clientY - start)}px)`;
+    if (!panel) return;
+    const distance = Math.max(0, clientY - startY);
+    panel.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+    if (distance > DRAG_CLOSE_PX || (distance > 32 && vy > 0.45)) {
+      current.onClose();
+    } else {
+      panel.style.transform = '';
+    }
+  }
+
+  // Touch-обработчики для Android WebView (не перехватываются нативным pan-y / pointercancel на кнопках)
+  function onTouchStart(e: TouchEvent) {
+    if (e.touches.length !== 1) return;
+    const target = e.target as Element | null;
+    if (isIgnoredTarget(target)) return;
+    const t = e.touches[0];
+    touchActive = true;
+    dragging = false;
+    startX = t.clientX;
+    startY = t.clientY;
+    lastY = t.clientY;
+    lastTs = performance.now();
+    vy = 0;
+  }
+
+  function onTouchMove(e: TouchEvent) {
+    if (!touchActive || e.touches.length !== 1) return;
+    const panel = current.panel();
+    if (!panel) return;
+    const t = e.touches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < 7) return;
+      if (dy <= 0 || dy < Math.abs(dx) || !isScrollableAtTop(e.target as Element | null)) {
+        touchActive = false;
+        return;
+      }
+      beginDrag(t.clientY, panel);
+    }
+
+    e.preventDefault();
+    updateDrag(t.clientY, panel);
+  }
+
+  function onTouchEnd(e: TouchEvent) {
+    if (!touchActive) return;
+    touchActive = false;
+    if (!dragging) return;
+    const t = e.changedTouches[0];
+    finishDrag(t ? t.clientY : lastY);
+  }
+
+  // Pointer-обработчики для мыши на ПК/планшете
+  function onDown(e: PointerEvent) {
+    if (e.pointerType === 'touch') return;
+    if (e.button !== 0) return;
+    const target = e.target as Element | null;
+    if (isIgnoredTarget(target)) return;
+    if (!current.panel()) return;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    lastY = e.clientY;
+    lastTs = performance.now();
+    vy = 0;
+    dragging = false;
+  }
+
+  function onMove(e: PointerEvent) {
+    if (pointerId == null || e.pointerId !== pointerId) return;
+    const panel = current.panel();
+    if (!panel) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < 8) return;
+      if (dy <= 0 || dy < Math.abs(dx) || !isScrollableAtTop(e.target as Element | null)) {
+        pointerId = null;
+        return;
+      }
+      beginDrag(e.clientY, panel);
+      try {
+        node.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+
+    updateDrag(e.clientY, panel);
   }
 
   function onUp(e: PointerEvent) {
-    const panel = current.panel();
-    if (start == null || !panel) return;
-    const distance = e.clientY - start;
-    start = null;
-    panel.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
-    if (distance > DRAG_CLOSE_PX) current.onClose();
-    else panel.style.transform = '';
+    if (pointerId == null || e.pointerId !== pointerId) return;
+    pointerId = null;
+    if (!dragging) return;
+    try {
+      node.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    finishDrag(e.clientY);
   }
 
+  function onClickCapture(e: MouseEvent) {
+    if (performance.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  node.addEventListener('touchstart', onTouchStart, { passive: true });
+  node.addEventListener('touchmove', onTouchMove, { passive: false });
+  node.addEventListener('touchend', onTouchEnd, { passive: true });
+  node.addEventListener('touchcancel', onTouchEnd, { passive: true });
   node.addEventListener('pointerdown', onDown);
   node.addEventListener('pointermove', onMove);
   node.addEventListener('pointerup', onUp);
   node.addEventListener('pointercancel', onUp);
+  node.addEventListener('click', onClickCapture, true);
   return {
     update(next: SheetDragParams) {
       current = next;
     },
     destroy() {
+      node.removeEventListener('touchstart', onTouchStart);
+      node.removeEventListener('touchmove', onTouchMove);
+      node.removeEventListener('touchend', onTouchEnd);
+      node.removeEventListener('touchcancel', onTouchEnd);
       node.removeEventListener('pointerdown', onDown);
       node.removeEventListener('pointermove', onMove);
       node.removeEventListener('pointerup', onUp);
       node.removeEventListener('pointercancel', onUp);
+      node.removeEventListener('click', onClickCapture, true);
     },
   };
 }

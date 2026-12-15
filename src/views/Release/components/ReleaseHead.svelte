@@ -16,6 +16,14 @@
     iconTriangleAlert,
   } from '../../../components/icons';
   import { downloadsAvailable } from '../../../native/anix-downloads';
+  import {
+    shellNavIcon,
+    shellIconComments,
+    shellIconBell,
+    shellIconCollectionAdd,
+    shellIconStatus,
+  } from '../../../components/shell-icons';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import TitleInfoTrigger from '../../../components/TitleInfoTrigger.svelte';
   import ReleaseMetaInfoIcon from './ReleaseMetaInfoIcon.svelte';
   import type { ReleaseMetaInfoRow } from '../_metaInfo';
@@ -48,6 +56,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     descNeedsTruncate: boolean;
     descCollapsed:   boolean;
     metaInfoRows:    ReleaseMetaInfoRow[];
+    heroStats?:      Array<{ primary: string; secondary: string; star?: boolean; action?: 'ratings' }>;
     playBtnText:     string;
     playBtnDisabled: boolean;
     episodeAddedText: string | null;
@@ -76,7 +85,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     isFavorite, favoritesCount, commentCount = 0,
     isViewBlocked,
     noteHtml, descHtml, descClean, descNeedsTruncate, descCollapsed,
-    metaInfoRows, playBtnText, playBtnDisabled, episodeAddedText,
+    metaInfoRows, heroStats = [], playBtnText, playBtnDisabled, episodeAddedText,
     currentStatus, selectOptions,
     notifyEnabled = false,
     showNotify = false,
@@ -153,6 +162,32 @@ import { requestOpenExternal } from '../../../utils/external-link';
     })),
   );
 
+  let mobileStatusMenuOpen = $state(false);
+  let mobileStatusBtnEl = $state<HTMLButtonElement | null>(null);
+
+  const mobileStatusColor = $derived(
+    currentStatus ? (STATUS_COLORS[currentStatus] ?? '#8f8f8f') : '#7a7a85',
+  );
+
+  const mobileStatusLabel = $derived(
+    statusOptions.find((o) => o.value === (currentStatus ?? ''))?.label ?? 'Не в списке',
+  );
+
+  const mobileStatusMenuItems = $derived<UiV2PopupMenuItem[]>(
+    statusOptions.map((opt) => ({
+      id: `status:${opt.value}`,
+      label: opt.label,
+      iconHtml: shellIconStatus(opt.value, 16),
+      active: opt.value === (currentStatus ?? ''),
+      accentColor: opt.value ? (STATUS_COLORS[opt.value] ?? undefined) : undefined,
+    })),
+  );
+
+  function handleMobileStatusSelect(id: string) {
+    if (!id.startsWith('status:')) return;
+    onSetStatus(id.slice('status:'.length));
+  }
+
   const titleLength = $derived((titleRu || title).length);
   let titleEl = $state<HTMLElement | null>(null);
   let titleClamped = $state(false);
@@ -186,6 +221,34 @@ import { requestOpenExternal } from '../../../utils/external-link';
   function scrollToComments() {
     document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  function scrollToRatings() {
+    document.getElementById('release-rating')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /** На узком экране часть характеристик уже показана в heroStats — убираем дубли из мета-строк. */
+  const visibleMetaInfoRows = $derived.by((): ReleaseMetaInfoRow[] => {
+    if (isWide || heroStats.length === 0) return metaInfoRows;
+    const out: ReleaseMetaInfoRow[] = [];
+    for (const row of metaInfoRows) {
+      if (row.kind === 'episodes') continue;
+      if (row.kind === 'country') {
+        if (row.country) {
+          out.push({ ...row, segments: [{ text: row.country }] });
+        }
+        continue;
+      }
+      if (row.kind === 'category') {
+        const airSegments = row.segments.filter((s) => s.airCalendar);
+        if (airSegments.length > 0) {
+          out.push({ ...row, segments: airSegments });
+        }
+        continue;
+      }
+      out.push(row);
+    }
+    return out;
+  });
 
   let descEl = $state<HTMLDivElement | null>(null);
   let descCollapsedMaxPx = $state<number | null>(null);
@@ -239,8 +302,21 @@ import { requestOpenExternal } from '../../../utils/external-link';
     return () => ro.disconnect();
   });
 
-  /** На широком ПК переносим кнопки действий релиза в верхнюю панель. */
-  const useTopbarActions = $derived(!isMobileMode() && !tvMode && isWide);
+  const parsedEpisodeSub = $derived.by(() => {
+    if (!episodeAddedText || playBtnDisabled) return null;
+    const raw = episodeAddedText.trim();
+    if (!raw) return null;
+    const isAdded = /^Добавлено:\s*/i.test(raw);
+    const body = isAdded ? raw.replace(/^Добавлено:\s*/i, '') : raw;
+    const parts = body
+      .split(/\s*[|·]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return null;
+    return { isAdded, parts };
+  });
+  /** Переносим кнопки действий релиза в верхнюю панель на ПК и планшете; на мобилке показываем островком под кнопкой «Воспроизвести». */
+  const useTopbarActions = $derived(isWide && !tvMode);
 
   $effect(() => {
     if (!useTopbarActions) {
@@ -424,37 +500,52 @@ import { requestOpenExternal } from '../../../utils/external-link';
 {/snippet}
 
 {#snippet playBlock()}
+  {@const hasEpisodeSub = !!parsedEpisodeSub}
   <div class="release-page__play-slot">
-    <div class="release-page__play-bar">
-      <div class="release-page__play-row">
-        <button
-          type="button"
-          class="release-page__btn release-page__btn--play{playBtnDisabled ? ' release-page__btn--disabled' : ''}"
-          disabled={playBtnDisabled}
-          onclick={onWatch}
-          data-tv-focus-priority="play"
-        >
-          {#if playBtnDisabled}
-            <span class="release-page__btn-icon" aria-hidden="true">{@html iconClock(20)}</span>
-          {:else}
-            <span class="release-page__btn-icon">{@html iconPlay(20)}</span>
-          {/if}
-          <span class="release-page__btn-label">{playBtnText}</span>
-        </button>
+    <div class="release-page__play-card" class:release-page__play-card--with-sub={hasEpisodeSub}>
+      <div class="release-page__play-bar">
+        <div class="release-page__play-row">
+          <button
+            type="button"
+            class="release-page__btn release-page__btn--play{playBtnDisabled ? ' release-page__btn--disabled' : ''}"
+            disabled={playBtnDisabled}
+            onclick={onWatch}
+            data-tv-focus-priority="play"
+          >
+            {#if playBtnDisabled}
+              <span class="release-page__btn-icon" aria-hidden="true">{@html iconClock(20)}</span>
+            {:else}
+              <span class="release-page__btn-icon">{@html iconPlay(20)}</span>
+            {/if}
+            <span class="release-page__btn-label">{playBtnText}</span>
+          </button>
+        </div>
       </div>
-    </div>
 
-    {#if episodeAddedText && !playBtnDisabled}
-      <p class="release-page__episode-added">{episodeAddedText}</p>
-    {/if}
+      {#if parsedEpisodeSub}
+        <p class="release-page__episode-added">
+          {#if parsedEpisodeSub.isAdded}
+            <span class="release-page__episode-tag">Новая</span>
+          {/if}
+          <span class="release-page__episode-parts">
+            {#each parsedEpisodeSub.parts as part, i (i)}
+              {#if i > 0}
+                <span class="release-page__episode-dot" aria-hidden="true">·</span>
+              {/if}
+              <span>{part}</span>
+            {/each}
+          </span>
+        </p>
+      {/if}
+    </div>
   </div>
 {/snippet}
 
 {#snippet bodyBlock()}
   <div class="release-page__head-body">
-    {#if metaInfoRows.length > 0}
+    {#if visibleMetaInfoRows.length > 0}
       <div class="release-page__meta-info release-page__meta-info--flat">
-        {#each metaInfoRows as row}
+        {#each visibleMetaInfoRows as row}
           <div class="release-page__meta-info-row">
             <ReleaseMetaInfoIcon kind={row.kind} country={row.country} />
             <span class="release-page__meta-info-text">
@@ -511,6 +602,110 @@ import { requestOpenExternal } from '../../../utils/external-link';
   </div>
 {/snippet}
 
+{#snippet mobileDockBlock()}
+  <div class="release-page__mobile-dock" role="group" aria-label="Действия с релизом">
+    <button
+      bind:this={mobileStatusBtnEl}
+      type="button"
+      class="release-page__mobile-dock-btn release-page__mobile-dock-btn--status"
+      class:release-page__mobile-dock-btn--status-set={!!currentStatus}
+      class:release-page__mobile-dock-btn--status-open={mobileStatusMenuOpen}
+      style={currentStatus ? `--status-color: ${mobileStatusColor}` : undefined}
+      aria-haspopup="menu"
+      aria-expanded={mobileStatusMenuOpen}
+      aria-label="Статус в списке"
+      onclick={() => { mobileStatusMenuOpen = !mobileStatusMenuOpen; }}
+    >
+      <span class="release-page__mobile-dock-icon" aria-hidden="true">
+        {@html shellIconStatus(currentStatus ?? '', 16)}
+      </span>
+      <span class="release-page__mobile-dock-status-label">{mobileStatusLabel}</span>
+      <span class="release-page__mobile-dock-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
+    </button>
+
+    <UiV2PopupMenu
+      open={mobileStatusMenuOpen}
+      dropdown
+      anchor={mobileStatusBtnEl}
+      items={mobileStatusMenuItems}
+      onSelect={handleMobileStatusSelect}
+      onClose={() => { mobileStatusMenuOpen = false; }}
+      ariaLabel="Статус в списке"
+    />
+
+    <span class="release-page__mobile-dock-sep" aria-hidden="true"></span>
+
+    <div class="release-page__mobile-dock-right">
+      <button
+        type="button"
+        class="release-page__mobile-dock-btn release-page__mobile-dock-btn--fav"
+        class:release-page__mobile-dock-btn--active={isFavorite}
+        aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+        aria-pressed={isFavorite}
+        onclick={onToggleFavorite}
+      >
+        <span class="release-page__mobile-dock-icon" aria-hidden="true">
+          {@html shellNavIcon('bookmarks', isFavorite, 16)}
+        </span>
+        {#if favLabel}
+          <span class="release-page__mobile-dock-label">{favLabel}</span>
+        {/if}
+      </button>
+
+      <button
+        type="button"
+        class="release-page__mobile-dock-btn"
+        aria-label="Комментарии"
+        onclick={scrollToComments}
+      >
+        <span class="release-page__mobile-dock-icon" aria-hidden="true">
+          {@html shellIconComments(16)}
+        </span>
+        {#if commentsLabel}
+          <span class="release-page__mobile-dock-label">{commentsLabel}</span>
+        {/if}
+      </button>
+
+      {#if showNotify}
+        <button
+          type="button"
+          class="release-page__mobile-dock-btn"
+          class:release-page__mobile-dock-btn--active={notifyEnabled}
+          aria-label={notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}
+          onclick={() => onOpenNotify?.()}
+        >
+          <span class="release-page__mobile-dock-icon" aria-hidden="true">
+            {@html shellIconBell(16, notifyEnabled)}
+          </span>
+        </button>
+      {/if}
+
+      {#if onAddToCollection}
+        <button
+          type="button"
+          class="release-page__mobile-dock-btn"
+          aria-label="Добавить в коллекцию"
+          onclick={onAddToCollection}
+        >
+          <span class="release-page__mobile-dock-icon" aria-hidden="true">
+            {@html shellIconCollectionAdd(16)}
+          </span>
+        </button>
+      {/if}
+
+      <div class="release-page__mobile-dock-more">
+        <TitleInfoTrigger
+          titleRu={titleRu || title}
+          titleEn={titleOriginal}
+          {titleAlt}
+          {releaseId}
+          onDownload={isMobileMode() && downloadsAvailable() ? () => { downloadOpen = true; } : undefined}
+        />
+      </div>
+    </div>
+  </div>
+{/snippet}
+
 <div class="release-page__head" class:release-page__head--narrow={!isWide}>
   <div class="release-page__head-top">
     <div class="release-page__head-intro">
@@ -520,14 +715,46 @@ import { requestOpenExternal } from '../../../utils/external-link';
         </div>
       {/if}
       {@render briefBlock()}
+      {#if !isWide && heroStats.length > 0}
+        <div class="release-page__hero-stats">
+          {#each heroStats as stat, i (i)}
+            {#if i > 0}
+              <span class="release-page__hero-stats-sep" aria-hidden="true"></span>
+            {/if}
+            {#if stat.action === 'ratings'}
+              <button
+                type="button"
+                class="release-page__hero-stat release-page__hero-stat--clickable"
+                onclick={scrollToRatings}
+                aria-label="Перейти к оценкам"
+              >
+                <span class="release-page__hero-stat-main">
+                  <span>{stat.primary}</span>{#if stat.star}<span class="release-page__hero-stat-star" aria-hidden="true">★</span>{/if}
+                </span>
+                <span class="release-page__hero-stat-sub">{stat.secondary}</span>
+              </button>
+            {:else}
+              <div class="release-page__hero-stat">
+                <span class="release-page__hero-stat-main">
+                  <span>{stat.primary}</span>{#if stat.star}<span class="release-page__hero-stat-star" aria-hidden="true">★</span>{/if}
+                </span>
+                <span class="release-page__hero-stat-sub">{stat.secondary}</span>
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
     </div>
 
-    {#if !useTopbarActions}
+    {#if tvMode}
       {@render actionsBlock()}
     {/if}
 
     {#if !isWide}
       {@render playBlock()}
+      {#if !tvMode}
+        {@render mobileDockBlock()}
+      {/if}
     {/if}
 
     {#if isWide}

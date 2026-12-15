@@ -704,6 +704,30 @@
     <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadRelease()} />
 
   {:else if release}
+    {@const mobileHeroStats = [
+      ...(hasRating
+        ? [{
+            primary: grade.toFixed(2).replace(/\.00$/, ''),
+            secondary: `${voteCount.toLocaleString('ru-RU')} оценок`,
+            star: true,
+            action: 'ratings' as const,
+          }]
+        : []),
+      ...(episodesTotal || episodesReleased
+        ? [{
+            primary: episodesReleased && episodesTotal && episodesReleased !== episodesTotal
+              ? `${episodesReleased} из ${episodesTotal}`
+              : `${episodesTotal || episodesReleased} эп.`,
+            secondary: release.duration ? `по ~${release.duration} мин` : 'эпизоды',
+          }]
+        : []),
+      ...((getSeasonName(release.season) || release.year || statusName)
+        ? [{
+            primary: [getSeasonName(release.season), release.year].filter(Boolean).join(' ') || statusName || 'Релиз',
+            secondary: [release.category?.name?.toLowerCase?.(), statusName?.toLowerCase?.()].filter(Boolean).join(' · ') || 'аниме',
+          }]
+        : []),
+    ]}
     <section class="release-page" class:release-page--tv-enter={!!tvOpenTarget}>
 
       <!-- Head: poster + info -->
@@ -714,6 +738,7 @@
         {isFavorite} {favoritesCount} {commentCount}
         {isViewBlocked} {noteHtml} {descHtml} {descClean} {descNeedsTruncate} {descCollapsed}
         {metaInfoRows} {playBtnText} {playBtnDisabled} {episodeAddedText}
+        heroStats={mobileHeroStats}
         {currentStatus} {selectOptions}
         {backdropImages}
         {notifyEnabled}

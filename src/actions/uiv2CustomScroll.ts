@@ -64,7 +64,15 @@ export function uiv2CustomScroll(
   let dragThumbEl: HTMLElement | null = null;
 
   // ── Сегментный Jog-Wheel скролл ──
-  const isMobileDoc = typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-mode');
+  function isCompactOrTouch(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (window.innerWidth <= 900) return true;
+    try {
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+      return false;
+    }
+  }
   const JOG_WHEEL_H = 92;
   const JOG_ARC_X = 14;
   const JOG_ARC_Y = JOG_WHEEL_H / 2 + 8; // 54px: компактный зазор без наложения
@@ -625,9 +633,15 @@ export function uiv2CustomScroll(
   }
 
   function updateVThumb() {
-    if (!scrollEl || !vTrack || !vThumb || !axisAllowsV()) {
+    if (!scrollEl || !vTrack || !vThumb || !axisAllowsV() || isCompactOrTouch()) {
       if (vThumb) vThumb.style.display = 'none';
       if (jogRoot) jogRoot.style.display = 'none';
+      if (jogMode) {
+        jogMode = false;
+        root.classList.remove('uiv2-scroll-area--v-jog');
+        vTrack?.classList.remove('uiv2-scroll-area__v-track--jog');
+        restoreVTrackFromDrawer();
+      }
       vVisible = false;
       return;
     }
@@ -660,7 +674,7 @@ export function uiv2CustomScroll(
     }
 
     vVisible = true;
-    const useJog = !isMobileDoc && clientHeight >= JOG_MIN_VIEWPORT_HEIGHT;
+    const useJog = !isCompactOrTouch() && clientHeight >= JOG_MIN_VIEWPORT_HEIGHT;
     if (useJog && ensureJogDom()) {
       jogMode = true;
       root.classList.add('uiv2-scroll-area--v-jog');
@@ -699,7 +713,7 @@ export function uiv2CustomScroll(
   }
 
   function updateHThumb() {
-    if (!scrollEl || !hTrack || !hThumb || !axisAllowsH()) {
+    if (!scrollEl || !hTrack || !hThumb || !axisAllowsH() || isCompactOrTouch()) {
       if (hThumb) hThumb.style.display = 'none';
       hVisible = false;
       return;

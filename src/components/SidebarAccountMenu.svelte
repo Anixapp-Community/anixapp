@@ -53,6 +53,7 @@
     notificationsOpen?: boolean;
     settingsOpen?: boolean;
     hiddenBottomIds?: ReadonlySet<string>;
+    mobileDock?: boolean;
     onSchedule?: () => void;
     onNotifications?: () => void;
     onProfile?: (event: MouseEvent) => void;
@@ -65,6 +66,7 @@
     notificationsOpen = false,
     settingsOpen = false,
     hiddenBottomIds = new Set<string>(),
+    mobileDock = false,
     onSchedule,
     onNotifications,
     onProfile,
@@ -714,7 +716,7 @@
     </div>
   {/if}
 
-  <UiV2Tooltip text={profileLogin || 'Профиль и меню'} placement="right" disabled={menuOpen} class="sidebar__tooltip">
+  <UiV2Tooltip text={profileLogin || 'Профиль и меню'} placement={mobileDock ? 'top' : 'right'} disabled={menuOpen || mobileDock} class="sidebar__tooltip">
     <button
       bind:this={avatarBtnEl}
       type="button"
@@ -876,6 +878,7 @@
   x={menuAnchor.x}
   y={menuAnchor.y}
   placement="point"
+  dropdown={mobileDock}
   anchor={avatarBtnEl}
   header={accountCardHeader}
   items={menuItems}
