@@ -2869,7 +2869,9 @@
       const fsEl = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
       try {
         if (!fsEl) {
-          const target = (playerWrapEl ?? document.documentElement) as HTMLElement & {
+          // Используем document.documentElement (а не playerWrapEl), чтобы порталы меню,
+          // настроек, выбора озвучки/серий и тултипов в document.body оставались видимыми в полном экране.
+          const target = document.documentElement as HTMLElement & {
             webkitRequestFullscreen?: () => Promise<void> | void;
           };
           if (typeof target.requestFullscreen === 'function') {

@@ -180,10 +180,19 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
 }
 
 export function isHlsUrl(url: string): boolean {
-  if (/\.m3u8/i.test(url) || url.includes(':hls:manifest')) return true;
-  // VK / OK CDN: master/media playlist без расширения .m3u8
-  if (/okcdn\.ru/i.test(url) && /\/video\/?(\?|$)/i.test(url)) return true;
-  return false;
+  const check = (raw: string): boolean => {
+    if (/\.m3u8/i.test(raw) || raw.includes(':hls:manifest')) return true;
+    // VK / OK CDN: master/media playlist без расширения .m3u8
+    if (/okcdn\.ru/i.test(raw) && /\/video\/?(\?|$)/i.test(raw)) return true;
+    return false;
+  };
+  if (check(url)) return true;
+  try {
+    const target = new URL(url, 'http://local.invalid').searchParams.get('u');
+    return !!target && check(target);
+  } catch {
+    return false;
+  }
 }
 
 export function toResolvedMediaUrl(url: string): string {
