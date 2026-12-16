@@ -52,7 +52,18 @@ function createAnixClient(options = {}) {
 function getAnixart() {
   if (!state.anixart) {
     const { token, baseUrl } = config.loadConfig();
-    state.anixart = createAnixClient({ baseUrl, token: token || undefined });
+    const safeBaseUrl =
+      typeof baseUrl === 'string' && baseUrl.includes('/api/anixapp-proxy/anixart')
+        ? 'https://api-s.anixsekai.com'
+        : baseUrl;
+    if (safeBaseUrl !== baseUrl) {
+      try {
+        config.saveConfig({ baseUrl: safeBaseUrl });
+      } catch {
+        /* ignore */
+      }
+    }
+    state.anixart = createAnixClient({ baseUrl: safeBaseUrl, token: token || undefined });
   }
   return state.anixart;
 }

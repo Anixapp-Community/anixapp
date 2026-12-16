@@ -8,6 +8,7 @@
     anixappProxySettings,
     fetchAnixAppProxyStatus,
     isWebPlatform,
+    resetLegacyAnixartProxyEndpoint,
     rotateAnixAppProxyNode,
     updateAnixAppProxySettings,
     type AnixAppProxyRemoteStatus,
@@ -42,6 +43,7 @@
   }
 
   onMount(() => {
+    void resetLegacyAnixartProxyEndpoint();
     void refreshStatus();
   });
 
@@ -67,7 +69,7 @@
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
       <p class="uiv2-settings__desc">
-        В веб-версии источники и API Anixart автоматически работают через VLESS-пул с автопереключением при сбоях.
+        В веб-версии видео-источники и обложки автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
       </p>
       <div class="uiv2-settings__group">
         <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
@@ -85,22 +87,15 @@
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Сервер API</h3>
       <p class="uiv2-settings__desc">
-        {#if $anixappProxySettings.enabled && $anixappProxySettings.proxyAnixartApi}
-          Все запросы к API Anixart сейчас направляются через AnixApp Proxy ({statusLine}).
-        {:else}
-          Через какой адрес приложение обращается к Anixart. Если записи и серии не грузятся — попробуйте другой сервер
-          или включите AnixApp Proxy ниже.
-        {/if}
+        Через какой адрес приложение обращается к Anixart. Запросы к API Anixart всегда отправляются напрямую ради безопасности токенов и аккаунта.
       </p>
-      {#if !($anixappProxySettings.enabled && $anixappProxySettings.proxyAnixartApi)}
-        <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
-      {/if}
+      <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
     </section>
 
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
       <p class="uiv2-settings__desc">
-        Маршрутизация видео-источников и API через распределённый VLESS-пул AnixApp с автопереключением при сбоях.
+        Маршрутизация видео-источников и обложек через распределённый пул узлов AnixApp с автопереключением при сбоях.
       </p>
 
       <div class="uiv2-settings__group">
@@ -118,7 +113,7 @@
         {#if $anixappProxySettings.enabled}
           <UiV2SettingsToggle
             label="Источники видео"
-            description="Проксировать резолв и видеопотоки источников через VLESS-пул AnixApp"
+            description="Проксировать резолв и видеопотоки источников через пул AnixApp"
             checked={$anixappProxySettings.proxySources}
             onChange={(checked) => {
               void updateAnixAppProxySettings({ proxySources: checked });
@@ -126,11 +121,11 @@
           />
 
           <UiV2SettingsToggle
-            label="Весь API Anixart"
-            description="Направлять запросы каталога, профиля и комментариев Anixart через AnixApp Proxy"
-            checked={$anixappProxySettings.proxyAnixartApi}
+            label="Обложки и картинки"
+            description="Проксировать обложки s.anixmirai.com и файлы картинок через AnixApp Proxy"
+            checked={$anixappProxySettings.proxyImages}
             onChange={(checked) => {
-              void updateAnixAppProxySettings({ proxyAnixartApi: checked });
+              void updateAnixAppProxySettings({ proxyImages: checked });
             }}
           />
 

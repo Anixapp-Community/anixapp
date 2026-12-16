@@ -1,3 +1,5 @@
+import { buildAnixAppProxyImageUrl, isAnixAppProxyImagesEnabled } from '../services/anixapp-proxy';
+
 const POSTER_BASE = 'https://s.anixmirai.com/posters';
 const SCREENSHOT_BASE = 'https://s.anixmirai.com/screenshots';
 const COLLECTION_BASE = 'https://s.anixmirai.com/collections';
@@ -7,6 +9,17 @@ const CDN_HOSTS = ['anixmirai.com', 'anixart.tv', 'anixsekai.com', 'static.anixa
 function isTvBuild(): boolean {
   const v = import.meta.env.VITE_TV_MODE;
   return v === '1' || v === 'true';
+}
+
+export function isAnixAppFilesUrl(url: string): boolean {
+  const canonical = unwrapCdnUrl(url);
+  if (!canonical?.trim()) return false;
+  try {
+    const parsed = new URL(canonical.trim());
+    return /^api\.anixapp\.com$/i.test(parsed.hostname) && parsed.pathname.startsWith('/api/anixapp/files/');
+  } catch {
+    return false;
+  }
 }
 
 export function isAnixartCdnUrl(url: string): boolean {
@@ -33,6 +46,17 @@ export function unwrapCdnUrl(raw: string): string {
     if (s.startsWith('/__cdn/?') || s.startsWith('/__cdn?')) {
       try {
         const inner = new URL(s, 'http://localhost').searchParams.get('u');
+        if (inner) {
+          s = inner.trim();
+          continue;
+        }
+      } catch {
+        break;
+      }
+    }
+    if (s.includes('/api/anixapp-proxy/image?')) {
+      try {
+        const inner = new URL(s, 'https://api.anixapp.com').searchParams.get('u');
         if (inner) {
           s = inner.trim();
           continue;
@@ -94,13 +118,20 @@ function toDirectCdnUrl(url: string): string {
   return url;
 }
 
-/** Прокси через Electron main (Referer anixart.tv) или Vite /__cdn в браузере. */
+/** Прокси через Electron main (Referer anixart.tv), AnixApp Proxy (если включён) или Vite /__cdn в браузере. */
 export function toCdnProxyUrl(url: string): string {
   const trimmed = unwrapCdnUrl(url?.trim() ?? '');
   if (!trimmed) return '';
   if (trimmed.startsWith('anix-cdn://')) return trimmed;
   if (trimmed.startsWith('/__cdn/')) return trimmed;
-  if (!isAnixartCdnUrl(trimmed)) return trimmed;
+  const isAnixCdn = isAnixartCdnUrl(trimmed);
+  const isAnixFiles = isAnixAppFilesUrl(trimmed);
+  if (!isAnixCdn && !isAnixFiles) return trimmed;
+  // AnixApp Proxy для обложек и картинок (s.anixmirai.com, api.anixapp.com/api/anixapp/files/)
+  if (typeof window !== 'undefined' && isAnixAppProxyImagesEnabled()) {
+    return buildAnixAppProxyImageUrl(trimmed);
+  }
+  if (!isAnixCdn) return trimmed;
   // Live APK / Capacitor: прямо на CDN. /__cdn через Vite на ПК душит обложки по LAN.
   if (typeof window !== 'undefined' && window.electron) {
     return `anix-cdn://asset/?u=${encodeURIComponent(trimmed)}`;
