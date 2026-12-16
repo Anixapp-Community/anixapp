@@ -61,6 +61,17 @@ ipcMain.on('window:setFullScreen', (event, on) => {
   if (on === true) enterFullScreen(win);
   else leaveFullScreen(win);
 });
+ipcMain.on('player:setWindowHidden', (event, hidden) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || state.playerWindow;
+  if (!win || win.isDestroyed()) return;
+  if (hidden === true) {
+    win.hide();
+  } else {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+});
 ipcMain.on('window:close', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) || state.mainWindow;
   if (config.getMinimizeToTray() && win === state.mainWindow) {

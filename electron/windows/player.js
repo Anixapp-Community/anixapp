@@ -1079,6 +1079,12 @@ async function createPlayerWindow(params) {
     ...(iconPath && { icon: iconPath }),
   });
   setupMacWindow(playerWindow);
+  playerWindow.on('maximize', () => {
+    if (!playerWindow.isDestroyed()) playerWindow.webContents.send('window:maximizedChanged', true);
+  });
+  playerWindow.on('unmaximize', () => {
+    if (!playerWindow.isDestroyed()) playerWindow.webContents.send('window:maximizedChanged', false);
+  });
   attachPlayerWindowLifecycle(playerWindow, { isSourceWeb: false, sourceEmbedUrl: '', params });
   playerWindow.once('ready-to-show', () => {
     applyUiZoom(config.getUiZoom());

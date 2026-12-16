@@ -147,7 +147,9 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
   try {
     const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
-    if (!hostNeedsMediaProxy(parsed.hostname)) return url;
+    if (/^api\.anixapp\.com$/i.test(parsed.hostname)) return url;
+    // В браузере (не Electron) проксируем любые внешние медиа-CDN, чтобы CORS не блокировал не-Kodik источники.
+    if (!inBrowserWithoutElectron() && !hostNeedsMediaProxy(parsed.hostname)) return url;
     const directSourceId = [
       'aniboom', 'dreamcast', 'sameband', 'shiza',
       'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'sovetromantica',
@@ -156,7 +158,11 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
       ? (/(?:secvideo1|csst|sstrge)\.online/i.test(parsed.hostname)
           ? `https://${parsed.hostname.replace(/^www\./, '')}/`
           : getSourceHeaders(directSourceId)?.Referer)
-      : undefined;
+      : /sibnet\.ru$/i.test(parsed.hostname)
+        ? 'https://video.sibnet.ru/'
+        : /(?:libria\.fun|aniliberty\.top|anilibria\.(?:tv|top|wtf))$/i.test(parsed.hostname)
+          ? 'https://aniliberty.top/'
+          : undefined;
     const ref = /(^|\.)okcdn\.ru$/i.test(parsed.hostname) && referer === url
       ? undefined
       : (referer?.trim() || inferredRef);

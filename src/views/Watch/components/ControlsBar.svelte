@@ -1,8 +1,10 @@
 <script lang="ts">
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
+  import { onDestroy } from 'svelte';
+  import Hls from 'hls.js';
   import type { SkipMarkKind, TimelineSausage } from '../_skipMarks';
   import { sausagePlayedPct, sausageRangeFill } from '../_skipMarks';
-  import { fmtTime } from '../_utils';
+  import { fmtTime, isDashUrl, isHlsUrl } from '../_utils';
+  import { buildHlsConfig } from '../core/hls-media-context';
 
   const SKIP_ROW_OUT_MS = 540;
 
@@ -13,6 +15,7 @@
     bufferedPct: number;
     bufferedRanges?: { startPct: number; endPct: number }[];
     duration?: number;
+    previewUrl?: string;
     sausages?: TimelineSausage[];
     skipPrompt?: SkipMarkKind | null;
     skipNextEp?: number | null;
@@ -25,6 +28,7 @@
 
   let {
     currentTime, progressPct, bufferedPct, bufferedRanges = [], duration = 0,
+    previewUrl = '',
     sausages = [],
     skipPrompt = null, skipNextEp = null, skipCountdownPct = 0, watchCountdownPct = 0,
     onseek, onskipMark, onwatchSkip,
@@ -32,7 +36,146 @@
 
   let hovering = $state(false);
   let hoverPct = $state(0);
-  const hoverTime = $derived(fmtTime((hoverPct / 100) * duration));
+  const hoverSec = $derived((hoverPct / 100) * duration);
+  const hoverTime = $derived(fmtTime(hoverSec));
+
+  // ── Live timeline frame preview ────────────────────────────────────────────
+  let previewCanvas = $state<HTMLCanvasElement | null>(null);
+  let previewHasFrame = $state(false);
+  let previewVideo: HTMLVideoElement | null = null;
+  let previewHls: Hls | null = null;
+  let previewLoadedUrl = '';
+  let previewSeekTimer: ReturnType<typeof setTimeout> | null = null;
+  let previewPendingSec: number | null = null;
+  let previewSeeking = false;
+
+  function tearDownPreview() {
+    if (previewSeekTimer) {
+      clearTimeout(previewSeekTimer);
+      previewSeekTimer = null;
+    }
+    previewSeeking = false;
+    previewPendingSec = null;
+    previewHasFrame = false;
+    previewLoadedUrl = '';
+    if (previewHls) {
+      try { previewHls.destroy(); } catch { /* ignore */ }
+      previewHls = null;
+    }
+    if (previewVideo) {
+      try {
+        previewVideo.pause();
+        previewVideo.removeAttribute('src');
+        previewVideo.load();
+      } catch { /* ignore */ }
+      previewVideo = null;
+    }
+  }
+
+  function paintPreviewFrame() {
+    const v = previewVideo;
+    const c = previewCanvas;
+    if (!v || !c || v.readyState < 2 || v.videoWidth <= 0 || v.videoHeight <= 0) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    try {
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      previewHasFrame = true;
+    } catch {
+      /* tainted canvas / unsupported codec — fallback to time pill */
+    }
+  }
+
+  function flushPendingPreviewSeek() {
+    const v = previewVideo;
+    if (!v || previewPendingSec == null) return;
+    const target = previewPendingSec;
+    previewPendingSec = null;
+    if (v.readyState < 1) return;
+    previewSeeking = true;
+    try {
+      const clamped = Number.isFinite(v.duration) && v.duration > 0
+        ? Math.max(0, Math.min(v.duration - 0.1, target))
+        : Math.max(0, target);
+      if (Math.abs(v.currentTime - clamped) < 0.25) {
+        previewSeeking = false;
+        paintPreviewFrame();
+        return;
+      }
+      v.currentTime = clamped;
+    } catch {
+      previewSeeking = false;
+    }
+  }
+
+  function ensurePreviewMedia(url: string) {
+    if (!url || isDashUrl(url)) return;
+    if (previewLoadedUrl === url && previewVideo) return;
+    tearDownPreview();
+    previewLoadedUrl = url;
+
+    const v = document.createElement('video');
+    v.muted = true;
+    v.defaultMuted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.crossOrigin = 'anonymous';
+    v.addEventListener('seeked', () => {
+      previewSeeking = false;
+      paintPreviewFrame();
+      if (previewPendingSec != null) flushPendingPreviewSeek();
+    });
+    v.addEventListener('loadedmetadata', () => {
+      if (previewPendingSec != null) flushPendingPreviewSeek();
+    });
+    previewVideo = v;
+
+    if (isHlsUrl(url) && Hls.isSupported()) {
+      const baseCfg = buildHlsConfig();
+      const hls = new Hls({
+        ...baseCfg,
+        autoStartLoad: true,
+        startLevel: 0,
+        capLevelToPlayerSize: false,
+        maxBufferLength: 6,
+        maxMaxBufferLength: 10,
+        backBufferLength: 4,
+      });
+      hls.loadSource(url);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (hls.levels.length > 0) hls.currentLevel = 0;
+        if (previewPendingSec != null) flushPendingPreviewSeek();
+      });
+      previewHls = hls;
+    } else {
+      v.src = url;
+      v.load();
+    }
+  }
+
+  function requestPreviewAt(sec: number) {
+    if (!previewUrl || duration <= 0) return;
+    ensurePreviewMedia(previewUrl);
+    previewPendingSec = sec;
+    if (previewSeeking) return;
+    if (previewSeekTimer) clearTimeout(previewSeekTimer);
+    previewSeekTimer = setTimeout(() => {
+      previewSeekTimer = null;
+      flushPendingPreviewSeek();
+    }, 90);
+  }
+
+  $effect(() => {
+    const url = previewUrl;
+    if (previewLoadedUrl && url !== previewLoadedUrl) {
+      tearDownPreview();
+    }
+  });
+
+  onDestroy(() => {
+    tearDownPreview();
+  });
 
   let skipRowOn = $state(false);
   let skipRowIn = $state(false);
@@ -88,8 +231,10 @@
     const el = e.currentTarget as HTMLElement;
     const r = el.getBoundingClientRect();
     if (!(r.width > 0)) return;
-    hoverPct = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    const pct = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    hoverPct = pct;
     hovering = true;
+    if (duration > 0) requestPreviewAt((pct / 100) * duration);
   }
 </script>
 
@@ -133,66 +278,73 @@
     </div>
   {/if}
 
-  <UiV2Tooltip
-    text={hoverTime}
-    placement="top"
-    followCursor
-    block
-    showDelay={0}
-    hideDelay={0}
-    disabled={duration <= 0}
-  >
-    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  {#if hovering && duration > 0}
     <div
-      class="watch-page__progress-wrap"
-      onclick={onseek}
-      onmousemove={hoverFromEvent}
-      onmouseenter={hoverFromEvent}
-      onmouseleave={() => { hovering = false; }}
-      role="slider"
-      aria-label="Позиция воспроизведения"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(progressPct)}
-      aria-valuetext={currentTime}
-      tabindex="0"
+      class="watch-page__seek-preview"
+      class:watch-page__seek-preview--with-frame={previewHasFrame}
+      style={`left:clamp(94px, ${hoverPct}%, calc(100% - 94px))`}
+      aria-hidden="true"
     >
-      <div class="watch-page__sausages">
-        {#each track as s (s.id)}
-          {@const played = sausagePlayedPct(s, progressPct)}
-          <div
-            class="watch-page__sausage"
-            class:watch-page__sausage--opening={s.kind === 'opening'}
-            class:watch-page__sausage--ending={s.kind === 'ending'}
-            style={`flex-grow:${Math.max(s.widthPct, 0.35)}`}
-          >
-            {#each bufferBands as br (`${s.id}-${br.startPct}-${br.endPct}`)}
-              {@const slice = sausageRangeFill(s, br.startPct, br.endPct)}
-              {#if slice}
-                <div
-                  class="watch-page__sausage-buf"
-                  class:watch-page__sausage-buf--skip={s.kind !== 'content'}
-                  style={`left:${slice.leftPct}%;width:${slice.widthPct}%`}
-                ></div>
-              {/if}
-            {/each}
-            {#if played > 0.2}
+      <canvas
+        bind:this={previewCanvas}
+        class="watch-page__seek-preview-canvas"
+        width="320"
+        height="180"
+      ></canvas>
+      <span class="watch-page__seek-preview-time">{hoverTime}</span>
+    </div>
+  {/if}
+
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div
+    class="watch-page__progress-wrap"
+    onclick={onseek}
+    onmousemove={hoverFromEvent}
+    onmouseenter={hoverFromEvent}
+    onmouseleave={() => { hovering = false; }}
+    role="slider"
+    aria-label="Позиция воспроизведения"
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.round(progressPct)}
+    aria-valuetext={currentTime}
+    tabindex="0"
+  >
+    <div class="watch-page__sausages">
+      {#each track as s (s.id)}
+        {@const played = sausagePlayedPct(s, progressPct)}
+        <div
+          class="watch-page__sausage"
+          class:watch-page__sausage--opening={s.kind === 'opening'}
+          class:watch-page__sausage--ending={s.kind === 'ending'}
+          style={`flex-grow:${Math.max(s.widthPct, 0.35)}`}
+        >
+          {#each bufferBands as br (`${s.id}-${br.startPct}-${br.endPct}`)}
+            {@const slice = sausageRangeFill(s, br.startPct, br.endPct)}
+            {#if slice}
               <div
-                class="watch-page__sausage-play"
-                class:watch-page__sausage-play--skip={s.kind !== 'content'}
-                style={`width:${played}%`}
+                class="watch-page__sausage-buf"
+                class:watch-page__sausage-buf--skip={s.kind !== 'content'}
+                style={`left:${slice.leftPct}%;width:${slice.widthPct}%`}
               ></div>
             {/if}
-          </div>
-        {/each}
-      </div>
-      {#if hovering && duration > 0}
-        <div
-          class="watch-page__seek-line"
-          style={`left:${hoverPct}%`}
-          aria-hidden="true"
-        ></div>
-      {/if}
+          {/each}
+          {#if played > 0.2}
+            <div
+              class="watch-page__sausage-play"
+              class:watch-page__sausage-play--skip={s.kind !== 'content'}
+              style={`width:${played}%`}
+            ></div>
+          {/if}
+        </div>
+      {/each}
     </div>
-  </UiV2Tooltip>
+    {#if hovering && duration > 0}
+      <div
+        class="watch-page__seek-line"
+        style={`left:${hoverPct}%`}
+        aria-hidden="true"
+      ></div>
+    {/if}
+  </div>
 </div>

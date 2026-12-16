@@ -896,8 +896,27 @@
     }, IDLE_MS);
   }
 
-  function onPointerLeaveWindow() {
+  function onPointerLeaveWindow(e?: Event) {
     if (chromeHideBlocked()) return;
+    // В Electron наведение на `-webkit-app-region: drag` в шапке генерирует `mouseleave`
+    // с координатами внутри верхней зоны окна — в этот момент интерфейс скрывать нельзя.
+    if (e instanceof MouseEvent) {
+      const topBar = playerWrapEl?.querySelector('.watch-page__top-bar') as HTMLElement | null;
+      const topZoneBottom = topBar ? Math.max(96, topBar.getBoundingClientRect().bottom + 8) : 96;
+      const insideDragZone =
+        e.clientX > 2
+        && e.clientX < window.innerWidth - 2
+        && e.clientY > 2
+        && e.clientY <= topZoneBottom;
+      if (insideDragZone) {
+        if (idleTimer) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        player.overlayVisible = true;
+        return;
+      }
+    }
     hideNow();
   }
   function hideNow() {
@@ -2783,18 +2802,33 @@
     syncPlayerWindowTitle();
   });
 
+  let pipLastPlayingAt = 0;
+
   function setPipChrome(active: boolean) {
     pipActive = active;
     document.body.classList.toggle('player-pip', active);
+    if (active && videoEl && !videoEl.paused) {
+      pipLastPlayingAt = Date.now();
+    }
     if (!active) pipHidden = false;
   }
 
   function restoreAfterPip() {
+    const shouldKeepPlaying = !!(videoEl && (!videoEl.paused || Date.now() - pipLastPlayingAt < 1500));
     setPipChrome(false);
     document.title = 'AnixApp — Просмотр';
     window.electron?.setPlayerWindowTitle?.({ title: '', episode: '' });
+    window.electron?.setPlayerWindowHidden?.(false);
     if (pipWasUpscale && player.upscaleEnabled) void startUpscale();
     pipWasUpscale = false;
+    // Chromium ставит <video> на паузу при закрытии OS-окна PiP — продолжаем воспроизведение!
+    if (shouldKeepPlaying && videoEl) {
+      const v = videoEl;
+      if (v.paused) void v.play().catch(() => {});
+      requestAnimationFrame(() => {
+        if (v.paused && !pipActive) void v.play().catch(() => {});
+      });
+    }
     showAndSchedule();
   }
 
@@ -2820,11 +2854,42 @@
       return;
     }
     void (async () => {
-      const next = await (window as any).electron?.togglePlayerFullScreen?.();
-      if (typeof next === 'boolean') {
-        player.isFullscreen = next;
-      } else {
-        player.isFullscreen = !player.isFullscreen;
+      const electronToggle = (window as any).electron?.togglePlayerFullScreen;
+      if (typeof electronToggle === 'function') {
+        const next = await electronToggle();
+        player.isFullscreen = typeof next === 'boolean' ? next : !player.isFullscreen;
+        if (opts?.osd) showOsd(player.isFullscreen ? 'Полный экран' : 'Обычный режим');
+        return;
+      }
+      // Полноценный Fullscreen API для браузера (PC / мобильный веб)
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const fsEl = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+      try {
+        if (!fsEl) {
+          const target = (playerWrapEl ?? document.documentElement) as HTMLElement & {
+            webkitRequestFullscreen?: () => Promise<void> | void;
+          };
+          if (typeof target.requestFullscreen === 'function') {
+            await target.requestFullscreen();
+          } else if (typeof target.webkitRequestFullscreen === 'function') {
+            await target.webkitRequestFullscreen();
+          } else if (videoEl && typeof (videoEl as any).webkitEnterFullscreen === 'function') {
+            (videoEl as any).webkitEnterFullscreen();
+          }
+          player.isFullscreen = true;
+        } else {
+          if (typeof doc.exitFullscreen === 'function') {
+            await doc.exitFullscreen();
+          } else if (typeof doc.webkitExitFullscreen === 'function') {
+            await doc.webkitExitFullscreen();
+          }
+          player.isFullscreen = false;
+        }
+      } catch {
+        player.isFullscreen = !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
       }
       if (opts?.osd) showOsd(player.isFullscreen ? 'Полный экран' : 'Обычный режим');
     })();
@@ -2866,6 +2931,7 @@
       const left = await window.electron?.togglePlayerFullScreen?.();
       player.isFullscreen = left === true;
     }
+    window.electron?.setPlayerWindowHidden?.(true);
     if (opts?.osd) showOsd('Картинка в картинке');
   }
 
@@ -2911,6 +2977,149 @@
     if (!pipActive || !pipHidden) return;
     const opened = await requestVideoPip();
     if (!opened) pipHidden = true;
+  }
+
+  // ── Wheel volume + mobile touch gestures (seek / brightness / volume) ──────
+  const isElectronStandalone = $derived(typeof window !== 'undefined' && !!(window as any).electron && !onback);
+  let screenBrightness = $state(100);
+  let gestureOverlay = $state<{
+    kind: 'seek' | 'volume' | 'brightness';
+    label: string;
+    pct?: number;
+  } | null>(null);
+  let gestureHideTimer: ReturnType<typeof setTimeout> | null = null;
+
+  let touchGesture: {
+    startX: number;
+    startY: number;
+    width: number;
+    height: number;
+    mode: 'none' | 'seek' | 'brightness' | 'volume';
+    startTime: number;
+    duration: number;
+    startBrightness: number;
+    startVolume: number;
+    pendingSeekTime: number | null;
+  } | null = null;
+
+  function showGestureHud(kind: 'seek' | 'volume' | 'brightness', label: string, pct?: number, autoHideMs = 0) {
+    gestureOverlay = { kind, label, pct };
+    if (gestureHideTimer) {
+      clearTimeout(gestureHideTimer);
+      gestureHideTimer = null;
+    }
+    if (autoHideMs > 0) {
+      gestureHideTimer = setTimeout(() => {
+        gestureOverlay = null;
+        gestureHideTimer = null;
+      }, autoHideMs);
+    }
+  }
+
+  function isInteractiveGestureTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return !!target.closest('button, input, a, .watch-page__top-bar, .watch-page__bottom-controls, .watch-page__float-panel, .uiv2-ctx-menu, .watch-page__skip-row');
+  }
+
+  function onPlayerWheel(e: WheelEvent) {
+    if (!player.useVideo || pipActive || player.popoverType) return;
+    if (e.ctrlKey || e.metaKey) return;
+    const targetEl = e.target instanceof Element ? e.target : null;
+    const overVolume = !!targetEl?.closest('.watch-page__vol-wrap');
+    if (!overVolume && isInteractiveGestureTarget(e.target)) return;
+    if (Math.abs(e.deltaY) < 4) return;
+    e.preventDefault();
+    adjustVolume(e.deltaY < 0 ? 1 : -1);
+  }
+
+  function onPlayerTouchStart(e: TouchEvent) {
+    if (!player.useVideo || pipActive || player.popoverType || e.touches.length !== 1) {
+      touchGesture = null;
+      return;
+    }
+    if (isInteractiveGestureTarget(e.target)) {
+      touchGesture = null;
+      return;
+    }
+    const t = e.touches[0];
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    touchGesture = {
+      startX: t.clientX,
+      startY: t.clientY,
+      width: Math.max(1, rect.width),
+      height: Math.max(1, rect.height),
+      mode: 'none',
+      startTime: videoEl?.currentTime ?? 0,
+      duration: videoEl?.duration && Number.isFinite(videoEl.duration) ? videoEl.duration : 0,
+      startBrightness: screenBrightness,
+      startVolume: player.muted ? 0 : player.volume,
+      pendingSeekTime: null,
+    };
+  }
+
+  function onPlayerTouchMove(e: TouchEvent) {
+    if (!touchGesture || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchGesture.startX;
+    const dy = t.clientY - touchGesture.startY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (touchGesture.mode === 'none') {
+      if (absX < 14 && absY < 14) return;
+      if (absX > absY * 1.15) {
+        touchGesture.mode = 'seek';
+      } else {
+        const relX = (touchGesture.startX - (e.currentTarget as HTMLElement).getBoundingClientRect().left) / touchGesture.width;
+        touchGesture.mode = relX < 0.5 ? 'brightness' : 'volume';
+      }
+    }
+
+    if (touchGesture.mode === 'seek' && touchGesture.duration > 0) {
+      e.preventDefault();
+      // Полный свайп по ширине экрана = ±90 секунд
+      const deltaSec = Math.round((dx / touchGesture.width) * 90);
+      const targetSec = Math.max(0, Math.min(touchGesture.duration, touchGesture.startTime + deltaSec));
+      touchGesture.pendingSeekTime = targetSec;
+      const sign = deltaSec >= 0 ? '+' : '−';
+      const mm = Math.floor(targetSec / 60);
+      const ss = String(Math.floor(targetSec % 60)).padStart(2, '0');
+      showGestureHud('seek', `${sign}${Math.abs(deltaSec)} с · ${mm}:${ss}`);
+    } else if (touchGesture.mode === 'brightness') {
+      e.preventDefault();
+      const deltaPct = Math.round((-dy / (touchGesture.height * 0.65)) * 100);
+      const next = Math.max(20, Math.min(100, touchGesture.startBrightness + deltaPct));
+      screenBrightness = next;
+      showGestureHud('brightness', `Яркость · ${next}%`, next);
+    } else if (touchGesture.mode === 'volume') {
+      e.preventDefault();
+      const deltaPct = Math.round((-dy / (touchGesture.height * 0.65)) * 100);
+      const next = Math.max(0, Math.min(100, touchGesture.startVolume + deltaPct));
+      setVolume(next, { osd: false });
+      showGestureHud('volume', next === 0 ? 'Звук выкл' : `Громкость · ${next}%`, next);
+    }
+  }
+
+  function onPlayerTouchEnd() {
+    if (!touchGesture) return;
+    const g = touchGesture;
+    touchGesture = null;
+    if (g.mode === 'seek' && g.pendingSeekTime != null && videoEl) {
+      if (inLobbyRoom() && !canLobbyLocalCommand()) {
+        showOsd('Перемотка доступна только хосту', { warn: true });
+      } else {
+        videoEl.currentTime = g.pendingSeekTime;
+        if (inLobbyRoom()) sendToLobby('seek', g.pendingSeekTime);
+        updateProgressDisplay();
+      }
+    }
+    if (g.mode !== 'none') {
+      if (gestureHideTimer) clearTimeout(gestureHideTimer);
+      gestureHideTimer = setTimeout(() => {
+        gestureOverlay = null;
+        gestureHideTimer = null;
+      }, 450);
+    }
   }
 
   function applyAnime4kPreset(type: Anime4kType, intensity: Anime4kIntensity) {
@@ -3657,15 +3866,156 @@
     videoEl?.play().catch(() => {});
   }
 
+  // ── Edge-sampled Ambilight (цвета по краям кадра, как на YouTube) ──────────
+  let ambientGlowEl = $state<HTMLDivElement | null>(null);
+  let ambientSampleCanvas: HTMLCanvasElement | null = null;
+  let ambientSampleCtx: CanvasRenderingContext2D | null = null;
+  let ambientTimer: ReturnType<typeof setInterval> | null = null;
+  type Rgb = [number, number, number];
+  const ambientColors: Record<'lt' | 'lb' | 'rt' | 'rb' | 'tc' | 'bc', Rgb> = {
+    lt: [0, 0, 0],
+    lb: [0, 0, 0],
+    rt: [0, 0, 0],
+    rb: [0, 0, 0],
+    tc: [0, 0, 0],
+    bc: [0, 0, 0],
+  };
+
+  function boostAmbientRgb(r: number, g: number, b: number): Rgb {
+    // Мягкий gamma-подъём тёмных сцен + усиление насыщенности для заметного Ambilight
+    const lift = (v: number) => Math.pow(Math.max(0, Math.min(255, v)) / 255, 0.78) * 255;
+    const lr = lift(r);
+    const lg = lift(g);
+    const lb = lift(b);
+    const avg = (lr + lg + lb) / 3;
+    const sat = 1.45;
+    const nr = Math.max(0, Math.min(255, avg + (lr - avg) * sat));
+    const ng = Math.max(0, Math.min(255, avg + (lg - avg) * sat));
+    const nb = Math.max(0, Math.min(255, avg + (lb - avg) * sat));
+    return [nr, ng, nb];
+  }
+
+  function syncVideoAspectVar(v: HTMLVideoElement | null | undefined) {
+    if (!v || v.videoWidth < 2 || v.videoHeight < 2) return;
+    const ar = v.videoWidth / v.videoHeight;
+    if (Number.isFinite(ar) && ar > 0.2 && ar < 5) {
+      v.style.setProperty('--video-ar', ar.toFixed(6));
+    }
+  }
+
+  function sampleEdgeZone(
+    data: Uint8ClampedArray,
+    w: number,
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+  ): Rgb {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const idx = (y * w + x) * 4;
+        r += data[idx];
+        g += data[idx + 1];
+        b += data[idx + 2];
+        n += 1;
+      }
+    }
+    if (n === 0) return [0, 0, 0];
+    return boostAmbientRgb(r / n, g / n, b / n);
+  }
+
+  function drawAmbientFrame(instant = false) {
+    const v = videoEl;
+    const glow = ambientGlowEl;
+    if (!v || !glow || !player.useVideo || pipActive || player.loadState !== 'ready' || player.switching) return;
+    if (v.readyState < 2 || v.videoWidth < 2 || v.videoHeight < 2) return;
+    if (!ambientSampleCanvas) {
+      ambientSampleCanvas = document.createElement('canvas');
+      ambientSampleCanvas.width = 16;
+      ambientSampleCanvas.height = 9;
+      ambientSampleCtx = ambientSampleCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+    }
+    const ctx = ambientSampleCtx;
+    if (!ctx) return;
+    try {
+      ctx.drawImage(v, 0, 0, 16, 9);
+      const data = ctx.getImageData(0, 0, 16, 9).data;
+      const targets: Record<'lt' | 'lb' | 'rt' | 'rb' | 'tc' | 'bc', Rgb> = {
+        lt: sampleEdgeZone(data, 16, 0, 2, 0, 4),
+        lb: sampleEdgeZone(data, 16, 0, 2, 4, 8),
+        rt: sampleEdgeZone(data, 16, 13, 15, 0, 4),
+        rb: sampleEdgeZone(data, 16, 13, 15, 4, 8),
+        tc: sampleEdgeZone(data, 16, 4, 11, 0, 1),
+        bc: sampleEdgeZone(data, 16, 4, 11, 7, 8),
+      };
+      const alpha = instant ? 1 : 0.24;
+      (Object.keys(targets) as Array<keyof typeof targets>).forEach((k) => {
+        const cur = ambientColors[k];
+        const tgt = targets[k];
+        cur[0] += (tgt[0] - cur[0]) * alpha;
+        cur[1] += (tgt[1] - cur[1]) * alpha;
+        cur[2] += (tgt[2] - cur[2]) * alpha;
+      });
+      const rgb = (c: Rgb) => `${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}`;
+      const lt = rgb(ambientColors.lt);
+      const lb = rgb(ambientColors.lb);
+      const rt = rgb(ambientColors.rt);
+      const rb = rgb(ambientColors.rb);
+      const tc = rgb(ambientColors.tc);
+      const bc = rgb(ambientColors.bc);
+      glow.style.backgroundImage =
+        `radial-gradient(ellipse 52% 66% at 0% 24%, rgba(${lt}, 0.72) 0%, rgba(${lt}, 0.3) 48%, transparent 80%), `
+        + `radial-gradient(ellipse 52% 66% at 0% 78%, rgba(${lb}, 0.72) 0%, rgba(${lb}, 0.3) 48%, transparent 80%), `
+        + `radial-gradient(ellipse 52% 66% at 100% 24%, rgba(${rt}, 0.72) 0%, rgba(${rt}, 0.3) 48%, transparent 80%), `
+        + `radial-gradient(ellipse 52% 66% at 100% 78%, rgba(${rb}, 0.72) 0%, rgba(${rb}, 0.3) 48%, transparent 80%), `
+        + `radial-gradient(ellipse 72% 48% at 50% 0%, rgba(${tc}, 0.58) 0%, rgba(${tc}, 0.22) 48%, transparent 78%), `
+        + `radial-gradient(ellipse 72% 48% at 50% 100%, rgba(${bc}, 0.58) 0%, rgba(${bc}, 0.22) 48%, transparent 78%)`;
+    } catch {
+      /* CORS tainted stream — ambient stays dark gracefully */
+    }
+  }
+
+  function startAmbientLoop() {
+    if (ambientTimer) return;
+    ambientTimer = setInterval(() => {
+      if (!player.paused) drawAmbientFrame(false);
+    }, 110);
+  }
+
+  function stopAmbientLoop() {
+    if (ambientTimer) {
+      clearInterval(ambientTimer);
+      ambientTimer = null;
+    }
+  }
+
   // ── ResizeObserver + window resize: пересчёт апскейла при смене размера окна
   let ro: ResizeObserver | null = null;
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let winResizeHandler: (() => void) | null = null;
 
+  function syncUpscaleCssImmediate() {
+    if (!player.upscaleEnabled || !core.upscale.active || !videoEl || !canvasEl) return;
+    if (videoEl.videoWidth < 2 || videoEl.videoHeight < 2) return;
+    const layout = core.upscale.desiredLayout({
+      video: videoEl,
+      canvas: canvasEl,
+      aspectRatio: player.aspectRatio,
+      targetHeight: anime4kTargetHeight(player.upscaleTargetRes),
+      pixelRatio: 1,
+    });
+    if (layout) {
+      core.upscale.applyCssLayout(layout, canvasEl, player.aspectRatio);
+    }
+  }
+
   function scheduleUpscaleResize() {
     if (!player.upscaleEnabled || !isGpuAvailable()) return;
     if (localMediaSwap || upscaleHoldForNewFrame) return;
     if (!videoEl || videoEl.readyState < 1) return;
+    // Мгновенно подгоняем CSS-размер без 380мс задержки, чтобы не было «залипания» кадра в углу.
+    syncUpscaleCssImmediate();
     if (resizeTimer) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
@@ -3682,6 +4032,8 @@
         });
         if (
           layout &&
+          core.upscale.inputWidth === videoEl.videoWidth &&
+          core.upscale.inputHeight === videoEl.videoHeight &&
           canvas.width === layout.bufferW &&
           canvas.height === layout.bufferH
         ) {
@@ -3690,7 +4042,7 @@
         }
       }
       startUpscale();
-    }, 380);
+    }, 220);
   }
 
   function onPlayerAreaResize() {
@@ -4040,8 +4392,41 @@
       player.paused = false;
       sendToLobby('play');
     }, { signal });
+    el.addEventListener('resize', () => {
+      // Смена разрешения видеопотока (например 480p ↔ 720p ↔ 1080p) — перестраиваем WebGPU-пайплайн,
+      // иначе кадр рисуется в левый верхний угол старого буфера!
+      syncVideoAspectVar(el);
+      drawAmbientFrame();
+      if (
+        player.upscaleEnabled
+        && isGpuAvailable()
+        && core.upscale.active
+        && (core.upscale.inputWidth !== el.videoWidth || core.upscale.inputHeight !== el.videoHeight)
+      ) {
+        void startUpscale();
+      } else {
+        scheduleUpscaleResize();
+      }
+    }, { signal });
+    el.addEventListener('loadeddata', () => {
+      syncVideoAspectVar(el);
+      drawAmbientFrame(true);
+      if (!el.paused) startAmbientLoop();
+    }, { signal });
+    el.addEventListener('seeked', () => {
+      drawAmbientFrame(true);
+    }, { signal });
+    el.addEventListener('timeupdate', () => {
+      if (pipActive && !el.paused) pipLastPlayingAt = Date.now();
+    }, { signal });
+    el.addEventListener('play', () => {
+      if (pipActive) pipLastPlayingAt = Date.now();
+      drawAmbientFrame();
+      startAmbientLoop();
+    }, { signal });
     el.addEventListener('enterpictureinpicture', () => {
       if (!pipActive) setPipChrome(true);
+      if (!el.paused) pipLastPlayingAt = Date.now();
       syncPlayerWindowTitle();
     }, { signal });
     el.addEventListener('leavepictureinpicture', () => {
@@ -4784,6 +5169,13 @@
     handlers.forEach(([evt, fn]) => window.addEventListener(evt, fn));
     window.electron?.lobbyRequestSession?.();
     window.addEventListener('keydown', onKeyDown, true);
+    const onBrowserFullscreenChange = () => {
+      if (typeof (window as any).electron?.togglePlayerFullScreen === 'function') return;
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      player.isFullscreen = !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', onBrowserFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onBrowserFullscreenChange);
     const wheelOpts: AddEventListenerOptions = { passive: false };
     window.addEventListener('wheel', onWheel, wheelOpts);
     window.addEventListener('pointermove', onPointerActivity, true);
@@ -4794,6 +5186,9 @@
       episodeLoadGen += 1;
       videoListenersAbort?.abort();
       videoListenersAbort = null;
+      stopAmbientLoop();
+      document.removeEventListener('fullscreenchange', onBrowserFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onBrowserFullscreenChange);
       persistEqSettings({ immediate: true });
       resume.flush();
       window.removeEventListener('pagehide', flushEqOnLeave);
@@ -4838,6 +5233,7 @@
     bufferedPct: player.bufferedPct,
     bufferedRanges: player.bufferedRangePcts,
     duration: player.duration,
+    previewUrl: player.useVideo ? player.playUrl : '',
     sausages,
     skipPrompt: skipPromptVisible,
     skipNextEp: skipToNextDisplayEp,
@@ -4952,8 +5348,23 @@
     onmouseleave={onPointerLeaveWindow}
     role="presentation"
   >
-    <div class="watch-page__player-wrap">
+    <div
+      class="watch-page__player-wrap"
+      role="presentation"
+      onwheel={onPlayerWheel}
+      ontouchstart={onPlayerTouchStart}
+      ontouchmove={onPlayerTouchMove}
+      ontouchend={onPlayerTouchEnd}
+      ontouchcancel={onPlayerTouchEnd}
+    >
       <div class="watch-page__player-area">
+        {#if screenBrightness < 100}
+          <div
+            class="watch-page__brightness-dim"
+            style={`opacity:${((100 - screenBrightness) / 100).toFixed(3)}`}
+            aria-hidden="true"
+          ></div>
+        {/if}
         <!-- svelte-ignore a11y_missing_attribute -->
         <iframe
           bind:this={iframeEl}
@@ -4964,6 +5375,13 @@
           hidden={player.useVideo || player.loadState !== 'ready' || player.switching || !watchState.releaseId}
           title="Видео плеер"
         ></iframe>
+        <div
+          bind:this={ambientGlowEl}
+          class="watch-page__ambient-glow"
+          class:watch-page__ambient-glow--on={player.useVideo && player.loadState === 'ready' && !player.switching && !pipActive}
+          aria-hidden="true"
+        ></div>
+        <div class="watch-page__ambient-keepalive" aria-hidden="true"></div>
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
@@ -4982,42 +5400,85 @@
 
         {#if pipActive}
           <div class="watch-page__pip-standby" role="status">
-            <p class="watch-page__pip-standby-kicker">Картинка в картинке</p>
-            <p class="watch-page__pip-standby-title">{watchState.title || 'Воспроизведение'}</p>
-            <p class="watch-page__pip-standby-ep">{pipEpisodeLabel} открыта в окне PiP</p>
-            <p class="watch-page__pip-standby-note">Видео сейчас в отдельном окне. Anime4K в режиме PiP не работает и включится снова, когда плеер вернётся сюда.</p>
-            <div class="watch-page__pip-standby-actions">
-              {#if pipHidden}
-                <button type="button" class="watch-page__open-browser" onclick={() => { void showPipWindow(); }}>
-                  Показать окно
-                </button>
-              {:else}
-                <button type="button" class="watch-page__open-browser" onclick={() => { void hidePipWindow(); }}>
-                  Скрыть окно
-                </button>
-              {/if}
-              <button type="button" class="watch-page__open-browser" onclick={() => { void exitPip({ osd: true }); }}>
-                Вернуть сюда
-              </button>
-              <button type="button" class="watch-page__open-browser" onclick={() => { void exitPip({ fullscreen: true, osd: true }); }}>
-                Полный экран
-              </button>
+            {#if posterUrl}
+              <img class="watch-page__pip-standby-bg" src={posterUrl} alt="" aria-hidden="true" />
+            {/if}
+            <div class="watch-page__pip-standby-card">
+              <span class="watch-page__pip-standby-badge">Картинка в картинке</span>
+              <h2 class="watch-page__pip-standby-title">{watchState.title || 'Воспроизведение'}</h2>
+              <p class="watch-page__pip-standby-ep">{pipEpisodeLabel} открыта в окне PiP</p>
+              <p class="watch-page__pip-standby-note">Видео воспроизводится поверх других окон. Anime4K автоматически вернётся, когда вы закроете PiP.</p>
+              <div class="watch-page__pip-standby-actions">
+                <UiV2Button
+                  label="Вернуть в окно"
+                  size="md"
+                  variant="primary"
+                  onclick={() => { void exitPip({ osd: true }); }}
+                />
+                {#if pipHidden}
+                  <UiV2Button
+                    label="Показать PiP"
+                    size="md"
+                    variant="chrome"
+                    onclick={() => { void showPipWindow(); }}
+                  />
+                {:else}
+                  <UiV2Button
+                    label="Скрыть PiP"
+                    size="md"
+                    variant="chrome"
+                    onclick={() => { void hidePipWindow(); }}
+                  />
+                {/if}
+                <UiV2Button
+                  label="Полный экран"
+                  size="md"
+                  variant="chrome"
+                  onclick={() => { void exitPip({ fullscreen: true, osd: true }); }}
+                />
+              </div>
             </div>
           </div>
         {/if}
 
-        {#if onback && player.loadState !== 'ready' && player.loadState !== 'error'}
+        {#if (onback && player.loadState !== 'ready' && player.loadState !== 'error') || (isElectronStandalone && (player.loadState !== 'ready' && player.loadState !== 'error' || pipActive))}
           <div class="watch-page__loading-top">
-            <UiV2RoundButton
-              size="sm"
-              label="Назад"
-              class="watch-page__back-btn"
-              onclick={(e) => { e.stopPropagation(); onback(); }}
-            >
-              {@html iconArrowLeft(18)}
-            </UiV2RoundButton>
-            {#if watchState.title}
-              <h1 class="watch-page__title">{watchState.title}</h1>
+            <div class="watch-page__loading-top-left">
+              {#if onback}
+                <UiV2RoundButton
+                  size="sm"
+                  label="Назад"
+                  class="watch-page__back-btn"
+                  onclick={(e) => { e.stopPropagation(); onback(); }}
+                >
+                  {@html iconArrowLeft(18)}
+                </UiV2RoundButton>
+              {/if}
+              {#if watchState.title}
+                <h1 class="watch-page__title">{watchState.title}</h1>
+              {/if}
+            </div>
+            {#if isElectronStandalone}
+              <div class="titlebar__controls watch-page__titlebar-controls">
+                <button
+                  type="button"
+                  class="titlebar__btn titlebar__btn--min"
+                  aria-label="Свернуть"
+                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.minimize?.(); }}
+                ></button>
+                <button
+                  type="button"
+                  class="titlebar__btn titlebar__btn--max"
+                  aria-label="Развернуть"
+                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.maximize?.(); }}
+                ></button>
+                <button
+                  type="button"
+                  class="titlebar__btn titlebar__btn--close"
+                  aria-label="Закрыть"
+                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.closePlayerWindow?.(); }}
+                ></button>
+              </div>
             {/if}
           </div>
         {/if}
@@ -5164,6 +5625,17 @@
 
       {#if player.debugOverlay && player.useVideo}
         <pre class="watch-page__debug-hud">{debugHudText}</pre>
+      {/if}
+
+      {#if gestureOverlay}
+        <div class="watch-page__gesture-hud" role="status" aria-live="polite">
+          <span class="watch-page__gesture-label">{gestureOverlay.label}</span>
+          {#if gestureOverlay.pct != null}
+            <div class="watch-page__gesture-bar">
+              <div class="watch-page__gesture-fill" style={`width:${gestureOverlay.pct}%`}></div>
+            </div>
+          {/if}
+        </div>
       {/if}
 
       {#if osdText}

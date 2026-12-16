@@ -195,64 +195,62 @@
 
   .next-ep-preview__card {
     --card-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ep-accent: var(--uikit-v2-accent, var(--color-accent, #3b82f6));
     position: absolute;
-    right: clamp(1rem, 3vw, 1.75rem);
+    right: clamp(0.75rem, 2.2vw, 1.5rem);
     left: auto;
-    bottom: clamp(1.15rem, 3.2vh, 2rem);
-    width: min(42vw, 24rem);
+    bottom: clamp(1rem, 2.8vh, 1.75rem);
+    width: clamp(176px, 28vw, 296px);
     aspect-ratio: 16 / 9;
-    max-height: min(28vh, 14.5rem);
+    max-height: min(26vh, 11.5rem);
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 1.35rem;
+    border-radius: 16px;
     overflow: hidden;
     cursor: pointer;
-    background: #141414;
+    background: var(--uikit-v2-surface, #141418);
     opacity: 0;
     transform: translate3d(0, 14px, 0) scale(0.94);
     pointer-events: none;
     box-shadow: none;
     will-change: transform, bottom, opacity, box-shadow;
     transition:
-      opacity 0.42s var(--card-ease),
-      transform 0.55s var(--card-ease),
-      bottom 0.55s var(--card-ease),
-      box-shadow 0.4s ease,
-      filter 0.35s ease;
+      opacity 0.38s var(--card-ease),
+      transform 0.48s var(--card-ease),
+      bottom 0.45s var(--card-ease),
+      box-shadow 0.35s ease,
+      filter 0.3s ease;
   }
 
   .next-ep-preview__card--shown {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
     pointer-events: auto;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, #fff 12%, transparent),
-      0 16px 40px color-mix(in srgb, #000 50%, transparent);
+    box-shadow: 0 16px 40px color-mix(in srgb, #000 54%, transparent);
   }
 
   .next-ep-preview__card--chrome-down {
-    bottom: clamp(1.15rem, 3.2vh, 2rem);
+    bottom: clamp(1rem, 2.8vh, 1.75rem);
   }
 
   .next-ep-preview__card--chrome-up {
-    bottom: clamp(6.75rem, 15vh, 10rem);
+    bottom: clamp(4.75rem, 12vh, 6.25rem);
   }
 
   .next-ep-preview__card--shown:hover {
-    transform: translate3d(0, -7px, 0) scale(1.045);
+    transform: translate3d(0, -5px, 0) scale(1.035);
     box-shadow:
-      0 0 0 1px color-mix(in srgb, #fff 18%, transparent),
-      0 22px 48px color-mix(in srgb, #000 55%, transparent),
-      0 0 28px color-mix(in srgb, #66c942 18%, transparent);
+      0 22px 48px color-mix(in srgb, #000 58%, transparent),
+      0 0 28px color-mix(in srgb, var(--ep-accent) 24%, transparent);
     filter: brightness(1.04);
   }
 
   .next-ep-preview__card--shown:hover .next-ep-preview__cta {
-    transform: translateY(-1px) scale(1.03);
+    transform: translateY(-1px) scale(1.02);
     box-shadow:
-      0 2px 10px color-mix(in srgb, #000 40%, transparent),
-      0 0 16px color-mix(in srgb, #66c942 28%, transparent);
+      0 6px 18px color-mix(in srgb, #000 38%, transparent),
+      0 0 18px color-mix(in srgb, var(--ep-accent) 30%, transparent);
   }
 
   .next-ep-preview__card--shown:hover .next-ep-preview__video--ready {
@@ -260,8 +258,8 @@
   }
 
   .next-ep-preview__card--shown:active {
-    transform: translate3d(0, -3px, 0) scale(1.02);
-    transition-duration: 0.18s;
+    transform: translate3d(0, -2px, 0) scale(1.01);
+    transition-duration: 0.16s;
   }
 
   .next-ep-preview__card:not(.next-ep-preview__card--shown) {
@@ -306,9 +304,9 @@
     inset: 0;
     background: linear-gradient(
       180deg,
-      transparent 48%,
-      color-mix(in srgb, #000 50%, transparent) 78%,
-      color-mix(in srgb, #000 68%, transparent) 100%
+      transparent 40%,
+      color-mix(in srgb, var(--uikit-v2-bg, #09090b) 56%, transparent) 78%,
+      color-mix(in srgb, var(--uikit-v2-bg, #09090b) 82%, transparent) 100%
     );
     pointer-events: none;
     animation: next-ep-fade-in 0.35s ease both;
@@ -316,30 +314,32 @@
 
   .next-ep-preview__cta {
     position: absolute;
-    right: 0.7rem;
-    bottom: 0.65rem;
+    right: 0.55rem;
+    bottom: 0.55rem;
+    left: 0.55rem;
     isolation: isolate;
     overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 2.1rem;
-    padding: 0 0.95rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, #66c942 42%, transparent);
+    min-height: 2rem;
+    padding: 0 0.8rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--uikit-v2-surface, #16161c) 72%, rgba(8, 8, 10, 0.72));
+    backdrop-filter: blur(14px) saturate(1.25);
+    -webkit-backdrop-filter: blur(14px) saturate(1.25);
     color: #fff;
-    font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+    font-size: clamp(0.74rem, 1.35vw, 0.86rem);
     font-weight: 650;
     letter-spacing: -0.01em;
-    box-shadow: 0 1px 4px color-mix(in srgb, #000 35%, transparent);
+    box-shadow: 0 4px 14px color-mix(in srgb, #000 36%, transparent);
     transform: translateY(0) scale(1);
     transition:
-      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.35s ease;
-    animation: next-ep-fade-in 0.4s ease 0.08s both;
+      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.3s ease;
+    animation: next-ep-fade-in 0.36s ease 0.06s both;
   }
 
-  /* Мягкий край прогресса вместо жёсткой линии */
   .next-ep-preview__cta-fill {
     position: absolute;
     inset: 0;
@@ -347,11 +347,11 @@
     z-index: 0;
     background: linear-gradient(
       90deg,
-      #4fa82e 0%,
-      #66c942 max(0%, calc(var(--cta-pct) * 1% - 22px)),
-      color-mix(in srgb, #66c942 72%, #9be07a) calc(var(--cta-pct) * 1%),
-      color-mix(in srgb, #66c942 28%, transparent) calc(var(--cta-pct) * 1% + 18px),
-      transparent calc(var(--cta-pct) * 1% + 36px)
+      var(--ep-accent) 0%,
+      var(--ep-accent) max(0%, calc(var(--cta-pct) * 1% - 14px)),
+      color-mix(in srgb, var(--ep-accent) 76%, #fff 16%) calc(var(--cta-pct) * 1%),
+      color-mix(in srgb, var(--ep-accent) 26%, transparent) calc(var(--cta-pct) * 1% + 14px),
+      transparent calc(var(--cta-pct) * 1% + 28px)
     );
     transition: background 0.12s linear;
   }
@@ -367,9 +367,9 @@
   }
 
   .next-ep-preview__arrow {
-    font-size: 1.1em;
+    font-size: 1.05em;
     line-height: 1;
-    transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .next-ep-preview__card--shown:hover .next-ep-preview__arrow {
@@ -384,17 +384,17 @@
   @media (max-width: 720px) {
     .next-ep-preview__card--shown,
     .next-ep-preview__card {
-      width: min(78vw, 20rem);
-      right: 0.75rem;
-      border-radius: 1.1rem;
+      width: clamp(164px, 44vw, 230px);
+      right: 0.65rem;
+      border-radius: 13px;
     }
 
     .next-ep-preview__card--chrome-up {
-      bottom: clamp(7.25rem, 17vh, 10.5rem);
+      bottom: 4.5rem;
     }
 
     .next-ep-preview__card--chrome-down {
-      bottom: clamp(1rem, 2.8vh, 1.75rem);
+      bottom: 0.85rem;
     }
   }
 

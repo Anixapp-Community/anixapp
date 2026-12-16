@@ -148,6 +148,7 @@
     <UiV2Tooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
       <UiV2RoundButton
         size="md"
+        class={paused ? 'watch-page__play-btn watch-page__play-btn--paused' : 'watch-page__play-btn'}
         label={paused ? 'Воспроизвести' : 'Пауза'}
         onclick={(e) => { e.stopPropagation(); ontogglePlay(); }}
       >
@@ -171,6 +172,7 @@
         <input
           type="range"
           class="watch-page__vol-slider"
+          style={`--vol-pct:${muted ? 0 : sliderValue}%`}
           min="0"
           max="100"
           value={sliderValue}
@@ -219,7 +221,11 @@
 
   <div class="watch-page__btns-right">
     <!-- Пока длительность неизвестна (манифест ещё грузится) таймкод не показываем, чтобы не мигало 0:00 / 0:00 -->
-    <span class="watch-page__time-pill" aria-hidden="false" style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : 'visible'}>{currentTime} / {totalTime}</span>
+    <span class="watch-page__time-pill" aria-hidden="false" style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : 'visible'}>
+      <span class="watch-page__time-cur">{currentTime}</span>
+      <span class="watch-page__time-sep">/</span>
+      <span class="watch-page__time-tot">{totalTime}</span>
+    </span>
 
     {#if onpip}
       <UiV2Tooltip
@@ -238,11 +244,9 @@
       </UiV2Tooltip>
     {/if}
 
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       bind:this={settingsAnchor}
       class="watch-page__popover-anchor"
-      onmouseenter={enterSettings}
     >
       <UiV2RoundButton
         size="md"

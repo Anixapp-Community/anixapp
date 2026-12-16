@@ -30,6 +30,7 @@
     bufferedPct: number;
     bufferedRanges?: { startPct: number; endPct: number }[];
     duration?: number;
+    previewUrl?: string;
     sausages?: TimelineSausage[];
     skipPrompt?: SkipMarkKind | null;
     skipNextEp?: number | null;
@@ -172,22 +173,6 @@
   <CenterPlay paused={props.paused} onplay={props.onplay} />
 
   <div class="watch-page__bottom-controls">
-    <ControlsBar
-      currentTime={props.currentTime}
-      totalTime={props.totalTime}
-      progressPct={props.progressPct}
-      bufferedPct={props.bufferedPct}
-      bufferedRanges={props.bufferedRanges ?? []}
-      duration={props.duration ?? 0}
-      sausages={props.sausages ?? []}
-      skipPrompt={props.skipPrompt ?? null}
-      skipNextEp={props.skipNextEp ?? null}
-      skipCountdownPct={props.skipCountdownPct ?? 0}
-      watchCountdownPct={props.watchCountdownPct ?? 0}
-      onseek={props.onseek}
-      onskipMark={props.onskipMark}
-      onwatchSkip={props.onwatchSkip}
-    />
     <ActionsBar
       paused={props.paused}
       muted={props.muted}
@@ -232,6 +217,23 @@
       onseekBack={props.onseekBack}
       onseekForward={props.onseekForward}
       onseekRewind={props.onseekRewind}
+    />
+    <ControlsBar
+      currentTime={props.currentTime}
+      totalTime={props.totalTime}
+      progressPct={props.progressPct}
+      bufferedPct={props.bufferedPct}
+      bufferedRanges={props.bufferedRanges ?? []}
+      duration={props.duration ?? 0}
+      previewUrl={props.previewUrl ?? ''}
+      sausages={props.sausages ?? []}
+      skipPrompt={props.skipPrompt ?? null}
+      skipNextEp={props.skipNextEp ?? null}
+      skipCountdownPct={props.skipCountdownPct ?? 0}
+      watchCountdownPct={props.watchCountdownPct ?? 0}
+      onseek={props.onseek}
+      onskipMark={props.onskipMark}
+      onwatchSkip={props.onwatchSkip}
     />
   </div>
 </div>

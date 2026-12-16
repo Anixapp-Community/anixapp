@@ -4,6 +4,7 @@ package-lock.json
 
 # Build
 dist/
+dist-web/
 dist-android/
 dist-tv-web/
 /release/
