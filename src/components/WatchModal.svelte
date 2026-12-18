@@ -5,6 +5,7 @@
   import { fluoAnimeSelectModeOf, fluoPlaybackControlMode, isFluoAnimeVoteEnabled } from '../fluo/types';
   import { isDubberBlacklisted } from '../views/Watch/_utils';
   import { navigate } from '../stores/navigation';
+  import { MediaQuery } from 'svelte/reactivity';
   import { isMobileMode } from '../platform/mobile';
   import { showToast } from '../stores/toast';
   import DesktopPlayerChooser from './DesktopPlayerChooser.svelte';
@@ -522,6 +523,7 @@
 
   // ── Телефон: «Выберите вариант» → «Выберите серию» → «Выберите плеер» ──────────────────────────
   const isMobile = isMobileMode();
+  const compactControls = new MediaQuery('(max-width: 760px)');
   const showPlayerChoice = canChoosePlayer();
   function playerKindLabel(k: MobilePlayerKind): string {
     return k === 'web' ? 'Веб-плеер' : k === 'external' ? 'Сторонний' : 'Встроенный';
@@ -686,6 +688,9 @@
     if (showPlayerChoice) {
       items.push({ id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel });
     }
+    if (isDesktop) {
+      items.push({ id: 'desktop-download', label: 'Скачать', icon: downloadIconSvg, disabled: !selectedSource || !episodes.length });
+    }
     if (hasCovers || coversWaiting) {
       items.push({ id: 'blur', label: 'Скрывать кадры серий', icon: iconEyeOff(20), type: 'toggle', checked: coverBlur });
     }
@@ -701,6 +706,7 @@
     else if (id === 'blur') toggleCoverBlur();
     else if (id === 'mark') confirmSetAllWatched(true);
     else if (id === 'unmark') confirmSetAllWatched(false);
+    else if (id === 'desktop-download') desktopDlOpen = true;
     else if (id === 'download') void downloadAllEpisodes();
     else if (id === 'downloads') {
       close();
@@ -1262,7 +1268,7 @@
 
 </script>
 
-<div class="watch-modal" class:watch-modal--tv={isTv} class:watch-modal--desktop={!isTv} role="dialog" aria-modal="true">
+<div class="watch-modal watch-modal--desktop" class:watch-modal--tv={isTv} role="dialog" aria-modal="true">
   <button type="button" class="watch-modal__backdrop" aria-label="Закрыть" onclick={close}></button>
 
   <div class="watch-modal__panel">
@@ -1464,7 +1470,7 @@
                     <span class="watch-modal__tv-hint">Удерживайте OK на серии — отметить</span>
                   </span>
                 </div>
-              {:else if isMobile}
+              {:else if isMobile || (compactControls.current && !showPlayerChoice)}
                 <div class="watch-modal__m-actions">
                   {#if nextEpisode}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
@@ -1491,6 +1497,7 @@
                   </button>
                 </div>
                 <UiV2PopupMenu
+                  sheet
                   open={episodesMenuOpen}
                   x={0}
                   y={0}
@@ -1605,6 +1612,9 @@
                       use:touchLongPress={isMobile ? () => void toggleEpisodeWatched(ep) : null}
                       onclick={() => handleEpisodePlay(ep.position)}
                     >
+                      {#if nextEpisodePos === ep.position || cover}
+                        <span class="watch-modal__episode-play" aria-hidden="true">{@html iconPlay(16)}</span>
+                      {/if}
                       {#if isFillerEpisode(releaseTitle, ep)}
                         <span class="watch-modal__episode-filler">Филлер</span>
                       {/if}

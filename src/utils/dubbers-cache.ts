@@ -9,6 +9,11 @@ export type DubbersCacheEntry = {
 /** In-memory cache of all dubbers per release; invalidated when episode update id changes. */
 const byRelease = new Map<number, DubbersCacheEntry>();
 
+// The player can render this snapshot while checking the release update id.
+export function peekCachedDubbers(releaseId: number): DubbersCacheEntry | undefined {
+  return byRelease.get(releaseId);
+}
+
 export function getCachedDubbers(
   releaseId: number,
   updateId: number | null,

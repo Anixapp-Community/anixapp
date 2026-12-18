@@ -235,7 +235,7 @@
   }
 
   .next-ep-preview__card--chrome-up {
-    bottom: clamp(4.75rem, 12vh, 6.25rem);
+    bottom: calc(var(--player-clearance, 110px) + env(safe-area-inset-bottom));
   }
 
   .next-ep-preview__card--shown:hover {
@@ -390,7 +390,7 @@
     }
 
     .next-ep-preview__card--chrome-up {
-      bottom: 4.5rem;
+      bottom: calc(var(--player-clearance, 98px) + env(safe-area-inset-bottom));
     }
 
     .next-ep-preview__card--chrome-down {

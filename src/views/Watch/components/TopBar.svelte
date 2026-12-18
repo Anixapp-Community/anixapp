@@ -6,7 +6,8 @@
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import { fade } from 'svelte/transition';
-  import { iconArrowLeft, iconChevronDown, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
+  import { iconArrowLeft, iconChevronDown, iconMic, iconTv, iconListVideo, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
+  import WindowControls from './WindowControls.svelte';
   import EpisodesPopover from './EpisodesPopover.svelte';
   import { isFillerEpisode } from '../../../utils/episode-filler';
   import DubbingPopover from './DubbingPopover.svelte';
@@ -14,6 +15,7 @@
   import { episodeHistoryLabel } from '../../../utils/episode-display';
 
   interface Props {
+    releaseId: number;
     ep: number;
     title: string;
     dubberName: string;
@@ -46,7 +48,7 @@
   }
 
   let {
-    ep, title, dubberName, sourceName,
+    releaseId, ep, title, dubberName, sourceName,
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
@@ -67,27 +69,23 @@
 
   const isElectronWindow = $derived(typeof window !== 'undefined' && !!(window as any).electron && !onback);
   let winPinned = $state(false);
-  let winMaximized = $state(false);
   let winFullscreen = $state(false);
   let dragHovered = $state(false);
 
   function onTopBarMove(e: PointerEvent) {
     if (!isElectronWindow || winFullscreen) return;
     const t = e.target as HTMLElement | null;
-    const overInteractive = !!t?.closest('button, .watch-page__selects, .watch-page__top-actions, .titlebar__controls');
+    const overInteractive = !!t?.closest('button, .watch-page__selects, .watch-page__top-actions');
     dragHovered = !overInteractive;
   }
 
   onMount(() => {
     if (!isElectronWindow) return;
-    void (window as any).electron?.window?.isMaximized?.().then((v: boolean) => { winMaximized = !!v; }).catch(() => {});
-    const unsubMax = (window as any).electron?.window?.onMaximizedChanged?.((v: boolean) => { winMaximized = !!v; });
     const onPin = ((e: CustomEvent<boolean>) => { winPinned = e.detail === true; }) as EventListener;
     const onFs = ((e: CustomEvent<boolean>) => { winFullscreen = e.detail === true; }) as EventListener;
     window.addEventListener('player-always-on-top', onPin);
     window.addEventListener('player-fullscreen', onFs);
     return () => {
-      unsubMax?.();
       window.removeEventListener('player-always-on-top', onPin);
       window.removeEventListener('player-fullscreen', onFs);
     };
@@ -208,6 +206,7 @@
           ariaExpanded={popoverType === 'dubbing'}
           onclick={(e) => toggleTrigger('dubbing', e)}
         >
+          {#snippet icon()}{@html iconMic(17)}{/snippet}
           {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
         </UiV2Button>
       </div>
@@ -224,6 +223,7 @@
           ariaExpanded={popoverType === 'source'}
           onclick={(e) => toggleTrigger('source', e)}
         >
+          {#snippet icon()}{@html iconTv(17)}{/snippet}
           {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
         </UiV2Button>
       </div>
@@ -242,6 +242,7 @@
           ariaExpanded={popoverType === 'series'}
           onclick={(e) => toggleTrigger('series', e)}
         >
+          {#snippet icon()}{@html iconListVideo(17)}{/snippet}
           {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
         </UiV2Button>
       </div>
@@ -287,33 +288,7 @@
         </UiV2RoundButton>
       </UiV2Tooltip>
 
-      <div class="titlebar__controls watch-page__titlebar-controls">
-        <UiV2Tooltip text="Свернуть" placement="bottom" showDelay={80}>
-          <button
-            type="button"
-            class="titlebar__btn titlebar__btn--min"
-            aria-label="Свернуть"
-            onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.minimize?.(); }}
-          ></button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={winMaximized ? 'Восстановить' : 'Развернуть'} placement="bottom" showDelay={80}>
-          <button
-            type="button"
-            class="titlebar__btn titlebar__btn--max"
-            class:titlebar__btn--max-restore={winMaximized}
-            aria-label={winMaximized ? 'Восстановить' : 'Развернуть'}
-            onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.maximize?.(); }}
-          ></button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text="Закрыть" placement="bottom" showDelay={80}>
-          <button
-            type="button"
-            class="titlebar__btn titlebar__btn--close"
-            aria-label="Закрыть"
-            onclick={(e) => { e.stopPropagation(); (window as any).electron?.closePlayerWindow?.(); }}
-          ></button>
-        </UiV2Tooltip>
-      </div>
+      <WindowControls />
     {/if}
   </div>
 </div>
@@ -353,6 +328,7 @@
 />
 
 <EpisodesPopover
+  {releaseId}
   open={popoverType === 'series'}
   x={seriesX}
   y={seriesY}

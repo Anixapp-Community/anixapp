@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { isCustomSourceId } from '../../../electron/lib/custom-sources.mjs';
   import { isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from '../../services/anixapp-proxy';
   import { getWatchParams } from '../../router';
@@ -19,7 +19,7 @@
   import { rememberVideoCdnFromUrl, syncExtraVideoHostsToMain } from '../../utils/extra-video-hosts';
   import { sortDubbersPinnedFirst, readLastEpisodeTypeUpdateId } from '../../utils/dubber-meta';
   import {
-    getCachedDubbers,
+    peekCachedDubbers,
     setCachedDubbers,
     patchCachedDubbers,
     invalidateDubbersCache,
@@ -66,6 +66,7 @@
   import UiV2RoundButton from '../../components/uikit-v2/UiV2RoundButton.svelte';
   import { iconArrowLeft } from '../../components/icons';
   import { registerPlayerMuteToggle } from './core/player-mute';
+  import WindowControls from './components/WindowControls.svelte';
   import type { PlayerChromeProps } from './shells/PlayerChrome.svelte';
   import { mapReleaseRawToCard } from '../../utils/release-card';
   import { episodeDisplayNumber, isUnnumberedEpisodeName, isZeroBasedEpisodeList } from '../../utils/episode-display';
@@ -131,13 +132,7 @@
     dubberId:   initialDubId,
   });
 
-  /** Локальный снимок списка озвучек в панели (общий кеш — в dubbers-cache). */
-  let dubbersPickerCacheKey = '';
-  let dubbersPickerCache: DubberItem[] = [];
-
   function invalidateDubbersPickerCache() {
-    dubbersPickerCacheKey = '';
-    dubbersPickerCache = [];
     const rId = positiveId(watchState.releaseId);
     invalidateDubbersCache(rId ?? undefined);
     invalidateDubberSourcesCache(rId ?? undefined);
@@ -153,29 +148,10 @@
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
 
-  function refreshDubberNameFromApi() {
-    const rId = positiveId(watchState.releaseId);
-    const did = watchState.dubberId;
-    if (rId == null || !did || !(window as any).anixApi?.release?.getDubbers) return;
-    (window as any).anixApi.release.getDubbers(rId).then((res: { types?: DubberItem[] }) => {
-      const match = (res?.types ?? []).find(d => String(d.id) === did);
-      if (match) watchState.dubberName = match.name;
-    }).catch(() => {});
-  }
-
   function applySourceNameFromList(list: SourceItem[]) {
     dubberSources = list;
     const match = list.find((s) => String(s.id) === String(watchState.sourceId));
     if (match?.name) watchState.sourceName = match.name;
-  }
-
-  function refreshSourceNameFromApi() {
-    const rId = positiveId(watchState.releaseId);
-    const dubId = positiveId(watchState.dubberId);
-    if (rId == null || dubId == null) return;
-    listPlayableDubberSources(rId, dubId).then((sources) => {
-      applySourceNameFromList(sources);
-    }).catch(() => {});
   }
 
   /**
@@ -270,12 +246,13 @@
   let sourceEpisodeQualities = $state<Record<number, number>>({});
   let sourceStatus = $state<Record<number, SourceStatus>>({});
   let sourceStatusScope = $state('');
-  let sourceMenuRequest = 0;
+  const episodeScope = $derived(`${watchState.releaseId}:${watchState.dubberId}:${watchState.sourceId}`);
+  const sourceListScope = $derived(`${watchState.releaseId}:${watchState.dubberId}`);
   const currentSourceScope = $derived(
     `${watchState.releaseId}:${watchState.dubberId}:${watchState.sourceId}:${watchState.ep}`,
   );
   let downloadedEpisodes = $state<DownloadedEpisodeItem[]>([]);
-  let localPlaybackPath = $state('');
+  let localPlaybackPath = $state(initialLocalFile);
   let externalPlaybackUrl = $state('');
   let lastExternalOpts: { title?: string; referer?: string; pageUrl?: string; cookies?: string } | undefined;
   let externalCdnRetryCount = 0;
@@ -2201,7 +2178,6 @@
       applyVideoAndUI(resolved.url, uv, ep, titleStr, srcName, dubId, seekTime, initialPaused, resolveError);
       setSkipMarks(skip, { carry: true });
       maybeVerifySkipMarksWithKodik(rId, selection.source?.id ?? sId, srcName, ep, episode?.name, dubId, skip, !webPlayer && uv, () => myGen === episodeLoadGen);
-      refreshSourceNameFromApi();
       applyLobbyJoinSeekIfNeeded();
     }).catch(() => {
       if (myGen !== episodeLoadGen) return;
@@ -2319,15 +2295,45 @@
     } catch { /* ignore */ }
   }
 
-  async function fetchEpisodesSilently() {
+  let menusDisposed = false;
+  onDestroy(() => { menusDisposed = true; });
+
+  // One in-flight request per menu. Opening a menu joins its background load.
+  function menuLoader(load: (current: () => boolean) => Promise<void>, ready: () => boolean) {
+    let key = '';
+    let expiry = 0;
+    let pending: Promise<void> | undefined;
+    return (scope: string) => {
+      if (key === scope && (pending || (expiry > Date.now() && ready()))) return pending;
+      key = scope;
+      expiry = 0;
+      const task: Promise<void> = Promise.resolve().then(() => {
+        if (pending === task && !menusDisposed && !isLocalPlaybackMode) {
+          return load(() => pending === task && !menusDisposed && !isLocalPlaybackMode);
+        }
+      }).catch(() => {}).finally(() => {
+        if (pending === task) {
+          pending = undefined;
+          expiry = Date.now() + 60_000;
+        }
+      });
+      pending = task;
+      return task;
+    };
+  }
+
+  const preloadEpisodes = menuLoader(async (current) => {
+    const scope = episodeScope;
     const rId = positiveId(watchState.releaseId);
-    const dubIdNum = positiveId(watchState.dubberId);
+    const dubId = positiveId(watchState.dubberId);
     const sId = positiveId(watchState.sourceId);
-    if (rId == null || dubIdNum == null || sId == null || !(window as any).anixApi?.release?.getEpisodes) return;
-    try {
-      const res = await (window as any).anixApi.release.getEpisodes(rId, dubIdNum, sId);
-      episodes = res?.episodes ?? [];
-    } catch {}
+    if (!rId || !dubId || !sId || isLocalPlaybackMode) return;
+    const res = await window.anixApi?.release?.getEpisodes?.(rId, dubId, sId);
+    if (current() && scope === episodeScope && res?.episodes) episodes = res.episodes;
+  }, () => episodes.length > 0);
+
+  function fetchEpisodesSilently() {
+    return preloadEpisodes(episodeScope);
   }
 
   async function loadDownloadedEpisodes() {
@@ -2338,6 +2344,7 @@
     }
     try {
       const files = await window.electron?.listDownloadsByRelease?.(rId);
+      if (rId !== positiveId(watchState.releaseId)) return;
       if (!Array.isArray(files)) {
         downloadedEpisodes = [];
         return;
@@ -2417,13 +2424,9 @@
 
   async function openSourcePopover() {
     if (popoverType === 'source') return;
-    const request = ++sourceMenuRequest;
-    const scope = currentSourceScope;
-    const position = watchState.ep;
-    const isCurrent = () => request === sourceMenuRequest
-      && scope === currentSourceScope && popoverType === 'source';
     popoverType = 'source';
     if (isLocalPlaybackMode) {
+      popoverLoading = false;
       if (downloadedEpisodes.length === 0) await loadDownloadedEpisodes();
       const dub = watchState.dubberName;
       const names = [...new Set(
@@ -2438,25 +2441,26 @@
       }));
       return;
     }
+    popoverLoading = !dubberSources.length;
+    await preloadSources(currentSourceScope);
+    if (popoverType === 'source') popoverLoading = false;
+  }
+
+  const preloadSources = menuLoader(async (current) => {
+    const scope = currentSourceScope;
+    const position = watchState.ep;
+    const isCurrent = () => current() && scope === currentSourceScope;
     const rId = positiveId(watchState.releaseId);
     const dubId = positiveId(watchState.dubberId);
     if (rId == null || dubId == null) {
       dubberSources = [];
       return;
     }
-    popoverLoading = true;
-    sourceStatusScope = scope;
-    sourceStatus = {};
-    sourceEpisodeQualities = {};
-    let sources: SourceItem[];
-    try {
-      sources = await listPlayableDubberSources(rId, dubId);
-    } catch {
-      sources = [];
-    }
-    if (request !== sourceMenuRequest || popoverType !== 'source') return;
-    popoverLoading = false;
+    const sources = await listPlayableDubberSources(rId, dubId);
     if (!isCurrent()) return;
+    if (popoverType === 'source') popoverLoading = false;
+    sourceStatusScope = scope;
+    sourceEpisodeQualities = {};
     applySourceNameFromList(sources);
     sourceStatus = Object.fromEntries(sources.map(({ id }) => {
       const hit = sourceChecks.get(`${scope}:${id}`);
@@ -2479,7 +2483,7 @@
         sourceEpisodeQualities[source.id] = quality;
       }
     }));
-  }
+  }, () => dubberSources.length > 0);
 
   async function selectSource(src: SourceItem) {
     if (isLocalPlaybackMode) {
@@ -2509,15 +2513,16 @@
   async function openSeriesPopover() {
     if (popoverType === 'series') return;
     popoverType = 'series';
-    popoverLoading = true;
+    popoverLoading = !episodes.length;
     if (isLocalPlaybackMode) {
       if (localPlaybackPath) await loadLocalContextForFile(localPlaybackPath);
       else await loadDownloadedEpisodes();
       applyLocalSelectionFromDownloads();
     } else {
-      await Promise.all([fetchEpisodesSilently(), loadDownloadedEpisodes()]);
+      void loadDownloadedEpisodes();
+      await fetchEpisodesSilently();
     }
-    popoverLoading = false;
+    if (popoverType === 'series') popoverLoading = false;
   }
 
   async function openDubbingPopover() {
@@ -2525,7 +2530,7 @@
     popoverType = 'dubbing';
 
     if (isLocalPlaybackMode) {
-      popoverLoading = true;
+      popoverLoading = !downloadedEpisodes.length;
       if (localPlaybackPath) await loadLocalContextForFile(localPlaybackPath);
       else await loadDownloadedEpisodes();
       dubbers = [];
@@ -2535,54 +2540,79 @@
 
     void loadDownloadedEpisodes();
 
+    popoverLoading = !dubbers.length;
+    await preloadDubbers(watchState.releaseId);
+    if (popoverType === 'dubbing') popoverLoading = false;
+  }
+
+  const preloadDubbers = menuLoader(async (current) => {
     const rId = positiveId(watchState.releaseId);
     if (rId == null) return;
 
-    // Сначала сверяем updateId (новая серия → инвалидируем кеш)
-    popoverLoading = dubbers.length === 0;
-    try {
-      const infoRes = await (window as any).anixApi.release.info?.(rId).catch(() => null);
-      const updateId = readLastEpisodeTypeUpdateId(infoRes?.release ?? infoRes);
-      if (
-        lastEpisodeTypeUpdateId != null
-        && updateId != null
-        && updateId !== lastEpisodeTypeUpdateId
-      ) {
-        invalidateDubbersCache(rId);
-        dubbersPickerCacheKey = '';
-        dubbersPickerCache = [];
-      }
-      lastEpisodeTypeUpdateId = updateId;
+    const api = window.anixApi?.release;
+    if (!api?.getDubbers) return;
+    const valid = () => current() && rId === positiveId(watchState.releaseId);
+    const cached = peekCachedDubbers(rId);
+    const info = api.info?.(rId).catch(() => null);
+    const publish = (rows: DubberItem[]) => {
+      dubbers = rows;
+      if (popoverType === 'dubbing') popoverLoading = false;
+    };
 
-      const cacheKey = `${rId}:${updateId ?? 0}`;
-      const fromMem = getCachedDubbers(rId, updateId);
-      if (fromMem && fromMem.length > 0) {
-        dubbers = fromMem;
-        dubbersPickerCache = fromMem;
-        dubbersPickerCacheKey = cacheKey;
-        popoverLoading = false;
-        return;
-      }
-      if (dubbersPickerCacheKey === cacheKey && dubbersPickerCache.length > 0) {
-        dubbers = dubbersPickerCache;
-        setCachedDubbers(rId, updateId, dubbersPickerCache);
-        popoverLoading = false;
-        return;
-      }
+    if (cached?.dubbers.length) {
+      publish(cached.dubbers);
+      lastEpisodeTypeUpdateId = cached.updateId;
+    } else {
+      // Cold start: the menu does not depend on the slower release metadata.
+      const res = await api.getDubbers(rId);
+      if (!valid()) return;
+      publish(sortDubbersPinnedFirst((res?.types ?? []).filter(d => !isDubberBlacklisted(d.name))));
+    }
 
-      popoverLoading = true;
-      const res = await (window as any).anixApi.release.getDubbers(rId);
-      // Все озвучки релиза (без фильтра по текущему источнику / серии)
-      const all = sortDubbersPinnedFirst(
-        (res?.types ?? []).filter((d: DubberItem) => !isDubberBlacklisted(d.name)),
-      );
-      dubbers = all;
-      dubbersPickerCacheKey = cacheKey;
-      dubbersPickerCache = all;
-      setCachedDubbers(rId, updateId, all);
-    } catch { /* ignore */ }
-    popoverLoading = false;
-  }
+    const response = await info;
+    if (!valid()) return;
+    const updateId = readLastEpisodeTypeUpdateId(response?.release ?? response) ?? cached?.updateId ?? null;
+    if (cached?.dubbers.length && cached.updateId !== updateId) {
+      invalidateDubbersCache(rId);
+      const res = await api.getDubbers(rId);
+      if (!valid()) return;
+      publish(sortDubbersPinnedFirst((res?.types ?? []).filter(d => !isDubberBlacklisted(d.name))));
+    }
+    lastEpisodeTypeUpdateId = updateId;
+    setCachedDubbers(rId, updateId, dubbers);
+  }, () => dubbers.length > 0);
+
+  $effect(() => {
+    const id = watchState.releaseId;
+    if (isLocalPlaybackMode || !positiveId(id)) return;
+    dubbers = [];
+    lastEpisodeTypeUpdateId = null;
+    untrack(() => { void preloadDubbers(id); });
+  });
+
+  $effect(() => {
+    const match = dubbers.find(d => String(d.id) === watchState.dubberId);
+    if (match) watchState.dubberName = match.name;
+  });
+
+  $effect(() => {
+    if (isLocalPlaybackMode) return;
+    const key = episodeScope;
+    episodes = [];
+    untrack(() => { void preloadEpisodes(key); });
+  });
+
+  $effect(() => {
+    if (isLocalPlaybackMode) return;
+    void sourceListScope;
+    dubberSources = [];
+  });
+
+  $effect(() => {
+    if (isLocalPlaybackMode) return;
+    const scope = currentSourceScope;
+    untrack(() => { void preloadSources(scope); });
+  });
 
   async function selectDubber(dubber: DubberItem) {
     const wasLocalPlayback = isLocalPlaybackMode;
@@ -2637,7 +2667,6 @@
       const patch = (list: DubberItem[]) =>
         sortDubbersPinnedFirst(list.map((d) => (d.id === dubber.id ? { ...d, pinned: nextPinned } : d)));
       dubbers = patch(dubbers);
-      dubbersPickerCache = patch(dubbersPickerCache);
       patchCachedDubbers(rId, patch);
     } catch {
       /* ignore */
@@ -4700,8 +4729,6 @@
         if (!isCurrent()) return;
         applyVideoAndUI(resolved.url, uv, ep, watchState.title, watchState.sourceName, watchState.dubberId, initialSeek, initialJoinPaused, resolveError);
         if (initialSeek != null) rememberLobbyJoinSeek(initialSeek);
-        refreshDubberNameFromApi();
-        refreshSourceNameFromApi();
         fetchEpisodesSilently();
 
         if (uv) {
@@ -4883,8 +4910,6 @@
         watchState.dubberId   = p.dubberId   || '';
         watchState.dubberName = p.dubberName != null && p.dubberName !== '' ? String(p.dubberName) : '';
         invalidateDubbersPickerCache();
-        if (!watchState.dubberName && watchState.dubberId) refreshDubberNameFromApi();
-        refreshSourceNameFromApi();
         if (p.local && !p.applyRoomPlayback) sendToLobby('changeEpisode', 0);
         isApplyingSync = true;
         const joinSeek = typeof p.currentTime === 'number' ? p.currentTime : (p.applyRoomPlayback ? 0 : undefined);
@@ -4954,7 +4979,6 @@
           watchState.releaseId = p.releaseId; watchState.sourceId = p.sourceId;
           watchState.dubberName = p.dubberName != null && p.dubberName !== '' ? String(p.dubberName) : '';
           invalidateDubbersPickerCache();
-          if (!watchState.dubberName && (p.dubberId || '')) refreshDubberNameFromApi();
           loadEpisode(parseInt(p.releaseId, 10), parseInt(p.sourceId, 10), parseInt(p.ep, 10), p.title || watchState.title, p.sourceName || watchState.sourceName, p.dubberId || '', typeof p.currentTime === 'number' ? p.currentTime : undefined, !!p.paused)
             .then(() => {
               fetchEpisodesSilently();
@@ -5001,7 +5025,6 @@
             watchState.sourceId = String(pb.sourceId);
             watchState.dubberName = pb.dubberName != null && pb.dubberName !== '' ? String(pb.dubberName) : '';
             invalidateDubbersPickerCache();
-            if (!watchState.dubberName && (pb.dubberId || '')) refreshDubberNameFromApi();
             const seekTo = typeof pb.currentTime === 'number' ? pb.currentTime : 0;
             loadEpisode(parseInt(String(pb.releaseId), 10), parseInt(String(pb.sourceId), 10), parseInt(String(pb.ep), 10), String(pb.title || watchState.title), String(pb.sourceName || watchState.sourceName), String(pb.dubberId || ''), seekTo, true)
               .then(() => {
@@ -5030,7 +5053,6 @@
           watchState.sourceId = String(pb.sourceId);
           watchState.dubberName = pb.dubberName != null && pb.dubberName !== '' ? String(pb.dubberName) : '';
           invalidateDubbersPickerCache();
-          if (!watchState.dubberName && (pb.dubberId || '')) refreshDubberNameFromApi();
           const seekTo = reason === 'episode' ? 0 : (typeof pb.currentTime === 'number' ? pb.currentTime : 0);
           loadEpisode(parseInt(String(pb.releaseId), 10), parseInt(String(pb.sourceId), 10), parseInt(String(pb.ep), 10), String(pb.title || watchState.title), String(pb.sourceName || watchState.sourceName), String(pb.dubberId || ''), seekTo, true)
             .then(() => {
@@ -5273,6 +5295,7 @@
   });
 
   const chromeProps = $derived({
+    releaseId: Number(watchState.releaseId),
     overlayVisible: player.overlayVisible,
     ep: watchState.ep,
     title: watchState.title,
@@ -5293,6 +5316,8 @@
     bufferedRanges: player.bufferedRangePcts,
     duration: player.duration,
     previewUrl: player.useVideo ? player.playUrl : '',
+    previewQualities: player.availableQualities,
+    previewVideoElement: () => videoEl,
     sausages,
     skipPrompt: skipPromptVisible,
     skipNextEp: skipToNextDisplayEp,
@@ -5518,26 +5543,7 @@
               {/if}
             </div>
             {#if isElectronStandalone}
-              <div class="titlebar__controls watch-page__titlebar-controls">
-                <button
-                  type="button"
-                  class="titlebar__btn titlebar__btn--min"
-                  aria-label="Свернуть"
-                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.minimize?.(); }}
-                ></button>
-                <button
-                  type="button"
-                  class="titlebar__btn titlebar__btn--max"
-                  aria-label="Развернуть"
-                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.window?.maximize?.(); }}
-                ></button>
-                <button
-                  type="button"
-                  class="titlebar__btn titlebar__btn--close"
-                  aria-label="Закрыть"
-                  onclick={(e) => { e.stopPropagation(); (window as any).electron?.closePlayerWindow?.(); }}
-                ></button>
-              </div>
+              <WindowControls />
             {/if}
           </div>
         {/if}

@@ -70,7 +70,8 @@
   }
 
   function epWord(n: number): string {
-    return n === 1 ? 'серия' : n < 5 ? 'серии' : 'серий';
+    return n % 100 >= 11 && n % 100 <= 14 ? 'серий'
+      : n % 10 === 1 ? 'серия' : [2, 3, 4].includes(n % 10) ? 'серии' : 'серий';
   }
 
   function dubItem(dub: DubberItem): UiV2PopupMenuItem {
@@ -79,6 +80,7 @@
     return {
       id: `dub:${dub.id}`,
       label: dubLabel(dub),
+      subtitle: dub.episode_count ? `${dub.episode_count} ${epWord(dub.episode_count)}` : undefined,
       badgeText: isDubberNovelty(dub.id, lastEpisodeTypeUpdateId) ? 'Новинка' : undefined,
       badgeTone: 'accent',
       valueText: formatQualityHeight(Math.max(qualityHeight(dub.quality), qualityHeight(dub.max_quality))) ?? undefined,
@@ -153,6 +155,7 @@
 </script>
 
 <UiV2PopupMenu
+  mediaMenu="dubbing"
   {open}
   {x}
   {y}
@@ -160,7 +163,7 @@
   {items}
   {loading}
   loadingRows={8}
-  title="Выбор"
+  title={localOnly ? 'Скачанные серии' : 'Озвучки и субтитры'}
   searchable={!loading && (dubbers.length > 8 || localDubbers.length > 6)}
   searchPlaceholder={localOnly ? 'Поиск по скачанным…' : 'Поиск озвучек и субтитров…'}
   emptyLabel="Нет результатов"

@@ -1,0 +1,394 @@
+// Shared by the browser route, native webviews and the Electron player window.
+.watch-page {
+  --player-accent: var(--uikit-v2-accent, var(--color-accent));
+  --player-shade: color-mix(in srgb, var(--uikit-v2-bg) 28%, rgb(0 0 0 / 80%));
+  --player-gutter: clamp(16px, 2.4vw, 44px);
+  --player-control: 44px;
+  --player-clearance: 116px;
+  --player-surface: color-mix(in srgb, var(--uikit-v2-surface) 66%, rgb(0 0 0 / 82%));
+
+  .watch-page__gui-overlay {
+    --uiv2-chrome-bg: var(--player-surface);
+    --uiv2-chrome-shadow: none;
+
+    &::before { height: min(36%, 210px); background: linear-gradient(var(--player-shade), transparent); }
+    &::after { height: min(42%, 235px); background: linear-gradient(transparent, var(--player-shade)); }
+  }
+
+  .watch-page__top-bar,
+  .watch-page__bottom-controls {
+    padding-inline: max(var(--player-gutter), env(safe-area-inset-left)) max(var(--player-gutter), env(safe-area-inset-right));
+  }
+
+  .watch-page__top-bar { padding-top: calc(clamp(14px, 2.8vh, 30px) + env(safe-area-inset-top)); }
+  .watch-page__title { font-size: clamp(17px, 1.55vw, 26px); font-weight: 800; letter-spacing: -0.025em; }
+  .watch-page__title-row { max-width: 100%; }
+  .watch-page__top-main { gap: 12px; }
+  .watch-page__selects {
+    gap: 8px;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    .watch-page__popover-anchor { min-width: 0; }
+    .uiv2-btn--chrome {
+      height: 34px;
+      padding-inline: 11px;
+      font-size: 13px;
+      max-width: 100%;
+      min-width: 0;
+      border-radius: 11px !important;
+      box-shadow: none;
+      &[aria-expanded='true'] {
+        background: color-mix(in srgb, var(--player-accent) 32%, var(--player-surface)) !important;
+      }
+    }
+    .uiv2-btn__label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uiv2-btn__icon { color: inherit; opacity: 0.9; }
+    .uiv2-btn__trailing { opacity: 0.65; }
+  }
+
+  // Keep the play action centered even at either end of a season.
+  .watch-page__center-play {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: clamp(12px, 1.8vw, 32px);
+    z-index: 1;
+    pointer-events: none;
+    button { pointer-events: auto; }
+    &--hidden button { pointer-events: none; }
+  }
+  .watch-page__adjacent {
+    display: grid;
+    place-items: center;
+    .uiv2-round-btn {
+      height: calc(var(--player-control) + 6px);
+      width: calc(var(--player-control) + 6px);
+      border-radius: 16px !important;
+      color: white;
+      background: var(--player-surface);
+      &:hover { background: var(--uiv2-chrome-bg-hover); }
+    }
+  }
+  .watch-page__center-play-btn {
+    width: clamp(60px, 6vw, 88px) !important;
+    height: clamp(60px, 6vw, 88px) !important;
+    border-radius: clamp(19px, 2vw, 28px) !important;
+    background: var(--player-accent) !important;
+    box-shadow: 0 10px 32px #0004 !important;
+    &:hover { background: color-mix(in srgb, var(--player-accent) 86%, white) !important; }
+  }
+
+  .watch-page__bottom-controls {
+    flex-direction: column-reverse;
+    padding-bottom: calc(clamp(14px, 2.6vh, 30px) + env(safe-area-inset-bottom));
+  }
+  .watch-page__progress-wrap {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    padding: 0;
+    &:hover .watch-page__sausages, &:focus-visible .watch-page__sausages { height: 9px; }
+  }
+  .watch-page__sausages { height: 6px; gap: 4px; }
+  .watch-page__sausage { border-radius: 6px; background: #ffffff3d; }
+  .watch-page__sausage--opening, .watch-page__sausage--ending {
+    background: color-mix(in srgb, var(--player-accent) 42%, #ffffff30);
+  }
+  .watch-page__playhead {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 6px #0006;
+    pointer-events: none;
+  }
+  .watch-page__seek-line { top: 9px; bottom: 9px; border-radius: 4px; }
+  .watch-page__seek-preview { bottom: 100%; }
+  .watch-page__skip-row { bottom: calc(100% + 6px); right: 0; }
+  .watch-page__skip-go, .watch-page__skip-watch { border: none; box-shadow: none; border-radius: 13px; }
+  .watch-page__btn-row { padding: 0; gap: 14px; }
+  .watch-page__btns-left, .watch-page__btns-right {
+    gap: 2px;
+    padding: 4px;
+    background: var(--player-surface);
+    border-radius: 17px;
+    backdrop-filter: blur(18px);
+  }
+  .watch-page__btns-right { margin-left: auto; }
+  .watch-page__btn-row {
+    .uiv2-round-btn, .watch-page__vol-btn {
+      height: var(--player-control);
+      width: var(--player-control);
+      flex-shrink: 0;
+      color: white;
+      svg { width: 20px; height: 20px; }
+    }
+    .uiv2-round-btn, .watch-page__vol-wrap {
+      height: var(--player-control);
+      background: transparent !important;
+      backdrop-filter: none !important;
+      box-shadow: none !important;
+      &:hover, &[aria-expanded='true'], &:focus-within { background: #ffffff1c !important; }
+    }
+    .watch-page__play-btn { background: var(--player-accent) !important; }
+    .watch-page__settings-btn:has(.watch-page__quality) { width: auto; padding: 0 12px; gap: 9px; }
+  }
+  .watch-page__quality { font-size: 13px; font-weight: 700; }
+  .watch-page__time-pill {
+    display: flex;
+    gap: 6px;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    padding: 0;
+    font-size: 14px;
+    text-shadow: 0 1px 5px #000a;
+  }
+  .watch-page__time-tot { color: #ffffffb8; }
+  .watch-page__gui-overlay button:focus-visible,
+  .watch-page__progress-wrap:focus-visible .watch-page__playhead {
+    background: #fff !important;
+    color: black !important;
+    box-shadow: 0 0 18px #0007 !important;
+  }
+}
+
+@media (max-width: 740px), (max-height: 480px) {
+  .watch-page {
+    --player-control: 40px;
+    --player-gutter: 14px;
+    --player-clearance: 100px;
+    .watch-page__top-bar { padding-top: max(10px, env(safe-area-inset-top)); }
+    .watch-page__bottom-controls { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .watch-page__title { font-size: 16px; -webkit-line-clamp: 1; }
+    .watch-page__top-main { gap: 6px; }
+    .watch-page__selects .uiv2-btn--chrome { padding-inline: 9px; font-size: 12px; }
+    .watch-page__progress-wrap { height: 32px; }
+    .watch-page__quality { display: none; }
+    .watch-page__btn-row .watch-page__settings-btn:has(.watch-page__quality) { width: var(--player-control); padding: 0; }
+    .watch-page__btn-row { gap: 8px; }
+    .watch-page__vol-wrap:hover .watch-page__vol-slider-wrap { max-width: 62px; }
+  }
+}
+@media (max-width: 620px) {
+  .watch-page {
+    --player-clearance: 124px;
+    .watch-page__top-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .watch-page__top-main { display: contents; }
+    .watch-page__title-row { grid-column: 1; position: relative; z-index: 1; }
+    .watch-page__top-actions { grid-area: 1 / 2; }
+    .watch-page__selects { gap: 5px; grid-column: 1 / -1; width: fit-content; position: relative; z-index: 1; }
+    .watch-page__selects .uiv2-btn__trailing { display: none; }
+    .watch-page__time-pill { position: absolute; bottom: calc(100% + 30px); height: 20px; font-size: 12px; }
+    .watch-page__skip-row { bottom: calc(100% + 56px); }
+    .watch-page__seek-preview { bottom: calc(100% + 23px); }
+    .watch-page__btn-row { gap: 8px; }
+    .watch-page__vol-wrap { overflow: visible; }
+    .watch-page__vol-slider-wrap { position: absolute; left: 0; bottom: calc(100% + 58px); background: var(--player-surface); border-radius: 12px; }
+    .watch-page__vol-wrap:hover .watch-page__vol-slider-wrap { max-width: 120px; padding: 10px; }
+  }
+}
+@media (max-width: 390px) {
+  .watch-page {
+    --player-gutter: 8px;
+    --player-control: min(40px, calc((100vw - 36px) / 8));
+    .watch-page__btns-left, .watch-page__btns-right { gap: 0; padding: 3px; }
+  }
+}
+@media (max-height: 390px) {
+  .watch-page .watch-page__center-play-btn { height: 52px !important; width: 52px !important; }
+  .watch-page .watch-page__top-bar { padding-bottom: 0; }
+}
+.tv-app .watch-page {
+  --player-gutter: 3.5vw;
+  --player-control: 54px;
+  --player-clearance: 148px;
+  .watch-page__title { font-size: 1.6rem; }
+  .watch-page__selects .uiv2-btn--chrome { height: 50px; font-size: 1.05rem; padding-inline: 18px; }
+  .watch-page__time-pill, .watch-page__quality { font-size: 1.1rem; }
+  .watch-page__btn-row .uiv2-round-btn svg { width: 25px; height: 25px; }
+}
+
+// The same menu is portalled on desktop and rendered as a sheet on touch screens.
+[data-media-menu] {
+  --media-accent: var(--uikit-v2-accent, var(--color-accent));
+  .uiv2-popup-menu__panel, .uiv2-menu-sheet__panel {
+    border: 0;
+    border-radius: 20px;
+    background: var(--uikit-v2-surface);
+    box-shadow: 0 16px 54px #0005;
+  }
+  .uiv2-popup-menu__header { padding: 14px; border: 0; }
+  .uiv2-popup-menu__header-title { font-size: 1.05rem; font-weight: 800; }
+  .uiv2-popup-menu__row {
+    margin: 3px 4px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border-radius: 12px;
+    &:has(.uiv2-popup-menu__item--checked) { background: color-mix(in srgb, var(--media-accent) 20%, transparent); }
+    &:has(:focus-visible) { background: color-mix(in srgb, var(--media-accent) 40%, transparent); }
+  }
+  .uiv2-popup-menu__item {
+    min-height: 52px;
+    border-radius: inherit;
+    gap: 10px;
+    padding: 8px 10px;
+    &--checked { color: var(--media-accent); background: transparent; }
+  }
+  .uiv2-popup-menu__copy { display: grid; min-width: 0; gap: 3px; flex: 1; text-align: left; }
+  .uiv2-popup-menu__label { font-weight: 700; }
+  .uiv2-popup-menu__subtitle { font-size: 0.75rem; opacity: 0.75; }
+  .uiv2-popup-menu__value { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .uiv2-popup-menu__thumbnail {
+    width: 76px;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--uikit-v2-bg);
+    img { width: 100%; height: 100%; object-fit: cover; }
+    &--blur img { filter: blur(7px); transform: scale(1.3); }
+  }
+  &[data-media-menu='dubbing'] .uiv2-popup-menu__icon {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 10px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    img { border-radius: inherit; width: 100%; height: 100%; object-fit: cover; }
+  }
+}
+.tv-app [data-media-menu] .uiv2-popup-menu__item { min-height: 64px; font-size: 1.1rem; }
+
+.watch-modal {
+  --wm-accent: var(--uikit-v2-accent, var(--color-accent));
+  .watch-modal__panel { border: 0; background: var(--uikit-v2-surface); }
+  .watch-modal__head { border: none; }
+  .watch-modal__variants .watch-modal__variant-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    align-content: start;
+    gap: 9px;
+  }
+  .watch-modal__variants .watch-modal__variant-row {
+    border: 0;
+    border-radius: 16px;
+    padding: 14px;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    box-shadow: none;
+    &:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+    &--pinned { background: color-mix(in srgb, var(--wm-accent) 15%, transparent); }
+  }
+  .watch-modal__variant-source-counts > .watch-modal__variant-source-count--extra { color: var(--wm-accent); }
+  .watch-modal__variant-row .watch-modal__quality-badge { background: color-mix(in srgb, currentColor 10%, transparent); }
+  .watch-modal__episode-card, .watch-modal__episode-card .watch-modal__episode-watch,
+  .watch-modal__variant-row.watch-modal__source-card, .watch-modal__filter {
+    border: 0;
+    box-shadow: none;
+  }
+  .watch-modal__episode-card--cover .watch-modal__episode-main {
+    background: linear-gradient(transparent 25%, rgb(0 0 0 / 88%));
+  }
+  .watch-modal__episode-card--cover .watch-modal__episode-name { font-size: 0.95rem; font-weight: 750; }
+  .watch-modal__episode-play {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--wm-accent);
+    color: white;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+  .watch-modal__episode-card:is(:hover, :focus-within, .watch-modal__episode-card--next) .watch-modal__episode-play {
+    opacity: 1;
+    transform: none;
+  }
+  .watch-modal__episode-card:is(.watch-modal__episode-card--next, .watch-modal__episode-card--highlight, .watch-modal__episode-card--active) {
+    background: color-mix(in srgb, var(--wm-accent) 22%, transparent);
+    box-shadow: none;
+  }
+  .watch-modal__episode-card--next .watch-modal__episode-main {
+    background: linear-gradient(transparent 25%, color-mix(in srgb, var(--wm-accent) 36%, var(--player-shade, black)));
+  }
+  .watch-modal__episode-card:has(:focus-visible), .watch-modal__variant-row:focus-visible {
+    background: var(--wm-accent);
+    color: #fff;
+    box-shadow: 0 5px 24px color-mix(in srgb, var(--wm-accent) 40%, transparent);
+    .watch-modal__episode-main { background: color-mix(in srgb, var(--wm-accent) 65%, transparent); }
+  }
+}
+@media (max-width: 670px) {
+  .watch-modal.watch-modal--desktop {
+    padding: 0;
+    .watch-modal__panel { width: 100%; height: 100%; max-height: 100%; border-radius: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
+    .watch-modal__head, .watch-modal__variant-list, .watch-modal__filters, .watch-modal__episodes-view { padding-inline: 12px; }
+    .watch-modal__variants .watch-modal__variant-row { padding: 12px; gap: 10px; }
+    .watch-modal__variants .watch-modal__variant-row:has(.watch-modal__variant-pin) { padding-right: 40px; }
+    .watch-modal__variant-avatar { flex-basis: 42px; width: 42px; height: 42px; }
+    .watch-modal__variant-name { font-size: 1rem; }
+    .watch-modal__episodes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .watch-modal__episode-main { padding: 9px; }
+    .watch-modal__episode-card { border-radius: 13px; }
+    .watch-modal__episode-play { width: 26px; height: 26px; top: 7px; left: 7px; }
+    .watch-modal__desk-hint { display: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .watch-modal .watch-modal__episode-play { transition: none; }
+}
+
+
+.watch-modal {
+  .watch-modal__m-actions, .watch-modal__tv-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .watch-modal__m-actions .watch-modal__desk-search {
+    min-width: 0;
+    flex: 1 1 120px;
+    input { min-width: 0; width: 100%; }
+  }
+  .watch-modal__m-more, .watch-modal__tv-action {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    background: var(--wm-card);
+    border: 0;
+    border-radius: 13px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    &:focus-visible, &:hover { background: var(--wm-accent); color: white; }
+  }
+  .watch-modal__tv-action {
+    padding: 12px 18px;
+    font-weight: 650;
+    &--primary { background: var(--wm-accent); color: white; }
+    &:disabled { opacity: 0.4; }
+  }
+  .watch-modal__tv-progress { margin-left: auto; display: grid; gap: 4px; }
+  .watch-modal__tv-hint { opacity: 0.75; font-size: 0.95rem; }
+  .watch-modal__tv-hint--end { margin-left: auto; }
+}
+.watch-modal.watch-modal--tv {
+  .watch-modal__episodes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .watch-modal__episode-name, .watch-modal__variant-name { font-size: 1.2rem; }
+  button:focus-visible { background: #fff; color: black; }
+}
+@media (max-width: 670px) {
+  .watch-modal.watch-modal--desktop .watch-modal__episodes-bar { margin-inline: -12px; padding-inline: 12px; gap: 8px; }
+}
+@media (max-width: 440px) {
+  .watch-modal .watch-modal__m-primary { width: 100%; button { width: 100%; } }
+}

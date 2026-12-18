@@ -734,9 +734,18 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
 }
 
 .watch-page__titlebar-controls {
-  backdrop-filter: blur(16px) saturate(1.25);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  --uiv2-chrome-bg: var(--player-surface);
+  --uiv2-chrome-fg: white;
+  --uiv2-chrome-shadow: none;
+
+  .watch-page__window-close:hover {
+    background: var(--uikit-v2-danger);
+    color: white;
+  }
 }
 
 .watch-page__top-main {

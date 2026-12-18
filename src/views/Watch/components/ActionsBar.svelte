@@ -219,14 +219,14 @@
     {/if}
   </div>
 
-  <div class="watch-page__btns-right">
-    <!-- Пока длительность неизвестна (манифест ещё грузится) таймкод не показываем, чтобы не мигало 0:00 / 0:00 -->
-    <span class="watch-page__time-pill" aria-hidden="false" style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : 'visible'}>
-      <span class="watch-page__time-cur">{currentTime}</span>
-      <span class="watch-page__time-sep">/</span>
-      <span class="watch-page__time-tot">{totalTime}</span>
-    </span>
+  <!-- Пока длительность неизвестна (манифест ещё грузится) таймкод не показываем, чтобы не мигало 0:00 / 0:00 -->
+  <span class="watch-page__time-pill" aria-hidden="false" style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : 'visible'}>
+    <span class="watch-page__time-cur">{currentTime}</span>
+    <span class="watch-page__time-sep">/</span>
+    <span class="watch-page__time-tot">{totalTime}</span>
+  </span>
 
+  <div class="watch-page__btns-right">
     {#if onpip}
       <UiV2Tooltip
         text={pipActive ? 'Вернуть обычное окно' : 'Картинка в картинке'}
@@ -250,11 +250,15 @@
     >
       <UiV2RoundButton
         size="md"
+        class="watch-page__settings-btn"
         label="Настройки"
         ariaHaspopup="menu"
         ariaExpanded={popoverType === 'settings'}
         onclick={toggleSettings}
       >
+        {#if useVideo && currentQuality && currentQuality !== 'auto'}
+          <span class="watch-page__quality">{(/^\d+$/.test(currentQuality)) ? `${currentQuality}p` : currentQuality}</span>
+        {/if}
         {@html iconSettings(18)}
       </UiV2RoundButton>
     </div>

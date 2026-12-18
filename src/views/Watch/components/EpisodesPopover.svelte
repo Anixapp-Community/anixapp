@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { releaseMedia } from '../../../services/release-media';
   import type { EpisodeItem } from '../_types';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import { iconCircleCheck, iconDownload } from '../../../components/icons';
@@ -6,6 +7,7 @@
   import { isFillerEpisode } from '../../../utils/episode-filler';
 
   interface Props {
+    releaseId: number;
     open: boolean;
     x: number;
     y: number;
@@ -21,13 +23,18 @@
   }
 
   let {
-    open, x, y, anchor = null,
+    releaseId, open, x, y, anchor = null,
     episodes, title, currentEp, loading,
     downloadedPositions = [],
     localMode = false,
     onselect, onclose,
   }: Props = $props();
 
+  const frames = $derived(open && !localMode ? $releaseMedia[releaseId]?.episodes : undefined);
+  const blur = $derived.by(() => {
+    if (!open) return true;
+    try { return localStorage.getItem('anix:episodeCoverBlur') !== '0'; } catch { return true; }
+  });
   const downloadedSet = $derived(new Set(downloadedPositions));
 
   const baseEpisodes = $derived.by((): EpisodeItem[] => {
@@ -51,7 +58,7 @@
           return `${n} ${n === 1 ? 'скачана' : n < 5 ? 'скачаны' : 'скачано'}`;
         })()
       : episodes.length > 0
-        ? `${episodes.length} серий`
+        ? `Серии · ${episodes.length}`
         : 'Серии',
   );
 
@@ -75,12 +82,16 @@
       type: 'radio' as const,
       checked: ep.position === currentEp,
       icon: episodeIcon(ep),
+      thumbnail: frames?.[String(ep.position)]?.url,
+      blurThumbnail: blur && !ep.is_watched,
+      subtitle: ep.position === currentEp ? 'Сейчас смотрите' : ep.is_watched ? 'Просмотрено' : undefined,
       keepOpen: false,
     }));
   });
 </script>
 
 <UiV2PopupMenu
+  mediaMenu="episodes"
   {open}
   {x}
   {y}

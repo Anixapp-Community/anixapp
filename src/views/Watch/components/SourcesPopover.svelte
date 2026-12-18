@@ -43,6 +43,7 @@
 </script>
 
 <UiV2PopupMenu
+  mediaMenu="sources"
   {open}
   {x}
   {y}

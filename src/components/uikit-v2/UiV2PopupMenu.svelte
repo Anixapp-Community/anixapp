@@ -20,6 +20,9 @@
     label: string;
     /** HTML иконки (например из icons.ts) */
     icon?: string;
+    thumbnail?: string;
+    blurThumbnail?: boolean;
+    subtitle?: string;
     danger?: boolean;
     disabled?: boolean;
     /** Разделитель перед пунктом */
@@ -90,6 +93,7 @@
     emptyLabel?: string;
     /** Шире обычного меню (длинные названия, слайдер на корне) */
     wide?: boolean;
+    mediaMenu?: 'episodes' | 'dubbing' | 'sources';
     /** Триггер: клик по нему не считается click-outside */
     anchor?: HTMLElement | null;
     /** Клик по trailingIcon */
@@ -129,6 +133,7 @@
     searchInputMode = 'text',
     emptyLabel = 'Нет результатов',
     wide = false,
+    mediaMenu,
     anchor = null,
     onTrailingClick,
     sheet = false,
@@ -1255,7 +1260,11 @@
             </svg>
           </span>
         {/if}
-        {#if item.icon}
+        {#if item.thumbnail}
+          <span class="uiv2-popup-menu__thumbnail" class:uiv2-popup-menu__thumbnail--blur={item.blurThumbnail}>
+            <img src={item.thumbnail} alt="" loading="lazy" decoding="async" />
+          </span>
+        {:else if item.icon}
           <span class="uiv2-popup-menu__icon" aria-hidden="true">{@html item.icon}</span>
         {:else if item.type === 'radio'}
           <span
@@ -1270,7 +1279,14 @@
         {:else}
           <span class="uiv2-popup-menu__icon uiv2-popup-menu__icon--empty" aria-hidden="true"></span>
         {/if}
-        <span class="uiv2-popup-menu__label">{item.label}</span>
+        {#if item.subtitle}
+          <span class="uiv2-popup-menu__copy">
+            <span class="uiv2-popup-menu__label">{item.label}</span>
+            <span class="uiv2-popup-menu__subtitle">{item.subtitle}</span>
+          </span>
+        {:else}
+          <span class="uiv2-popup-menu__label">{item.label}</span>
+        {/if}
         {#if item.badgeText}
           <span class="uiv2-popup-menu__badge" class:uiv2-popup-menu__badge--accent={item.badgeTone === 'accent'}>{item.badgeText}</span>
         {/if}
@@ -1388,7 +1404,7 @@
 
 <!-- |global: многие экраны создают меню вместе с открытием, иначе шторка появлялась бы без анимации -->
 {#if open && sheetMode}
-  <div class="uiv2-menu-sheet" class:uiv2-menu-sheet--in-place={sheetStaysInPlace} use:sheetHost>
+  <div class="uiv2-menu-sheet" data-media-menu={mediaMenu} class:uiv2-menu-sheet--in-place={sheetStaysInPlace} use:sheetHost>
     <button
       type="button"
       class="uiv2-menu-sheet__scrim"
@@ -1497,7 +1513,7 @@
     </div>
   </div>
 {:else if open}
-  <div class="uiv2-popup-menu" use:portal aria-hidden="false">
+  <div class="uiv2-popup-menu" data-media-menu={mediaMenu} use:portal aria-hidden="false">
     <div
       bind:this={panelEl}
       class="uiv2-popup-menu__panel"

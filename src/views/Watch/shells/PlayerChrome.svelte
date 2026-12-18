@@ -12,6 +12,7 @@
 
   export interface PlayerChromeProps {
     overlayVisible: boolean;
+    releaseId: number;
     ep: number;
     title: string;
     dubberName: string;
@@ -31,6 +32,8 @@
     bufferedRanges?: { startPct: number; endPct: number }[];
     duration?: number;
     previewUrl?: string;
+    previewQualities?: Record<string, string>;
+    previewVideoElement?: () => HTMLVideoElement | undefined;
     sausages?: TimelineSausage[];
     skipPrompt?: SkipMarkKind | null;
     skipNextEp?: number | null;
@@ -130,6 +133,7 @@
 
 <div class="watch-page__gui-overlay">
   <TopBar
+    releaseId={props.releaseId}
     ep={props.ep}
     title={props.title}
     dubberName={props.dubberName}
@@ -170,7 +174,12 @@
 
   {@render lobby?.()}
 
-  <CenterPlay paused={props.paused} onplay={props.onplay} />
+  <CenterPlay
+    paused={props.paused}
+    onplay={props.onplay}
+    onprev={props.hasPrevEp ? props.onprevEp : undefined}
+    onnext={props.hasNextEp ? props.onnextEp : undefined}
+  />
 
   <div class="watch-page__bottom-controls">
     <ActionsBar
@@ -225,6 +234,8 @@
       bufferedPct={props.bufferedPct}
       bufferedRanges={props.bufferedRanges ?? []}
       duration={props.duration ?? 0}
+      previewQualities={props.previewQualities}
+      previewVideoElement={props.previewVideoElement}
       previewUrl={props.previewUrl ?? ''}
       sausages={props.sausages ?? []}
       skipPrompt={props.skipPrompt ?? null}
