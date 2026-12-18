@@ -1,3 +1,4 @@
+import { isCapacitorNative } from '../native/anix-api-native';
 import { isMobileMode } from '../platform/mobile';
 /**
  * Выбор плеера на телефоне («Выберите плеер»): веб-плеер источника, АниксПлеер (наш AnixApp Player по Intent API),
@@ -35,7 +36,13 @@ export interface ExternalLaunchOpts {
 const PREFS_KEY = 'anix:mobilePlayerPrefs';
 const DEFAULTS: MobilePlayerPrefs = { kind: 'builtin', ask: true };
 
+// A mobile layout in a browser still uses the site's built-in player.
+export function canChoosePlayer(): boolean {
+  return typeof window !== 'undefined' && (!!window.electron || isCapacitorNative());
+}
+
 export function getMobilePlayerPrefs(): MobilePlayerPrefs {
+  if (!canChoosePlayer()) return { kind: 'builtin', ask: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULTS };

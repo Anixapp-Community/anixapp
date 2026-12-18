@@ -11,6 +11,7 @@
   import ExternalPlaylistRangeSheet from './ExternalPlaylistRangeSheet.svelte';
   import ExternalPlaylistProgressOverlay from './ExternalPlaylistProgressOverlay.svelte';
   import {
+    canChoosePlayer,
     getMobilePlayerPrefs,
     setMobilePlayerPrefs,
     launchWithKind,
@@ -521,6 +522,7 @@
 
   // ── Телефон: «Выберите вариант» → «Выберите серию» → «Выберите плеер» ──────────────────────────
   const isMobile = isMobileMode();
+  const showPlayerChoice = canChoosePlayer();
   function playerKindLabel(k: MobilePlayerKind): string {
     return k === 'web' ? 'Веб-плеер' : k === 'external' ? 'Сторонний' : 'Встроенный';
   }
@@ -680,14 +682,15 @@
   /** Редкие действия с сериями в меню. */
   let episodesMenuOpen = $state(false);
   const episodesMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const items: UiV2PopupMenuItem[] = [
-      { id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel },
-    ];
+    const items: UiV2PopupMenuItem[] = [];
+    if (showPlayerChoice) {
+      items.push({ id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel });
+    }
     if (hasCovers || coversWaiting) {
       items.push({ id: 'blur', label: 'Скрывать кадры серий', icon: iconEyeOff(20), type: 'toggle', checked: coverBlur });
     }
     items.push(
-      { id: 'mark', label: 'Отметить все', icon: checkIconSvg, dividerBefore: true, disabled: actionBusy !== '' || remainingCount === 0 },
+      { id: 'mark', label: 'Отметить все', icon: checkIconSvg, dividerBefore: items.length > 0, disabled: actionBusy !== '' || remainingCount === 0 },
       { id: 'unmark', label: 'Снять отметки', icon: closeIconSvg, disabled: actionBusy !== '' || watchedCount === 0 },
     );
     return items;
@@ -1497,7 +1500,9 @@
                 />
               {:else}
                 <div class="watch-modal__desk-actions">
-                  <UiV2Button label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
+                  {#if showPlayerChoice}
+                    <UiV2Button label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
+                  {/if}
                   {#if nextEpisode}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
                     <UiV2Button
@@ -1810,7 +1815,7 @@
       />
     {/if}
 
-    {#if desktopChooserEp !== null || desktopChooserSettings}
+    {#if showPlayerChoice && (desktopChooserEp !== null || desktopChooserSettings)}
       <DesktopPlayerChooser
         allowWeb={desktopChooserEp === null || supportsSourceWebPlayer(selectedSource?.id)}
         onChoose={onDesktopChooserDone}

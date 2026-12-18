@@ -8,6 +8,7 @@
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import { showToast } from '../../../stores/toast';
   import {
+    canChoosePlayer,
     getMobilePlayerPrefs,
     resetMobilePlayerPrefs,
     setMobilePlayerPrefs,
@@ -64,6 +65,7 @@
   const modKey = isMac ? '⌘' : 'Ctrl';
   /** Телефон: клавиатурных биндов и окон-инструментов нет — остаются только интервалы перемотки. */
   const touchOnly = isMobileMode();
+  const showPlayerChoice = canChoosePlayer();
 
   type BindField = PlayerHotkeyBindField;
 
@@ -259,7 +261,7 @@
 
   onMount(() => {
     void loadPlayback();
-    void loadExternal(false);
+    if (showPlayerChoice) void loadExternal(false);
     window.addEventListener('keydown', onCaptureKey, true);
     return () => window.removeEventListener('keydown', onCaptureKey, true);
   });
@@ -271,64 +273,66 @@
   {:else if !playbackLoaded}
     <p class="uiv2-settings__status">Загрузка…</p>
   {:else}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Способ воспроизведения</h3>
-      <p class="uiv2-settings__desc">
-        Чем открывать серии. Выбор запоминается; окно выбора можно вернуть кнопкой ниже.
-      </p>
-      <div class="uiv2-settings__group">
-        <UiV2Select
-          appearance="row"
-          label="Плеер"
-          description={PLAYER_KIND_OPTIONS.find((opt) => opt.id === playerPrefs.kind)?.desc}
-          options={PLAYER_KIND_OPTIONS.map(({ id, label }) => ({ value: id, label }))}
-          value={playerPrefs.kind}
-          onChange={(value) => selectPlayerKind(value as MobilePlayerKind)}
-        />
+    {#if showPlayerChoice}
+      <section class="uiv2-settings__block">
+        <h3 class="uiv2-settings__title">Способ воспроизведения</h3>
+        <p class="uiv2-settings__desc">
+          Чем открывать серии. Выбор запоминается; окно выбора можно вернуть кнопкой ниже.
+        </p>
+        <div class="uiv2-settings__group">
+          <UiV2Select
+            appearance="row"
+            label="Плеер"
+            description={PLAYER_KIND_OPTIONS.find((opt) => opt.id === playerPrefs.kind)?.desc}
+            options={PLAYER_KIND_OPTIONS.map(({ id, label }) => ({ value: id, label }))}
+            value={playerPrefs.kind}
+            onChange={(value) => selectPlayerKind(value as MobilePlayerKind)}
+          />
 
-        {#if playerPrefs.kind === 'external'}
-          {#if touchOnly}
-            <p class="uiv2-settings__hint">Откроется системное окно выбора приложения — VLC, MX Player и другие установленные плееры.</p>
-          {:else}
-            {#if externalLoading}
-              <p class="uiv2-settings__hint">Проверяем установленные плееры…</p>
-            {:else if externalPlayers.length}
-              <UiV2Select
-                appearance="row"
-                label="Сторонний плеер"
-                options={externalPlayers.map(({ id, label }) => ({ value: id, label }))}
-                value={preferredExternal}
-                onChange={(value) => selectExternalPlayer(value as ExternalPlayerId)}
-              />
+          {#if playerPrefs.kind === 'external'}
+            {#if touchOnly}
+              <p class="uiv2-settings__hint">Откроется системное окно выбора приложения — VLC, MX Player и другие установленные плееры.</p>
             {:else}
-              <p class="uiv2-settings__hint">
-                Установленные плееры не найдены — поставьте VLC, mpv или PotPlayer и обновите список.
-              </p>
+              {#if externalLoading}
+                <p class="uiv2-settings__hint">Проверяем установленные плееры…</p>
+              {:else if externalPlayers.length}
+                <UiV2Select
+                  appearance="row"
+                  label="Сторонний плеер"
+                  options={externalPlayers.map(({ id, label }) => ({ value: id, label }))}
+                  value={preferredExternal}
+                  onChange={(value) => selectExternalPlayer(value as ExternalPlayerId)}
+                />
+              {:else}
+                <p class="uiv2-settings__hint">
+                  Установленные плееры не найдены — поставьте VLC, mpv или PotPlayer и обновите список.
+                </p>
+              {/if}
+              <UiV2Button
+                label="Обновить список"
+                variant="chrome"
+                size="sm"
+                onclick={() => void loadExternal(true)}
+              />
             {/if}
-            <UiV2Button
-              label="Обновить список"
-              variant="chrome"
-              size="sm"
-              onclick={() => void loadExternal(true)}
-            />
           {/if}
-        {/if}
 
-        <UiV2SettingsToggle
-          label="Спрашивать перед запуском"
-          description="Показывать окно «Выберите плеер» перед каждой серией."
-          checked={playerPrefs.ask}
-          onChange={(checked) => savePlayerPrefs(playerPrefs.kind, checked)}
-        />
+          <UiV2SettingsToggle
+            label="Спрашивать перед запуском"
+            description="Показывать окно «Выберите плеер» перед каждой серией."
+            checked={playerPrefs.ask}
+            onChange={(checked) => savePlayerPrefs(playerPrefs.kind, checked)}
+          />
 
-        <UiV2SettingsRow
-          title="Сбросить запомненный выбор"
-          desc="Удалить сохранённый способ и сторонний плеер — окно выбора появится снова."
-        >
-          <UiV2Button label="Сбросить" variant="chrome" size="sm" onclick={resetPlayerChoice} />
-        </UiV2SettingsRow>
-      </div>
-    </section>
+          <UiV2SettingsRow
+            title="Сбросить запомненный выбор"
+            desc="Удалить сохранённый способ и сторонний плеер — окно выбора появится снова."
+          >
+            <UiV2Button label="Сбросить" variant="chrome" size="sm" onclick={resetPlayerChoice} />
+          </UiV2SettingsRow>
+        </div>
+      </section>
+    {/if}
 
     <!-- Anime4K — главное отличие плеера, поэтому первым -->
     <section class="uiv2-settings__block">
