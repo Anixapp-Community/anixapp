@@ -215,6 +215,9 @@ ipcRenderer.on('anix:deepLink', (_, payload) => {
 
 contextBridge.exposeInMainWorld('electron', {
   platform: process.platform,
+  devWindow: process.env.ANIXAPP_DEV_WINDOW || null,
+  isTv: process.env.ANIXAPP_TV === '1' || process.env.ANIXAPP_DEV_WINDOW === 'tv',
+  getZoomFactor: () => webFrame.getZoomFactor(),
   consumePendingDeepLink: () => {
     const payload = pendingDeepLinkPayload;
     pendingDeepLinkPayload = null;

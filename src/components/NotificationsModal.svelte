@@ -134,7 +134,7 @@
     })),
   );
 
-  const useIslandTabs = $derived(!page && !isMobileMode() && !isTvMode());
+  const useIslandTabs = $derived(!page && !isMobileMode());
 
   const hasUnread = $derived(
     notifications.some((raw) => !!(raw as { is_new?: boolean })?.is_new),
@@ -186,7 +186,7 @@
 
   function handleItemClick(n: ParsedNotification, event: MouseEvent) {
     // На TV нет ленты: записи и каналы открыть негде, остаётся релиз или профиль, если они есть
-    const hasFeed = !isTvMode();
+    const hasFeed = true;
     if (n.articleId && hasFeed) {
       close();
       openFeedArticle(n.articleId);

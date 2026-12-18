@@ -9,7 +9,6 @@
 import { BUILT_IN_THEMES, getActiveThemeId, getThemeById, type ThemeVars } from '../services/themes';
 import { getThemePaletteColor, setThemePaletteColor } from '../prefs';
 import { isMobileMode } from '../platform/mobile';
-import { isTvMode } from '../platform/tv';
 import {
   labToRgb,
   parseCssColorToRgb,
@@ -248,7 +247,7 @@ function animateToColorMap(target: AnimatedColorMap, durationMs: number, onDone?
  * Плавно перекрашивает весь дизайн в оттенки одного основного цвета открытого релиза.
  */
 export function applyReleaseDynamicTheme(colors: PosterThemeColors): void {
-  if (typeof window === 'undefined' || isMobileMode() || isTvMode()) return;
+  if (typeof window === 'undefined' || isMobileMode()) return;
   const baseline = varsToColorMap(getRawBaseThemeVars());
   const target = buildAdaptiveColorMapFromRgb(colors.rawPrimary, baseline);
   mode = 'dynamic';
@@ -260,7 +259,7 @@ export function applyReleaseDynamicTheme(colors: PosterThemeColors): void {
  */
 export function applyUserPaletteColor(hexColor: string, immediate = false): string {
   const saved = setThemePaletteColor(hexColor);
-  if (typeof window === 'undefined' || isMobileMode() || isTvMode()) return saved;
+  if (typeof window === 'undefined' || isMobileMode()) return saved;
   const raw = getRawBaseThemeVars();
   const targetVars = saved ? buildMonochromaticThemeVars(saved, raw) : raw;
   const targetMap = varsToColorMap(targetVars);
@@ -287,7 +286,7 @@ export function applyUserPaletteColor(hexColor: string, immediate = false): stri
  * Плавно возвращает цвета всего дизайна обратно к выбранной теме пользователя.
  */
 export function clearReleaseDynamicTheme(immediate = false): void {
-  if (typeof window === 'undefined' || isMobileMode() || isTvMode()) return;
+  if (typeof window === 'undefined' || isMobileMode()) return;
   if (mode === 'idle') return;
   if (!immediate && mode === 'restoring') return;
 

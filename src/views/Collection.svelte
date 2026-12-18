@@ -28,6 +28,7 @@
   import { handleUserProfileClick } from '../stores/user-profile';
   import { openCommentsPanel } from '../stores/comments-panel';
   import { isMobileMode } from '../platform/mobile';
+  import { titlebarCollectionActions } from '../stores/titlebar-collection-actions';
   import { showToast } from '../stores/toast';
   import { COLLECTION_DELETE_ERROR_MESSAGES, resolveCollectionImage } from '../utils/collection';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
@@ -382,7 +383,34 @@
     window.addEventListener('anix:cardLayoutChanged', onLayoutChanged);
   });
 
+  $effect(() => {
+    if (loadState !== 'ready' || isMobileMode()) {
+      titlebarCollectionActions.set(null);
+      return;
+    }
+    titlebarCollectionActions.set({
+      collectionId: id,
+      title: collectionTitle,
+      authorId: authorId ?? 0,
+      authorName,
+      authorAvatar,
+      isFavorite,
+      favLabel: favoritesCount > 0 ? String(favoritesCount) : '',
+      commentsLabel: commentCount > 0 ? String(commentCount) : '',
+      canRandom: totalReleases > 0,
+      moreOpen,
+      onAuthorClick: (event: MouseEvent) => {
+        if (authorId) handleUserProfileClick(authorId, event);
+      },
+      onToggleFavorite: () => void toggleBookmark(),
+      onScrollToComments: scrollToComments,
+      onRandomRelease: () => void openRandom(),
+      onOpenMore: openMore,
+    });
+  });
+
   onDestroy(() => {
+    titlebarCollectionActions.set(null);
     window.removeEventListener('anix:cardLayoutChanged', onLayoutChanged);
   });
 </script>
@@ -428,103 +456,123 @@
         {/if}
       </div>
 
-      <header class="collection-head">
-        <div class="collection-head__row">
-          <h1 class="collection-head__title">
-            {#if isPrivate}
-              <span class="collection-head__lock" aria-label="Закрытая коллекция">{@html iconLock(18)}</span>
+      <div class="collection-info-stack">
+        <header class="collection-head" class:collection-head--solo={totalReleases <= 0}>
+          <div class="collection-head__row">
+            <h1 class="collection-head__title">
+              {#if isPrivate}
+                <span class="collection-head__lock" aria-label="Закрытая коллекция">{@html iconLock(18)}</span>
+              {/if}
+              {collectionTitle}
+            </h1>
+            {#if isMobileMode()}
+              <div class="collection-head__tools">
+                <UiV2Button
+                  label={String(favoritesCount)}
+                  variant={isFavorite ? 'light' : 'chrome'}
+                  icon={bookmarkIcon}
+                  onclick={toggleBookmark}
+                />
+                <UiV2Button
+                  label={String(commentCount)}
+                  icon={commentIcon}
+                  onclick={scrollToComments}
+                />
+                <UiV2RoundButton
+                  label="Ещё"
+                  ariaHaspopup="menu"
+                  ariaExpanded={moreOpen}
+                  onclick={openMore}
+                >
+                  {@html iconMoreHorizontal(18)}
+                </UiV2RoundButton>
+              </div>
             {/if}
-            {collectionTitle}
-          </h1>
-          <div class="collection-head__tools">
-            <UiV2Button
-              label={String(favoritesCount)}
-              variant={isFavorite ? 'light' : 'chrome'}
-              icon={bookmarkIcon}
-              onclick={toggleBookmark}
-            />
-            <UiV2Button
-              label={String(commentCount)}
-              icon={commentIcon}
-              onclick={scrollToComments}
-            />
-            <UiV2RoundButton
-              label="Ещё"
-              ariaHaspopup="menu"
-              ariaExpanded={moreOpen}
-              onclick={openMore}
-            >
-              {@html iconMoreHorizontal(18)}
-            </UiV2RoundButton>
           </div>
-        </div>
 
-        <div class="collection-head__meta">
-          <button
-            type="button"
-            class="collection-head__author"
-            onclick={(event) => { if (authorId) handleUserProfileClick(authorId, event); }}
-          >
-            <UserAvatar src={authorAvatar} label={authorName} class="collection-head__avatar" />
-            <span class="collection-head__author-name">{authorName}</span>
-          </button>
-          {#if creationDate}
-            <span class="collection-head__sep" aria-hidden="true">·</span>
-            <span class="collection-head__date">Создана {formatDate(creationDate)}</span>
+          <div class="collection-head__meta">
+            {#if isMobileMode()}
+              <button
+                type="button"
+                class="collection-head__author"
+                onclick={(event) => { if (authorId) handleUserProfileClick(authorId, event); }}
+              >
+                <UserAvatar src={authorAvatar} label={authorName} class="collection-head__avatar" />
+                <span class="collection-head__author-name">{authorName}</span>
+              </button>
+              {#if creationDate || (lastUpdateDate && lastUpdateDate !== creationDate)}
+                <span class="collection-head__sep" aria-hidden="true">·</span>
+              {/if}
+            {/if}
+            {#if creationDate}
+              <span class="collection-head__date">Создана {formatDate(creationDate)}</span>
+            {/if}
+            {#if lastUpdateDate && lastUpdateDate !== creationDate}
+              {#if creationDate}
+                <span class="collection-head__sep" aria-hidden="true">·</span>
+              {/if}
+              <span class="collection-head__date">{creationDate ? 'обновлена' : 'Обновлена'} {formatDate(lastUpdateDate)}</span>
+            {/if}
+          </div>
+
+          {#if collectionDesc}
+            <p class="collection-head__desc">{collectionDesc}</p>
           {/if}
-          {#if lastUpdateDate && lastUpdateDate !== creationDate}
-            <span class="collection-head__sep" aria-hidden="true">·</span>
-            <span class="collection-head__date">{creationDate ? 'обновлена' : 'Обновлена'} {formatDate(lastUpdateDate)}</span>
+
+          {#if isOwner && isPrivate}
+            <p class="collection-head__private" role="status">
+              Закрытая коллекция, её видите только вы
+            </p>
           {/if}
-        </div>
+        </header>
 
-        {#if collectionDesc}
-          <p class="collection-head__desc">{collectionDesc}</p>
-        {/if}
+        {#if totalReleases > 0}
+          <section class="collection-stats" aria-label="Релизы в коллекции">
+            <div class="collection-stats__head">
+              <span class="collection-stats__title">
+                Релизы
+                {#if statsTotal > 0 && statusSum > 0}
+                  <span class="collection-stats__sub">· у вас в списках {statusSum} из {totalReleases}</span>
+                {/if}
+              </span>
+              <span class="collection-stats__total">{totalReleases.toLocaleString('ru-RU')}</span>
+            </div>
 
-        {#if isOwner && isPrivate}
-          <p class="collection-head__private" role="status">
-            Закрытая коллекция, её видите только вы
-          </p>
-        {/if}
+            {#if statsTotal > 0}
+              <div class="collection-stats__bar" role="img" aria-label="Распределение по спискам">
+                {#each statusRows as row (row.key)}
+                  {#if row.count > 0}
+                    <div
+                      class="collection-stats__seg collection-stats__seg--{row.key}"
+                      style="flex-grow:{row.count}"
+                      title="{row.label}: {row.count.toLocaleString('ru-RU')}"
+                    ></div>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
 
-      </header>
-
-      {#if totalReleases > 0}
-        <UiV2Card title="Релизы" pill={String(totalReleases)} class="collection-stats">
-          {#if statsTotal > 0}
-            <div class="collection-stats__bar" role="img" aria-label="Распределение по спискам">
+            <div class="collection-stats__legend">
               {#each statusRows as row (row.key)}
-                {#if row.count > 0}
+                {#if row.key !== 'none' || row.count > 0}
                   <span
-                    class="collection-stats__seg collection-stats__seg--{row.key}"
-                    style="flex-grow:{row.count}"
-                  ></span>
+                    class="collection-stats__legend-item collection-stats__legend-item--{row.key}"
+                    class:collection-stats__legend-item--zero={row.count === 0}
+                  >
+                    <i></i> {row.label} — {row.count.toLocaleString('ru-RU')}
+                  </span>
                 {/if}
               {/each}
             </div>
-          {/if}
-          <ul class="collection-stats__legend">
-            {#each statusRows as row (row.key)}
-              {#if row.key !== 'none' || row.count > 0}
-                <li class="collection-stats__item" class:collection-stats__item--zero={row.count === 0}>
-                  <i class="collection-stats__dot collection-stats__dot--{row.key}"></i>
-                  <span class="collection-stats__label">{row.label}</span>
-                  <span class="collection-stats__count">{row.count}</span>
-                </li>
-              {/if}
-            {/each}
-          </ul>
-          <div class="collection-stats__foot">
-            <span class="collection-stats__share">
-              {#if statsTotal > 0}
-                У вас в списках {statusSum} из {totalReleases}
-              {/if}
-            </span>
-            <UiV2Button label="Случайный релиз" size="sm" icon={shuffleIcon} onclick={openRandom} />
-          </div>
-        </UiV2Card>
-      {/if}
+
+            {#if isMobileMode()}
+              <div class="collection-stats__foot">
+                <UiV2Button label="Случайный релиз" size="sm" icon={shuffleIcon} onclick={openRandom} />
+              </div>
+            {/if}
+          </section>
+        {/if}
+      </div>
 
       <section class="collection-releases">
         {#if releaseItems.length === 0 && !hasMore}

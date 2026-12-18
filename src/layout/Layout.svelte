@@ -38,6 +38,9 @@
   import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
   import MobileAccountDrawer from '../components/MobileAccountDrawer.svelte';
   import MobileArcNav from '../components/MobileArcNav.svelte';
+  import TvSidebar from '../components/TvSidebar.svelte';
+  import ControllerHintsBar from '../components/ControllerHintsBar.svelte';
+  import { isTvMode } from '../platform/tv';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
   import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
@@ -452,7 +455,8 @@
   );
 
   // Пользовательский фон окна и прозрачный сайдбар (настройки «Внешний вид»)
-  let transparentSidebar = $state(getTransparentSidebar());
+  // На ТВ боковая панель всегда прозрачна независимо от сохранённой настройки.
+  let transparentSidebar = $state(isTvMode() || getTransparentSidebar());
   let customBgEnabled = $state(getCustomBgEnabled());
   let customBgOpacity = $state(getCustomBgOpacity());
   let customBgOpacityEnd = $state(getCustomBgOpacityEnd());
@@ -476,7 +480,7 @@
   );
 
   function syncShellAppearancePrefs() {
-    transparentSidebar = getTransparentSidebar();
+    transparentSidebar = isTvMode() || getTransparentSidebar();
     customBgEnabled = getCustomBgEnabled();
     customBgOpacity = getCustomBgOpacity();
     customBgOpacityEnd = getCustomBgOpacityEnd();
@@ -582,6 +586,7 @@
         closeSettings();
       }
       if (e.key === 'Escape' && scheduleVisible && scheduleActive) closeSchedule();
+      if (e.key === 'Escape' && profileVisible && profileActive) closeProfile();
       if (e.key === 'Escape' && notificationsVisible && notificationsActive) closeNotifications();
       if (e.key === 'Escape' && commentsVisible && commentsActive) closeCommentsPanel();
     };
@@ -701,8 +706,9 @@
   let sidebarHeight = $state(0);
   let sidebarPinnedCount = $state(5);
   let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
-  const isMobileViewport = $derived(viewportWidth > 0 && viewportWidth <= 640);
-  const isTabletViewport = $derived(viewportWidth > 640 && viewportWidth <= 900);
+  const tvMode = isTvMode();
+  const isMobileViewport = $derived(!tvMode && viewportWidth > 0 && viewportWidth <= 640);
+  const isTabletViewport = $derived(!tvMode && viewportWidth > 640 && viewportWidth <= 900);
   let mobileMenuOpen = $state(false);
 
   $effect(() => {
@@ -762,6 +768,8 @@
 
 <div
   class="layout"
+  class:layout--tv={tvMode}
+  class:layout--tv-topbar={tvMode && (currentPath.startsWith('/search') || isReleasePage || currentPath.startsWith('/collection/') || mediaPreviewOpen)}
   class:layout--mobile={isMobileViewport}
   class:layout--tablet={isTabletViewport}
   class:layout--release-immersive={isReleasePage}
@@ -803,7 +811,28 @@
 
   <div class="layout__body">
     <div class="sidebar-column">
-      {#if isMobileViewport}
+      {#if tvMode}
+        <TvSidebar
+          {currentPath}
+          {appLogoSrc}
+          {appVersion}
+          scheduleOpen={scheduleActive}
+          notificationsOpen={notificationsActive}
+          settingsOpen={settingsActive}
+          profileOpen={profileActive}
+          onNavigate={closeSchedule}
+          onSchedule={() => {
+            if (notificationsActive) closeNotifications(true);
+            toggleSchedule();
+          }}
+          onNotifications={() => {
+            if (!requireAuth()) return;
+            toggleNotificationsModal();
+          }}
+          onSettings={() => openSettingsModal()}
+          onProfile={onProfileClick}
+        />
+      {:else if isMobileViewport}
         <MobileArcNav {currentPath} onNavigate={closeSchedule} />
       {:else}
         <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
@@ -899,6 +928,8 @@
       </div>
     </main>
   </div>
+
+  <ControllerHintsBar />
 
   {#if scheduleActive || notificationsActive || (profileActive && panelUserId) || settingsActive}
     <button

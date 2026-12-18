@@ -24,10 +24,14 @@
     iconChevronRight,
     iconCopy,
     iconDownload,
+    iconMoreHorizontal,
+    iconShuffle,
     iconSparkles,
     iconX,
   } from './icons';
+  import UserAvatar from './UserAvatar.svelte';
   import { isMac, shortcutLabel } from '../utils/platform';
+  import { isTvMode } from '../platform/tv';
   import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -45,6 +49,7 @@
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
   import TitleInfoTrigger from './TitleInfoTrigger.svelte';
   import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
+  import { titlebarCollectionActions } from '../stores/titlebar-collection-actions';
   import { titlebarPageDock } from '../stores/titlebar-page-dock';
   import { titlebarMediaDock } from '../stores/titlebar-media-dock';
   import AccountBanBadge from './AccountBanBadge.svelte';
@@ -212,10 +217,12 @@
 
   const mediaDock = $derived($titlebarMediaDock);
   const releaseActions = $derived($titlebarReleaseActions);
+  const collectionActions = $derived($titlebarCollectionActions);
   const pageDock = $derived($titlebarPageDock);
   const showMediaDock = $derived(!!mediaDock);
   const showReleaseDock = $derived(!mediaDock && !!releaseActions && !releaseSearchExpanded);
-  const showPageDock = $derived(!mediaDock && !releaseActions && !!pageDock && !pageDockSearchExpanded);
+  const showCollectionDock = $derived(!mediaDock && !releaseActions && !!collectionActions && !releaseSearchExpanded);
+  const showPageDock = $derived(!mediaDock && !releaseActions && !collectionActions && !!pageDock && !pageDockSearchExpanded);
   const mobileSearchExpanded = $derived(
     mobileLayout
     && (
@@ -273,18 +280,21 @@
     && !(showPageDock && pageDock?.hideCompactSearch)
     && (
       showReleaseDock
+      || showCollectionDock
       || showPageDock
-      || (!releaseActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
+      || (!releaseActions && !collectionActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
     )
   );
-  const islandMode = $derived<'media' | 'release' | 'page' | 'search'>(
+  const islandMode = $derived<'media' | 'release' | 'collection' | 'page' | 'search'>(
     showMediaDock && mediaDock
       ? 'media'
       : showReleaseDock && releaseActions
         ? 'release'
-        : showPageDock && pageDock
-          ? 'page'
-          : 'search'
+        : showCollectionDock && collectionActions
+          ? 'collection'
+          : showPageDock && pageDock
+            ? 'page'
+            : 'search'
   );
   const islandHidden = $derived(
     islandMode === 'search'
@@ -300,6 +310,7 @@
   let rightZoneEl = $state<HTMLDivElement | null>(null);
   let mediaPaneEl = $state<HTMLDivElement | null>(null);
   let releasePaneEl = $state<HTMLDivElement | null>(null);
+  let collectionPaneEl = $state<HTMLDivElement | null>(null);
   let pagePaneEl = $state<HTMLDivElement | null>(null);
   let islandWidth = $state<number | null>(null);
   let islandAnimated = $state(false);
@@ -363,6 +374,11 @@
       if (natural > 0) {
         next = Math.min(avail, natural);
       }
+    } else if (islandMode === 'collection' && collectionPaneEl) {
+      const natural = measureChildrenNaturalWidth(collectionPaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, natural);
+      }
     }
     if (next != null) {
       if (next !== islandWidth) islandWidth = next;
@@ -394,6 +410,7 @@
     void islandMode;
     void mediaDock;
     void releaseActions;
+    void collectionActions;
     void pageDock;
     void pageDock?.tabs;
     void pageDock?.actions;
@@ -659,7 +676,7 @@
   }
 
   $effect(() => {
-    if (!releaseActions && releaseSearchExpanded) {
+    if (!releaseActions && !collectionActions && releaseSearchExpanded) {
       releaseSearchExpanded = false;
     }
     if (!pageDock) {
@@ -668,7 +685,7 @@
   });
 
   async function expandReleaseSearch() {
-    if (releaseActions) releaseSearchExpanded = true;
+    if (releaseActions || collectionActions) releaseSearchExpanded = true;
     else if (pageDock) pageDockSearchExpanded = true;
     else scrolledSearchExpanded = true;
     searchFocused = true;
@@ -1036,7 +1053,7 @@
       bind:this={islandEl}
       class="titlebar__dynamic-island"
       class:titlebar__dynamic-island--animated={islandAnimated}
-      class:titlebar__dynamic-island--hidden={islandHidden}
+      class:titlebar__dynamic-island--hidden={islandHidden || (isTvMode() && islandMode !== 'media' && islandMode !== 'release' && islandMode !== 'collection' && !searchActive)}
       class:titlebar__dynamic-island--focused={islandMode === 'search' && searchFocused}
       class:titlebar__dynamic-island--search={islandMode === 'search'}
       style:width={!mobileLayout && islandWidth != null ? `${islandWidth}px` : undefined}
@@ -1299,6 +1316,97 @@
               releaseId={releaseActions.releaseId}
             />
           </div>
+        </div>
+      {:else if islandMode === 'collection' && collectionActions}
+        <div
+          bind:this={collectionPaneEl}
+          class="titlebar__island-pane titlebar__release-dock titlebar__collection-dock"
+          role="group"
+          aria-label="Действия с коллекцией"
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
+        >
+          {#if collectionActions.authorName}
+            <UiV2Tooltip text="Автор коллекции">
+              <button
+                type="button"
+                class="titlebar__release-btn titlebar__collection-author"
+                aria-label="Автор коллекции: {collectionActions.authorName}"
+                onclick={collectionActions.onAuthorClick}
+              >
+                <UserAvatar
+                  src={collectionActions.authorAvatar}
+                  label={collectionActions.authorName}
+                  class="titlebar__collection-author-avatar"
+                />
+                <span class="titlebar__release-btn-label titlebar__collection-author-name">
+                  {collectionActions.authorName}
+                </span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          <UiV2Tooltip text={collectionActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
+            <button
+              type="button"
+              class="titlebar__release-btn titlebar__release-btn--fav"
+              class:titlebar__release-btn--active={collectionActions.isFavorite}
+              aria-label={collectionActions.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+              aria-pressed={collectionActions.isFavorite}
+              onclick={collectionActions.onToggleFavorite}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellNavIcon('bookmarks', collectionActions.isFavorite, 16)}</span>
+              {#if collectionActions.favLabel}
+                <span class="titlebar__release-btn-label">{collectionActions.favLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          <UiV2Tooltip text="Комментарии">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              class:titlebar__release-btn--counted={!!collectionActions.commentsLabel}
+              aria-label="Комментарии"
+              onclick={collectionActions.onScrollToComments}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellIconComments(16)}</span>
+              {#if collectionActions.commentsLabel}
+                <span class="titlebar__release-btn-label">{collectionActions.commentsLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          {#if collectionActions.canRandom}
+            <UiV2Tooltip text="Случайный релиз">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Случайный релиз"
+                onclick={collectionActions.onRandomRelease}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">
+                  {@html iconShuffle(16)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
+          <UiV2Tooltip text="Ещё">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              aria-haspopup="menu"
+              aria-expanded={collectionActions.moreOpen}
+              aria-label="Опции коллекции"
+              onclick={collectionActions.onOpenMore}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">
+                {@html iconMoreHorizontal(16)}
+              </span>
+            </button>
+          </UiV2Tooltip>
         </div>
       {:else if islandMode === 'page' && pageDock}
         <div

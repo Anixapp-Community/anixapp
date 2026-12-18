@@ -1,7 +1,6 @@
 // ── Theme system ──────────────────────────────────────────────────────────────
 
 import { isMobileMode } from '../platform/mobile';
-import { isTvMode } from '../platform/tv';
 import { getThemePaletteColor } from '../prefs';
 import { buildMonochromaticThemeVars } from '../utils/poster-theme-sync';
 
@@ -218,7 +217,7 @@ export function applyTheme(theme: Theme): void {
   }
 
   const root = document.documentElement;
-  const paletteColor = !isTvMode() ? getThemePaletteColor() : '';
+  const paletteColor = getThemePaletteColor();
   const v = paletteColor ? buildMonochromaticThemeVars(paletteColor, effective.vars) : effective.vars;
   root.style.setProperty('--color-bg',            v.colorBg);
   root.style.setProperty('--color-surface',       v.colorSurface);
@@ -228,10 +227,7 @@ export function applyTheme(theme: Theme): void {
   root.style.setProperty('--color-text-muted',    v.colorTextMuted);
   root.style.setProperty('--color-accent',        v.colorAccent);
   root.style.setProperty('--color-accent-hover',  v.colorAccentHover);
-  // TV держит Hirro Sans (applyTvDefaults / html.tv-mode) — не перетираем темой.
-  if (!isTvMode()) {
-    root.style.setProperty('--font-sans', v.fontFamily);
-  }
+  root.style.setProperty('--font-sans', v.fontFamily);
 
   const light = isLightTheme(v);
   root.dataset.themeMode = light ? 'light' : 'dark';

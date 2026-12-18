@@ -48,6 +48,8 @@
     iconTriangleAlert,
     iconVerifiedSeal,
   } from '../icons';
+  import { isTvMode } from '../../platform/tv';
+  import { inputMode } from '../../stores/input-mode';
   import { segmentedGrid } from '../../utils/segmented-grid';
   import UserAvatar from '../UserAvatar.svelte';
   import UserBadge from '../UserBadge.svelte';
@@ -165,8 +167,59 @@
   }
 
   function menuItemsFor(node: UiV2CommentNode): UiV2PopupMenuItem[] {
-    const items: UiV2PopupMenuItem[] = [
-      { id: 'reply', label: 'Ответить', icon: iconReply(16) },
+    const items: UiV2PopupMenuItem[] = [];
+    const controllerNav = isTvMode() || $inputMode !== 'pointer';
+
+    if (controllerNav) {
+      if (!node.isDeleted) {
+        const data = asCommentData(node);
+        const revealed = !!spoilerOpen[keyOf(node.id)];
+        if (isCommentContentHidden(data, revealed)) {
+          items.push({ id: 'reveal-spoiler', label: 'Показать скрытый текст', icon: iconEyeOff(16) });
+        }
+        items.push(
+          {
+            id: 'vote-up',
+            label: node.userVote === 2 ? 'Убрать лайк' : 'Нравится',
+            icon: iconChevronUp(16),
+            valueText: formatVoteCountDisplay(node.voteCount),
+          },
+          {
+            id: 'vote-down',
+            label: node.userVote === 1 ? 'Убрать дизлайк' : 'Не нравится',
+            icon: iconChevronDown(16),
+          },
+        );
+      }
+      const rCount = replyCount(node);
+      if (rCount > 0) {
+        items.push({
+          id: 'toggle-replies',
+          label: isExpanded(node) ? hideRepliesLabel(rCount) : repliesLabel(rCount),
+          icon: iconChevronRight(16),
+        });
+      }
+      if (onAuthorClick) {
+        items.push({
+          id: 'author',
+          label: `Профиль · ${node.profile.login}`,
+          icon: iconVerifiedSeal(16),
+          dividerBefore: items.length > 0,
+        });
+      }
+      if (onReleaseClick && (node.releaseTitle || node.releaseId)) {
+        items.push({
+          id: 'release',
+          label: node.releaseTitle ? `Тайтл · ${node.releaseTitle}` : 'Перейти к релизу',
+          icon: iconChevronRight(16),
+        });
+      }
+    }
+
+    if (showReply && !node.isDeleted) {
+      items.push({ id: 'reply', label: 'Ответить', icon: iconReply(16), dividerBefore: controllerNav && items.length > 0 });
+    }
+    items.push(
       {
         id: 'reactions',
         label: 'Посмотреть реакции',
@@ -175,7 +228,7 @@
         submenuWide: true,
       },
       { id: 'copy', label: 'Копировать текст', icon: iconCopy(16), dividerBefore: true },
-    ];
+    );
     if (isMine(node) && !node.isDeleted && (onEdit || onDelete)) {
       if (onEdit) {
         items.push({ id: 'edit', label: 'Редактировать', icon: iconPencil(16), dividerBefore: true });
@@ -424,6 +477,30 @@
 
   function handleMenuSelect(id: string) {
     if (!menuNode) return;
+    if (id === 'vote-up') {
+      handleVote(menuNode, 'up');
+      return;
+    }
+    if (id === 'vote-down') {
+      handleVote(menuNode, 'down');
+      return;
+    }
+    if (id === 'toggle-replies') {
+      void toggleReplies(menuNode);
+      return;
+    }
+    if (id === 'reveal-spoiler') {
+      revealSpoiler(menuNode);
+      return;
+    }
+    if (id === 'author') {
+      onAuthorClick?.(menuNode);
+      return;
+    }
+    if (id === 'release') {
+      onReleaseClick?.(menuNode);
+      return;
+    }
     if (id === 'reply') startReply(menuNode);
     if (id === 'copy') {
       void navigator.clipboard?.writeText(menuNode.message).catch(() => {});
@@ -506,6 +583,7 @@
         class:uiv2-comment--thread-open={count > 0 && open}
         class:uiv2-comment--menu-open={menuOpen && menuNode?.id === node.id}
         role="listitem"
+        data-nav-comment="true"
         oncontextmenu={(e) => onContextMenu(node, e)}
       >
         <button

@@ -3787,6 +3787,61 @@
     }
   }
 
+  function onControllerAction(e: Event) {
+    const ce = e as CustomEvent<{ action?: string }>;
+    const action = ce.detail?.action;
+    if (!action) return;
+
+    if (action === 'back') {
+      if (popoverType != null) {
+        popoverType = null;
+        ce.preventDefault();
+        return;
+      }
+      if (player.isFullscreen) {
+        toggleFullscreen({ osd: true });
+        ce.preventDefault();
+        return;
+      }
+      onback?.();
+      ce.preventDefault();
+      return;
+    }
+
+    if (!player.useVideo || player.loadState !== 'ready') return;
+
+    if (action === 'playPause') {
+      togglePlay();
+      showAndSchedule();
+      ce.preventDefault();
+    } else if (action === 'seekBack') {
+      seekBySeconds(-hotkeys.seekSeconds);
+      ce.preventDefault();
+    } else if (action === 'seekForward') {
+      seekBySeconds(hotkeys.seekSeconds);
+      ce.preventDefault();
+    } else if (action === 'prevEp') {
+      if (prevEpisodePosition != null) goToEpisode(prevEpisodePosition);
+      ce.preventDefault();
+    } else if (action === 'nextEp') {
+      if (nextEpisodePosition != null) goToEpisode(nextEpisodePosition);
+      ce.preventDefault();
+    } else if (action === 'volumeUp') {
+      adjustVolume(1);
+      ce.preventDefault();
+    } else if (action === 'volumeDown') {
+      adjustVolume(-1);
+      ce.preventDefault();
+    } else if (action === 'fullscreen') {
+      toggleFullscreen({ osd: true });
+      ce.preventDefault();
+    } else if (action === 'episodes') {
+      popoverType = popoverType === 'episodes' ? null : 'episodes';
+      showAndSchedule();
+      ce.preventDefault();
+    }
+  }
+
   function onWheel(e: WheelEvent) {
     if (!hotkeys.ctrlWheelSpeed) return;
     if (!e.ctrlKey && !e.metaKey) return;
@@ -5171,6 +5226,7 @@
     handlers.forEach(([evt, fn]) => window.addEventListener(evt, fn));
     window.electron?.lobbyRequestSession?.();
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('anix:controllerAction', onControllerAction);
     const onBrowserFullscreenChange = () => {
       if (typeof (window as any).electron?.togglePlayerFullScreen === 'function') return;
       const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -5198,6 +5254,7 @@
       handlers.forEach(([evt, fn]) => window.removeEventListener(evt, fn));
       stopLobbyPreviewLoop();
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('anix:controllerAction', onControllerAction);
       window.removeEventListener('wheel', onWheel, wheelOpts);
       window.removeEventListener('pointermove', onPointerActivity, true);
       window.removeEventListener('pointerdown', onPointerActivity, true);

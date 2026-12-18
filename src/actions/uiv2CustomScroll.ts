@@ -6,6 +6,8 @@
  *   - v-track / v-thumb, h-track / h-thumb (опционально по axis)
  */
 
+import { isTvMode } from '../platform/tv';
+
 export type Uiv2ScrollAxis = 'y' | 'x' | 'both';
 
 export type Uiv2CustomScrollOptions = {
@@ -32,7 +34,7 @@ export function uiv2CustomScroll(
   root: HTMLElement,
   options: Uiv2CustomScrollOptions = {},
 ): { destroy(): void; update(next: Uiv2CustomScrollOptions): void } {
-  if (typeof document !== 'undefined' && document.documentElement.classList.contains('tv-mode')) {
+  if (isTvMode() || (typeof document !== 'undefined' && document.documentElement.classList.contains('tv-app'))) {
     return { destroy() {}, update() {} };
   }
 

@@ -5,6 +5,8 @@
   import { scale } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
+  import { isTvMode } from '../../platform/tv';
+  import { inputMode } from '../../stores/input-mode';
 
   export type UiV2TooltipStatus = 'good' | 'medium' | 'bad' | 'offline' | 'neutral';
 
@@ -90,6 +92,7 @@
   let cursorX = $state<number | null>(null);
   let showTimer: ReturnType<typeof setTimeout> | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  let autoDismissTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * После сворачивания/восстановления окна Windows присылает синтетический
    * mouseenter, из-за которого подсказка «запекалась» без наведения.
@@ -116,6 +119,10 @@
     if (hideTimer) {
       clearTimeout(hideTimer);
       hideTimer = null;
+    }
+    if (autoDismissTimer) {
+      clearTimeout(autoDismissTimer);
+      autoDismissTimer = null;
     }
   }
 
@@ -182,6 +189,12 @@
       await tick();
       await updatePosition();
       requestAnimationFrame(() => updatePosition());
+      if (!interactive && (isTvMode() || $inputMode !== 'pointer')) {
+        autoDismissTimer = setTimeout(() => {
+          autoDismissTimer = null;
+          visible = false;
+        }, 1600);
+      }
     }, showDelay);
   }
 
@@ -284,8 +297,32 @@
 
   function onScrollOrResize() {
     if (!visible) return;
+    if (!interactive && (isTvMode() || $inputMode !== 'pointer')) {
+      hideNow();
+      return;
+    }
     updatePosition();
   }
+
+  $effect(() => {
+    if (!visible || typeof window === 'undefined') return;
+    const onDismiss = () => {
+      if (!interactive) hideNow();
+    };
+    const onCaptureScroll = () => {
+      if (!interactive && (isTvMode() || $inputMode !== 'pointer')) {
+        hideNow();
+      } else {
+        updatePosition();
+      }
+    };
+    window.addEventListener('anix:dismissTooltips', onDismiss);
+    document.addEventListener('scroll', onCaptureScroll, true);
+    return () => {
+      window.removeEventListener('anix:dismissTooltips', onDismiss);
+      document.removeEventListener('scroll', onCaptureScroll, true);
+    };
+  });
 
   function onWindowKeydown(e: KeyboardEvent) {
     if (showSuppressed) showSuppressed = false;

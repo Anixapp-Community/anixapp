@@ -48,6 +48,9 @@
   import { openProfilePanel, openProfileBadgePanel } from './stores/profile-panel';
   import { openCommentsPanel } from './stores/comments-panel';
   import { openProfileFromPath } from './stores/user-profile';
+  import { initTvViewportScaling } from './platform/tv';
+  import { initSpatialNavigation, handleBackAction } from './utils/spatial-nav';
+  import { initGamepadInput } from './utils/gamepad-input';
 
   import Layout from './layout/Layout.svelte';
   import Login from './views/Login.svelte';
@@ -341,6 +344,21 @@
     }
 
     initTooltipSystem();
+    const stopTvScaling = initTvViewportScaling();
+    const stopSpatialNav = initSpatialNavigation();
+    const stopGamepadInput = initGamepadInput();
+    let stopCapBack: (() => void) | null = null;
+    if (typeof (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform === 'function'
+      && (window as unknown as { Capacitor?: { isNativePlatform: () => boolean } }).Capacitor!.isNativePlatform()) {
+      void import('@capacitor/app')
+        .then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
+          handleBackAction('remote');
+        }))
+        .then((handle) => {
+          stopCapBack = () => { void handle.remove(); };
+        })
+        .catch(() => {});
+    }
     seedAnixHistory();
     const stopBookmarksSync = initBookmarksChangeSync();
     void initAnixbackEndpoint();
@@ -359,7 +377,13 @@
     if (!window.anixApi) {
       authReady.set(true);
       appScreen.set('login');
-      return () => stopBookmarksSync();
+      return () => {
+        stopCapBack?.();
+        stopGamepadInput();
+        stopSpatialNav();
+        stopTvScaling();
+        stopBookmarksSync();
+      };
     }
 
     // Launch/heartbeat → «В AnixApp» badge + analytics (not from embedded player windows).
@@ -859,6 +883,10 @@
       unsubAppScreen();
       unsubPlayerView();
       clearRetry();
+      stopCapBack?.();
+      stopGamepadInput();
+      stopSpatialNav();
+      stopTvScaling();
       stopBookmarksSync();
     };
   });

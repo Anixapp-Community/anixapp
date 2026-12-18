@@ -363,7 +363,7 @@
     posterUrl ? toPosterDisplayUrl(posterUrl, posterThumb) : null,
   );
   const deferPoster = isTvMode();
-  const useDesktopVertical = $derived(!isMobileMode() && !isTvMode());
+  const useDesktopVertical = $derived(!isMobileMode());
   const myVoteValue = $derived(
     typeof myVote === 'number' && myVote > 0 ? Math.min(5, Math.round(myVote)) : null,
   );

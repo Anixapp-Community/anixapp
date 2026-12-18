@@ -1,0 +1,1572 @@
+/**
+ * Движок пространственной навигации (D-pad / пульт ТВ / геймпад) для ТВ и ПК версий AnixApp.
+ *
+ * Особенности:
+ * - Точный 2D-поиск ближайшего видимого элемента с приоритетом выравнивания по оси.
+ * - Чистый переход от карточки к карточке с плавным центрированием в области просмотра.
+ * - Автоматический захват фокуса в модалках/дроверах/попапах и возврат при закрытии.
+ * - Регулировка ползунков (`input[type="range"]`) Влево/Вправо.
+ * - Переключение вкладок TitleBar и страниц по L1/R1 (LB/RB) и PgUp/PgDn.
+ * - Автооткрытие поля поиска при переходе на поиск.
+ * - Обновление контекста фокуса (`focusContext`) для нижней полосы управления.
+ */
+import { get } from 'svelte/store';
+import { isTvMode } from '../platform/tv';
+import {
+  activeOverlayInfo,
+  focusContext,
+  focusedEntityLabel,
+  inputMode,
+  navActive,
+  pageCapabilities,
+  setControllerKeyPressed,
+  setInputMode,
+  syncInputModeDom,
+  type ActiveOverlayInfo,
+  type ControllerKeyId,
+  type FocusContext,
+  type PageCapabilities,
+} from '../stores/input-mode';
+import { goBack, navigate } from '../stores/navigation';
+import { openSearch } from '../search-controller';
+import { titlebarPageDock } from '../stores/titlebar-page-dock';
+
+export type NavDirection = 'up' | 'down' | 'left' | 'right';
+
+export type ControllerActionName =
+  | 'playPause'
+  | 'seekBack'
+  | 'seekForward'
+  | 'seekBackBig'
+  | 'seekForwardBig'
+  | 'prevEp'
+  | 'nextEp'
+  | 'fullscreen'
+  | 'episodes'
+  | 'volumeUp'
+  | 'volumeDown'
+  | 'back'
+  | 'menu'
+  | 'search'
+  | 'confirm';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'textarea:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+  '[role="button"]:not([aria-disabled="true"])',
+  '[role="tab"]:not([aria-disabled="true"])',
+  '[role="menuitem"]:not([aria-disabled="true"])',
+  '[role="option"]:not([aria-disabled="true"])',
+  '[data-focusable="true"]',
+  '.uiv2-comment[data-nav-comment="true"]',
+].join(', ');
+
+/** Селекторы верхних слоёв (шторки, попапы, модалки, дроверы) в порядке приоритета. */
+const OVERLAY_SELECTORS = [
+  '.uiv2-menu-sheet__panel',
+  '.uiv2-popup-menu',
+  '.uiv2-lightbox',
+  '[role="alertdialog"]',
+  '[role="dialog"]',
+  '.watch-modal__dialog',
+  '.confirm-dialog',
+  '.modal-dialog',
+  '.schedule-panel-wrap--open .schedule-panel-shell',
+];
+
+let lastContentFocused: HTMLElement | null = null;
+let lastFocusedEl: HTMLElement | null = null;
+let lastOverlayEl: HTMLElement | null = null;
+let lastCardTitleForSheet = '';
+let sheetFocusHistory: string[] = [];
+let lastSheetHeaderTitle = '';
+let lastSheetInSubmenu = false;
+let pendingContentFocus = false;
+
+interface SmoothScrollState {
+  target: number;
+  rafId: number;
+  lastTs: number;
+  lastApplied: number;
+}
+
+const smoothScrollY = new WeakMap<HTMLElement, SmoothScrollState>();
+const smoothScrollX = new WeakMap<HTMLElement, SmoothScrollState>();
+
+function animateScrollAxis(
+  container: HTMLElement,
+  axis: 'y' | 'x',
+  rawTarget: number,
+): void {
+  const max = axis === 'y'
+    ? Math.max(0, container.scrollHeight - container.clientHeight)
+    : Math.max(0, container.scrollWidth - container.clientWidth);
+  const target = Math.max(0, Math.min(max, rawTarget));
+  const map = axis === 'y' ? smoothScrollY : smoothScrollX;
+  const existing = map.get(container);
+  if (existing) {
+    existing.target = target;
+    return;
+  }
+
+  const current = axis === 'y' ? container.scrollTop : container.scrollLeft;
+  if (Math.abs(target - current) <= 1) return;
+
+  const state: SmoothScrollState = {
+    target,
+    rafId: 0,
+    lastTs: performance.now(),
+    lastApplied: current,
+  };
+  map.set(container, state);
+
+  const step = (ts: number) => {
+    const curPos = axis === 'y' ? container.scrollTop : container.scrollLeft;
+    // Если пользователь вручную крутнул колёсиком в другую сторону — уступаем управление
+    if (Math.abs(curPos - state.lastApplied) > 40) {
+      map.delete(container);
+      return;
+    }
+    const dt = Math.min(48, Math.max(4, ts - state.lastTs));
+    state.lastTs = ts;
+    const diff = state.target - curPos;
+    if (Math.abs(diff) <= 0.75) {
+      if (axis === 'y') container.scrollTop = state.target;
+      else container.scrollLeft = state.target;
+      map.delete(container);
+      return;
+    }
+    // Плавная интерполяция без сброса инерции при удержании стика/крестовины
+    const alpha = 1 - Math.exp(-dt / 72);
+    const nextPos = curPos + diff * alpha;
+    if (axis === 'y') container.scrollTop = nextPos;
+    else container.scrollLeft = nextPos;
+    state.lastApplied = axis === 'y' ? container.scrollTop : container.scrollLeft;
+    state.rafId = requestAnimationFrame(step);
+  };
+
+  state.rafId = requestAnimationFrame(step);
+}
+
+function findScrollParent(el: HTMLElement, axis: 'y' | 'x'): HTMLElement | null {
+  let cur = el.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    if (axis === 'y') {
+      const oy = style.overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+    } else {
+      const ox = style.overflowX;
+      if ((ox === 'auto' || ox === 'scroll' || ox === 'overlay') && cur.scrollWidth > cur.clientWidth + 2) {
+        return cur;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function smoothScrollIntoView(el: HTMLElement, block: ScrollLogicalPosition): void {
+  const scrollY = findScrollParent(el, 'y');
+  if (scrollY) {
+    const elRect = el.getBoundingClientRect();
+    const pRect = scrollY.getBoundingClientRect();
+    const elTop = scrollY.scrollTop + (elRect.top - pRect.top);
+    let targetY: number | null = null;
+    if (block === 'center') {
+      targetY = elTop - (scrollY.clientHeight - elRect.height) / 2;
+    } else if (block === 'start') {
+      targetY = elTop - 24;
+    } else if (block === 'end') {
+      targetY = elTop - scrollY.clientHeight + elRect.height + 24;
+    } else {
+      const margin = 32;
+      if (elRect.top < pRect.top + margin) {
+        targetY = elTop - margin;
+      } else if (elRect.bottom > pRect.bottom - margin) {
+        targetY = elTop - scrollY.clientHeight + elRect.height + margin;
+      }
+    }
+    if (targetY !== null) {
+      animateScrollAxis(scrollY, 'y', targetY);
+    }
+  }
+
+  const scrollX = findScrollParent(el, 'x');
+  if (scrollX) {
+    const elRect = el.getBoundingClientRect();
+    const pRect = scrollX.getBoundingClientRect();
+    const elLeft = scrollX.scrollLeft + (elRect.left - pRect.left);
+    const margin = 36;
+    if (elRect.left < pRect.left + margin) {
+      animateScrollAxis(scrollX, 'x', elLeft - margin);
+    } else if (elRect.right > pRect.right - margin) {
+      animateScrollAxis(scrollX, 'x', elLeft - scrollX.clientWidth + elRect.width + margin);
+    }
+  }
+
+  if (!scrollY && !scrollX) {
+    try {
+      el.scrollIntoView({ behavior: 'smooth', block, inline: 'nearest' });
+    } catch {
+      el.scrollIntoView();
+    }
+  }
+}
+
+function isTypingElement(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT') {
+    const type = (el as HTMLInputElement).type;
+    return !['button', 'submit', 'reset', 'checkbox', 'radio', 'range'].includes(type);
+  }
+  return tag === 'TEXTAREA' || el.isContentEditable;
+}
+
+function isRangeInput(el: Element | null): el is HTMLInputElement {
+  return el instanceof HTMLInputElement && el.type === 'range';
+}
+
+function isElementVisible(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
+  if (el.closest('[inert], [aria-hidden="true"], .schedule-panel-backdrop')) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return false;
+  const style = window.getComputedStyle(el);
+  if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return false;
+  if (style.pointerEvents === 'none') return false;
+  return true;
+}
+
+function isInViewport(el: HTMLElement, margin = 120): boolean {
+  const r = el.getBoundingClientRect();
+  return r.bottom >= -margin && r.top <= window.innerHeight + margin && r.right >= -margin && r.left <= window.innerWidth + margin;
+}
+
+function isInSidebar(el: Element | null): boolean {
+  if (!el) return false;
+  return Boolean(el.closest('.tv-sidebar, .sidebar'));
+}
+
+function isInTitlebar(el: Element | null): boolean {
+  if (!el) return false;
+  return Boolean(el.closest('.titlebar'));
+}
+
+function isCardElement(el: Element | null): boolean {
+  if (!el) return false;
+  return el.matches('.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card');
+}
+
+function isPlayerActive(): boolean {
+  const watchEl = document.querySelector('.watch-page');
+  return Boolean(watchEl && isElementVisible(watchEl as HTMLElement));
+}
+
+function isPlayerOverlayVisible(): boolean {
+  const watchEl = document.querySelector('.watch-page');
+  if (!watchEl) return false;
+  if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
+  return watchEl.classList.contains('watch-page--controls-visible')
+    || !watchEl.classList.contains('watch-page--idle');
+}
+
+/** Находит верхний активный оверлей (модалку / дровер / меню), если открыт. */
+function getActiveOverlayScope(): HTMLElement | null {
+  for (const sel of OVERLAY_SELECTORS) {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>(sel));
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      if (isElementVisible(nodes[i])) return nodes[i];
+    }
+  }
+  return null;
+}
+
+function shouldSkipCandidate(el: HTMLElement): boolean {
+  if (el.classList.contains('schedule-panel-backdrop')) return true;
+  if (el.classList.contains('uiv2-menu-sheet__scrim')) return true;
+  if (el.classList.contains('sidebar-resize-handle') || el.classList.contains('sidebar-panel-resize-handle')) return true;
+  if (el.dataset.navSkip === 'true') return true;
+  if (isTvMode() && el.closest('.titlebar__controls, .titlebar__nav, .titlebar__search-btn')) return true;
+
+  // Пропускаем вложенные микрокнопки (студия, автор, жанры, «⋯») внутри кликабельной карточки
+  const parentCard = el.parentElement?.closest<HTMLElement>(
+    '.uiv2-anime-card[role="button"], .uiv2-collection[role="button"], .collection-card[role="button"]',
+  );
+  if (parentCard && parentCard !== el && !el.closest('.uiv2-popup-menu')) {
+    return true;
+  }
+
+  // Пропускаем вложенные микрокнопки внутри комментария — взаимодействуем через опции (A / X),
+  // но оставляем вложенные ответы (.uiv2-comment__replies) и композер ответа
+  const parentComment = el.parentElement?.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+  if (
+    parentComment
+    && parentComment !== el
+    && !el.closest('.uiv2-popup-menu, .uiv2-comment-composer, .uiv2-comment__replies')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function collectCandidates(scope: ParentNode = document): HTMLElement[] {
+  const raw = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  const out: HTMLElement[] = [];
+  for (const el of raw) {
+    if (shouldSkipCandidate(el)) continue;
+    if (!isElementVisible(el)) continue;
+    out.push(el);
+  }
+  return out;
+}
+
+function extractElementLabel(el: HTMLElement | null): string {
+  if (!el) return '';
+  if (el.matches('.uiv2-comment[data-nav-comment="true"]')) {
+    const author = el.querySelector<HTMLElement>('.uiv2-comment__author')?.textContent?.replace(/\s+/g, ' ').trim();
+    return author ? `Комментарий · ${author}` : 'Комментарий';
+  }
+  if (isCardElement(el)) {
+    const titleEl = el.querySelector<HTMLElement>(
+      '.uiv2-anime-card__title, .uiv2-collection__title, .collection-card__title, h3, h4',
+    );
+    return titleEl?.textContent?.trim() || el.getAttribute('aria-label')?.trim() || '';
+  }
+  const label = el.getAttribute('aria-label')?.trim()
+    || el.querySelector<HTMLElement>('.tv-sidebar__label, .uiv2-popup-menu__label')?.textContent?.trim()
+    || el.textContent?.trim()
+    || '';
+  return label.replace(/\s+/g, ' ').slice(0, 48);
+}
+
+function getActivePageTabLabel(scope: ParentNode = document): string {
+  const activeTab = scope.querySelector<HTMLElement>(
+    '.uiv2-island-tabs__item--active, .titlebar__page-tab-item--active, [role="tab"][aria-selected="true"]',
+  );
+  if (!activeTab) return '';
+  // Берём только текст вкладки без счётчика-бейджа
+  const clone = activeTab.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('.uiv2-island-tabs__badge, .badge, [aria-hidden="true"]').forEach((n) => n.remove());
+  return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | null {
+  if (!overlay) return null;
+  const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
+  const inSubmenu = isSheet && Boolean(overlay.querySelector('.uiv2-menu-sheet__back'));
+  const titleEl = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title, .uiv2-popup-menu__header-title');
+  const wrapAria = overlay.closest<HTMLElement>('.schedule-panel-wrap')?.getAttribute('aria-label');
+  const rawTitle = (titleEl?.textContent?.trim() || overlay.getAttribute('aria-label') || wrapAria || '').trim();
+  const title = isSheet
+    ? (inSubmenu && rawTitle ? `Опции · ${rawTitle}` : (rawTitle && rawTitle !== 'Меню' ? rawTitle : (lastCardTitleForSheet ? `Опции · ${lastCardTitleForSheet}` : 'Опции')))
+    : (rawTitle || 'Панель');
+  const hasTabs = !isSheet && hasVisibleTabList(overlay);
+  const subtitle = hasTabs ? getActivePageTabLabel(overlay) : undefined;
+  return { title, subtitle, hasTabs, isSheet, inSubmenu };
+}
+
+function hasVisibleTabList(scope: ParentNode): boolean {
+  const lists = Array.from(scope.querySelectorAll<HTMLElement>(
+    '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
+  )).filter(isElementVisible);
+  for (const list of lists) {
+    const tabs = Array.from(list.querySelectorAll<HTMLElement>(
+      '.uiv2-island-tabs__item, .titlebar__page-tab-item, [role="tab"], button:not([disabled]), a[href]',
+    )).filter((t) => isElementVisible(t) && !t.classList.contains('titlebar__page-tabs-indicator') && !t.classList.contains('uiv2-island-tabs__indicator'));
+    if (tabs.length >= 2) return true;
+  }
+  return false;
+}
+
+function hasSwitchableTabs(overlay: HTMLElement | null): boolean {
+  if (overlay) {
+    const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
+    if (isSheet) return false;
+    return hasVisibleTabList(overlay);
+  }
+  const dock = get(titlebarPageDock);
+  if (dock?.tabs && dock.tabs.length >= 2 && dock.onSelectTab) {
+    return true;
+  }
+  return hasVisibleTabList(document);
+}
+
+function getScrollableContainer(overlay: HTMLElement | null): HTMLElement | null {
+  const candidates: (HTMLElement | null)[] = overlay
+    ? [
+        overlay.querySelector<HTMLElement>('[data-page-scroll], .schedule-panel-shell__body, .modal-body'),
+        overlay,
+      ]
+    : [
+        document.getElementById('content'),
+        document.querySelector<HTMLElement>('[data-page-scroll]'),
+        document.querySelector<HTMLElement>('.content-panel__body'),
+      ];
+
+  for (const el of candidates) {
+    if (!el || !isElementVisible(el)) continue;
+    if (el.scrollHeight > el.clientHeight + 24) {
+      return el;
+    }
+  }
+  return null;
+}
+
+type ResolvedOptionsAction =
+  | { kind: 'card'; label: string; card: HTMLElement }
+  | { kind: 'page-menu'; label: string; button: HTMLElement }
+  | { kind: 'overlay-action'; label: string; button: HTMLElement }
+  | { kind: 'dock'; label: string }
+  | { kind: 'titlebar-action'; label: string; button: HTMLElement };
+
+function resolveOptionsAction(
+  current: HTMLElement | null,
+  overlay: HTMLElement | null,
+): ResolvedOptionsAction | null {
+  if (overlay) {
+    const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
+    if (isSheet) return null;
+    const headerBtn = overlay.querySelector<HTMLElement>(
+      '.notifications-drawer__actions button, .schedule-panel__header button, header button[aria-haspopup="menu"]',
+    );
+    if (headerBtn && isElementVisible(headerBtn)) {
+      return { kind: 'overlay-action', label: 'Действия', button: headerBtn };
+    }
+    return null;
+  }
+
+  if (current) {
+    const comment = current.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+    if (comment) {
+      return { kind: 'card', label: 'Опции', card: comment };
+    }
+    const card = current.closest<HTMLElement>(
+      '.uiv2-anime-card, .uiv2-collection, .collection-card, .collections-spotlight__card',
+    );
+    if (card) {
+      return { kind: 'card', label: 'Опции', card };
+    }
+  }
+
+  // Страничное меню опций (в верхнем островке коллекции/тайтла или в шапке контента)
+  const titlebarMenuBtn = document.querySelector<HTMLElement>(
+    '.titlebar__collection-dock button[aria-haspopup="menu"], .titlebar__release-dock button[aria-haspopup="menu"]',
+  );
+  if (titlebarMenuBtn && isElementVisible(titlebarMenuBtn)) {
+    return { kind: 'page-menu', label: 'Опции', button: titlebarMenuBtn };
+  }
+  const main = document.querySelector<HTMLElement>('#content, .content-panel, main');
+  if (main) {
+    const pageMenuBtn = main.querySelector<HTMLElement>(
+      '.collection-head__tools button[aria-haspopup="menu"], .release-head__actions button[aria-haspopup="menu"], .overview-spotlight__actions button[aria-haspopup="menu"], header button[aria-haspopup="menu"]',
+    );
+    if (pageMenuBtn && isElementVisible(pageMenuBtn)) {
+      return { kind: 'page-menu', label: 'Опции', button: pageMenuBtn };
+    }
+  }
+
+  // Фильтры / параметры / категории раздела в доке страницы
+  const dock = get(titlebarPageDock);
+  if (dock) {
+    const actions = dock.actions ?? [];
+    if (actions.length > 0) {
+      const hasFilterWord = actions.some((a) => /фильтр|сортир/i.test(a.label || ''));
+      return { kind: 'dock', label: hasFilterWord ? 'Фильтры' : 'Параметры' };
+    }
+    if (dock.tabs && dock.tabs.length > 1) {
+      return { kind: 'dock', label: 'Категории' };
+    }
+  }
+
+  const bar = document.querySelector<HTMLElement>('.titlebar');
+  if (bar && isElementVisible(bar)) {
+    const btn = bar.querySelector<HTMLElement>('.titlebar__page-action, .titlebar-island__filter-btn');
+    if (btn && isElementVisible(btn)) {
+      return { kind: 'titlebar-action', label: 'Фильтры', button: btn };
+    }
+  }
+
+  return null;
+}
+
+function refreshPageCapabilities(focusedEl: HTMLElement | null = getCurrentFocused()): void {
+  const overlay = getActiveOverlayScope();
+  const opt = resolveOptionsAction(focusedEl, overlay);
+  const next: PageCapabilities = {
+    optionsLabel: opt?.label ?? '',
+    hasTabs: hasSwitchableTabs(overlay),
+    canScroll: Boolean(getScrollableContainer(overlay)),
+  };
+  const prev = get(pageCapabilities);
+  if (
+    prev.optionsLabel !== next.optionsLabel
+    || prev.hasTabs !== next.hasTabs
+    || prev.canScroll !== next.canScroll
+  ) {
+    pageCapabilities.set(next);
+  }
+}
+
+function resolveFocusContext(el: HTMLElement | null): FocusContext {
+  const overlay = getActiveOverlayScope();
+  if (!el) return overlay ? (overlay.classList.contains('uiv2-menu-sheet__panel') ? 'sheet' : 'drawer') : 'content';
+  if (isRangeInput(el)) return 'slider';
+  if (isTypingElement(el)) return 'input';
+  if (overlay?.contains(el)) {
+    return overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')
+      ? 'sheet'
+      : 'drawer';
+  }
+  if (isInSidebar(el)) return 'sidebar';
+  if (isInTitlebar(el)) return 'titlebar';
+  if (isCardElement(el)) return 'card';
+  return 'content';
+}
+
+function markFocused(el: HTMLElement): void {
+  if (lastFocusedEl && lastFocusedEl !== el) {
+    lastFocusedEl.removeAttribute('data-nav-focused');
+  }
+  lastFocusedEl = el;
+  el.setAttribute('data-nav-focused', 'true');
+  const overlay = getActiveOverlayScope();
+  activeOverlayInfo.set(inspectOverlayInfo(overlay));
+  focusContext.set(resolveFocusContext(el));
+  const label = extractElementLabel(el);
+  focusedEntityLabel.set(label);
+  if (isCardElement(el) && label) {
+    lastCardTitleForSheet = label;
+  }
+  if (!isInSidebar(el) && !isInTitlebar(el) && !overlay) {
+    lastContentFocused = el;
+  }
+  refreshPageCapabilities(el);
+}
+
+export function focusElement(
+  el: HTMLElement | null,
+  opts: { scroll?: boolean; block?: ScrollLogicalPosition } = {},
+): boolean {
+  if (!el || !isElementVisible(el)) return false;
+  if (!el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
+    el.setAttribute('tabindex', '0');
+  }
+  el.focus({ preventScroll: true });
+  markFocused(el);
+  if (opts.scroll !== false) {
+    const block: ScrollLogicalPosition = opts.block ?? (isInSidebar(el) || isInTitlebar(el) ? 'nearest' : 'center');
+    smoothScrollIntoView(el, block);
+  }
+  return true;
+}
+
+function getCurrentFocused(): HTMLElement | null {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement
+    && active !== document.body
+    && active !== document.documentElement
+    && isElementVisible(active)
+  ) {
+    return active;
+  }
+  if (lastFocusedEl && isElementVisible(lastFocusedEl)) {
+    return lastFocusedEl;
+  }
+  return null;
+}
+
+/**
+ * 2D-метрика расстояния для пространственной навигации.
+ * Сильный приоритет отдаётся элементам, пересекающимся по перпендикулярной оси
+ * (та же колонка при движении вверх/вниз, та же строка при движении влево/вправо).
+ */
+function scoreCandidate(
+  from: DOMRect,
+  to: DOMRect,
+  dir: NavDirection,
+  requireOverlap = false,
+): number | null {
+  const fx = from.left + from.width / 2;
+  const fy = from.top + from.height / 2;
+  const tx = to.left + to.width / 2;
+  const ty = to.top + to.height / 2;
+
+  let primary = 0;
+  let secondary = 0;
+  let overlap = 0;
+
+  if (dir === 'right') {
+    if (tx <= fx + 4) return null;
+    const edge = Math.max(0, to.left - from.right);
+    primary = edge + (tx - fx) * 0.15;
+    overlap = Math.max(0, Math.min(from.bottom, to.bottom) - Math.max(from.top, to.top));
+    secondary = Math.abs(ty - fy);
+  } else if (dir === 'left') {
+    if (tx >= fx - 4) return null;
+    const edge = Math.max(0, from.left - to.right);
+    primary = edge + (fx - tx) * 0.15;
+    overlap = Math.max(0, Math.min(from.bottom, to.bottom) - Math.max(from.top, to.top));
+    secondary = Math.abs(ty - fy);
+  } else if (dir === 'down') {
+    if (ty <= fy + 4) return null;
+    const edge = Math.max(0, to.top - from.bottom);
+    primary = edge + (ty - fy) * 0.15;
+    overlap = Math.max(0, Math.min(from.right, to.right) - Math.max(from.left, to.left));
+    secondary = Math.abs(tx - fx);
+  } else {
+    if (ty >= fy - 4) return null;
+    const edge = Math.max(0, from.top - to.bottom);
+    primary = edge + (fy - ty) * 0.15;
+    overlap = Math.max(0, Math.min(from.right, to.right) - Math.max(from.left, to.left));
+    secondary = Math.abs(tx - fx);
+  }
+
+  if (requireOverlap && overlap <= 0) return null;
+
+  const orthoWeight = overlap > 0 ? 0.25 : 3.2;
+  return primary + secondary * orthoWeight;
+}
+
+function isInSidebarPrimary(el: Element | null): boolean {
+  if (!el) return false;
+  return Boolean(el.closest('.tv-sidebar__primary'));
+}
+
+function isInSidebarSub(el: Element | null): boolean {
+  if (!el) return false;
+  return Boolean(el.closest('.tv-sidebar__sub'));
+}
+
+export function focusSidebar(preferSub = false): boolean {
+  const sidebar = document.querySelector<HTMLElement>('.tv-sidebar, .sidebar');
+  if (!sidebar || !isElementVisible(sidebar)) return false;
+
+  if (preferSub) {
+    const sub = sidebar.querySelector<HTMLElement>('.tv-sidebar__sub');
+    if (sub && isElementVisible(sub)) {
+      const activeSub = sub.querySelector<HTMLElement>('.tv-sidebar__sub-item--active');
+      if (activeSub && isElementVisible(activeSub)) {
+        return focusElement(activeSub, { block: 'nearest' });
+      }
+      const firstSub = collectCandidates(sub)[0] ?? null;
+      if (firstSub) return focusElement(firstSub, { block: 'nearest' });
+    }
+  }
+
+  const primaryScope = sidebar.querySelector<HTMLElement>('.tv-sidebar__primary') ?? sidebar;
+  const activeItem = primaryScope.querySelector<HTMLElement>(
+    '.tv-sidebar__item--active, .uiv2-sidenav__tab--active, [aria-current="page"]',
+  );
+  if (activeItem && isElementVisible(activeItem)) {
+    return focusElement(activeItem, { block: 'nearest' });
+  }
+  const first = collectCandidates(primaryScope)[0] ?? null;
+  return focusElement(first, { block: 'nearest' });
+}
+
+export function focusTitlebar(): boolean {
+  const bar = document.querySelector<HTMLElement>('.titlebar');
+  if (!bar || !isElementVisible(bar)) return false;
+  const activeTab = bar.querySelector<HTMLElement>('.titlebar__page-tab-item--active');
+  if (activeTab && isElementVisible(activeTab)) {
+    return focusElement(activeTab, { block: 'nearest' });
+  }
+  const first = collectCandidates(bar)[0] ?? null;
+  return focusElement(first, { block: 'nearest' });
+}
+
+export function focusTitlebarOptions(): boolean {
+  // На ТВ параметры и категории раздела живут во второй колонке левого меню
+  if (isTvMode()) {
+    const dock = get(titlebarPageDock);
+    if (dock && ((dock.tabs && dock.tabs.length > 0) || (dock.actions && dock.actions.length > 0))) {
+      // Сначала раскрываем меню (фокус в primary), затем переводим во вторую колонку
+      focusSidebar(false);
+      window.setTimeout(() => focusSidebar(true), 40);
+      return true;
+    }
+  }
+  const bar = document.querySelector<HTMLElement>('.titlebar');
+  if (!bar || !isElementVisible(bar)) return false;
+  const preferred = bar.querySelector<HTMLElement>(
+    '.titlebar__page-action, .titlebar-island__filter-btn, .titlebar__page-tab-item--active',
+  );
+  if (preferred && isElementVisible(preferred)) {
+    return focusElement(preferred, { block: 'nearest' });
+  }
+  return focusTitlebar();
+}
+
+export function toggleSidebarFocus(): boolean {
+  const current = getCurrentFocused();
+  if (current && isInSidebar(current)) {
+    return focusMainContent();
+  }
+  return focusSidebar();
+}
+
+/**
+ * Открывает контекстные опции (меню «⋯» карточки или страницы, фильтры/параметры раздела или действия панели).
+ * Использует ту же логику `resolveOptionsAction`, что и нижняя полоса подсказок.
+ */
+export function openFocusedOptions(): boolean {
+  const overlay = getActiveOverlayScope();
+  const current = getCurrentFocused();
+  const resolved = resolveOptionsAction(current, overlay);
+  if (!resolved) return false;
+
+  if (resolved.kind === 'card') {
+    const { card } = resolved;
+    lastCardTitleForSheet = extractElementLabel(card);
+    const moreBtn = card.querySelector<HTMLElement>(
+      '.uiv2-comment__more, .uiv2-anime-card__more[aria-haspopup="menu"], .uiv2-collection__more[aria-haspopup="menu"], .uiv2-anime-card__more, .uiv2-collection__more, button[aria-haspopup="menu"]',
+    );
+    if (moreBtn && isElementVisible(moreBtn)) {
+      moreBtn.click();
+      return true;
+    }
+    const rect = card.getBoundingClientRect();
+    card.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left + rect.width * 0.5,
+      clientY: rect.top + rect.height * 0.5,
+    }));
+    return true;
+  }
+
+  if (resolved.kind === 'page-menu') {
+    lastCardTitleForSheet = '';
+    resolved.button.click();
+    return true;
+  }
+
+  if (resolved.kind === 'overlay-action') {
+    return focusElement(resolved.button, { block: 'nearest' });
+  }
+
+  if (resolved.kind === 'titlebar-action') {
+    resolved.button.click();
+    return true;
+  }
+
+  return focusTitlebarOptions();
+}
+
+export function focusMainContent(): boolean {
+  const overlay = getActiveOverlayScope();
+  if (overlay) {
+    pendingContentFocus = false;
+    const first = collectCandidates(overlay)[0] ?? null;
+    return focusElement(first, { block: 'nearest' });
+  }
+  if (
+    lastContentFocused
+    && isElementVisible(lastContentFocused)
+    && isInViewport(lastContentFocused, 80)
+    && !isInSidebar(lastContentFocused)
+    && !isInTitlebar(lastContentFocused)
+  ) {
+    pendingContentFocus = false;
+    return focusElement(lastContentFocused);
+  }
+  const main = document.querySelector<HTMLElement>('#content, .content-panel, main');
+  if (main) {
+    const candidates = collectCandidates(main);
+    const topThreshold = isTvMode() && !document.querySelector('.layout--tv-topbar') ? 0 : 44;
+    // Предпочитаем первый элемент, который реально виден в области просмотра (начиная с самого верхнего ряда)
+    const inView = candidates.find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= topThreshold - 4 && r.top < window.innerHeight - 20;
+    });
+    const chosen = inView ?? candidates[0] ?? null;
+    if (chosen) {
+      pendingContentFocus = false;
+      const atTop = main.scrollTop <= 24;
+      return focusElement(chosen, { block: atTop ? 'nearest' : 'center' });
+    }
+  }
+  // Страница ещё грузится (показывает скелетоны) — НЕ прыгаем на «Поиск» в сайдбаре,
+  // а ждём появления первых карточек/кнопок в контенте через MutationObserver.
+  pendingContentFocus = true;
+  if (lastFocusedEl && isInSidebar(lastFocusedEl)) {
+    lastFocusedEl.removeAttribute('data-nav-focused');
+    lastFocusedEl = null;
+  }
+  if (document.activeElement instanceof HTMLElement && isInSidebar(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  return false;
+}
+
+export function ensureFocus(): boolean {
+  const overlay = getActiveOverlayScope();
+  const current = getCurrentFocused();
+  if (overlay) {
+    if (current && overlay.contains(current)) return true;
+    const first = collectCandidates(overlay)[0] ?? null;
+    return focusElement(first, { block: 'nearest' });
+  }
+  if (current) return true;
+  return focusMainContent();
+}
+
+function stepRangeInput(el: HTMLInputElement, dir: 'left' | 'right'): boolean {
+  const prev = el.value;
+  if (dir === 'right') el.stepUp();
+  else el.stepDown();
+  if (el.value !== prev) {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return true;
+}
+
+const TAB_CONTAINER_SELECTOR = '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"], .tabs, .bookmarks-tabs, .uiv2-tabs';
+const ACTIVE_TAB_SELECTOR = '.titlebar__page-tab-item--active, .uiv2-island-tabs__item--active, [role="tab"][aria-selected="true"], .tab--active, .active, .is-active';
+
+function getSheetItemKey(el: HTMLElement): string {
+  const rowId = el.closest<HTMLElement>('[data-menu-id]')?.getAttribute('data-menu-id')?.trim();
+  if (rowId) return `id:${rowId}`;
+  const lbl = el.querySelector<HTMLElement>('.uiv2-popup-menu__label')?.textContent?.trim() || el.textContent?.trim() || '';
+  return lbl ? `lbl:${lbl}` : '';
+}
+
+function findSheetItemByKey(overlay: HTMLElement, key: string): HTMLElement | null {
+  if (!key) return null;
+  const items = collectCandidates(overlay).filter((el) => el.classList.contains('uiv2-popup-menu__item'));
+  return items.find((el) => getSheetItemKey(el) === key) ?? null;
+}
+
+function redirectToActiveTabIfEnteringTablist(current: HTMLElement, target: HTMLElement): HTMLElement {
+  const targetTablist = target.closest<HTMLElement>(TAB_CONTAINER_SELECTOR);
+  if (!targetTablist) return target;
+  if (targetTablist.contains(current)) return target;
+  const activeTab = targetTablist.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+  if (activeTab && isElementVisible(activeTab)) return activeTab;
+  return target;
+}
+
+const ROW_CONTAINER_SELECTOR = '.uiv2-carousel__viewport, .uiv2-carousel__track, .uiv2-carousel, .release-cards-grid, .uiv2-anime-grid, .collections-grid, .uiv2-collections-grid';
+
+function redirectToStartIfEnteringRow(
+  current: HTMLElement,
+  target: HTMLElement,
+  dir: NavDirection,
+): HTMLElement {
+  if (dir !== 'down' && dir !== 'up') return target;
+  const container = target.closest<HTMLElement>(ROW_CONTAINER_SELECTOR);
+  if (!container || container.contains(current)) return target;
+
+  const items = collectCandidates(container);
+  if (items.length === 0) return target;
+
+  // При входе в карусель или новую секцию сверху (вниз) — всегда начинаем с первого элемента ряда
+  if (dir === 'down') {
+    const first = items[0];
+    if (first) {
+      if (container.scrollLeft > 0) {
+        animateScrollAxis(container, 'x', 0);
+      }
+      return first;
+    }
+  }
+  return target;
+}
+
+export function moveFocus(dir: NavDirection): boolean {
+  const overlay = getActiveOverlayScope();
+  const current = getCurrentFocused();
+
+  if (!current || (overlay && !overlay.contains(current))) {
+    return ensureFocus();
+  }
+
+  // Ползунки (громкость, прозрачность, размытие) регулируются Влево/Вправо
+  if (isRangeInput(current) && (dir === 'left' || dir === 'right')) {
+    return stepRangeInput(current, dir);
+  }
+
+  // Влево/Вправо в двухколоночном ТВ-сайдбаре:
+  // Колонка 1 (Разделы) ↔ Колонка 2 (Категории и параметры) ↔ Контент
+  if (!overlay && isInSidebar(current)) {
+    if (isInSidebarPrimary(current)) {
+      if (dir === 'right') {
+        const sub = document.querySelector<HTMLElement>('.tv-sidebar__sub');
+        if (sub && isElementVisible(sub)) {
+          return focusSidebar(true);
+        }
+        return focusMainContent();
+      }
+      if (dir === 'left') return false;
+    } else if (isInSidebarSub(current)) {
+      if (dir === 'right') return focusMainContent();
+      if (dir === 'left') return focusSidebar(false);
+    } else {
+      if (dir === 'right') return focusMainContent();
+      if (dir === 'left') return false;
+    }
+  }
+
+  // Вниз/Вверх из TitleBar: если контент сверху не содержит видимых кнопок (длинное описание/статистика),
+  // сначала плавно прокручиваем страницу вниз, чтобы можно было её прочитать, а затем переводим фокус на карточки
+  if (!overlay && isInTitlebar(current)) {
+    if (dir === 'up') {
+      const scroller = getScrollableContainer(null);
+      if (scroller && scroller.scrollTop > 4) {
+        return scrollActiveContainer(-320);
+      }
+      return false;
+    }
+    if (dir === 'down') {
+      const main = document.querySelector<HTMLElement>('#content, .content-panel, main');
+      if (main) {
+        const candidates = collectCandidates(main);
+        const topThreshold = isTvMode() && !document.querySelector('.layout--tv-topbar') ? 0 : 44;
+        const firstVisible = candidates.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= topThreshold - 4 && r.top < window.innerHeight - 40;
+        });
+        if (firstVisible) {
+          return focusElement(firstVisible, { block: main.scrollTop <= 24 ? 'nearest' : 'center' });
+        }
+        // Нет видимых интерактивных элементов в текущей области экрана — плавно листаем страницу вниз
+        if (scrollActiveContainer(320)) {
+          return true;
+        }
+      }
+      return focusMainContent();
+    }
+  }
+
+  // На странице коллекции: удобный переход Кнопки шапки ↔ Автор коллекции ↔ Статистика
+  if (!overlay) {
+    if (dir === 'down' && current.closest('.collection-head__tools')) {
+      const authorBtn = document.querySelector<HTMLElement>('.collection-head__author');
+      if (authorBtn && isElementVisible(authorBtn)) {
+        return focusElement(authorBtn, { block: 'nearest' });
+      }
+    }
+    if (dir === 'up' && current.closest('.collection-stats')) {
+      const authorBtn = document.querySelector<HTMLElement>('.collection-head__author');
+      if (authorBtn && isElementVisible(authorBtn)) {
+        return focusElement(authorBtn, { block: 'nearest' });
+      }
+    }
+    if (dir === 'up' && current.classList.contains('collection-head__author')) {
+      const firstTool = document.querySelector<HTMLElement>('.collection-head__tools button');
+      if (firstTool && isElementVisible(firstTool)) {
+        return focusElement(firstTool, { block: 'nearest' });
+      }
+    }
+  }
+
+  const scope: ParentNode = overlay ?? document;
+  // Внутри каждой колонки сайдбара Вверх/Вниз двигаемся строго по её пунктам;
+  // внутри TitleBar Влево/Вправо двигаемся строго по кнопкам/вкладкам шапки.
+  let effectiveScope: ParentNode = scope;
+  if (!overlay && isInSidebar(current) && (dir === 'up' || dir === 'down')) {
+    effectiveScope =
+      current.closest('.tv-sidebar__sub')
+      ?? current.closest('.tv-sidebar__primary')
+      ?? current.closest('.tv-sidebar, .sidebar')
+      ?? scope;
+  } else if (!overlay && isInTitlebar(current) && (dir === 'left' || dir === 'right')) {
+    effectiveScope = current.closest('.titlebar') ?? scope;
+  } else if (!overlay && !isInSidebar(current) && !isInTitlebar(current)) {
+    effectiveScope = document.querySelector<HTMLElement>('#content, .content-panel, main') ?? scope;
+  }
+
+  const candidates = collectCandidates(effectiveScope);
+
+  // В одноколоночных списках меню/шторок двигаемся строго последовательно по пунктам без перепрыгивания
+  const isSheetMenu = Boolean(
+    overlay && (overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')),
+  );
+  if (isSheetMenu && (dir === 'down' || dir === 'up')) {
+    const idx = candidates.indexOf(current);
+    if (idx >= 0) {
+      const nextIdx = dir === 'down' ? idx + 1 : idx - 1;
+      if (nextIdx >= 0 && nextIdx < candidates.length) {
+        return focusElement(candidates[nextIdx], { block: 'nearest' });
+      }
+      return false;
+    }
+  }
+
+  const fromRect = current.getBoundingClientRect();
+
+  let best: HTMLElement | null = null;
+  let bestScore = Infinity;
+  // При движении Влево/Вправо в контенте требуем вертикальное пересечение (та же строка),
+  // чтобы с широкой карточки или крайнего левого элемента Влево сразу открывало боковое меню.
+  const requireRowOverlap = !overlay && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
+
+  for (const el of candidates) {
+    if (el === current) continue;
+    if (!overlay && !isInSidebar(current) && isInSidebar(el) && (dir === 'up' || dir === 'down')) {
+      continue;
+    }
+    const score = scoreCandidate(fromRect, el.getBoundingClientRect(), dir, requireRowOverlap);
+    if (score !== null && score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+
+  if (best) {
+    // Если между текущим элементом и следующим большой неинтерактивный пробел (текст, описание, статистика, обложка)
+    // или следующий элемент за пределами экрана — сначала плавно листаем контейнер, чтобы пользователь мог всё прочитать
+    const isSheetOverlay = Boolean(
+      overlay && (overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')),
+    );
+    if (!isSheetOverlay && !isInSidebar(current) && !isInTitlebar(current) && (dir === 'down' || dir === 'up')) {
+      const br = best.getBoundingClientRect();
+      const gap = dir === 'down' ? br.top - fromRect.bottom : fromRect.top - br.bottom;
+      if (dir === 'down' && (br.top > window.innerHeight - 60 || (gap > 240 && br.bottom > window.innerHeight - 20))) {
+        if (scrollActiveContainer(280)) return true;
+      } else if (dir === 'up' && (br.bottom < 60 || (gap > 240 && br.top < 40))) {
+        if (scrollActiveContainer(-280)) return true;
+      }
+    }
+    best = redirectToActiveTabIfEnteringTablist(current, best);
+    best = redirectToStartIfEnteringRow(current, best, dir);
+    return focusElement(best);
+  }
+
+  // Если дошли до самого верха контента — переходим в TitleBar (вкладки/фильтры)
+  if (!overlay && dir === 'up' && !isInSidebar(current) && !isInTitlebar(current)) {
+    const contentEl = document.getElementById('content');
+    if (!contentEl || contentEl.scrollTop <= 24) {
+      return focusTitlebar();
+    }
+    return scrollActiveContainer(-300);
+  }
+
+  // Если в контенте или TitleBar нажали Влево и слева ничего нет — открываем боковое меню
+  // (если у раздела есть категории, сначала раскрываем меню и сразу ставим фокус на активную категорию)
+  if (!overlay && dir === 'left' && !isInSidebar(current)) {
+    const dock = get(titlebarPageDock);
+    const hasSub = isTvMode() && Boolean(dock && ((dock.tabs && dock.tabs.length > 0) || (dock.actions && dock.actions.length > 0)));
+    focusSidebar(false);
+    if (hasSub) {
+      window.setTimeout(() => focusSidebar(true), 35);
+    }
+    return true;
+  }
+
+  // Плавная докрутка у края списка
+  if (dir === 'down' || dir === 'up') {
+    return scrollActiveContainer(dir === 'down' ? 300 : -300);
+  }
+
+  return false;
+}
+
+export function activateFocused(): boolean {
+  const current = getCurrentFocused();
+  if (!current) {
+    return ensureFocus();
+  }
+  if (isTypingElement(current)) {
+    current.focus();
+    return true;
+  }
+  if (current.matches('.uiv2-comment[data-nav-comment="true"]')) {
+    return openFocusedOptions();
+  }
+  // Если в шторке опций заходим в подменю — запоминаем пункт, чтобы при возврате фокус вернулся на него
+  if (current.classList.contains('uiv2-popup-menu__item') && current.querySelector('.uiv2-popup-menu__chevron')) {
+    const key = getSheetItemKey(current);
+    if (key) sheetFocusHistory.push(key);
+  }
+  current.click();
+  return true;
+}
+
+export function switchActiveTabs(delta: -1 | 1): boolean {
+  const overlay = getActiveOverlayScope();
+  // Когда не открыт оверлей и на странице есть вкладки в $titlebarPageDock —
+  // переключаем их напрямую (работает даже когда верхний TitleBar скрыт на ТВ!)
+  if (!overlay) {
+    const dock = get(titlebarPageDock);
+    if (dock?.tabs && dock.tabs.length >= 2 && dock.onSelectTab) {
+      let activeIdx = dock.tabs.findIndex((t) => t.id === dock.activeTabId);
+      if (activeIdx < 0) activeIdx = 0;
+      const nextTab = dock.tabs[(activeIdx + delta + dock.tabs.length) % dock.tabs.length];
+      if (nextTab) {
+        dock.onSelectTab(nextTab.id);
+        if (get(navActive)) {
+          lastContentFocused = null;
+          pendingContentFocus = true;
+          window.setTimeout(() => focusMainContent(), 90);
+        }
+        return true;
+      }
+    }
+  }
+
+  const scope: ParentNode = overlay ?? document;
+  // Сначала ищем настоящие вкладки страниц/панелей (TitleBar / IslandTabs), и только потом общие tablist,
+  // исключая боковые карусели баннеров (.overview-spotlight__rail).
+  const primaryLists = Array.from(scope.querySelectorAll<HTMLElement>(
+    '.titlebar__page-tabs, .uiv2-island-tabs__track',
+  )).filter(isElementVisible);
+  const fallbackLists = Array.from(scope.querySelectorAll<HTMLElement>(
+    '[role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
+  )).filter(isElementVisible);
+  const tabLists = [...primaryLists, ...fallbackLists];
+
+  for (const list of tabLists) {
+    const tabs = Array.from(list.querySelectorAll<HTMLElement>(
+      '.uiv2-island-tabs__item, .titlebar__page-tab-item, [role="tab"], button:not([disabled]), a[href]',
+    )).filter((t) => isElementVisible(t) && !t.classList.contains('titlebar__page-tabs-indicator') && !t.classList.contains('uiv2-island-tabs__indicator'));
+    if (tabs.length < 2) continue;
+
+    let activeIdx = tabs.findIndex(
+      (t) =>
+        t.getAttribute('aria-selected') === 'true'
+        || t.getAttribute('aria-current') === 'page'
+        || t.classList.contains('uiv2-island-tabs__item--active')
+        || t.classList.contains('titlebar__page-tab-item--active')
+        || t.classList.contains('active')
+        || t.classList.contains('tab--active')
+        || t.classList.contains('is-active'),
+    );
+    if (activeIdx < 0) activeIdx = 0;
+    const nextIdx = (activeIdx + delta + tabs.length) % tabs.length;
+    const target = tabs[nextIdx];
+    if (target) {
+      const cur = getCurrentFocused();
+      const wasInTabs = cur ? list.contains(cur) : false;
+      target.click();
+      if (wasInTabs && get(navActive)) {
+        focusElement(target, { block: 'nearest' });
+      } else if (!overlay && get(navActive)) {
+        lastContentFocused = null;
+        window.setTimeout(() => focusMainContent(), 90);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+export function scrollActiveContainer(deltaY: number): boolean {
+  const overlay = getActiveOverlayScope();
+  const el = getScrollableContainer(overlay);
+  if (!el) return false;
+  const max = Math.max(0, el.scrollHeight - el.clientHeight);
+  const existing = smoothScrollY.get(el);
+  const base = existing ? existing.target : el.scrollTop;
+  if (deltaY > 0 && base >= max - 2) return false;
+  if (deltaY < 0 && base <= 2) return false;
+  window.dispatchEvent(new CustomEvent('anix:dismissTooltips'));
+  animateScrollAxis(el, 'y', base + deltaY);
+  return true;
+}
+
+export function dispatchControllerAction(
+  action: ControllerActionName,
+  source: 'gamepad' | 'remote' = 'remote',
+): boolean {
+  const ev = new CustomEvent<{ action: ControllerActionName; source: 'gamepad' | 'remote' }>(
+    'anix:controllerAction',
+    { detail: { action, source }, cancelable: true },
+  );
+  window.dispatchEvent(ev);
+  return ev.defaultPrevented;
+}
+
+export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boolean {
+  if (isPlayerActive()) {
+    if (dispatchControllerAction('back', source)) return true;
+  }
+
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && isTypingElement(active)) {
+    active.blur();
+    focusMainContent();
+    return true;
+  }
+
+  const overlay = getActiveOverlayScope();
+  if (overlay) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    return true;
+  }
+
+  const current = getCurrentFocused();
+  if (current && isInSidebar(current)) {
+    return focusMainContent();
+  }
+
+  const hashPath = (window.location.hash || '').replace(/^#/, '') || '/';
+  const pathname = window.location.pathname || '/';
+  const isRoot = hashPath === '/' && (pathname === '/' || pathname.endsWith('index.html'));
+  if (isRoot && isTvMode()) {
+    return focusSidebar();
+  }
+
+  goBack();
+  return true;
+}
+
+/**
+ * Инициализирует глобальную пространственную навигацию и обработку пульта.
+ */
+export function initSpatialNavigation(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+
+  syncInputModeDom();
+
+  function mapKeyToVisual(e: KeyboardEvent): ControllerKeyId | null {
+    if (e.key === 'Enter' || e.key === 'Select' || e.code === 'NumpadEnter') return 'confirm';
+    if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack') return 'back';
+    if (e.key === 'ArrowUp' || e.key === 'DPadUp') return 'up';
+    if (e.key === 'ArrowDown' || e.key === 'DPadDown') return 'down';
+    if (e.key === 'ArrowLeft' || e.key === 'DPadLeft') return 'left';
+    if (e.key === 'ArrowRight' || e.key === 'DPadRight') return 'right';
+    if (e.key === 'PageUp' || e.key === 'ChannelUp') return 'lb';
+    if (e.key === 'PageDown' || e.key === 'ChannelDown') return 'rb';
+    if (e.key === 'ContextMenu' || e.key === 'Menu') return 'options';
+    if (e.key === 'Search' || e.key === 'BrowserSearch') return 'search';
+    return null;
+  }
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    const vk = mapKeyToVisual(e);
+    if (vk) setControllerKeyPressed(vk, false);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const vk = mapKeyToVisual(e);
+    if (vk && (isTvMode() || get(navActive))) {
+      setControllerKeyPressed(vk, true);
+    }
+
+    const key = e.key;
+    const code = e.code;
+    const keyCode = e.keyCode;
+    const typing = isTypingElement(e.target as Element | null);
+
+    const isRemoteBack =
+      key === 'GoBack'
+      || key === 'BrowserBack'
+      || key === 'XF86Back'
+      || keyCode === 4
+      || keyCode === 461
+      || keyCode === 10009;
+    const isRemoteMenu = key === 'ContextMenu' || key === 'Menu';
+    const isRemoteSearch = key === 'Search' || key === 'BrowserSearch';
+    const isRemoteHome = key === 'BrowserHome';
+    const isChannelUp = key === 'ChannelUp' || key === 'PageUp';
+    const isChannelDown = key === 'ChannelDown' || key === 'PageDown';
+
+    if (isPlayerActive()) {
+      if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
+        e.preventDefault();
+        setInputMode('remote');
+        dispatchControllerAction('playPause', 'remote');
+        return;
+      }
+      if (key === 'MediaFastForward') {
+        e.preventDefault();
+        setInputMode('remote');
+        dispatchControllerAction('seekForward', 'remote');
+        return;
+      }
+      if (key === 'MediaRewind') {
+        e.preventDefault();
+        setInputMode('remote');
+        dispatchControllerAction('seekBack', 'remote');
+        return;
+      }
+      if (key === 'MediaTrackNext') {
+        e.preventDefault();
+        setInputMode('remote');
+        dispatchControllerAction('nextEp', 'remote');
+        return;
+      }
+      if (key === 'MediaTrackPrevious') {
+        e.preventDefault();
+        setInputMode('remote');
+        dispatchControllerAction('prevEp', 'remote');
+        return;
+      }
+    }
+
+    if (isRemoteBack) {
+      e.preventDefault();
+      setInputMode('remote');
+      handleBackAction('remote');
+      return;
+    }
+
+    if (isRemoteMenu && !typing) {
+      e.preventDefault();
+      setInputMode('remote');
+      focusSidebar();
+      return;
+    }
+
+    if (isRemoteSearch && !typing) {
+      e.preventDefault();
+      setInputMode('remote');
+      (window as unknown as { __anixOpenSearchDock?: boolean }).__anixOpenSearchDock = true;
+      navigate('/search');
+      window.setTimeout(() => openSearch(), 60);
+      return;
+    }
+
+    if (isRemoteHome && !typing) {
+      e.preventDefault();
+      setInputMode('remote');
+      navigate('/');
+      return;
+    }
+
+    if ((isChannelUp || isChannelDown) && !typing && (isTvMode() || get(navActive))) {
+      if (switchActiveTabs(isChannelUp ? -1 : 1)) {
+        e.preventDefault();
+        setInputMode('remote');
+        return;
+      }
+    }
+
+    if (key === 'Backspace' && !typing && (isTvMode() || get(navActive))) {
+      e.preventDefault();
+      handleBackAction('remote');
+      return;
+    }
+
+    let dir: NavDirection | null = null;
+    if (key === 'ArrowUp' || key === 'DPadUp') dir = 'up';
+    else if (key === 'ArrowDown' || key === 'DPadDown') dir = 'down';
+    else if (key === 'ArrowLeft' || key === 'DPadLeft') dir = 'left';
+    else if (key === 'ArrowRight' || key === 'DPadRight') dir = 'right';
+
+    if (dir) {
+      if (typing) {
+        const targetEl = e.target as HTMLElement;
+        if (targetEl.tagName === 'INPUT' && dir === 'down' && (isTvMode() || get(navActive))) {
+          e.preventDefault();
+          targetEl.blur();
+          focusMainContent();
+        }
+        return;
+      }
+
+      if (isPlayerActive() && !isPlayerOverlayVisible()) {
+        return;
+      }
+
+      const active = document.activeElement;
+      const onInteractive = active instanceof HTMLElement && active !== document.body && active !== document.documentElement;
+      if (!isTvMode() && !get(navActive) && !onInteractive) {
+        return;
+      }
+
+      e.preventDefault();
+      if (!get(inputMode).startsWith('gamepad-')) {
+        setInputMode('remote');
+      }
+      moveFocus(dir);
+      return;
+    }
+
+    if ((key === 'Select' || code === 'NumpadEnter' || (key === 'Enter' && isTvMode())) && !typing) {
+      if (isPlayerActive() && !isPlayerOverlayVisible()) {
+        e.preventDefault();
+        dispatchControllerAction('playPause', 'remote');
+        return;
+      }
+      const current = getCurrentFocused();
+      if (current && current.tagName !== 'A' && current.tagName !== 'BUTTON') {
+        e.preventDefault();
+        activateFocused();
+      }
+    }
+  };
+
+  let lastMouseX = -1;
+  let lastMouseY = -1;
+  const onPointerMove = (e: PointerEvent) => {
+    if (isTvMode()) return;
+    if (e.pointerType !== 'mouse') return;
+    if (lastMouseX < 0) {
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      return;
+    }
+    const dist = Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY);
+    if (dist > 16) {
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (get(inputMode) !== 'pointer') {
+        setInputMode('pointer');
+        if (lastFocusedEl) {
+          lastFocusedEl.removeAttribute('data-nav-focused');
+        }
+      }
+    }
+  };
+
+  const onNavigate = (e: Event) => {
+    if (!isTvMode() && !get(navActive)) return;
+    const detail = String((e as CustomEvent).detail ?? '');
+    if (detail.startsWith('/search')) {
+      pendingContentFocus = false;
+      window.setTimeout(() => openSearch(), 70);
+      return;
+    }
+    // Если переход вызван из открытого ТВ-меню — не забираем фокус у меню
+    // (TvSidebar сам переведёт фокус на категории/фильтры или закроет меню в контент).
+    if (isTvMode() && document.querySelector('.tv-sidebar--expanded')) {
+      lastContentFocused = null;
+      return;
+    }
+    if (lastFocusedEl) {
+      lastFocusedEl.removeAttribute('data-nav-focused');
+      lastFocusedEl = null;
+    }
+    if (document.activeElement instanceof HTMLElement && isInSidebar(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    lastContentFocused = null;
+    pendingContentFocus = true;
+    window.setTimeout(() => {
+      if (!getActiveOverlayScope()) focusMainContent();
+    }, 90);
+  };
+
+  const onFocusIn = (e: FocusEvent) => {
+    if (e.target instanceof HTMLElement && (isTvMode() || get(navActive))) {
+      markFocused(e.target);
+    }
+  };
+
+  let overlayCheckRaf = 0;
+  const syncOverlayFocus = () => {
+    overlayCheckRaf = 0;
+    if (!isTvMode() && !get(navActive)) return;
+    const overlay = getActiveOverlayScope();
+    const info = inspectOverlayInfo(overlay);
+    activeOverlayInfo.set(info);
+    refreshPageCapabilities();
+    if (overlay !== lastOverlayEl) {
+      const prev = lastOverlayEl;
+      lastOverlayEl = overlay;
+      if (!overlay || !info?.isSheet) {
+        sheetFocusHistory = [];
+        lastSheetHeaderTitle = '';
+        lastSheetInSubmenu = false;
+      }
+      if (overlay) {
+        const cur = getCurrentFocused();
+        if (!cur || !overlay.contains(cur)) {
+          const candidates = collectCandidates(overlay);
+          const firstItem = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
+          if (firstItem) focusElement(firstItem, { block: 'nearest' });
+        }
+      } else if (prev) {
+        focusMainContent();
+      }
+      return;
+    }
+
+    // Если страница догрузилась после перехода (скелетоны сменились реальными карточками) — ставим фокус на контент
+    if (!overlay && pendingContentFocus) {
+      focusMainContent();
+      return;
+    }
+
+    // Если внутри шторки сменился уровень (вошли в подменю или вернулись назад)
+    if (overlay && info?.isSheet) {
+      const titleNow = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title')?.textContent?.trim() || '';
+      const inSubNow = info.inSubmenu;
+      const levelChanged = inSubNow !== lastSheetInSubmenu || titleNow !== lastSheetHeaderTitle;
+      const wentBack = (lastSheetInSubmenu && !inSubNow) || (levelChanged && lastSheetInSubmenu && sheetFocusHistory.length > 0 && titleNow === '');
+      lastSheetInSubmenu = inSubNow;
+      lastSheetHeaderTitle = titleNow;
+
+      const cur = document.activeElement as HTMLElement | null;
+      if (levelChanged || !cur || !overlay.contains(cur) || !isElementVisible(cur)) {
+        let target: HTMLElement | null = null;
+        if (wentBack && sheetFocusHistory.length > 0) {
+          const savedKey = sheetFocusHistory.pop() ?? '';
+          target = findSheetItemByKey(overlay, savedKey);
+        }
+        if (!target) {
+          const candidates = collectCandidates(overlay);
+          target = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
+        }
+        if (target) focusElement(target, { block: 'nearest' });
+      }
+    } else if (overlay) {
+      const cur = document.activeElement as HTMLElement | null;
+      if (!cur || !overlay.contains(cur) || !isElementVisible(cur)) {
+        const first = collectCandidates(overlay)[0] ?? null;
+        if (first) focusElement(first, { block: 'nearest' });
+      }
+    }
+  };
+
+  let overlaySettleTimer: number | null = null;
+  const observer = new MutationObserver(() => {
+    if (!isTvMode() && !get(navActive)) return;
+    if (!overlayCheckRaf) {
+      overlayCheckRaf = requestAnimationFrame(syncOverlayFocus);
+    }
+    if (overlaySettleTimer !== null) window.clearTimeout(overlaySettleTimer);
+    overlaySettleTimer = window.setTimeout(() => {
+      overlaySettleTimer = null;
+      syncOverlayFocus();
+    }, 120);
+  });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden'] });
+
+  const unsubDock = titlebarPageDock.subscribe(() => {
+    if (!isTvMode() && !get(navActive)) return;
+    refreshPageCapabilities();
+  });
+
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('anix:navigate', onNavigate);
+  document.addEventListener('focusin', onFocusIn, true);
+
+  let initFocusTimer: number | null = null;
+  if (isTvMode()) {
+    initFocusTimer = window.setTimeout(() => {
+      ensureFocus();
+      refreshPageCapabilities();
+    }, 260);
+  }
+
+  return () => {
+    unsubDock();
+    if (initFocusTimer !== null) window.clearTimeout(initFocusTimer);
+    if (overlaySettleTimer !== null) window.clearTimeout(overlaySettleTimer);
+    if (overlayCheckRaf) cancelAnimationFrame(overlayCheckRaf);
+    observer.disconnect();
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('anix:navigate', onNavigate);
+    document.removeEventListener('focusin', onFocusIn, true);
+  };
+}

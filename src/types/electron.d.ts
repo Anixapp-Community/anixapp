@@ -79,6 +79,9 @@ declare global {
   interface Window {
     electron?: {
       platform?: string;
+      devWindow?: string | null;
+      isTv?: boolean;
+      getZoomFactor?: () => number;
       consumePendingDeepLink?: () => { type?: string; id?: number; url?: string; title?: string; referer?: string; pageUrl?: string; cookies?: string } | null;
       /** macOS: разделы для меню «Переход» в строке меню. */
       setAppMenuNav?: (items: { id: string; label: string }[]) => void;

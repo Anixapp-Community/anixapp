@@ -11,7 +11,23 @@ const { devWindowOptions, isDevHandheldWindow, enableDevTouchEmulation } = requi
 
 function createMainWindow(deps) {
   const { isDev, getIconPath, applyUiZoom, config, electronDir } = deps;
-  const isTv = process.env.ANIXAPP_TV === '1';
+  const isTv = process.env.ANIXAPP_TV === '1' || process.env.ANIXAPP_DEV_WINDOW === 'tv';
+
+  const TV_REF_WIDTH = 1280;
+  const TV_REF_HEIGHT = 720;
+  function applyTvAutoScale(win) {
+    if (!isTv || !win || win.isDestroyed()) return;
+    const wc = win.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    const [w, h] = win.getContentSize();
+    if (!(w > 0 && h > 0)) return;
+    const scale = Math.max(0.25, Math.min(4, Math.min(w / TV_REF_WIDTH, h / TV_REF_HEIGHT)));
+    try {
+      if (Math.abs((wc.getZoomFactor() || 1) - scale) > 0.004) {
+        wc.setZoomFactor(scale);
+      }
+    } catch { /* ignore */ }
+  }
 
   const iconPath = getIconPath();
   const winOpts = {
@@ -117,13 +133,27 @@ function createMainWindow(deps) {
   state.mainWindow.once('ready-to-show', () => {
     logger.info('main', 'window ready-to-show');
     // Телефону и планшету в dev:all масштаб ПК-версии исказил бы ширину экрана.
-    applyUiZoom(isTv || isHandheld ? 100 : config.getUiZoom(), { immediate: true });
+    // На ТВ масштаб рассчитывается автоматически от размера окна, чтобы интерфейс был одинаковым на всех экранах.
+    if (isTv) {
+      applyTvAutoScale(state.mainWindow);
+    } else {
+      applyUiZoom(isHandheld ? 100 : config.getUiZoom(), { immediate: true });
+    }
     state.mainWindow.show();
     flushPendingDeepLink();
   });
   state.mainWindow.webContents.once('did-finish-load', () => {
+    if (isTv) applyTvAutoScale(state.mainWindow);
     flushPendingDeepLink();
   });
+  if (isTv) {
+    const syncTvScale = () => applyTvAutoScale(state.mainWindow);
+    state.mainWindow.on('resize', syncTvScale);
+    state.mainWindow.on('maximize', syncTvScale);
+    state.mainWindow.on('unmaximize', syncTvScale);
+    state.mainWindow.on('enter-full-screen', syncTvScale);
+    state.mainWindow.on('leave-full-screen', syncTvScale);
+  }
   state.mainWindow.on('close', (e) => {
     if (!state.isQuitting) {
       // dev:all завершается, когда закрыты все окна, поэтому в трей они не прячутся.

@@ -3,6 +3,7 @@
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { navigate } from '../../../stores/navigation';
+  import { isTvMode } from '../../../platform/tv';
   import {
     getActiveThemeId,
     applyThemeById,
@@ -479,17 +480,19 @@
     </section>
 
     <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Фон и боковая панель</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
-          label="Прозрачная боковая панель"
-          description="Убрать фон и границу левой панели на всех страницах, как на странице релиза"
-          checked={transparentSidebar}
-          onChange={(checked) => {
-            transparentSidebar = setTransparentSidebar(checked);
-          }}
-        />
-      </div>
+      <h3 class="uiv2-settings__title">{isTvMode() ? 'Фон' : 'Фон и боковая панель'}</h3>
+      {#if !isTvMode()}
+        <div class="uiv2-settings__group">
+          <UiV2SettingsToggle
+            label="Прозрачная боковая панель"
+            description="Убрать фон и границу левой панели на всех страницах, как на странице релиза"
+            checked={transparentSidebar}
+            onChange={(checked) => {
+              transparentSidebar = setTransparentSidebar(checked);
+            }}
+          />
+        </div>
+      {/if}
 
       <div
         class="custom-bg-card"

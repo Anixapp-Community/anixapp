@@ -8,6 +8,8 @@
   import { tick } from 'svelte';
   import { iconArrowLeft, iconCheck, iconChevronRight, iconSearch, iconX } from '../icons';
   import { isMobileMode } from '../../platform/mobile';
+  import { isTvMode } from '../../platform/tv';
+  import { inputMode } from '../../stores/input-mode';
   import UiV2Tooltip from './UiV2Tooltip.svelte';
   import UiV2Skeleton from './UiV2Skeleton.svelte';
 
@@ -292,8 +294,9 @@
     return () => window.removeEventListener('resize', sync);
   });
 
-  const sheetMode = $derived(sheet || isMobileMode() || compactViewport);
-  const sheetStaysInPlace = $derived(sheetInPlace && !isMobileMode() && !compactViewport);
+  const controllerSheet = $derived(isTvMode() || $inputMode.startsWith('gamepad-'));
+  const sheetMode = $derived(sheet || isMobileMode() || compactViewport || controllerSheet);
+  const sheetStaysInPlace = $derived(sheetInPlace && !isMobileMode() && !compactViewport && !controllerSheet);
 
   function sheetHost(node: HTMLElement) {
     return sheetStaysInPlace ? undefined : portal(node);
@@ -801,8 +804,14 @@
     if (!open) return;
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
       if (searchOpen) {
         resetSearch();
+        return;
+      }
+      if (sheetMode) {
+        onSheetBack();
         return;
       }
       if (openNestedSubId) closeNestedSubmenu();

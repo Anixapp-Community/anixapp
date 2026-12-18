@@ -1,0 +1,847 @@
+@use 'variables' as *;
+
+// ============================================================================
+// Нативная навигация с пульта и геймпадов (Sony / Xbox) + TV-режим (1280×720)
+// Плоский дизайн без бордеров и обводок — в едином стиле AnixApp UIKit v2.
+// ============================================================================
+
+html.input-nav-active,
+html.tv-app {
+  // Комфортные отступы прокрутки, чтобы выбранные элементы не прятались под TitleBar
+  :is(
+    a[href],
+    button,
+    input,
+    textarea,
+    select,
+    [tabindex],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    [data-focusable="true"]
+  ) {
+    scroll-margin-top: 84px;
+    scroll-margin-bottom: 32px;
+    scroll-margin-inline: 36px;
+  }
+
+  // Никаких обводок и бордеров — только чистая плоская подсветка поверхности
+  :is(
+    a[href],
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    [data-focusable="true"]
+  ):is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    box-shadow: none !important;
+    background-color: color-mix(in srgb, $color-text 15%, transparent);
+    color: $color-text;
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease,
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  // Верхние вкладки TitleBar — плоская капсула без рамок и обрезки
+  .titlebar__page-tab-item:is(:focus, [data-nav-focused="true"]) {
+    background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
+    color: $color-text !important;
+    border-radius: 8px;
+  }
+
+  // Карточки аниме и коллекций: чистый плоский подъём тона поверхности без бордеров
+  :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    background-color: color-mix(in srgb, $color-text 10%, $color-surface) !important;
+    transform: scale(1.012);
+    z-index: 3;
+  }
+
+  // Комментарии на ТВ / с геймпада: фокус на всём комментарии целиком, действия через шторку опций
+  .uiv2-comment[data-nav-comment="true"]:is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    box-shadow: none !important;
+    border-radius: 12px;
+    background-color: color-mix(in srgb, $color-text 8%, $color-surface) !important;
+  }
+
+  // Поля ввода и ползунки: мягкий плоский акцент без рамок (не ломаем прозрачный input в поиске)
+  :is(input, textarea, select):not(.titlebar-island__input):is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    box-shadow: none !important;
+    background-color: color-mix(in srgb, $color-text 12%, $color-surface);
+  }
+
+  .titlebar-island__input:is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
+  }
+
+  .titlebar-island__field:focus-within {
+    background-color: color-mix(in srgb, $color-text 10%, $color-surface) !important;
+  }
+}
+
+html.has-controller-bar {
+  --controller-bar-h: 36px;
+
+  // Левые и правые выдвижные панели, их фон и шторка опций открываются из-под нижней полосы управления
+  .schedule-panel-wrap,
+  .schedule-panel-backdrop,
+  .uiv2-menu-sheet {
+    bottom: var(--controller-bar-h, 36px) !important;
+  }
+
+  .uiv2-menu-sheet {
+    z-index: 12040;
+  }
+
+  // На ТВ и при управлении геймпадом шторка опций прилегает вплотную к нижней панели управления
+  .uiv2-menu-sheet__panel {
+    bottom: 0 !important;
+    max-width: 520px;
+    margin-inline: auto;
+    border-radius: 18px 18px 0 0 !important;
+    border: none !important;
+  }
+}
+
+// ── Прозрачная боковая панель ТВ (без бордеров) ─────────────────────────────
+.tv-sidebar-spacer {
+  width: var(--sidebar-width, 3.5rem);
+  flex-shrink: 0;
+  height: 100%;
+}
+
+.tv-sidebar-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--controller-bar-h, 0px);
+  z-index: 48;
+  background: rgba(0, 0, 0, 0.56);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--visible {
+    opacity: 1;
+  }
+}
+
+// Индикатор категорий слева в свёрнутом состоянии (как точки скролла справа)
+.tv-rail-tabs {
+  position: fixed;
+  left: calc(var(--sidebar-width, 3.5rem) + 2px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tv-rail-tabs__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, $color-text 24%, transparent);
+  transition:
+    height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+
+  &--active {
+    height: 16px;
+    background: var(--color-accent, #{$color-accent});
+  }
+}
+
+.tv-rail-tabs__peek {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: color-mix(in srgb, $color-surface 90%, $color-bg);
+  color: $color-text;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  animation: tv-peek-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tv-peek-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-6px, -50%, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+// Плавное раскрытие без пересчёта ширины (100% GPU clip-path + opacity)
+.tv-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: var(--controller-bar-h, 0px);
+  z-index: 50;
+  width: 224px;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  background: transparent;
+  border: none;
+  overflow: hidden;
+  user-select: none;
+  clip-path: inset(0 calc(100% - var(--sidebar-width, 3.5rem)) 0 0);
+  will-change: clip-path;
+  transition:
+    clip-path 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease;
+
+  &--has-sub {
+    width: 444px;
+  }
+
+  &--expanded {
+    clip-path: inset(0 0 0 0);
+    background: color-mix(in srgb, $color-bg 92%, transparent);
+    backdrop-filter: blur(24px) saturate(1.15);
+    -webkit-backdrop-filter: blur(24px) saturate(1.15);
+  }
+}
+
+.tv-sidebar__primary {
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px;
+  overflow: hidden;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tv-sidebar__sub {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 12px;
+  background: color-mix(in srgb, $color-surface 38%, transparent);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  opacity: 0;
+  transform: translate3d(-12px, 0, 0);
+  pointer-events: none;
+  transition:
+    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.2s ease;
+
+  .tv-sidebar--expanded & {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    pointer-events: auto;
+  }
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// Затемнение неактивной колонки меню, чтобы взгляд всегда был на активной зоне
+.tv-sidebar__col--dimmed {
+  opacity: 0.38 !important;
+  filter: saturate(0.65);
+}
+
+.tv-sidebar__sub-header {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.tv-sidebar__sub-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, $color-text 62%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-sidebar__sub-list,
+.tv-sidebar__sub-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tv-sidebar__sub-actions {
+  margin-top: 14px;
+}
+
+.tv-sidebar__sub-section {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, $color-text 42%, transparent);
+}
+
+.tv-sidebar__sub-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  width: 100%;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: transparent;
+  border: none;
+  color: color-mix(in srgb, $color-text 64%, transparent);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  flex-shrink: 0;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+
+  &--divided {
+    margin-top: 8px;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, $color-text 7%, transparent);
+    color: $color-text;
+  }
+
+  &--active {
+    background: color-mix(in srgb, $color-text 11%, transparent);
+    color: $color-text;
+    font-weight: 600;
+  }
+
+  &:is(:focus, [data-nav-focused="true"]) {
+    background: color-mix(in srgb, $color-text 18%, transparent) !important;
+    color: $color-text !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+
+.tv-sidebar__sub-icon {
+  width: 17px;
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.tv-sidebar__sub-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-sidebar__sub-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, $color-text 10%, transparent);
+  color: color-mix(in srgb, $color-text 78%, transparent);
+}
+
+.tv-sidebar__sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-accent, #{$color-accent});
+}
+
+.tv-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 3px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+}
+
+.tv-sidebar__logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.tv-sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  opacity: 0;
+  transform: translateX(-5px);
+  transition: opacity 0.16s ease, transform 0.18s ease;
+  white-space: nowrap;
+
+  .tv-sidebar--expanded & {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.tv-sidebar__brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: $color-text;
+  line-height: 1.15;
+}
+
+.tv-sidebar__brand-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: color-mix(in srgb, $color-text 48%, transparent);
+}
+
+.tv-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tv-sidebar__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 10px;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.tv-sidebar__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  width: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: color-mix(in srgb, $color-text 56%, transparent);
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  text-align: left;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition:
+    width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.14s ease,
+    color 0.14s ease;
+
+  .tv-sidebar--expanded & {
+    width: 100%;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, $color-text 7%, transparent);
+    color: $color-text;
+  }
+
+  &--active {
+    background: color-mix(in srgb, $color-text 10%, transparent);
+    color: $color-text;
+  }
+
+  &--guest {
+    opacity: 0.55;
+  }
+
+  &:is(:focus, [data-nav-focused="true"]) {
+    background: color-mix(in srgb, $color-text 18%, transparent) !important;
+    color: $color-text !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+
+.tv-sidebar__icon {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tv-sidebar__avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tv-sidebar__dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent, #{$color-accent});
+}
+
+.tv-sidebar__label {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateX(-5px);
+  transition: opacity 0.15s ease, transform 0.16s ease;
+
+  .tv-sidebar--expanded & {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.tv-sidebar__pill {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, $color-text 11%, transparent);
+  color: color-mix(in srgb, $color-text 82%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+
+  .tv-sidebar--expanded & {
+    opacity: 1;
+  }
+
+  &--count {
+    background: color-mix(in srgb, $color-text 16%, transparent);
+    color: $color-text;
+  }
+}
+
+// ── TV-адаптация заголовка и контента ──────────────────────────────────────
+html.tv-app {
+  .layout__main {
+    min-width: 0;
+  }
+
+  // Когда верхний островок не нужен (все страницы кроме Поиска / Релиза / Просмотра медиа),
+  // убираем пустоту сверху — контент начинается сразу красиво от верхнего края
+  .layout--tv:not(.layout--tv-topbar) {
+    .content-panel__body .page {
+      --page-top-inset: 8px;
+    }
+
+    .titlebar {
+      height: 36px;
+      min-height: 36px;
+      pointer-events: none;
+    }
+
+    .titlebar__scrim,
+    .titlebar__grab-bar,
+    .titlebar__grab-pill {
+      display: none;
+    }
+  }
+
+  // На ТВ поиск есть в левом меню — дублирующая кнопка поиска в шапке не нужна,
+  // как и кнопки окна (— ❐ ×), стрелки истории браузера (< > ↻), скрытый островок поиска, колёсочный скролл и лишние крестики закрытия в дроверах
+  .titlebar__controls,
+  .titlebar__nav,
+  .titlebar__search-btn,
+  .titlebar__dynamic-island--hidden,
+  .uiv2-scroll-jog,
+  .schedule-panel-shell button[aria-label="Закрыть"],
+  .profile-panel__close {
+    display: none !important;
+  }
+}
+
+// ── Нижняя полоса управления (часть layout, не перекрывает контент) ─────────
+.controller-bar {
+  position: relative;
+  z-index: 12100;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 36px;
+  padding: 0 18px;
+  background: color-mix(in srgb, $color-bg 90%, $color-surface);
+  border-top: 1px solid color-mix(in srgb, $color-text 9%, transparent);
+  user-select: none;
+  pointer-events: none;
+}
+
+.controller-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, $color-text 54%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.controller-bar__primary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, $color-text 88%, transparent);
+}
+
+.controller-bar__sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.controller-bar__secondary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, $color-text 58%, transparent);
+  font-weight: 500;
+}
+
+.controller-bar__hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.controller-bar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, $color-text 70%, transparent);
+  white-space: nowrap;
+  transition: color 0.08s ease;
+
+  &--pressed {
+    color: $color-text;
+  }
+}
+
+.controller-bar__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+// Плоские цветные кнопки с формой реального геймпада и анимацией нажатия/зажатия
+.controller-bar__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: color-mix(in srgb, $color-text 13%, transparent);
+  transition:
+    transform 0.07s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.07s ease,
+    background-color 0.07s ease;
+
+  // Круглые основные кнопки геймпада (A B X Y / ✕ ○ □ △)
+  &--round {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  // Левый бампер (LB / L1)
+  &--lb {
+    min-width: 26px;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 9px 4px 4px 5px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  // Правый бампер (RB / R1)
+  &--rb {
+    min-width: 26px;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 4px 9px 5px 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  // Левый курок (LT / L2)
+  &--lt {
+    min-width: 25px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px 5px 4px 10px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  // Правый курок (RT / R2)
+  &--rt {
+    min-width: 25px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px 5px 10px 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  // Кнопка меню (≡ / OPT)
+  &--menu {
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  &--pill {
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 10px;
+  }
+
+  // Визуализация нажатия и удержания
+  &--pressed {
+    transform: scale(0.84) translateY(1px);
+    filter: brightness(1.3);
+  }
+
+  &--neutral {
+    color: color-mix(in srgb, $color-text 90%, transparent);
+    background: color-mix(in srgb, $color-text 14%, transparent);
+
+    &.controller-bar__key--pressed {
+      background: color-mix(in srgb, $color-text 32%, transparent);
+      color: $color-text;
+    }
+  }
+
+  &--accent {
+    background: var(--color-accent, #{$color-accent});
+    color: #fff;
+  }
+
+  // Xbox — плоские цветные кнопки
+  &--xb-a {
+    background: #2ea043;
+    color: #fff;
+  }
+
+  &--xb-b {
+    background: #da3633;
+    color: #fff;
+  }
+
+  &--xb-y {
+    background: #d29922;
+    color: #111;
+  }
+
+  &--xb-x {
+    background: #388bfd;
+    color: #fff;
+  }
+
+  // PlayStation — плоские цветные кнопки
+  &--ps-cross {
+    background: #4f8ef7;
+    color: #fff;
+  }
+
+  &--ps-circle {
+    background: #e5534b;
+    color: #fff;
+  }
+
+  &--ps-triangle {
+    background: #3fb950;
+    color: #fff;
+  }
+
+  &--ps-square {
+    background: #d977d6;
+    color: #fff;
+  }
+}

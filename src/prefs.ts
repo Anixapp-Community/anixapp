@@ -1,3 +1,4 @@
+import { isTvMode } from './platform/tv';
 import {
   SIDEBAR_NAV_IDS,
   SIDEBAR_NAV_ITEMS,
@@ -248,6 +249,7 @@ export function setPageMaxWidthPx(px: number): number {
 }
 
 export function getTransparentSidebar(): boolean {
+  if (isTvMode()) return true;
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false;
   return window.localStorage.getItem(TRANSPARENT_SIDEBAR_KEY) === 'true';
 }
