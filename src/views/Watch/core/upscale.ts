@@ -1,6 +1,5 @@
 import {
   startAnime4kUpscale,
-  restoreNativeVideoFrameCallback,
   computeAnime4kCanvasLayout,
   type Anime4kSession,
   type Anime4kCanvasLayout,
@@ -10,13 +9,12 @@ import { isGpuAvailable, probeWebGpuAvailable } from '../../../utils/webgpu-avai
 
 export { isGpuAvailable };
 
-const HIDE_CLASS = 'watch-page__video--hidden-for-upscale';
-
 export class UpscaleController {
   private session: Anime4kSession | null = null;
   private runId = 0;
   private startLock: Promise<unknown> = Promise.resolve();
   lastError = '';
+  onFailure?: () => void;
   inputWidth = 0;
   inputHeight = 0;
   bufferWidth = 0;
@@ -55,9 +53,10 @@ export class UpscaleController {
     return true;
   }
 
-  stop(video?: HTMLVideoElement | null, canvas?: HTMLCanvasElement | null): void {
+  stop(_video?: HTMLVideoElement | null, canvas?: HTMLCanvasElement | null): void {
     this.runId++;
-    this.teardown(video, canvas, { hard: true });
+    this.lastError = '';
+    this.teardown(canvas, { hard: true });
   }
 
   /** Только CSS-fit без пересборки WebGPU (буфер не меняется). */
@@ -96,7 +95,6 @@ export class UpscaleController {
   }
 
   private teardown(
-    video?: HTMLVideoElement | null,
     canvas?: HTMLCanvasElement | null,
     opts?: { hard?: boolean },
   ): void {
@@ -122,8 +120,6 @@ export class UpscaleController {
       canvas.style.height = '';
       canvas.classList.remove('hero-media__canvas--visible');
     }
-    video?.classList.remove(HIDE_CLASS);
-    restoreNativeVideoFrameCallback(video);
   }
 
   async start(opts: {
@@ -161,11 +157,11 @@ export class UpscaleController {
     const { enabled, mode, aspectRatio = 'auto', targetHeight = null, video, canvas } = opts;
 
     if (!(await probeWebGpuAvailable()) || !enabled || !video || !canvas) {
-      this.teardown(video, canvas, { hard: true });
+      this.teardown(canvas, { hard: true });
       return false;
     }
     // Ждём кадры: иначе WebGPU стартует вхолостую и плеер мигает.
-    if (video.readyState < HTMLVideoElement.HAVE_FUTURE_DATA) {
+    if (video.seeking || video.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) {
       return false;
     }
     if (video.videoWidth < 2 || video.videoHeight < 2) {
@@ -193,24 +189,29 @@ export class UpscaleController {
       )
     ) {
       this.applyCssLayout(layout, canvas, aspectRatio);
-      video.classList.add(HIDE_CLASS);
       return true;
     }
 
     this.lastError = '';
 
     // Soft restart: остановить GPU, но видео оставляем видимым до готовности новой сессии.
-    this.teardown(video, canvas, { hard: false });
-    video.classList.remove(HIDE_CLASS);
+    this.teardown(canvas, { hard: false });
 
     try {
-      const session = await startAnime4kUpscale({
+      const session: Anime4kSession | null = await startAnime4kUpscale({
         video,
         canvas,
         mode,
         container: canvas.parentElement,
         fit: 'contain',
-        // Скрытие video — только после первого кадра (ниже), иначе мигание.
+        onFailure: (error) => {
+          if (this.session !== session) return;
+          // An adaptive stream can change resolution mid-frame. Let the player rebuild.
+          this.lastError = video.videoWidth !== this.inputWidth || video.videoHeight !== this.inputHeight
+            ? '' : error.message;
+          this.session = null;
+          this.onFailure?.();
+        },
         hideSourceClass: '',
         canvasVisibleClass: '',
         pixelRatio: 1,
@@ -223,7 +224,6 @@ export class UpscaleController {
       }
       if (!session) {
         this.lastError = 'WebGPU недоступен';
-        video.classList.remove(HIDE_CLASS);
         return false;
       }
       this.session = session;
@@ -234,32 +234,10 @@ export class UpscaleController {
       this.appliedMode = mode;
       this.appliedTargetHeight = targetHeight ?? null;
       this.appliedAspect = aspectRatio;
-      // Прогрев: один кадр пайплайна, но video ещё видимо —
-      // page включит canvas (upscaleCanvasOn) и только потом скроет video.
-      await new Promise<void>((resolve) => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          resolve();
-        };
-        try {
-          video.requestVideoFrameCallback(() => finish());
-        } catch {
-          /* no RVFC */
-        }
-        requestAnimationFrame(() => requestAnimationFrame(() => finish()));
-        setTimeout(finish, 80);
-      });
-      if (myRun !== this.runId) {
-        session.stop({ detachOutput: false });
-        this.session = null;
-        return false;
-      }
       return true;
     } catch (err) {
-      this.lastError = err instanceof Error ? err.message : String(err);
-      this.teardown(video, canvas, { hard: true });
+      this.lastError = video.seeking || video.readyState < 2 ? '' : (err instanceof Error ? err.message : String(err));
+      this.teardown(canvas, { hard: true });
       return false;
     }
   }

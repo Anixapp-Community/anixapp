@@ -2,7 +2,6 @@ import {
   DoG, BilateralMean, CNNM, CNNSoftM, CNNSoftVL, CNNVL, CNNUL, GANUUL,
   CNNx2M, CNNx2VL, DenoiseCNNx2VL, CNNx2UL, GANx3L, GANx4UUL,
   ModeA, ModeB, ModeC, ModeAA, ModeBB, ModeCA,
-  render as anime4kRender,
 } from 'anime4k-webgpu';
 import type { Anime4KPipeline } from 'anime4k-webgpu';
 import { hasWebGpuApi, probeWebGpuAvailable } from './webgpu-availability.svelte';
@@ -454,59 +453,9 @@ export async function startAnime4kImageUpscale(opts: {
       }),
     ] as Array<{ pass: (encoder: GPUCommandEncoder) => void; getOutputTexture: () => GPUTexture }>;
 
-    const bindGroupLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 1, visibility: 0x2, sampler: {} }, // FRAGMENT
-        { binding: 2, visibility: 0x2, texture: {} },
-      ],
-    });
-    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] });
-    const renderPipeline = device.createRenderPipeline({
-      layout: pipelineLayout,
-      vertex: {
-        module: device.createShaderModule({ code: BLIT_VERT_WGSL }),
-        entryPoint: 'vert_main',
-      },
-      fragment: {
-        module: device.createShaderModule({ code: BLIT_FRAG_WGSL }),
-        entryPoint: 'main',
-        targets: [{ format }],
-      },
-      primitive: { topology: 'triangle-list' },
-    });
-    const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-
     const runCompute = () => {
       const encoder = device.createCommandEncoder();
       for (const p of pipelines) p.pass(encoder);
-      device.queue.submit([encoder.finish()]);
-    };
-
-    const blitToCanvas = (outTex: GPUTexture) => {
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: context.getCurrentTexture().createView(),
-            clearValue: { r: 0, g: 0, b: 0, a: 1 },
-            loadOp: 'clear',
-            storeOp: 'store',
-          },
-        ],
-      });
-      pass.setPipeline(renderPipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup({
-          layout: bindGroupLayout,
-          entries: [
-            { binding: 1, resource: sampler },
-            { binding: 2, resource: outTex.createView() },
-          ],
-        }),
-      );
-      pass.draw(6);
-      pass.end();
       device.queue.submit([encoder.finish()]);
     };
 
@@ -524,9 +473,15 @@ export async function startAnime4kImageUpscale(opts: {
     }
     setCanvasDisplaySize(canvas, outW, outH, opts.container, layout);
 
-    blitToCanvas(outTex);
+    const blit = createCanvasBlit(device, context, format, outTex);
+    const blitToCanvas = () => {
+      const encoder = device.createCommandEncoder();
+      blit(encoder);
+      device.queue.submit([encoder.finish()]);
+    };
+    blitToCanvas();
     await device.queue.onSubmittedWorkDone();
-    blitToCanvas(outTex);
+    blitToCanvas();
     await device.queue.onSubmittedWorkDone();
 
     if (opts.warmMs) await sleep(opts.warmMs);
@@ -567,25 +522,54 @@ export async function startAnime4kImageUpscale(opts: {
   }
 }
 
-function copyExtentWH(copySize: GPUExtent3D | Iterable<number> | number[]): { w: number; h: number } {
-  if (Array.isArray(copySize)) {
-    return { w: Number(copySize[0]) || 0, h: Number(copySize[1]) || 0 };
-  }
-  if (copySize && typeof copySize === 'object' && Symbol.iterator in Object(copySize)) {
-    const arr = Array.from(copySize as Iterable<number>);
-    return { w: Number(arr[0]) || 0, h: Number(arr[1]) || 0 };
-  }
-  const d = copySize as GPUExtent3DDict;
-  return { w: Number(d?.width) || 0, h: Number(d?.height) || 0 };
-}
+function createCanvasBlit(
+  device: GPUDevice, context: GPUCanvasContext, format: GPUTextureFormat, texture: GPUTexture,
+) {
+  const bindGroupLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 1, visibility: 0x2, sampler: {} }, // FRAGMENT
+      { binding: 2, visibility: 0x2, texture: {} },
+    ],
+  });
+  const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] });
+  const renderPipeline = device.createRenderPipeline({
+    layout: pipelineLayout,
+    vertex: {
+      module: device.createShaderModule({ code: BLIT_VERT_WGSL }),
+      entryPoint: 'vert_main',
+    },
+    fragment: {
+      module: device.createShaderModule({ code: BLIT_FRAG_WGSL }),
+      entryPoint: 'main',
+      targets: [{ format }],
+    },
+    primitive: { topology: 'triangle-list' },
+  });
+  const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
 
-/** Снять monkey-patch anime4k-webgpu, иначе следующий requestVideoFrameCallback молча ничего не делает. */
-export function restoreNativeVideoFrameCallback(video: HTMLVideoElement | null | undefined): void {
-  if (!video) return;
-  const rvfc = HTMLVideoElement.prototype.requestVideoFrameCallback;
-  if (typeof rvfc === 'function') video.requestVideoFrameCallback = rvfc.bind(video);
-  const cancel = HTMLVideoElement.prototype.cancelVideoFrameCallback;
-  if (typeof cancel === 'function') video.cancelVideoFrameCallback = cancel.bind(video);
+  const group = device.createBindGroup({
+    layout: bindGroupLayout,
+    entries: [
+      { binding: 1, resource: sampler },
+      { binding: 2, resource: texture.createView() },
+    ],
+  });
+  return (encoder: GPUCommandEncoder) => {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: context.getCurrentTexture().createView(),
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: 'clear',
+          storeOp: 'store',
+        },
+      ],
+    });
+    pass.setPipeline(renderPipeline);
+    pass.setBindGroup(0, group);
+    pass.draw(6);
+    pass.end();
+  };
 }
 
 export async function startAnime4kUpscale(opts: {
@@ -595,6 +579,7 @@ export async function startAnime4kUpscale(opts: {
   container?: HTMLElement | null;
   fit?: 'contain' | 'cover';
   hideSourceClass?: string;
+  onFailure?: (error: Error) => void;
   /** Класс видимости canvas. Пустая строка — не трогать (плеер). */
   canvasVisibleClass?: string;
   /** 1 = как старый плеер, без DPR-буфера. */
@@ -627,173 +612,155 @@ export async function startAnime4kUpscale(opts: {
       setTimeout(done, 1200);
     });
   }
-  if (video.readyState < 1) return null;
+  if (video.readyState < 2) return null;
   const capturedW = video.videoWidth;
   const capturedH = video.videoHeight;
   if (capturedW < 2 || capturedH < 2) return null;
 
+  const adapter = await navigator.gpu.requestAdapter();
+  const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
+  if (!adapter || !context) return null;
+  const device = await adapter.requestDevice();
+  const format = navigator.gpu.getPreferredCanvasFormat();
   let stopped = false;
-  let upscaleStopFn: (() => void) | null = null;
-  let capturedDevice: GPUDevice | null = null;
-  let capturedContext: GPUCanvasContext | null = null;
-  let latestRvfcId: number | null = null;
-  const origRvfc = HTMLVideoElement.prototype.requestVideoFrameCallback.bind(video);
-
-  const manageCanvasHidden = canvasVisibleClass !== '';
-
-  const stop = (opts?: { detachOutput?: boolean }) => {
+  let frameId: number | undefined;
+  let rafId: number | undefined;
+  let pausedFrameId: number | undefined;
+  let lastTime = -1;
+  let ready = false;
+  const stop: Anime4kSession['stop'] = (options) => {
+    if (stopped) return;
     stopped = true;
-    restoreNativeVideoFrameCallback(video);
-    if (upscaleStopFn) {
-      try { upscaleStopFn(); } catch { /* ignore */ }
-      upscaleStopFn = null;
-    }
-    if (latestRvfcId !== null) {
-      try { video.cancelVideoFrameCallback(latestRvfcId); } catch { /* ignore */ }
-      latestRvfcId = null;
-    }
-    if (capturedContext) {
-      try { capturedContext.unconfigure(); } catch { /* ignore */ }
-      capturedContext = null;
-    }
-    if (capturedDevice) {
-      try { capturedDevice.destroy(); } catch { /* ignore */ }
-      capturedDevice = null;
-    }
-    if (opts?.detachOutput === false) return;
-    if (manageCanvasHidden) {
+    if (frameId != null) video.cancelVideoFrameCallback(frameId);
+    if (rafId != null) cancelAnimationFrame(rafId);
+    if (pausedFrameId != null) cancelAnimationFrame(pausedFrameId);
+    video.removeEventListener('seeked', refreshPaused);
+    video.removeEventListener('pause', refreshPaused);
+    context.unconfigure();
+    device.destroy();
+    if (options?.detachOutput === false) return;
+    if (hideSourceClass) video.classList.remove(hideSourceClass);
+    if (canvasVisibleClass) {
       canvas.hidden = true;
       canvas.classList.remove(canvasVisibleClass);
     }
-    canvas.width = 1;
-    canvas.height = 1;
-    canvas.style.width = '';
-    canvas.style.height = '';
-    video.classList.remove(hideSourceClass);
+    canvas.width = canvas.height = 1;
+    canvas.style.width = canvas.style.height = '';
   };
 
-  const videoW = capturedW;
-  const videoH = capturedH;
-  const layout = computeAnime4kCanvasLayout(videoW, videoH, container, fit, pixelRatio, targetHeight);
-
-  canvas.width = layout.bufferW;
-  canvas.height = layout.bufferH;
-  if (cssLayout === 'ratio') {
-    canvas.style.width = '';
-    canvas.style.height = '';
-  } else {
-    canvas.style.width = `${layout.cssW}px`;
-    canvas.style.height = `${layout.cssH}px`;
+  function fail(error: unknown) {
+    if (stopped) return;
+    stop();
+    if (ready) opts.onFailure?.(error instanceof Error ? error : new Error(String(error)));
   }
 
-  const wrapCopyQueue = (device: GPUDevice) => {
-    const queue = device.queue;
-    const origCopy = queue.copyExternalImageToTexture.bind(queue);
-    let copyFails = 0;
-    queue.copyExternalImageToTexture = (source, destination, copySize) => {
-      const src = source?.source;
-      if (src instanceof HTMLVideoElement) {
-        const { w, h } = copyExtentWH(copySize as GPUExtent3D);
-        if (src.videoWidth < w || src.videoHeight < h || w < 2 || h < 2) {
-          copyFails++;
-          if (copyFails >= 6) stop();
-          return;
+  let draw: () => void;
+  function refreshPaused() {
+    if (!stopped && video.paused) {
+      try { draw(); } catch (error) { fail(error); }
+    }
+  }
+
+  function nextFrame() {
+    if (stopped) return;
+    try {
+      if (video.currentTime !== lastTime || frameId != null) draw();
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        frameId = video.requestVideoFrameCallback(nextFrame);
+      } else {
+        rafId = requestAnimationFrame(nextFrame);
+      }
+    } catch (error) { fail(error); }
+  }
+
+  try {
+    const layout = computeAnime4kCanvasLayout(capturedW, capturedH, container, fit, pixelRatio, targetHeight);
+
+    canvas.width = layout.bufferW;
+    canvas.height = layout.bufferH;
+    if (cssLayout === 'ratio') {
+      canvas.style.width = '';
+      canvas.style.height = '';
+    } else {
+      canvas.style.width = `${layout.cssW}px`;
+      canvas.style.height = `${layout.cssH}px`;
+    }
+
+    device.addEventListener('uncapturederror', event => fail(event.error.message));
+    void device.lost.then(info => fail(info.message || 'WebGPU device lost'));
+    device.pushErrorScope('validation');
+    context.configure({ device, format, alphaMode: 'opaque' });
+    const inputTexture = device.createTexture({
+      size: [capturedW, capturedH],
+      format: 'rgba16float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    const pipeline = buildPipelineForMode(mode, {
+      device, inputTexture,
+      nativeDimensions: { width: capturedW, height: capturedH },
+      targetDimensions: { width: canvas.width, height: canvas.height },
+    });
+    const blit = createCanvasBlit(device, context, format, pipeline.getOutputTexture());
+    let staging: CanvasRenderingContext2D | null = null;
+    let directUpload = true;
+    const upload = (source: HTMLVideoElement | HTMLCanvasElement) =>
+      device.queue.copyExternalImageToTexture({ source }, { texture: inputTexture }, [capturedW, capturedH]);
+    draw = () => {
+      if (video.readyState < 2 || video.seeking) return;
+      if (video.videoWidth !== capturedW || video.videoHeight !== capturedH) {
+        throw new Error('Video dimensions changed');
+      }
+      // Direct upload can silently skip a paused decoder surface, even with readyState 4.
+      // Snapshot the initial frame and seeks. Keep the fast path for normal playback.
+      let snapshot = lastTime < 0 || video.paused || !directUpload;
+      if (!snapshot) {
+        try {
+          upload(video);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'SecurityError') throw error;
+          directUpload = false;
+          snapshot = true;
         }
       }
-      try {
-        const result = origCopy(source, destination, copySize as never);
-        copyFails = 0;
-        return result;
-      } catch {
-        copyFails++;
-        if (copyFails >= 6) stop();
+      if (snapshot) {
+        if (!staging) {
+          const buffer = document.createElement('canvas');
+          buffer.width = capturedW;
+          buffer.height = capturedH;
+          staging = buffer.getContext('2d', { alpha: false });
+          if (!staging) throw new Error('Cannot create video frame buffer');
+        }
+        staging.drawImage(video, 0, 0);
+        upload(staging.canvas);
       }
-    };
-  };
-
-  video.requestVideoFrameCallback = (cb: VideoFrameRequestCallback): number => {
-    const wrapped: VideoFrameRequestCallback = (now, meta) => {
-      if (stopped) return;
-      if (video.videoWidth !== capturedW || video.videoHeight !== capturedH) {
-        stop({ detachOutput: false });
-        video.classList.remove(hideSourceClass);
-        return;
-      }
-      try {
-        cb(now, meta);
-      } catch {
-        stop({ detachOutput: false });
-        video.classList.remove(hideSourceClass);
-      }
-    };
-    const id = origRvfc(wrapped);
-    latestRvfcId = id;
-    return id;
-  };
-
-  const navAny = navigator as Navigator & { gpu?: GPU };
-  const gpuAny = navAny.gpu;
-  if (!gpuAny?.requestAdapter) {
-    video.requestVideoFrameCallback = origRvfc;
-    return null;
-  }
-
-  const origRequestAdapter = gpuAny.requestAdapter.bind(gpuAny);
-  try {
-    gpuAny.requestAdapter = async (...args: Parameters<GPU['requestAdapter']>) => {
-      const adapter = await origRequestAdapter(...args);
-      if (!adapter) return adapter;
-      const origRD = adapter.requestDevice.bind(adapter);
-      adapter.requestDevice = async (...dArgs: Parameters<GPUAdapter['requestDevice']>) => {
-        const device = await origRD(...dArgs);
-        capturedDevice = device;
-        capturedContext = canvas.getContext('webgpu') as GPUCanvasContext | null;
-        wrapCopyQueue(device);
-        return device;
-      };
-      return adapter;
+      const encoder = device.createCommandEncoder();
+      pipeline.pass(encoder);
+      blit(encoder);
+      device.queue.submit([encoder.finish()]);
+      lastTime = video.currentTime;
     };
 
-    try {
-      await anime4kRender({
-        video,
-        canvas,
-        pipelineBuilder: (device: GPUDevice, inputTexture: GPUTexture) => {
-          const native = { width: capturedW, height: capturedH };
-          const target = { width: canvas.width, height: canvas.height };
-          return [buildPipelineForMode(mode, { device, inputTexture, nativeDimensions: native, targetDimensions: target })];
-        },
-      });
-    } catch {
-      stop();
-      return null;
+    // A paused video may never produce another frame callback. Submit its current frame now.
+    draw();
+    const validationError = await device.popErrorScope();
+    if (validationError || lastTime < 0) throw new Error(validationError?.message ?? 'No decoded frame');
+    await device.queue.onSubmittedWorkDone();
+    if (stopped) return null;
+    video.addEventListener('seeked', refreshPaused);
+    video.addEventListener('pause', refreshPaused);
+    // Present again after the canvas has entered the visible layout, even on pause.
+    if (video.paused) pausedFrameId = requestAnimationFrame(refreshPaused);
+    nextFrame();
+    if (stopped) return null;
+    if (canvasVisibleClass) {
+      canvas.hidden = false;
+      canvas.classList.add(canvasVisibleClass);
     }
-  } finally {
-    gpuAny.requestAdapter = origRequestAdapter;
-  }
-
-  if (stopped) {
+    if (hideSourceClass) video.classList.add(hideSourceClass);
+    ready = true;
+    return { stop };
+  } catch (error) {
     stop();
-    return null;
+    throw error;
   }
-
-  upscaleStopFn = () => {
-    stopped = true;
-    restoreNativeVideoFrameCallback(video);
-    if (latestRvfcId !== null) {
-      try { video.cancelVideoFrameCallback(latestRvfcId); } catch { /* ignore */ }
-    }
-  };
-
-  if (manageCanvasHidden) {
-    canvas.hidden = false;
-    canvas.classList.add(canvasVisibleClass);
-  }
-  // Пустой класс = скрытие источника управляет вызывающий код
-  // (плеер ждёт готовности canvas, иначе чёрный кадр / мигание).
-  if (hideSourceClass) {
-    video.classList.add(hideSourceClass);
-  }
-
-  return { stop };
 }

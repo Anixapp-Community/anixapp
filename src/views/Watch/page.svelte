@@ -1026,12 +1026,15 @@
     stopUpscale();
   }
 
+  core.upscale.onFailure = () => {
+    player.upscaleCanvasOn = false;
+  };
+
   function stopUpscale() {
     upscaleStartGen++;
     bindCoreEls();
     core.stopUpscale();
     player.upscaleCanvasOn = false;
-    videoEl?.classList.remove('watch-page__video--hidden-for-upscale');
     upscaleCanvasEpoch += 1;
   }
 
@@ -1051,7 +1054,7 @@
     if (!video || !canvas) return;
     // Пока нет стабильных кадров — не трогаем UI (иначе чёрный canvas мигает поверх видео).
     if (video.videoWidth < 2 || video.videoHeight < 2) return;
-    if (video.readyState < HTMLVideoElement.HAVE_FUTURE_DATA) return;
+    if (video.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) return;
 
     // Уже активен с тем же mode/target/aspect/буфером — не рестартим (пауза/play).
     const wantH = anime4kTargetHeight(player.upscaleTargetRes);
@@ -1077,11 +1080,11 @@
       )
     ) {
       core.upscale.applyCssLayout(layout, canvas, player.aspectRatio);
-      video.classList.add('watch-page__video--hidden-for-upscale');
       return;
     }
 
-    // Пока WebGPU поднимается — оставляем обычное видео, canvas не показываем.
+    // The native video stays underneath until the first GPU frame has completed.
+    player.upscaleCanvasOn = false;
     const ok = await core.startUpscale(
       player.upscaleEnabled,
       player.upscaleMode,
@@ -1089,16 +1092,7 @@
       wantH,
     );
     if (gen !== upscaleStartGen) return;
-    if (ok) {
-      // Сначала включаем canvas в DOM, затем прячем video (уже скрыт в core после 1-го кадра).
-      player.upscaleCanvasOn = true;
-      await tick();
-      if (gen !== upscaleStartGen) return;
-      videoEl?.classList.add('watch-page__video--hidden-for-upscale');
-    } else {
-      player.upscaleCanvasOn = false;
-      videoEl?.classList.remove('watch-page__video--hidden-for-upscale');
-    }
+    player.upscaleCanvasOn = ok && core.upscale.active;
   }
 
   /** После смены src всегда заново поднять Anime4K. Не блокируем start флагом hold. */
@@ -1110,21 +1104,20 @@
     }
     revealPlayerMedia();
     upscaleHoldForNewFrame = false;
-    if (upscaleRestartTimer) return;
+    if (upscaleRestartTimer || core.upscale.lastError) return;
     upscaleRestartTries = 0;
     const attempt = () => {
       upscaleRestartTimer = 0;
       if (!player.upscaleEnabled || !isGpuAvailable() || !player.useVideo) return;
       const v = videoEl;
-      // HAVE_FUTURE_DATA + чуть буфера — меньше стартовых потерь кадров.
-      if (!v || v.videoWidth < 2 || v.readyState < HTMLVideoElement.HAVE_FUTURE_DATA) {
+      if (!v || v.seeking || v.videoWidth < 2 || v.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) {
         if (upscaleRestartTries++ < 50) {
           upscaleRestartTimer = window.setTimeout(attempt, 100);
         }
         return;
       }
       void startUpscale().then(() => {
-        if (core.upscale.active && player.upscaleCanvasOn) return;
+        if (core.upscale.lastError || (core.upscale.active && player.upscaleCanvasOn)) return;
         if (upscaleRestartTries++ < 12) {
           upscaleRestartTimer = window.setTimeout(attempt, 300);
         }
