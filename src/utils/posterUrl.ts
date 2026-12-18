@@ -1,5 +1,3 @@
-import { buildAnixAppProxyImageUrl, isAnixAppProxyImagesEnabled } from '../services/anixapp-proxy';
-
 const POSTER_BASE = 'https://s.anixmirai.com/posters';
 const SCREENSHOT_BASE = 'https://s.anixmirai.com/screenshots';
 const COLLECTION_BASE = 'https://s.anixmirai.com/collections';
@@ -80,30 +78,6 @@ export function unwrapCdnUrl(raw: string): string {
   return s;
 }
 
-function isCapacitorWebView(): boolean {
-  return typeof window !== 'undefined'
-    && !window.electron
-    && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
-}
-
-/** CDN без Referer отдаёт пустышку — mirror-хост это переживает (как Discord RPC). */
-function toHotlinkSafeCdnUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.replace(/^www\./, '');
-    if (host.startsWith('mirror-') || host.startsWith('mirror.')) return url;
-    // s3.* (баннеры и т.п.) отдаётся без Referer и зеркала mirror-s3 не имеет (404)
-    if (/^s\d+\./.test(host)) return url;
-    const parts = host.split('.');
-    parsed.hostname = parts.length > 2
-      ? `mirror-${parts[0]}.${parts.slice(1).join('.')}`
-      : `mirror.${host}`;
-    return parsed.toString();
-  } catch {
-    return url;
-  }
-}
-
 /** Мобильное приложение: зеркало mirror-s.* нередко зависает, а оригинал s.* отдаёт ту же картинку. */
 function toDirectCdnUrl(url: string): string {
   try {
@@ -118,31 +92,10 @@ function toDirectCdnUrl(url: string): string {
   return url;
 }
 
-/** Прокси через Electron main (Referer anixart.tv), AnixApp Proxy (если включён) или Vite /__cdn в браузере. */
+// Decode previously cached proxy URLs before assigning an image source.
 export function toCdnProxyUrl(url: string): string {
-  const trimmed = unwrapCdnUrl(url?.trim() ?? '');
-  if (!trimmed) return '';
-  if (trimmed.startsWith('anix-cdn://')) return trimmed;
-  if (trimmed.startsWith('/__cdn/')) return trimmed;
-  const isAnixCdn = isAnixartCdnUrl(trimmed);
-  const isAnixFiles = isAnixAppFilesUrl(trimmed);
-  if (!isAnixCdn && !isAnixFiles) return trimmed;
-  // AnixApp Proxy для обложек и картинок (s.anixmirai.com, api.anixapp.com/api/anixapp/files/)
-  if (typeof window !== 'undefined' && isAnixAppProxyImagesEnabled()) {
-    return buildAnixAppProxyImageUrl(trimmed);
-  }
-  if (!isAnixCdn) return trimmed;
-  // Live APK / Capacitor: прямо на CDN. /__cdn через Vite на ПК душит обложки по LAN.
-  if (typeof window !== 'undefined' && window.electron) {
-    return `anix-cdn://asset/?u=${encodeURIComponent(trimmed)}`;
-  }
-  // TV (APK и веб): прямой CDN-хост. Зеркало mirror-s.* часто недоступно или висит
-  // (замер: mirror-s не ответил за 10 с, s.* отдаёт те же картинки без Referer).
-  if (isCapacitorWebView() || isTvBuild()) return toDirectCdnUrl(trimmed);
-  if (import.meta.env.DEV && typeof window !== 'undefined') {
-    return `/__cdn/?u=${encodeURIComponent(trimmed)}`;
-  }
-  return trimmed;
+  const direct = unwrapCdnUrl(url);
+  return isAnixartCdnUrl(direct) ? toDirectCdnUrl(direct) : direct;
 }
 
 /**
@@ -162,47 +115,16 @@ function withSizeHint(url: string, width: number, height: number): string {
   }
 }
 
-/** Electron CDN-прокси отдаёт уже физически уменьшенную картинку нужного размера. На TV — без ресайза (меньше нагрузка). */
-export function toCdnThumbnailUrl(url: string, width: number, height = width): string {
-  const proxied = toCdnProxyUrl(url);
-  if (!proxied || !proxied.startsWith('anix-cdn://')) return proxied;
-  if (isTvBuild()) return proxied;
-
-  try {
-    const parsed = new URL(proxied);
-    parsed.searchParams.delete('size');
-    parsed.searchParams.set('w', String(Math.max(16, Math.min(640, Math.round(width)))));
-    parsed.searchParams.set('h', String(Math.max(16, Math.min(960, Math.round(height)))));
-    return parsed.toString();
-  } catch {
-    return proxied;
-  }
+export function toCdnThumbnailUrl(url: string, _width: number, _height = _width): string {
+  return toCdnProxyUrl(url);
 }
 
-/**
- * Картинка записи: data/blob как есть, CDN — через Electron-прокси (Referer + relay).
- * Плитка — квадратное JPEG-превью, иначе вписываем в 640×960 без лишнего кропа.
- */
 export function toFeedImageUrl(
   url: string | null | undefined,
-  mode: 'full' | 'tile' = 'full',
-  intrinsic?: { width?: number; height?: number } | null,
+  _mode: 'full' | 'tile' = 'full',
+  _intrinsic?: { width?: number; height?: number } | null,
 ): string {
-  const raw = (url ?? '').trim();
-  if (!raw) return '';
-  if (raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
-  if (mode === 'tile') {
-    return toCdnThumbnailUrl(raw, 640, 640) || toCdnProxyUrl(raw) || raw;
-  }
-  const w = Number(intrinsic?.width) || 0;
-  const h = Number(intrinsic?.height) || 0;
-  if (w >= 16 && h >= 16) {
-    const scale = Math.min(640 / w, 960 / h, 1);
-    const tw = Math.max(16, Math.min(640, Math.round(w * scale)));
-    const th = Math.max(16, Math.min(960, Math.round(h * scale)));
-    return toCdnThumbnailUrl(raw, tw, th) || toCdnProxyUrl(raw) || raw;
-  }
-  return toCdnProxyUrl(raw) || raw;
+  return toCdnProxyUrl(url ?? '');
 }
 
 /** Пресеты под CSS-размер постера (до учёта DPR / запаса резкости). */
@@ -241,6 +163,7 @@ export function toPosterDisplayUrl(
 ): string {
   const raw = (url ?? '').trim();
   if (!raw) return '';
+  if (isAnixAppFilesUrl(raw)) return unwrapCdnUrl(raw);
   const { w, h } = POSTER_THUMB_PRESETS[preset];
   const dpr = displayDpr();
   if (isTvBuild()) {
@@ -295,7 +218,6 @@ export function resolveCdnAssetUrl(raw: string | undefined | null): string {
   if (!raw || typeof raw !== 'string') return '';
   const s = raw.trim();
   if (!s || s === 'null') return '';
-  if (s.startsWith('/__cdn/')) return s;
 
   const canonical = unwrapCdnUrl(s);
   if (!canonical) return '';
@@ -326,7 +248,6 @@ function buildCdnAssetUrl(base: string, value: string | undefined): string {
   if (!value || typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('anix-cdn://') || trimmed.startsWith('/__cdn/')) return trimmed;
 
   const canonical = unwrapCdnUrl(trimmed);
   if (!canonical) return '';
@@ -342,7 +263,7 @@ function buildCdnAssetUrl(base: string, value: string | undefined): string {
 
 /** Fetch JSON from Anixart CDN (badges Lottie). Electron: IPC (fetch не умеет anix-cdn://). */
 export async function fetchCdnJson(url: string): Promise<unknown | null> {
-  const httpsUrl = unwrapCdnUrl(url.trim());
+  const httpsUrl = toCdnProxyUrl(url.trim());
   if (!httpsUrl) return null;
 
   const electronFetch = typeof window !== 'undefined' ? window.electron?.fetchCdnJson : undefined;
@@ -373,13 +294,13 @@ export function buildCdnMirrorUrl(url: string): string {
     const parsed = new URL(source);
     const host = parsed.hostname.replace(/^www\./, '');
     if (host.startsWith('mirror-') || host.startsWith('mirror.')) {
-      return toCdnProxyUrl(parsed.toString());
+      return parsed.toString();
     }
     const parts = host.split('.');
     parsed.hostname = parts.length > 2
       ? `mirror-${parts[0]}.${parts.slice(1).join('.')}`
       : `mirror.${host}`;
-    return toCdnProxyUrl(parsed.toString());
+    return parsed.toString();
   } catch {
     return '';
   }

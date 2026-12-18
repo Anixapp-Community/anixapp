@@ -107,7 +107,7 @@ ipcMain.handle('anix:getDubbers', async (_, releaseId, officialOnly) => {
   if (id == null) return { types: [] };
   try {
     const client = getAnixart();
-    return await (await getCustomSources()).getDubbers(client.endpoints.release, id, officialOnly === true);
+    return await (await getCustomSources()).getDubbers(client.endpoints.release, id, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
   } catch (err) {
     handleAnixError(err, 'getDubbers');
   }
@@ -152,7 +152,7 @@ ipcMain.handle('anix:getDubberSources', async (_, releaseId, dubberId, officialO
   if (id == null || dubId == null) return { sources: [] };
   try {
     const client = getAnixart();
-    return await (await getCustomSources()).getDubberSources(client.endpoints.release, id, dubId, officialOnly === true);
+    return await (await getCustomSources()).getDubberSources(client.endpoints.release, id, dubId, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
   } catch (err) {
     handleAnixError(err, 'getDubberSources');
   }

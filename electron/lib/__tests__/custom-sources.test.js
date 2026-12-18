@@ -39,6 +39,60 @@ it('shares official catalog requests and returns them while external discovery i
   assert.equal(sourceCalls, 1);
 });
 
+it('exposes fast external dubbers and playable episodes before a slow provider returns', { timeout: 3000 }, async () => {
+  const { createCustomSources } = await import('../custom-sources.mjs');
+  const slow = Promise.withResolvers();
+  let searches = 0;
+  let playlists = 0;
+  const custom = createCustomSources({
+    async fetcher(input) {
+      const url = new URL(input);
+      if (url.hostname === 'api.yani.tv') {
+        searches++;
+        return slow.promise;
+      }
+      if (url.hostname === 'api.animevost.org' && url.pathname === '/v1/search') {
+        return jsonResponse({ data: [{ id: 123, title: 'Sousou no Frieren', year: 2023 }] });
+      }
+      if (url.hostname === 'api.animevost.org' && url.pathname === '/v1/playlist') {
+        playlists++;
+        return jsonResponse([{ name: '1 episode', std: 'https://media.animevost.org/1.mp4' }]);
+      }
+      return jsonResponse({}, 404);
+    },
+  });
+  const release = {
+    async info() { return { release: { title_original: 'Sousou no Frieren', year: 2023, shikimori_id: 52991 } }; },
+    async getDubbers() { return { types: [] }; },
+  };
+  const full = custom.getDubbers(release, 1);
+  let sources;
+  let finished = false;
+  try {
+    await new Promise(setImmediate);
+    const preview = await custom.getDubbers(release, 1, 'preview');
+    const dub = preview.types.find((type) => type.name === 'AnimeVost');
+    assert.ok(dub);
+    sources = custom.getDubberSources(release, 1, dub.id).then((result) => {
+      finished = true;
+      return result;
+    });
+    await new Promise(setImmediate);
+    const partial = await custom.getDubberSources(release, 1, dub.id, 'preview');
+    const source = partial.sources.find((row) => row.name === 'AnimeVost');
+    assert.ok(source);
+    const { episodes } = await custom.getEpisodes(release, 1, dub.id, source.id);
+    assert.deepEqual(episodes.map((ep) => ep.position), [1]);
+    assert.equal(finished, false);
+    assert.equal(searches, 1);
+    assert.equal(playlists, 1);
+  } finally {
+    slow.resolve(jsonResponse({ response: [] }));
+    await full;
+  }
+  assert.equal((await sources).sources[0].name, 'AnimeVost');
+});
+
 describe('AnimeGO quality variants', () => {
   const embed = 'https://aniboom.one/embed/episode-7';
   const master = 'https://ya-low1.site/frieren/master.m3u8';
@@ -265,14 +319,21 @@ describe('AnimeLib custom source integration', () => {
     });
 
     const proxy = 'https://api.anixapp.com/tv/media';
+    let probes = 0;
     const withUnavailableQuality = createCustomSources({
       fetcher,
-      resolveAnimeLibStream: async (url) => url.endsWith('_1080.mp4') ? null : proxy,
+      resolveAnimeLibStream: async (url) => {
+        probes++;
+        return url.endsWith('_1080.mp4') ? null : proxy;
+      },
     });
     const fallback = await withUnavailableQuality.getEpisode(releaseEndpoints, 19000, animeLibSource.id, 1);
     assert.equal(fallback.episode.url, proxy);
     assert.equal(fallback.episode.currentQuality, '360');
     assert.deepEqual(fallback.episode.qualityMap, { '360': proxy });
+    assert.equal(probes, 2);
+    await withUnavailableQuality.getEpisode(releaseEndpoints, 19000, animeLibSource.id, 1);
+    assert.equal(probes, 3, 'only the failed quality needs another probe');
   });
 
   it('resolves YummyAnime CVH with the embed origin and prefers HLS', async () => {

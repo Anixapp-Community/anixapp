@@ -56,7 +56,7 @@ function createAnixBridgeCore(options = {}) {
     const raw = readJson(configPath, {});
     return {
       token: raw.token ?? null,
-      baseUrl: raw.baseUrl || DEFAULT_BASE_URL,
+      baseUrl: require('./lib/constants').directApiBase(raw.baseUrl),
       profileId: raw.profileId ?? null,
       profileLogin: raw.profileLogin ?? null,
       profileAvatar: raw.profileAvatar ?? null,
@@ -208,7 +208,7 @@ function createAnixBridgeCore(options = {}) {
     void backupFailover;
     const cfg = loadConfig();
     const client = attachLegacyEndpoints(new Anixart({
-      baseUrl: baseUrl ?? cfg.baseUrl,
+      baseUrl: require('./lib/constants').directApiBase(baseUrl ?? cfg.baseUrl),
       token: token ?? cfg.token ?? undefined,
       userAgent: ANIXART_UA,
     }));
@@ -680,7 +680,7 @@ function createAnixBridgeCore(options = {}) {
     'anix:getDubbers': h(async (c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
-      return (await getCustomSources()).getDubbers(c.getClient().endpoints.release, id, officialOnly === true);
+      return (await getCustomSources()).getDubbers(c.getClient().endpoints.release, id, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => {
@@ -699,7 +699,7 @@ function createAnixBridgeCore(options = {}) {
       const id = toPositiveInt(releaseId);
       const dubId = toPositiveInt(dubberId);
       if (id == null || dubId == null) return { sources: [] };
-      return (await getCustomSources()).getDubberSources(c.getClient().endpoints.release, id, dubId, officialOnly === true);
+      return (await getCustomSources()).getDubberSources(c.getClient().endpoints.release, id, dubId, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:getEpisodes': h(async (c, releaseId, dubberId, sourceId, sort = 1) => {
       const id = toPositiveInt(releaseId);

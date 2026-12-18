@@ -314,7 +314,7 @@ export interface AnixApi {
     randomFavorite: (extended?: boolean) => Promise<{ release?: unknown }>;
     randomProfileList: (profileId: number, status: number, extended?: boolean) => Promise<{ release?: unknown }>;
     related: (relatedId: number, page?: number) => Promise<any>;
-    getDubbers: (releaseId: number, officialOnly?: boolean) => Promise<{
+    getDubbers: (releaseId: number, officialOnly?: boolean | 'preview') => Promise<{
       types?: Array<{
         id: number;
         name: string;
@@ -326,7 +326,7 @@ export interface AnixApi {
         quality?: number;
       }>;
     }>;
-    getDubberSources: (releaseId: number, dubberId: number, officialOnly?: boolean) => Promise<{
+    getDubberSources: (releaseId: number, dubberId: number, officialOnly?: boolean | 'preview') => Promise<{
       sources?: Array<{ id: number; name: string; episode_count?: number; episodes_count?: number; quality?: number; max_quality?: number }>;
     }>;
     getEpisodes: (releaseId: number, dubberId: number, sourceId: number, sort?: number) => Promise<{ episodes?: Array<{ position: number; name: string; url: string; iframe: boolean; is_watched?: boolean }> }>;

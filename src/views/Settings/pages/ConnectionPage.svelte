@@ -65,24 +65,6 @@
 <div class="uiv2-settings">
   {#if typeof window !== 'undefined' && typeof window.anixApi === 'undefined'}
     <p class="uiv2-settings__status">Подключение к Anixart недоступно в этой сборке.</p>
-  {:else if webPlatform}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
-      <p class="uiv2-settings__desc">
-        В веб-версии видео-источники и обложки автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
-      </p>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
-          <UiV2Button
-            label={rotating ? 'Смена…' : 'Сменить сервер'}
-            variant="chrome"
-            size="sm"
-            disabled={rotating}
-            onclick={() => void switchProxyServer()}
-          />
-        </UiV2SettingsRow>
-      </div>
-    </section>
   {:else}
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Сервер API</h3>
@@ -91,44 +73,13 @@
       </p>
       <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
     </section>
-
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
-      <p class="uiv2-settings__desc">
-        Маршрутизация видео-источников и обложек через распределённый пул узлов AnixApp с автопереключением при сбоях.
-      </p>
-
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
-          label="Включить AnixApp Proxy"
-          description={statusLine}
-          checked={$anixappProxySettings.enabled}
-          onChange={(checked) => {
-            void updateAnixAppProxySettings({ enabled: checked }).then(() => {
-              if (checked) void refreshStatus();
-            });
-          }}
-        />
-
-        {#if $anixappProxySettings.enabled}
-          <UiV2SettingsToggle
-            label="Источники видео"
-            description="Проксировать резолв и видеопотоки источников через пул AnixApp"
-            checked={$anixappProxySettings.proxySources}
-            onChange={(checked) => {
-              void updateAnixAppProxySettings({ proxySources: checked });
-            }}
-          />
-
-          <UiV2SettingsToggle
-            label="Обложки и картинки"
-            description="Проксировать обложки s.anixmirai.com и файлы картинок через AnixApp Proxy"
-            checked={$anixappProxySettings.proxyImages}
-            onChange={(checked) => {
-              void updateAnixAppProxySettings({ proxyImages: checked });
-            }}
-          />
-
+    {#if webPlatform}
+      <section class="uiv2-settings__block">
+        <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
+        <p class="uiv2-settings__desc">
+          В веб-версии только источники видео автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
+        </p>
+        <div class="uiv2-settings__group">
           <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
             <UiV2Button
               label={rotating ? 'Смена…' : 'Сменить сервер'}
@@ -138,8 +89,49 @@
               onclick={() => void switchProxyServer()}
             />
           </UiV2SettingsRow>
-        {/if}
-      </div>
-    </section>
+        </div>
+      </section>
+    {:else}
+      <section class="uiv2-settings__block">
+        <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
+        <p class="uiv2-settings__desc">
+          Маршрутизация источников видео через распределённый пул узлов AnixApp с автопереключением при сбоях.
+        </p>
+
+        <div class="uiv2-settings__group">
+          <UiV2SettingsToggle
+            label="Включить AnixApp Proxy"
+            description={statusLine}
+            checked={$anixappProxySettings.enabled}
+            onChange={(checked) => {
+              void updateAnixAppProxySettings({ enabled: checked }).then(() => {
+                if (checked) void refreshStatus();
+              });
+            }}
+          />
+
+          {#if $anixappProxySettings.enabled}
+            <UiV2SettingsToggle
+              label="Источники видео"
+              description="Проксировать резолв и видеопотоки источников через пул AnixApp"
+              checked={$anixappProxySettings.proxySources}
+              onChange={(checked) => {
+                void updateAnixAppProxySettings({ proxySources: checked });
+              }}
+            />
+
+            <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
+              <UiV2Button
+                label={rotating ? 'Смена…' : 'Сменить сервер'}
+                variant="chrome"
+                size="sm"
+                disabled={rotating}
+                onclick={() => void switchProxyServer()}
+              />
+            </UiV2SettingsRow>
+          {/if}
+        </div>
+      </section>
+    {/if}
   {/if}
 </div>

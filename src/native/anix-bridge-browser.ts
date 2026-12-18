@@ -1,7 +1,8 @@
+import { normalizeSelectableApiEndpoint } from '../constants/apiEndpoints';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Anixart, BookmarkSortType, BookmarkType, DefaultResult } from 'anixapi';
 import { attachLegacyEndpoints } from './legacy-endpoints';
-import { attachApiFailover, installNoReferrerFetch, installProxyKeyFetch, isProxyUrl, proxyKey } from './api-failover';
+import { attachApiFailover, installNoReferrerFetch } from './api-failover';
 import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-errors';
 import { createCustomSources } from '../../electron/lib/custom-sources.mjs';
 
@@ -212,11 +213,7 @@ export function createBrowserAnixBridge() {
     const raw = readJson<Partial<NativeConfig>>(CONFIG_KEY, {});
     // API Anixart всегда идёт напрямую (без публичных прокси-узлов ради безопасности токенов).
     const rawBase = typeof raw.baseUrl === 'string' ? raw.baseUrl.trim() : '';
-    const isForbiddenProxy = rawBase.includes('/api/anixapp-proxy/anixart');
-    const savedBase =
-      rawBase && !isForbiddenProxy && !(isProxyUrl(rawBase) && !proxyKey())
-        ? rawBase
-        : DEFAULT_BASE_URL;
+    const savedBase = normalizeSelectableApiEndpoint(rawBase);
     return {
       token: raw.token ?? null,
       baseUrl: savedBase,
@@ -235,14 +232,13 @@ export function createBrowserAnixBridge() {
 
   function createClient({ baseUrl, token }: { baseUrl?: string; token?: string | null } = {}) {
     const cfg = loadConfig();
-    installProxyKeyFetch();
     installNoReferrerFetch();
     const client = attachLegacyEndpoints(new Anixart({
-      baseUrl: baseUrl ?? cfg.baseUrl,
+      baseUrl: normalizeSelectableApiEndpoint(baseUrl ?? cfg.baseUrl),
       token: token ?? cfg.token ?? undefined,
       userAgent: ANIXART_UA,
     }) as any);
-    // Автопереключение между прямыми хостами и резервным прокси; рабочий адрес сохраняем без сброса клиента
+    // Автопереключение между прямыми хостами; рабочий адрес сохраняем без сброса клиента
     attachApiFailover(client, (base) => {
       try {
         localStorage.setItem(CONFIG_KEY, JSON.stringify({ ...loadConfig(), baseUrl: base }));
@@ -623,7 +619,7 @@ export function createBrowserAnixBridge() {
     },
     'anix:getBaseUrl': async (c) => c.loadConfig().baseUrl,
     'anix:setBaseUrl': async (c, [baseUrl]) => {
-      c.saveConfig({ baseUrl: String(baseUrl || DEFAULT_BASE_URL) });
+      c.saveConfig({ baseUrl: normalizeSelectableApiEndpoint(String(baseUrl || DEFAULT_BASE_URL)) });
       return { ok: true };
     },
     'anix:getBackupProxy': async () => ({
@@ -632,14 +628,14 @@ export function createBrowserAnixBridge() {
       active: false,
       stickyUntil: null,
     }),
-    'anix:setBackupProxyEnabled': async (_c, [enabled]) => ({
-      enabled: enabled !== false,
+    'anix:setBackupProxyEnabled': async () => ({
+      enabled: false,
       url: '',
       active: false,
       stickyUntil: null,
     }),
     'anix:pingBaseUrl': async (_c, [baseUrl]) => {
-      const url = String(baseUrl || DEFAULT_BASE_URL).replace(/\/$/, '');
+      const url = normalizeSelectableApiEndpoint(String(baseUrl || DEFAULT_BASE_URL)).replace(/\/$/, '');
       if (url.includes('.invalid')) return { ok: false, latencyMs: null };
       const started = performance.now();
       try {
@@ -707,7 +703,7 @@ export function createBrowserAnixBridge() {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
       const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      return customSources.getDubbers(c.getClient().endpoints.release, id, officialOnly === true || browserOnly);
+      return customSources.getDubbers(c.getClient().endpoints.release, id, browserOnly || (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => c.getClient().endpoints.type.pin(toPositiveInt(releaseId), toPositiveInt(typeId))),
@@ -717,7 +713,7 @@ export function createBrowserAnixBridge() {
       const dub = toPositiveInt(dubberId);
       if (id == null || dub == null) return { sources: [] };
       const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, officialOnly === true || browserOnly);
+      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, browserOnly || (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:getEpisodes': h((c, releaseId, dubberId, sourceId, sort = 1) => {
       const id = toPositiveInt(releaseId);

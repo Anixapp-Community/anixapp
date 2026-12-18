@@ -51,7 +51,14 @@ const DISCORD_RPC_PAGE_KEYS = [
   'discordRpcPageDownloads', 'discordRpcPageAnnouncement', 'discordRpcPageOther',
 ];
 
+function directApiBase(value) {
+  const url = String(value || '').trim().replace(/\/$/, '');
+  return [DEFAULT_BASE_URL, 'https://api.anixart.app', 'https://api.anixart.tv'].includes(url)
+    ? url : DEFAULT_BASE_URL;
+}
+
 module.exports = {
+  directApiBase,
   AUTH_FILE,
   DEFAULT_BASE_URL,
   EDITOR_ORIGIN,

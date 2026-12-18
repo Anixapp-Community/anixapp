@@ -37,7 +37,6 @@ function register(deps) {
     resetAnixart,
     appendLog,
     logger,
-    isDev,
   } = deps;
 
   const accountsStore = require('../lib/accounts-store');
@@ -823,7 +822,7 @@ ipcMain.handle('anix:setBackupProxyEnabled', () => ({
 
 ipcMain.handle('anix:pingBaseUrl', async (_, baseUrl) => {
   if (typeof baseUrl !== 'string' || !baseUrl) return { ok: false, latencyMs: null };
-  if (baseUrl.includes('.invalid')) return { ok: false, latencyMs: null };
+  if (require('../lib/constants').directApiBase(baseUrl) !== baseUrl) return { ok: false, latencyMs: null };
   try {
     const started = Date.now();
     // Без failover — иначе мёртвый primary будет «зелёным» через прокси
@@ -894,36 +893,6 @@ ipcMain.handle('anix:setAnixbackEndpoint', (_, mode) => {
   if (mode !== 'local' && mode !== 'prod') return false;
   config.saveConfig({ anixbackEndpoint: mode });
   return true;
-});
-
-const ANIXBACK_LOCAL_ORIGIN = 'http://localhost:8787';
-const ANIXBACK_PROD_ORIGIN = 'https://api.anixapp.com';
-
-function getAnixbackOrigin() {
-  const raw = config.getRawConfig();
-  const mode = raw.anixbackEndpoint;
-  if (mode === 'local') return ANIXBACK_LOCAL_ORIGIN;
-  if (mode === 'prod') return ANIXBACK_PROD_ORIGIN;
-  return isDev ? ANIXBACK_LOCAL_ORIGIN : ANIXBACK_PROD_ORIGIN;
-}
-
-ipcMain.handle('anix:releaseInfoGeoBypass', async (_, releaseId) => {
-  const id = Number(releaseId);
-  if (!Number.isFinite(id) || id <= 0) {
-    throw new Error('invalid release id');
-  }
-
-  const { token } = config.loadConfig();
-  const url = `${getAnixbackOrigin()}/api/state.anixart/release/${id}?extended=true`;
-  const headers = { Accept: 'application/json' };
-  if (token) headers['X-Anixart-Token'] = token;
-
-  const res = await fetch(url, { headers });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`anixback geo bypass HTTP ${res.status}: ${text.slice(0, 200)}`);
-  }
-  return JSON.parse(text);
 });
 
 ipcMain.handle('anix:selfProfile', async () => {

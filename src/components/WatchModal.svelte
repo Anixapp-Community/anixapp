@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { getCurrentRoomId, getCurrentParticipants, proposeAnimeChange, getLastPlayback, getLobbyHostPeerId, getLobbyMyPeerId } from '../services/lobby-state';
   import { getFluoRoomSettings } from '../fluo/sync';
   import { fluoAnimeSelectModeOf, fluoPlaybackControlMode, isFluoAnimeVoteEnabled } from '../fluo/types';
@@ -142,12 +142,12 @@
   let sourcesLoading = $state(true);
   let sourcesError = $state('');
   let dubbers = $state<Dubber[]>([]);
+  const countsComplete = new Set<number>();
   let sourceCounts = $state<Record<number, Record<string, number>>>({});
   let catalogQualities = $state<Record<number, number>>({});
   let checkedQualities = $state<Record<string, Record<number, number>>>({});
   let episodeRequest = 0;
   let sourceListRequest = 0;
-  let dubbersResolved = $state(false);
   const episodeLists = new Map<string, { task: Promise<Episode[]>; expires: number }>();
 
   function sourceCatalog(source: Source) {
@@ -167,25 +167,34 @@
   }
 
   $effect(() => {
-    if (!dubbersResolved || modalView !== 'variants') return;
+    if (modalView !== 'variants') return;
     const id = releaseId;
-    const rows = dubbers.map((d) => d.id).filter((dubberId) => !untrack(() => sourceCounts[dubberId]));
+    const rows = dubbers.map((d) => d.id).filter((dubberId) => !countsComplete.has(dubberId));
     let active = true;
     let index = 0;
     async function loadCounts() {
       while (active && index < rows.length) {
         const dubberId = rows[index++];
+        function display(result: Source[]) {
+          sourceCounts[dubberId] = countSources(result);
+          catalogQualities[dubberId] = Math.max(0, ...result.map((source) =>
+            Math.max(qualityHeight(source.max_quality), qualityHeight(source.quality))));
+        }
+        const stopPreview = previewWhileLoading(async () => {
+          const rows = await listPlayableDubberSources(id, dubberId, undefined, 'preview');
+          if (active && !countsComplete.has(dubberId) && rows.length) display(rows);
+        }, () => active && !countsComplete.has(dubberId));
         try {
           const result = await listPlayableDubberSources(id, dubberId);
           if (active) {
-            sourceCounts[dubberId] = countSources(result);
-            catalogQualities[dubberId] = Math.max(0, ...result.map((source) =>
-              Math.max(qualityHeight(source.max_quality), qualityHeight(source.quality))));
+            countsComplete.add(dubberId);
+            display(result);
           }
         } catch { /* A failed request does not hide the translation. */ }
+        finally { stopPreview(); }
       }
     }
-    if (id) for (let worker = 0; worker < Math.min(4, rows.length); worker++) void loadCounts();
+    if (id) for (let worker = 0; worker < Math.min(5, rows.length); worker++) void loadCounts();
     return () => { active = false; };
   });
   let updates = $state<EpisodeUpdate[]>([]);
@@ -200,6 +209,7 @@
   let sources = $state<Source[]>([]);
   let sourceAvailability = $state<Record<number, SourceAvailability>>({});
   let sourceCheckGeneration = 0;
+  const verifiedSources = new Map<string, { status: SourceAvailability; expires: number }>();
   let selectedSourceId = $state<number | null>(null);
   let episodes = $state<Episode[]>([]);
   let episodesLoading = $state(false);
@@ -723,7 +733,7 @@
     const pending = sources.filter(({ id }) => !sourceReady(sourceAvailability[id]));
     const generation = ++sourceCheckGeneration;
     for (const { id } of pending) sourceAvailability[id] = 'checking';
-    void checkDubberSources(pending, selectedDubber.id, generation, undefined, true);
+    createSourceQueue(selectedDubber.id, generation, undefined, true)(pending);
   }
 
   function loadEpisodeList(id: number, dubberId: number, sourceId: number, refresh = false): Promise<Episode[]> {
@@ -758,64 +768,88 @@
     if (Number.isFinite(num) && num > 0) scrollToEpisode(num);
   }
 
-  async function checkDubberSources(rows: Source[], dubberId: number, generation: number, preferredEpisode?: number, refresh = false) {
+  // Read only completed providers while the full lookup continues in the bridge.
+  function previewWhileLoading(load: () => Promise<void>, active: () => boolean) {
+    let loading = false;
+    const timers = [350, 1200, 3000].map((delay) => window.setTimeout(() => {
+      if (!active() || loading) return;
+      loading = true;
+      void load().catch(() => {}).finally(() => { loading = false; });
+    }, delay));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }
+
+  function createSourceQueue(dubberId: number, generation: number, preferredEpisode?: number, refresh = false) {
     const api = window.anixApi?.release;
-    if (!api) return;
     const id = releaseId;
     const isCurrent = () => generation === sourceCheckGeneration && (modalView === 'sources' || modalView === 'episodes')
       && selectedDubber?.id === dubberId && releaseId === id;
-    let next = 0;
-    await Promise.all(Array.from({ length: Math.min(3, rows.length) }, async () => {
-      while (isCurrent() && next < rows.length) {
-        const source = rows[next++];
-        let status: SourceAvailability = 'unknown';
-        try {
-          const list = await loadEpisodeList(id, dubberId, source.id, refresh);
-          const candidates = list.filter((ep) => Number.isFinite(ep.position)
-            && (ep.url || isCustomSourceId(source.id)));
-          const first = candidates.find((ep) => ep.position === preferredEpisode) ?? candidates[0];
-          const second = candidates.find((ep) => ep.position !== first?.position);
-          status = 'unavailable';
-          const recordQuality = (height: number) => {
-            if (!height || !isCurrent()) return;
-            const key = `${id}:${dubberId}`;
-            const known = checkedQualities[key] ?? {};
-            if (height > (known[source.id] ?? 0)) checkedQualities[key] = { ...known, [source.id]: height };
-          };
-          for (const candidate of [first, second]) {
-            if (!candidate || !isCurrent()) break;
-            let sample: SourceAvailability = 'unknown';
-            try {
-              const result = await api.getEpisode(id, source.id, candidate.position);
-              if (!isCurrent()) break;
-              if (result?.episode) {
-                recordQuality(Math.max(qualityHeight(result.episode.currentQuality),
-                  ...Object.keys(result.episode.qualityMap ?? {}).map(qualityHeight)));
-              }
-              const checkedEpisode = result?.episode ?? candidate;
-              const isAlloha = source.name.trim().toLowerCase().startsWith('alloha');
-              sample = await checkEpisodeAvailability(isAlloha
-                ? { ...checkedEpisode, requireMediaBytes: true }
-                : checkedEpisode, refresh, recordQuality);
-            } catch { /* try the second sample */ }
-            if (sample === 'available' || sample === 'proxy') {
-              status = sample;
-              break;
-            }
-            if (sample === 'rateLimited') {
-              status = sample;
-              break;
-            }
-            if (sample === 'manifest' || status === 'unavailable') status = sample;
-          }
-        } catch { /* keep the source selectable */ }
-        if (isCurrent()) {
-          const firstReady = sourceReady(status) && !Object.values(sourceAvailability).some(sourceReady);
-          sourceAvailability[source.id] = status;
-          if (firstReady && modalView === 'sources') focusTvModalContent();
-        }
+    const queue: Source[] = [];
+    let running = 0;
+    function enqueue(rows: Source[]) {
+      queue.push(...rows);
+      while (running < 5 && queue.length && isCurrent()) {
+        running++;
+        void check(queue.shift()!).finally(() => { running--; enqueue([]); });
       }
-    }));
+    }
+    async function check(source: Source) {
+      if (!api) return;
+      const key = `${id}:${dubberId}:${source.id}:${preferredEpisode ?? 'first'}`;
+      const hit = verifiedSources.get(key);
+      if (!refresh && hit && hit.expires > Date.now()) {
+        sourceAvailability[source.id] = hit.status;
+        return;
+      }
+      let status: SourceAvailability = 'unknown';
+      try {
+        const list = await loadEpisodeList(id, dubberId, source.id, refresh);
+        const candidates = list.filter((ep) => Number.isFinite(ep.position)
+          && (ep.url || isCustomSourceId(source.id)));
+        const first = candidates.find((ep) => ep.position === preferredEpisode) ?? candidates[0];
+        const second = candidates.find((ep) => ep.position !== first?.position);
+        status = 'unavailable';
+        const recordQuality = (height: number) => {
+          if (!height || !isCurrent()) return;
+          const key = `${id}:${dubberId}`;
+          const known = checkedQualities[key] ?? {};
+          if (height > (known[source.id] ?? 0)) checkedQualities[key] = { ...known, [source.id]: height };
+        };
+        for (const candidate of [first, second]) {
+          if (!candidate || !isCurrent()) break;
+          let sample: SourceAvailability = 'unknown';
+          try {
+            const result = await api.getEpisode(id, source.id, candidate.position);
+            if (!isCurrent()) break;
+            if (result?.episode) {
+              recordQuality(Math.max(qualityHeight(result.episode.currentQuality),
+                ...Object.keys(result.episode.qualityMap ?? {}).map(qualityHeight)));
+            }
+            const checkedEpisode = result?.episode ?? candidate;
+            const isAlloha = source.name.trim().toLowerCase().startsWith('alloha');
+            sample = await checkEpisodeAvailability(isAlloha
+              ? { ...checkedEpisode, requireMediaBytes: true }
+              : checkedEpisode, refresh, recordQuality);
+          } catch { /* try the second sample */ }
+          if (sample === 'available' || sample === 'proxy') {
+            status = sample;
+            break;
+          }
+          if (sample === 'rateLimited') {
+            status = sample;
+            break;
+          }
+          if (sample === 'manifest' || status === 'unavailable') status = sample;
+        }
+      } catch { /* keep the source selectable */ }
+      if (isCurrent()) {
+        if (sourceReady(status)) verifiedSources.set(key, { status, expires: Date.now() + 60_000 });
+        const firstReady = sourceReady(status) && !Object.values(sourceAvailability).some(sourceReady);
+        sourceAvailability[source.id] = status;
+        if (firstReady && modalView === 'sources') focusTvModalContent();
+      }
+    }
+    return enqueue;
   }
 
   async function openDubber(dubber: Dubber, preferredSourceId?: number, focusEpisode?: number) {
@@ -844,7 +878,8 @@
     const isCurrent = () => request === sourceListRequest && id === releaseId
       && (modalView === 'sources' || modalView === 'episodes');
     let complete = false;
-    let checks = Promise.resolve();
+    let enqueue = createSourceQueue(dubber.id, sourceCheckGeneration, focusEpisode);
+    let queueGeneration = sourceCheckGeneration;
     const showSources = async (rows: Source[]) => {
       if (!isCurrent() || rows.length === 0) return;
       const alreadyShown = new Set(sources.map(({ id }) => id));
@@ -854,11 +889,11 @@
       sources = [...merged.values()];
       for (const { id } of added) sourceAvailability[id] = 'checking';
       if (modalView === 'sources') episodesLoading = false;
-      if (added.length) {
-        checks = checks.then(() => {
-          if (isCurrent()) return checkDubberSources(added, dubber.id, sourceCheckGeneration, focusEpisode);
-        }).catch(() => {});
+      if (queueGeneration !== sourceCheckGeneration) {
+        queueGeneration = sourceCheckGeneration;
+        enqueue = createSourceQueue(dubber.id, queueGeneration, focusEpisode);
       }
+      enqueue(added);
       const preferred = rows.find((source) => source.id === preferredSourceId);
       if (preferred && modalView === 'sources' && episodeRequest === initialEpisodeRequest) {
         preferredSourceId = undefined;
@@ -872,6 +907,10 @@
     };
 
     const full = listPlayableDubberSources(id, dubber.id);
+    const stopPreview = previewWhileLoading(async () => {
+      const rows = await listPlayableDubberSources(id, dubber.id, api.release, 'preview');
+      if (!complete) await showSources(rows);
+    }, () => isCurrent() && !complete);
     if (dubber.id < 1_000_000_000) {
       void listPlayableDubberSources(id, dubber.id, api.release, true)
         .then((rows) => !complete ? showSources(rows) : undefined).catch(() => {});
@@ -888,6 +927,8 @@
       if (!isCurrent() || modalView !== 'sources' || sources.length) return;
       episodesLoading = false;
       episodesError = 'Ошибка загрузки источников';
+    } finally {
+      stopPreview();
     }
   }
 
@@ -1168,8 +1209,16 @@
         }
       };
 
+      let previewShown = false;
+      const stopPreview = previewWhileLoading(async () => {
+        const res = await api.release.getDubbers(id, 'preview');
+        if (complete || !active) return;
+        if (!res?.types?.length || (previewShown && res.types.length <= dubbers.length)) return;
+        previewShown = true;
+        await showDubbers(res?.types ?? []);
+      }, () => active && !complete);
       const official = api.release.getDubbers(id, true)
-        .then((res) => !complete ? showDubbers(res?.types ?? []) : undefined)
+        .then((res) => !complete && !previewShown ? showDubbers(res?.types ?? []) : undefined)
         .catch(() => {});
       void api.release.getDubbers(id).then(async (res) => {
         if (!active || id !== releaseId) return;
@@ -1183,10 +1232,8 @@
         if (!active || id !== releaseId) return;
         sourcesLoading = false;
         if (dubbers.length === 0) sourcesError = 'Ошибка загрузки';
-      }).finally(() => {
-        if (active && id === releaseId) dubbersResolved = true;
-      });
-      return () => { active = false; };
+      }).finally(stopPreview);
+      return () => { active = false; stopPreview(); };
     }
   });
 

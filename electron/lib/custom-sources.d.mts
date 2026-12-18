@@ -17,8 +17,8 @@ export function createCustomSources(options?: {
   resolveAnimeLibStream?: (url: string) => Promise<string | null>;
   prepareStream?: (url: string) => string | null;
 }): {
-  getDubbers(release: ReleaseEndpoints, releaseId: number, officialOnly?: boolean): Promise<unknown>;
-  getDubberSources(release: ReleaseEndpoints, releaseId: number, dubberId: number, officialOnly?: boolean): Promise<unknown>;
+  getDubbers(release: ReleaseEndpoints, releaseId: number, officialOnly?: boolean | 'preview'): Promise<unknown>;
+  getDubberSources(release: ReleaseEndpoints, releaseId: number, dubberId: number, officialOnly?: boolean | 'preview'): Promise<unknown>;
   getEpisodes(release: ReleaseEndpoints, releaseId: number, dubberId: number, sourceId: number, sort?: number): Promise<unknown>;
   getEpisode(release: ReleaseEndpoints, releaseId: number, sourceId: number, position: number, preferEmbed?: boolean): Promise<unknown>;
 };

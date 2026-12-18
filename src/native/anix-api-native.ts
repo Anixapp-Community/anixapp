@@ -1,5 +1,3 @@
-import { isTvBuild } from '../platform/tv';
-
 type NativeWindow = Window & {
   Capacitor?: { isNativePlatform?: () => boolean };
 };
@@ -18,11 +16,7 @@ export function getNativeInvoke() {
 /** Capacitor / production web (app.anixapp.com, tv.anixapp.com): Anixart API directly. */
 export async function initNativeAnixApi(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  // Live APK / dev web → Vite на ПК: тот же /__anix, что у electron:dev. Не подменять мостом.
-  if (import.meta.env.DEV) return false;
-  const isElectron = !!(window as { electron?: unknown }).electron;
-  const useNative = isCapacitorNative() || (!isElectron && import.meta.env.PROD);
-  if (!useNative) return false;
+  if (window.electron) return false;
 
   try {
     const { createBrowserAnixBridge } = await import('./anix-bridge-browser');

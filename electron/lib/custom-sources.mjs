@@ -149,6 +149,9 @@ export function createCustomSources({
   resolveAlloha, resolveAnimeLibStream, prepareStream = (url) => url,
 } = {}) {
   const cache = new Map();
+  const externalTypes = new Map();
+  const pendingDiscovery = new Map();
+  const pendingSources = new Map();
   const videoBase = String(animeLibVideoBaseUrl || DEFAULT_ANIMELIB_VIDEO_BASE).replace(/\/+$/, '');
   const videoPrefix = String(animeLibVideoPathPrefix || DEFAULT_ANIMELIB_VIDEO_PREFIX).replace(/\/+$/, '');
 
@@ -156,7 +159,8 @@ export function createCustomSources({
     const now = Date.now();
     const hit = cache.get(key);
     if (hit && hit.expires > now) return hit.result;
-    if (cache.size >= 48) cache.delete(cache.keys().next().value);
+    // Episode metadata must not evict the release and provider lookups still in flight.
+    if (cache.size >= 128 && !hit) cache.delete(cache.keys().next().value);
     const result = Promise.resolve().then(load).catch((error) => {
       if (cache.get(key)?.result === result) cache.delete(key);
       if (rethrow) throw error;
@@ -611,8 +615,16 @@ export function createCustomSources({
   }
 
   async function getDubbers(release, releaseId, officialOnly = false) {
-    const officialPromise = cached(`types:${releaseId}`, () => release.getDubbers(releaseId));
-    if (officialOnly) return officialPromise;
+    const typesKey = `types:${releaseId}`;
+    const officialPromise = officialOnly === 'preview'
+      ? cache.get(typesKey)?.result
+      : cached(typesKey, () => release.getDubbers(releaseId));
+    if (officialOnly === true) return officialPromise;
+    if (officialOnly === 'preview') {
+      const official = await officialPromise;
+      const state = pendingDiscovery.get(releaseId);
+      return state ? mergeDubbers(releaseId, official, state) : official;
+    }
     const externalState = {
       videos: [],
       libData: { sampled: [], all: [], isPartial: false },
@@ -623,6 +635,7 @@ export function createCustomSources({
       telegram: [],
       studio: new Map(),
     };
+    pendingDiscovery.set(releaseId, externalState);
     const externalPromise = (async () => {
       const detail = await releaseDetail(release, releaseId);
       await Promise.allSettled([
@@ -648,7 +661,9 @@ export function createCustomSources({
           .then((val) => { externalState.telegram = val ?? []; }),
       ]);
       return externalState;
-    })();
+    })().finally(() => {
+      if (pendingDiscovery.get(releaseId) === externalState) pendingDiscovery.delete(releaseId);
+    });
 
     const official = await officialPromise;
     let timer;
@@ -659,6 +674,10 @@ export function createCustomSources({
       }),
     ]);
     clearTimeout(timer);
+    return mergeDubbers(releaseId, official, externalState);
+  }
+
+  function mergeDubbers(releaseId, official, externalState) {
     const {
       videos, libData, vost, band, dream, animeGo, telegram, studio,
     } = externalState;
@@ -731,6 +750,10 @@ export function createCustomSources({
       used.add(id);
       return { id, name: item.name, is_sub: key.startsWith('sub:'), is_external: true, episode_count: item.positions.size, max_quality: catalogQualities.get(key) };
     });
+    if (additions.length) {
+      if (externalTypes.size >= 24) externalTypes.delete(externalTypes.keys().next().value);
+      externalTypes.set(releaseId, { expires: Date.now() + CACHE_MS, types: additions });
+    }
     if (!additions.length && !catalogQualities.size) return official;
     const enriched = types.map((item) => {
       const height = catalogQualities.get(translationKey(item.name, item.is_sub === true || item.isSub === true || item.type === 1));
@@ -741,25 +764,18 @@ export function createCustomSources({
 
   async function getSources(release, releaseId, dubberId) {
     return cached(`sources:${releaseId}:${dubberId}`, async () => {
-      const [detail, entry, types] = await Promise.all([
+      const known = externalTypes.get(releaseId);
+      const knownType = known?.expires > Date.now() && known.types.find((item) => item.id === dubberId);
+      const catalogTask = catalog(release, releaseId);
+      const [detail, types] = await Promise.all([
         releaseDetail(release, releaseId),
-        catalog(release, releaseId),
-        dubberId >= 1_000_000_000 ? getDubbers(release, releaseId) : cached(`types:${releaseId}`, () => release.getDubbers(releaseId)),
+        knownType ? null : dubberId >= 1_000_000_000 ? getDubbers(release, releaseId) : cached(`types:${releaseId}`, () => release.getDubbers(releaseId)),
       ]);
-      const type = types?.types?.find((item) => Number(item.id) === dubberId);
+      const type = knownType || types?.types?.find((item) => Number(item.id) === dubberId);
       const dub = translationKey(type?.name, type?.is_sub === true || type?.isSub === true);
-      if (!dub || (!entry && !detail)) return [];
-      const shikiId = entry?.shikiId;
+      if (!dub || !detail) return [];
       const tgMatch = resolveTelegramChannel(type?.name);
       const studioProvider = studioProviders.find(({ name }) => translationKey(name) === dub);
-      const [videos, libData, dream, animeGo, studioRows, telegram] = await Promise.all([
-        entry ? withCooldown('yummy', () => yummyVideos(entry), []) : [],
-        withCooldown('animelib', () => animeLibEpisodes(detail, releaseId), { sampled: [], all: [], isPartial: false }),
-        dub === translationKey(DREAMCAST_NAME) ? withCooldown('dreamcast', () => dreamcastEpisodes(detail, releaseId), []) : [],
-        isSourceEnabled('animego') ? withCooldown('animego', () => animeGoEpisodes(detail, releaseId), null) : null,
-        studioProvider ? withCooldown(studioProvider.id, () => providerEpisodes(studioProvider, detail, releaseId), []) : [],
-        tgMatch ? withCooldown('telegram', () => telegramEpisodes(detail, releaseId, tgMatch.channel), []) : [],
-      ]);
       const groups = new Map();
       function add(index, name, number, url, iframe, extra = {}) {
         const position = Number(number);
@@ -767,7 +783,7 @@ export function createCustomSources({
         const id = index < DREAMCAST_INDEX
           ? SOURCE_BASE + dubberId * SOURCE_STRIDE + index
           : EXTRA_SOURCE_BASE + dubberId * EXTRA_SOURCE_STRIDE + index;
-        const group = groups.get(id) ?? { id, name, episodes: new Map() };
+        const group = groups.get(id) ?? { id, name, order: index, episodes: new Map() };
         if (!group.episodes.has(position)) {
           group.episodes.set(position, { position, name: `Серия ${position}`, url, iframe, ...extra });
         }
@@ -775,93 +791,140 @@ export function createCustomSources({
       }
       const studio = [['AnimeVost', 'AnimeVost', 5], ['Studio Band', 'SameBand', 6]]
         .find(([name]) => translationKey(name) === dub);
-      const effectiveShikiId = shikiId || detail?.shikiId || 0;
-      if (studio) {
-        const [, name, index] = studio;
-        for (const row of (await studioEpisodes(detail, name, shikiId)) ?? []) {
-          const url = Object.values(row.qualities).find(Boolean);
-          add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities, shikiId: effectiveShikiId });
+      const key = `${releaseId}:${dubberId}`;
+      pendingSources.set(key, groups);
+      // Publish each provider as soon as its episode list is complete.
+      const effectiveShikiId = detail.shikiId || 0;
+      const tasks = [
+        collectStudioList(),
+        collectVideos(),
+        collectLibData(),
+        collectDream(),
+        collectStudioRows(),
+        collectTelegram(),
+        collectAnimeGo(),
+      ];
+      try {
+        const [entry] = await Promise.all([catalogTask, Promise.allSettled(tasks)]);
+        if (entry?.shikiId && !effectiveShikiId) {
+          for (const group of groups.values()) {
+            for (const episode of group.episodes.values()) episode.shikiId = entry.shikiId;
+          }
+        }
+      } finally {
+        if (pendingSources.get(key) === groups) pendingSources.delete(key);
+      }
+      return [...groups.values()].sort((a, b) => a.order - b.order);
+
+      async function collectStudioList() {
+        if (studio) {
+          const catalogId = detail.shikiId || (await catalogTask)?.shikiId;
+          const studioList = await studioEpisodes(detail, studio[1], catalogId);
+          const [, name, index] = studio;
+          for (const row of studioList ?? []) {
+            const url = Object.values(row.qualities).find(Boolean);
+            add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities, shikiId: effectiveShikiId });
+          }
         }
       }
-      for (const video of videos ?? []) {
-        if (translationKey(video.data?.dubbing) !== dub) continue;
-        const provider = yummyProvider(video);
-        if (!provider) continue;
-        add(provider.index, `${provider.name} (YummyAnime)`, video.number, provider.url, true, {
-          skips: video.skips,
-          shikiId: effectiveShikiId,
-        });
+      async function collectVideos() {
+        const entry = await catalogTask;
+        if (!entry) return;
+        const videos = await withCooldown('yummy', () => yummyVideos(entry), []);
+        for (const video of videos ?? []) {
+          if (translationKey(video.data?.dubbing) !== dub) continue;
+          const provider = yummyProvider(video);
+          if (!provider) continue;
+          add(provider.index, `${provider.name} (YummyAnime)`, video.number, provider.url, true, {
+            skips: video.skips,
+            shikiId: effectiveShikiId,
+          });
+        }
       }
-      const dubFoundInSample = (libData.sampled ?? []).some((ep) =>
-        ep.players.some((player) => animeLibTeamInfo(player).key === dub));
-      if (dubFoundInSample) {
-        for (const ep of libData.all ?? []) {
-          if (Array.isArray(ep.players)) {
-            const matched = ep.players.find((player) => animeLibTeamInfo(player).key === dub);
-            if (!matched) continue;
-            const epUrl = `${animeLibApiOrigin}/api/episodes/${ep.epId}${matched.team?.id ? `?team_id=${matched.team.id}` : ''}`;
-            add(ANIME_LIB_INDEX, ANIME_LIB_NAME, ep.position, epUrl, false, {
-              provider: 'animelib',
-              epId: ep.epId,
-              dub,
-              qualities: matched.video?.quality ?? [],
-              timecodes: matched.timecode ?? [],
-              shikiId: effectiveShikiId,
-            });
-          } else if (libData.isPartial) {
-            const epUrl = `${animeLibApiOrigin}/api/episodes/${ep.epId}`;
-            add(ANIME_LIB_INDEX, ANIME_LIB_NAME, ep.position, epUrl, false, {
-              provider: 'animelib',
-              epId: ep.epId,
-              dub,
-              lazy: true,
-              qualities: null,
-              timecodes: null,
+      async function collectLibData() {
+        const libData = await withCooldown('animelib', () => animeLibEpisodes(detail, releaseId), { sampled: [], all: [] });
+        const dubFoundInSample = (libData.sampled ?? []).some((ep) =>
+          ep.players.some((player) => animeLibTeamInfo(player).key === dub));
+        if (dubFoundInSample) {
+          for (const ep of libData.all ?? []) {
+            if (Array.isArray(ep.players)) {
+              const matched = ep.players.find((player) => animeLibTeamInfo(player).key === dub);
+              if (!matched) continue;
+              const epUrl = `${animeLibApiOrigin}/api/episodes/${ep.epId}${matched.team?.id ? `?team_id=${matched.team.id}` : ''}`;
+              add(ANIME_LIB_INDEX, ANIME_LIB_NAME, ep.position, epUrl, false, {
+                provider: 'animelib',
+                epId: ep.epId,
+                dub,
+                qualities: matched.video?.quality ?? [],
+                timecodes: matched.timecode ?? [],
+                shikiId: effectiveShikiId,
+              });
+            } else if (libData.isPartial) {
+              const epUrl = `${animeLibApiOrigin}/api/episodes/${ep.epId}`;
+              add(ANIME_LIB_INDEX, ANIME_LIB_NAME, ep.position, epUrl, false, {
+                provider: 'animelib',
+                epId: ep.epId,
+                dub,
+                lazy: true,
+                qualities: null,
+                timecodes: null,
+                shikiId: effectiveShikiId,
+              });
+            }
+          }
+        }
+      }
+      async function collectDream() {
+        if (dub === translationKey(DREAMCAST_NAME)) {
+          const dream = await withCooldown('dreamcast', () => dreamcastEpisodes(detail, releaseId), []);
+          for (const row of dream ?? []) {
+            add(DREAMCAST_INDEX, DREAMCAST_NAME, row.position, row.url, false, {
+              provider: 'dreamcast',
               shikiId: effectiveShikiId,
             });
           }
         }
       }
-      if (dub === translationKey(DREAMCAST_NAME)) {
-        for (const row of dream ?? []) {
-          add(DREAMCAST_INDEX, DREAMCAST_NAME, row.position, row.url, false, {
-            provider: 'dreamcast',
-            shikiId: effectiveShikiId,
-          });
+      async function collectStudioRows() {
+        if (studioProvider) {
+          const studioRows = await withCooldown(studioProvider.id, () => providerEpisodes(studioProvider, detail, releaseId), []);
+          for (const ep of studioRows) {
+            add(studioProvider.index, studioProvider.name, ep.position, ep.embedUrl, Boolean(ep.iframe), {
+              provider: studioProvider.id,
+              qualities: ep.qualities,
+              downloadHeaders: ep.downloadHeaders,
+              playerType: ep.playerType,
+              shikiId: effectiveShikiId,
+            });
+          }
         }
       }
-      if (studioProvider) {
-        for (const ep of studioRows) {
-          add(studioProvider.index, studioProvider.name, ep.position, ep.embedUrl, Boolean(ep.iframe), {
-            provider: studioProvider.id,
-            qualities: ep.qualities,
-            downloadHeaders: ep.downloadHeaders,
-            playerType: ep.playerType,
-            shikiId: effectiveShikiId,
-          });
+      async function collectTelegram() {
+        if (tgMatch) {
+          const telegram = await withCooldown('telegram', () => telegramEpisodes(detail, releaseId, tgMatch.channel), []);
+          for (const ep of telegram ?? []) {
+            add(TELEGRAM_INDEX, `${TELEGRAM_NAME} (${tgMatch.studioName || tgMatch.channel})`, ep.position, ep.embedUrl, Boolean(ep.iframe), {
+              provider: 'telegram',
+              channel: ep.channel || tgMatch.channel,
+              ...(ep.qualities ? { qualities: ep.qualities } : {}),
+              shikiId: effectiveShikiId,
+            });
+          }
         }
       }
-      if (tgMatch && telegram?.length) {
-        for (const ep of telegram) {
-          add(TELEGRAM_INDEX, `${TELEGRAM_NAME} (${tgMatch.studioName || tgMatch.channel})`, ep.position, ep.embedUrl, Boolean(ep.iframe), {
-            provider: 'telegram',
-            channel: ep.channel || tgMatch.channel,
-            ...(ep.qualities ? { qualities: ep.qualities } : {}),
-            shikiId: effectiveShikiId,
-          });
+      async function collectAnimeGo() {
+        const animeGo = isSourceEnabled('animego') ? await withCooldown('animego', () => animeGoEpisodes(detail, releaseId), null) : null;
+        for (const tr of animeGo?.translations ?? []) {
+          const trKey = translationKey(tr.name, /субтитр|subtitles?/i.test(tr.name));
+          if (trKey !== dub) continue;
+          for (const ep of tr.episodes ?? []) {
+            add(ANIMEGO_INDEX, ANIMEGO_NAME, ep.position, ep.embedUrl, false, {
+              provider: 'animego',
+              shikiId: effectiveShikiId,
+            });
+          }
         }
       }
-      for (const tr of animeGo?.translations ?? []) {
-        const trKey = translationKey(tr.name, /субтитр|subtitles?/i.test(tr.name));
-        if (trKey !== dub) continue;
-        for (const ep of tr.episodes ?? []) {
-          add(ANIMEGO_INDEX, ANIMEGO_NAME, ep.position, ep.embedUrl, false, {
-            provider: 'animego',
-            shikiId: effectiveShikiId,
-          });
-        }
-      }
-      return [...groups.values()];
     }).then((sources) => sources ?? []);
   }
 
@@ -870,6 +933,8 @@ export function createCustomSources({
       ? Math.floor((sourceId - SOURCE_BASE) / SOURCE_STRIDE)
       : Math.floor((sourceId - EXTRA_SOURCE_BASE) / EXTRA_SOURCE_STRIDE);
     if (dubberId <= 0) return null;
+    const ready = pendingSources.get(`${releaseId}:${dubberId}`)?.get(sourceId);
+    if (ready) return ready;
     return (await getSources(release, releaseId, dubberId)).find((item) => item.id === sourceId) ?? null;
   }
 
@@ -1105,7 +1170,11 @@ export function createCustomSources({
           const candidate = buildAnimeLibVideoUrl(item?.href);
           if (!Number.isInteger(height) || height <= 0 || !candidate) return null;
           const stream = resolveAnimeLibStream
-            ? await resolveAnimeLibStream(candidate)
+            ? await cached(`animelib:stream:${candidate}`, async () => {
+                const url = await resolveAnimeLibStream(candidate);
+                if (!url) throw new Error('AnimeLib stream unavailable');
+                return url;
+              }, 30_000)
             : prepareStream(candidate);
           return stream ? [height, stream] : null;
         }));
@@ -1177,13 +1246,18 @@ export function createCustomSources({
   return {
     getDubbers,
     async getDubberSources(release, releaseId, dubberId, officialOnly = false) {
-      const baselineRequest = dubberId >= 1_000_000_000
-        ? Promise.resolve({ sources: [] })
-        : cached(`officialSources:${releaseId}:${dubberId}`, () => release.getDubberSources(releaseId, dubberId), 60_000, true);
-      if (officialOnly) return baselineRequest;
+      const baselineKey = `officialSources:${releaseId}:${dubberId}`;
+      const baselineRequest = officialOnly === 'preview'
+        ? cache.get(baselineKey)?.result ?? { sources: [] }
+        : dubberId >= 1_000_000_000
+          ? Promise.resolve({ sources: [] })
+          : cached(baselineKey, () => release.getDubberSources(releaseId, dubberId), 60_000, true);
+      if (officialOnly === true) return baselineRequest;
       const [official, custom] = await Promise.allSettled([
         baselineRequest,
-        getSources(release, releaseId, dubberId),
+        officialOnly === 'preview'
+          ? [...(pendingSources.get(`${releaseId}:${dubberId}`)?.values() ?? [])]
+          : getSources(release, releaseId, dubberId),
       ]);
       const extra = custom.status === 'fulfilled' ? custom.value : [];
       if (!extra.length) {

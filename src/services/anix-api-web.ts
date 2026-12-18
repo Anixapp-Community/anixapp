@@ -1,38 +1,18 @@
 /**
  * Browser / Capacitor API — тот же window.anixApi, что в Electron preload.
- * Dev: Vite middleware /__anix/invoke.
- * Android TV: нативный мост (anixapi + CapacitorHttp).
  */
 import type { AnixApi, OAuthBindResult, OAuthSignInResult } from '../types/api';
 import { getNativeInvoke, initNativeAnixApi } from '../native/anix-api-native';
-
-function invokeUrl(): string {
-  if (typeof window === 'undefined') return '/__anix/invoke';
-  return `${window.location.origin}/__anix/invoke`;
-}
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   const native = getNativeInvoke();
   if (native) return native(channel, args) as Promise<T>;
 
-  const res = await fetch(invokeUrl(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channel, args }),
-  });
-  const json = await res.json() as { ok?: boolean; data?: T; error?: string };
-  if (!res.ok || json.ok === false) {
-    throw new Error(json.error || `API error ${res.status}`);
-  }
-  return json.data as T;
+  throw new Error('Anixart API unavailable');
 }
 
 type OAuthProvider = 'vk' | 'google' | 'telegram' | 'yandex';
 
-/**
- * Телефон: токен сервиса берём нативным окном входа (AnixOAuth) здесь, а мосту — локальному или
- * Vite /__anix в live-APK — отдаём уже готовый токен. Без плагина — прежние каналы (desktop-dev / TV).
- */
 async function nativeOAuthToken(provider: OAuthProvider): Promise<{ token?: string; result?: unknown } | null> {
   const oauth = await import('../native/anix-oauth');
   if (!oauth.isNativeOAuthAvailable()) return null;
@@ -432,7 +412,6 @@ function buildWebAnixApi(): AnixApi {
   };
 }
 
-/** Подключает window.anixApi: Capacitor/TV production или Vite dev-bridge. */
 export async function initWebAnixApi(): Promise<boolean> {
   if (typeof window === 'undefined' || window.anixApi || window.electron) return false;
 
@@ -441,16 +420,7 @@ export async function initWebAnixApi(): Promise<boolean> {
     return true;
   }
 
-  try {
-    const health = await fetch(`${window.location.origin}/__anix/health`, {
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!health.ok) return false;
-    window.anixApi = buildWebAnixApi();
-    return true;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export function isWebAnixApi(): boolean {

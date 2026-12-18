@@ -31,7 +31,7 @@ type ReleaseApi = {
   getDubberSources?: (
     releaseId: number,
     dubberId: number,
-    officialOnly?: boolean,
+    officialOnly?: boolean | 'preview',
   ) => Promise<{ sources?: DubberSourceRef[] }>;
   getEpisodeUpdates?: (
     releaseId: number,
@@ -44,6 +44,7 @@ type ReleaseApi = {
 
 const TTL_MS = 5 * 60 * 1000;
 const updatesCache = new Map<number, { at: number; rows: EpisodeUpdateLike[] }>();
+const pendingLists = new Map<string, Promise<DubberSourceRef[]>>();
 const sourcesCache = new Map<string, { at: number; sources: DubberSourceRef[] }>();
 
 function releaseApi(api?: ReleaseApi): ReleaseApi | undefined {
@@ -80,6 +81,9 @@ export function invalidateDubberSourcesCache(releaseId?: number): void {
   if (releaseId != null && Number.isFinite(releaseId) && releaseId > 0) {
     updatesCache.delete(releaseId);
     const prefix = `${releaseId}:`;
+    for (const key of pendingLists.keys()) {
+      if (key.startsWith(prefix)) pendingLists.delete(key);
+    }
     for (const key of sourcesCache.keys()) {
       if (key.startsWith(prefix)) sourcesCache.delete(key);
     }
@@ -87,6 +91,7 @@ export function invalidateDubberSourcesCache(releaseId?: number): void {
   }
   updatesCache.clear();
   sourcesCache.clear();
+  pendingLists.clear();
 }
 
 async function loadEpisodeUpdates(api: ReleaseApi, releaseId: number): Promise<EpisodeUpdateLike[]> {
@@ -126,7 +131,7 @@ export async function listPlayableDubberSources(
   releaseId: number,
   dubberId: number,
   api?: ReleaseApi,
-  officialOnly = false,
+  officialOnly: boolean | 'preview' = false,
 ): Promise<DubberSourceRef[]> {
   const release = releaseApi(api);
   if (!release?.getDubberSources) return [];
@@ -140,12 +145,29 @@ export async function listPlayableDubberSources(
     return cached.sources.filter((s) => !isUnusableSourceName(s.name));
   }
 
+  if (officialOnly) return fetchSourceList(release, releaseId, dubberId, officialOnly);
+  const pending = pendingLists.get(key);
+  if (pending) return pending;
+  const task = fetchSourceList(release, releaseId, dubberId, false);
+  pendingLists.set(key, task);
+  try {
+    const rows = await task;
+    if (pendingLists.get(key) === task) sourcesCache.set(key, { at: Date.now(), sources: rows });
+    return rows;
+  } finally {
+    if (pendingLists.get(key) === task) pendingLists.delete(key);
+  }
+}
+
+async function fetchSourceList(
+  release: ReleaseApi, releaseId: number, dubberId: number, officialOnly: boolean | 'preview',
+): Promise<DubberSourceRef[]> {
   let official: DubberSourceRef[] = [];
   try {
-    const res = await release.getDubberSources(releaseId, dubberId, officialOnly);
+    const res = await release.getDubberSources!(releaseId, dubberId, officialOnly);
     official = preferNonEmpty(
       (res?.sources ?? [])
-        .map((s) => {
+        .map((s): DubberSourceRef | null => {
           const src = asSource(s.id, s.name);
           const count = episodeCount(s.episodes_count);
           return src ? { ...src, episodes_count: count ?? undefined, max_quality: s.max_quality, quality: s.quality } : null;
@@ -155,11 +177,7 @@ export async function listPlayableDubberSources(
   } catch {
     official = [];
   }
-  if (officialOnly) return official;
-  if (official.length > 0) {
-    sourcesCache.set(key, { at: Date.now(), sources: official });
-    return official;
-  }
+  if (officialOnly || official.length) return official;
 
   let hidden: DubberSourceRef[] = [];
   try {
@@ -167,6 +185,5 @@ export async function listPlayableDubberSources(
   } catch {
     hidden = [];
   }
-  sourcesCache.set(key, { at: Date.now(), sources: hidden });
   return hidden;
 }

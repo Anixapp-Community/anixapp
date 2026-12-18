@@ -38,7 +38,6 @@
   import { ReleaseHead, ReleaseAirCalendar, ReleaseVideos, ReleaseRating, ReleaseRelated, ReleaseCollectionLinks, ReleaseRecommendations, ReleaseScreenshots, ReleaseComments } from './components';
   import { notifyFavoritesChanged } from '../../utils/favorites-events';
   import { applyReleaseListStatus } from '../../utils/release-list-status';
-  import { enrichBlockedRelease } from '../../services/release-geo-bypass';
   import { extractHistoryEpisodeInfo } from '../../utils/historyFormat';
   import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
   import { headlineFromLoadError } from '../../utils/content-load-error';
@@ -537,9 +536,8 @@
     if (!window.anixApi) return;
     try {
       const data = await window.anixApi.release.info(id, true) as any;
-      let raw = data?.release ?? data;
+      const raw = data?.release ?? data;
       if (raw && typeof raw === 'object') {
-        raw = await enrichBlockedRelease(id, raw as Record<string, unknown>);
         release = { ...release, ...raw } as Record<string, unknown>;
         isFavorite = !!(raw.is_favorite);
         if (typeof raw.favorites_count === 'number') favoritesCount = raw.favorites_count;
@@ -567,13 +565,12 @@
     try {
       const historyResumePromise = loadHistoryResume(id).catch(() => null);
       const data = await window.anixApi.release.info(id, true) as any;
-      let raw  = data?.release ?? data;
+      const raw  = data?.release ?? data;
       if (!raw || (raw.id == null && !raw.title_ru && !raw.title_original)) {
         errorMsg  = 'Релиз не найден.';
         loadState = 'error';
         return;
       }
-      raw = await enrichBlockedRelease(id, raw as Record<string, unknown>);
       release        = raw as Record<string, unknown>;
       isFavorite     = !!(raw.is_favorite);
       favoritesCount = (raw.favorites_count ?? 0) as number;

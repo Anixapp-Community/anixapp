@@ -39,7 +39,7 @@ export function isBackupApiProxy(url: string | null | undefined): boolean {
   return false;
 }
 
-/** Нормализация выбора из селектора — резервный прокси сохраняется. */
+/** Нормализация выбора из селектора. */
 export function normalizeSelectableApiEndpoint(url: string | null | undefined): string {
   if (!url) return DEFAULT_API_ENDPOINT;
   const normalized = String(url).trim().replace(/\/$/, '');
@@ -47,7 +47,7 @@ export function normalizeSelectableApiEndpoint(url: string | null | undefined): 
   const match = SELECTABLE_API_ENDPOINTS.find(
     (o) => o.value === normalized || o.value === url,
   );
-  return match?.value ?? url;
+  return match?.value ?? DEFAULT_API_ENDPOINT;
 }
 
 /** Если нужен только прямой хост (не прокси) — например для legacy. */
@@ -57,5 +57,5 @@ export function coercePrimaryApiEndpoint(url: string | null | undefined): string
     return isViteDev() ? DEV_DOWN_API_ENDPOINT : DEFAULT_API_ENDPOINT;
   }
   const match = API_ENDPOINT_OPTIONS.find((o) => o.value === url || o.value === url.replace(/\/$/, ''));
-  return match?.value ?? url;
+  return match?.value ?? DEFAULT_API_ENDPOINT;
 }

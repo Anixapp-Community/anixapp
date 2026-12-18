@@ -15,11 +15,7 @@ export default defineConfig(({ command, mode }) => {
   const tvMode = process.env.VITE_TV_MODE === '1' || process.env.VITE_TV_MODE === 'true';
   const outDir = process.env.ANIXAPP_OUT_DIR || 'dist';
   const webBase = process.env.ANIXAPP_WEB_BASE === '/' || process.env.ANIXAPP_TV_WEB === '1';
-  // Ключ резервного прокси (x-anixapp-proxy-key) попадает только в мобильный бандл; без него клиент работает по прямым хостам
   const mobileBuild = process.env.VITE_MOBILE_MODE === '1' || process.env.VITE_MOBILE_MODE === 'true';
-  const proxyKey = mobileBuild
-    ? (process.env.ANIXART_PROXY_APP_KEY || loadEnv(mode, rootDir, '').ANIXART_PROXY_APP_KEY || '')
-    : '';
   // Firebase Web API key (Anixart) — для входа через Google на телефоне: id_token Google → Firebase id_token
   const firebaseKey = mobileBuild
     ? (process.env.FIREBASE_API_KEY || loadEnv(mode, rootDir, '').FIREBASE_API_KEY || '')
@@ -34,7 +30,6 @@ export default defineConfig(({ command, mode }) => {
   base: command === 'serve' || webBase ? '/' : './',
   appType: 'spa',
   define: {
-    __ANIXART_PROXY_KEY__: JSON.stringify(proxyKey),
     __ANIXAPP_FIREBASE_KEY__: JSON.stringify(firebaseKey),
     __ANIXAPP_VERSION__: JSON.stringify(appVersion),
   },

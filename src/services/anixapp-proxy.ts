@@ -7,7 +7,6 @@ export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
 export interface AnixAppProxySettings {
   enabled: boolean;
   proxySources: boolean;
-  proxyImages: boolean;
 }
 
 export interface AnixAppProxyRemoteStatus {
@@ -112,17 +111,16 @@ function defaultSettings(): AnixAppProxySettings {
   return {
     enabled: web,
     proxySources: true,
-    proxyImages: true,
   };
 }
 
 function loadSettings(): AnixAppProxySettings {
   const def = defaultSettings();
   if (typeof window === 'undefined') return def;
-  // В веб-версии AnixApp Proxy всегда включён для источников видео и обложек/картинок.
+  // В веб-версии AnixApp Proxy всегда включён только для источников видео.
   // API Anixart всегда идёт напрямую ради безопасности токенов.
   if (isWebPlatform()) {
-    return { enabled: true, proxySources: true, proxyImages: true };
+    return { enabled: true, proxySources: true };
   }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -131,7 +129,6 @@ function loadSettings(): AnixAppProxySettings {
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : def.enabled,
       proxySources: typeof parsed.proxySources === 'boolean' ? parsed.proxySources : def.proxySources,
-      proxyImages: typeof parsed.proxyImages === 'boolean' ? parsed.proxyImages : def.proxyImages,
     };
   } catch {
     return def;
@@ -149,11 +146,6 @@ export function isAnixAppProxySourcesEnabled(): boolean {
   return s.enabled && s.proxySources;
 }
 
-export function isAnixAppProxyImagesEnabled(): boolean {
-  const s = getAnixAppProxySettings();
-  return s.enabled && s.proxyImages;
-}
-
 export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, cookie?: string): string {
   const q = new URLSearchParams({
     u: targetUrl,
@@ -166,18 +158,6 @@ export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, c
   if (referer) q.set('ref', referer);
   if (cookie) q.set('ck', cookie);
   return `${getAnixbackOrigin()}/api/anixapp-proxy/media?${q.toString()}`;
-}
-
-export function buildAnixAppProxyImageUrl(targetUrl: string): string {
-  const q = new URLSearchParams({
-    u: targetUrl,
-    cid: getAnixAppProxyClientId(),
-    plat: detectProxyPlatform(),
-  });
-  const { userId, login } = readUserMeta();
-  if (userId) q.set('uid', String(userId));
-  if (login) q.set('ulogin', login);
-  return `${getAnixbackOrigin()}/api/anixapp-proxy/image?${q.toString()}`;
 }
 
 /** Сбрасывает старый сохранённый baseUrl прокси API Anixart обратно на прямой хост (безопасность). */
@@ -203,7 +183,6 @@ export async function updateAnixAppProxySettings(
   const next: AnixAppProxySettings = {
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : prev.enabled,
     proxySources: typeof patch.proxySources === 'boolean' ? patch.proxySources : prev.proxySources,
-    proxyImages: typeof patch.proxyImages === 'boolean' ? patch.proxyImages : prev.proxyImages,
   };
   anixappProxySettings.set(next);
   try {

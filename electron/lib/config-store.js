@@ -164,11 +164,6 @@ function appendLog(name, payload, isDev) {
   }
 }
 
-function isDevDownApiEndpointUrl(url) {
-  const n = String(url || '').trim().replace(/\/$/, '');
-  return n === String(DEV_DOWN_API_ENDPOINT).replace(/\/$/, '') || n.includes('anixart.invalid');
-}
-
 function isDevBuild() {
   return process.env.NODE_ENV === 'development' || !app.isPackaged;
 }
@@ -176,10 +171,8 @@ function isDevBuild() {
 function normalizeBaseUrl(url) {
   if (!url) return DEFAULT_BASE_URL;
   const n = String(url).trim().replace(/\/$/, '');
-  if (isDevDownApiEndpointUrl(n) && !isDevBuild()) return DEFAULT_BASE_URL;
-  // Резервный прокси удалён: старый сохранённый адрес откатываем на прямой хост.
-  if (n.includes('/anixart-api')) return DEFAULT_BASE_URL;
-  return n || DEFAULT_BASE_URL;
+  if (isDevBuild() && n === 'https://api-down.anixart.invalid') return n;
+  return require('./constants').directApiBase(n);
 }
 
 function loadConfig() {
