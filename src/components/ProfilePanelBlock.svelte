@@ -98,11 +98,14 @@
   let coverUrl = $state<string | null>(null);
   let coverAnimation = $state('');
   let blogChannel = $state<FeedChannel | null>(null);
-  let registerShown = $state(false);
+  let headEl = $state<HTMLDivElement | null>(null);
+  let headCompact = $state(false);
+  let headFlipInit = false;
 
   let friends = $state<Record<string, unknown>[]>([]);
   let socialSheetOpen = $state(false);
   let socialPages = $state<ProfileSocialPages | null>(null);
+  let loadedSocialPages = $state<ProfileSocialPages | null>(null);
   let socialBusy = $state(false);
   let moreSheetOpen = $state(false);
   let blogChannelId = $state<number | null>(null);
@@ -148,7 +151,68 @@
     return ts ? fmtLastSeen(ts) : '';
   });
   const metaSecondary = $derived(registerLabel || activityLabel);
-  /** Как в приложении: рядом с рейтингом «в сети» / «был(а) в сети», а дата регистрации раскрывается стрелкой. */
+  /** Always observe header width for smooth FLIP reflow between wide and compact layouts. */
+  $effect(() => {
+    const root = headEl;
+    if (!root || typeof ResizeObserver === 'undefined') return;
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const flipTargets = () => Array.from(root.querySelectorAll<HTMLElement>('[data-pp-flip]'));
+
+    const applyCompact = (nextCompact: boolean) => {
+      if (!headFlipInit) {
+        headFlipInit = true;
+        headCompact = nextCompact;
+        return;
+      }
+      if (nextCompact === headCompact) return;
+      if (reduced) {
+        headCompact = nextCompact;
+        return;
+      }
+
+      const els = flipTargets();
+      const before = new Map<HTMLElement, DOMRect>();
+      for (const el of els) {
+        before.set(el, el.getBoundingClientRect());
+      }
+
+      headCompact = nextCompact;
+      void tick().then(() => {
+        for (const el of flipTargets()) {
+          const prev = before.get(el);
+          if (!prev) continue;
+          const next = el.getBoundingClientRect();
+          const dx = prev.left - next.left;
+          const dy = prev.top - next.top;
+          if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+          for (const anim of el.getAnimations()) anim.cancel();
+          el.animate(
+            [
+              { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 340,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            },
+          );
+        }
+      });
+    };
+
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? root.clientWidth;
+      if (w <= 0) return;
+      applyCompact(w < 540);
+    });
+    ro.observe(root);
+    return () => {
+      ro.disconnect();
+      headFlipInit = false;
+    };
+  });
+
+  /** Показываем и статус онлайна, и дату регистрации сразу без скрытия. */
   const lastOnlineLabel = $derived.by(() => {
     if (!profile) return '';
     if (profile.is_online) return 'в сети';
@@ -255,11 +319,14 @@
       || profile.discord_page
     );
   });
-  const ownSocialLinks = $derived(
-    profile && isMyProfile && !profile.is_social_hidden
-      ? listSocialLinks(profile)
-      : [],
-  );
+  const profileSocialLinks = $derived.by(() => {
+    if (!profile) return [];
+    if (isMyProfile && profile.is_social_hidden) return [];
+    const merged = loadedSocialPages
+      ? { ...profile, ...loadedSocialPages }
+      : profile;
+    return listSocialLinks(merged);
+  });
   const watchDynamics = $derived(
     Array.isArray(profile?.watch_dynamics) ? (profile!.watch_dynamics as unknown[]) : [],
   );
@@ -289,7 +356,7 @@
   ));
 
   const primaryLabel = $derived.by(() => {
-    if (isMyProfile) return 'Редактировать';
+    if (isMyProfile) return 'Редактировать профиль';
     if (friendButton.action === 'none' && friendButton.disabled) return friendButton.label;
     return friendButton.label;
   });
@@ -409,9 +476,24 @@
       updateProfilePanelLogin(id, String(p.login ?? ''));
       void loadCover(id);
       void loadFriendsPreview();
+      void loadProfileSocialLinks(id, p, isMyProfile);
     } catch (err) {
       errorMsg = String(err);
       loadState = 'error';
+    }
+  }
+
+  async function loadProfileSocialLinks(id: number, p: Record<string, unknown>, own: boolean) {
+    loadedSocialPages = null;
+    if (own || p.is_social === false || p.is_me_blocked) return;
+    const api = window.anixApi?.profile?.getSocialPages;
+    if (!api) return;
+    try {
+      const data = await api(id);
+      if (userId !== id) return;
+      loadedSocialPages = normalizeSocialPages(data);
+    } catch {
+      loadedSocialPages = null;
     }
   }
 
@@ -911,9 +993,9 @@
                 ></div>
               {/if}
 
-              <div class="profile-panel__head">
+              <div class="profile-panel__head" class:profile-panel__head--compact={headCompact} bind:this={headEl}>
                 <div class="profile-panel__identity">
-                  <div class="profile-panel__avatar-wrap">
+                  <div class="profile-panel__avatar-wrap" data-pp-flip>
                     {#if avatarUrl}
                       <button
                         type="button"
@@ -936,59 +1018,69 @@
                     ></span>
                   </div>
 
-                  <div class="profile-panel__identity-main">
-                    <h2 class="profile-panel__name">
-                      <span class="profile-panel__name-text">{login}</span>
-                      {#if profile.is_verified}
-                        <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
-                      {/if}
-                      {#if badge?.image_url}
-                        {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
-                        <!-- Клик по значку Anixart → выбор значка (свой профиль) или витрина значков -->
-                        <BadgeTip name={badgeTitle} url={badge.image_url}>
-                        <span
-                          class="profile-panel__badge-hit"
-                          role="button"
-                          tabindex="0"
-                          aria-label="{badgeTitle} — значки"
-                          onclick={openBadgesView}
-                          onkeydown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openBadgesView();
-                            }
-                          }}
-                        >
-                          {#if isLottieBadgeUrl(badge.image_url)}
-                            <span
-                              class="profile-panel__badge"
-                              bind:this={badgeLottieEl}
-                            ></span>
-                          {:else}
-                            <img
-                              class="profile-panel__badge-img"
-                              src={toCdnProxyUrl(badge.image_url)}
-                              alt={badge.name ?? ''}
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          {/if}
-                        </span>
-                        </BadgeTip>
-                      {/if}
-                      {#if appBadgesLoaded}
-                        {#each appBadges as ab (ab.slug)}
-                          {#if ab.status !== 'pending'}
-                            <BadgeTip name={ab.name} imageSrc={resolveAnixbackUploadUrl(ab.image_url)}>
-                            {#if isSupportBadge(ab.slug)}
+                  <div class="profile-panel__identity-main" data-pp-flip>
+                    <div class="profile-panel__name-row">
+                      <h2 class="profile-panel__name">
+                        <span class="profile-panel__name-text">{login}</span>
+                        {#if profile.is_verified}
+                          <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
+                        {/if}
+                        {#if badge?.image_url}
+                          {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
+                          <!-- Клик по значку Anixart → выбор значка (свой профиль) или витрина значков -->
+                          <BadgeTip name={badgeTitle} url={badge.image_url}>
+                          <span
+                            class="profile-panel__badge-hit"
+                            role="button"
+                            tabindex="0"
+                            aria-label="{badgeTitle} — значки"
+                            onclick={openBadgesView}
+                            onkeydown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openBadgesView();
+                              }
+                            }}
+                          >
+                            {#if isLottieBadgeUrl(badge.image_url)}
                               <span
-                                class="profile-panel__badge-hit"
-                                role="button"
-                                tabindex="0"
-                                aria-label="{ab.name} — подробнее о Supporter+"
-                                onclick={onSupportBadgeActivate}
-                                onkeydown={onSupportBadgeActivate}
-                              >
+                                class="profile-panel__badge"
+                                bind:this={badgeLottieEl}
+                              ></span>
+                            {:else}
+                              <img
+                                class="profile-panel__badge-img"
+                                src={toCdnProxyUrl(badge.image_url)}
+                                alt={badge.name ?? ''}
+                                loading="lazy"
+                                decoding="async"
+                              />
+                            {/if}
+                          </span>
+                          </BadgeTip>
+                        {/if}
+                        {#if appBadgesLoaded}
+                          {#each appBadges as ab (ab.slug)}
+                            {#if ab.status !== 'pending'}
+                              <BadgeTip name={ab.name} imageSrc={resolveAnixbackUploadUrl(ab.image_url)}>
+                              {#if isSupportBadge(ab.slug)}
+                                <span
+                                  class="profile-panel__badge-hit"
+                                  role="button"
+                                  tabindex="0"
+                                  aria-label="{ab.name} — подробнее о Supporter+"
+                                  onclick={onSupportBadgeActivate}
+                                  onkeydown={onSupportBadgeActivate}
+                                >
+                                  <img
+                                    class="profile-panel__badge-img"
+                                    src={resolveAnixbackUploadUrl(ab.image_url)}
+                                    alt={ab.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                </span>
+                              {:else}
                                 <img
                                   class="profile-panel__badge-img"
                                   src={resolveAnixbackUploadUrl(ab.image_url)}
@@ -996,23 +1088,15 @@
                                   loading="lazy"
                                   decoding="async"
                                 />
-                              </span>
-                            {:else}
-                              <img
-                                class="profile-panel__badge-img"
-                                src={resolveAnixbackUploadUrl(ab.image_url)}
-                                alt={ab.name}
-                                loading="lazy"
-                                decoding="async"
-                              />
+                              {/if}
+                              </BadgeTip>
                             {/if}
-                            </BadgeTip>
-                          {/if}
-                        {/each}
-                      {/if}
-                    </h2>
+                          {/each}
+                        {/if}
+                      </h2>
+                    </div>
 
-                    {#if level != null || metaLine}
+                    {#if level != null || lastOnlineLabel || registerLabel}
                       <div class="profile-panel__meta">
                         {#if level != null}
                           <span
@@ -1021,28 +1105,42 @@
                             class:profile-panel__level--negative={level < 0}
                           >{String(level).replace('-', '–')}</span>
                         {/if}
-                        {#if level != null && metaLine}
-                          <span class="profile-panel__meta-dot" aria-hidden="true">·</span>
+                        {#if lastOnlineLabel}
+                          {#if level != null}
+                            <span class="profile-panel__meta-dot" aria-hidden="true">·</span>
+                          {/if}
+                          <span class="profile-panel__meta-text">{lastOnlineLabel}</span>
                         {/if}
-                        {#if metaLine}
-                          <span class="profile-panel__meta-text">{metaLine}</span>
-                        {/if}
-                        {#if lastOnlineLabel && registerLabel}
-                          <button
-                            type="button"
-                            class="profile-panel__meta-more"
-                            class:profile-panel__meta-more--open={registerShown}
-                            aria-label="Дата регистрации"
-                            aria-expanded={registerShown}
-                            onclick={() => (registerShown = !registerShown)}
-                          >{@html iconChevronDown(16)}</button>
+                        {#if registerLabel}
+                          {#if level != null || lastOnlineLabel}
+                            <span class="profile-panel__meta-dot" aria-hidden="true">·</span>
+                          {/if}
+                          <span class="profile-panel__meta-text profile-panel__meta-register-inline">{registerLabel}</span>
                         {/if}
                       </div>
-                      {#if registerShown && lastOnlineLabel && registerLabel}
-                        <p class="profile-panel__meta-register">{registerLabel}</p>
-                      {/if}
                     {/if}
+                  </div>
 
+                  {#if !blockedByUser && !profile.is_counts_hidden}
+                    <button type="button" class="profile-panel__friends-pill" data-pp-flip onclick={openFriendsView}>
+                      {#if friendsAvatars.length}
+                        <span class="profile-panel__friends-stack" aria-hidden="true">
+                          {#each friendsAvatars as fr, i (fr.id ?? i)}
+                            {@const av = friendAvatar(fr)}
+                            <span
+                              class="profile-panel__friends-av"
+                              style={`${av ? `background-image:url('${av}');` : ''}z-index:${friendsAvatars.length - i}`}
+                            ></span>
+                          {/each}
+                        </span>
+                      {/if}
+                      <span class="profile-panel__friends-count">{friendCount > 0 ? `${friendCount} ${friendWord(friendCount)}` : 'Нет друзей'}</span>
+                    </button>
+                  {/if}
+                </div>
+
+                {#if isMyProfile || statusText || roles.length}
+                  <div class="profile-panel__extra" data-pp-flip>
                     {#if isMyProfile}
                       <button
                         type="button"
@@ -1077,51 +1175,34 @@
                       </div>
                     {/if}
                   </div>
-                </div>
+                {/if}
 
-              {#if !blockedByUser && !profile.is_counts_hidden}
-                <button type="button" class="profile-panel__friends-pill" onclick={openFriendsView}>
-                    {#if friendsAvatars.length}
-                      <span class="profile-panel__friends-stack" aria-hidden="true">
-                        {#each friendsAvatars as fr, i (fr.id ?? i)}
-                          {@const av = friendAvatar(fr)}
-                          <span
-                            class="profile-panel__friends-av"
-                            style={`${av ? `background-image:url('${av}');` : ''}z-index:${friendsAvatars.length - i}`}
-                          ></span>
-                        {/each}
+                <div class="profile-panel__actions-row">
+                  <div class="profile-panel__cta" data-pp-flip>
+                    {#if isMyProfile || friendButton.action !== 'none'}
+                      <span class="profile-panel__cta-primary">
+                        <UiV2Button
+                          label={friendBusy ? '…' : primaryLabel}
+                          size="lg"
+                          block
+                          variant={!isMyProfile && friendButton.action === 'send' ? 'light' : 'chrome'}
+                          disabled={!isMyProfile && (friendBusy || friendButton.disabled)}
+                          onclick={() => void onFriendClick()}
+                        />
+                      </span>
+                    {:else if friendButton.disabled}
+                      <span class="profile-panel__cta-primary">
+                        <UiV2Button
+                          label={friendButton.label}
+                          size="lg"
+                          block
+                          variant="light"
+                          disabled
+                          title={blockedByUser ? PROFILE_BLOCKED_BY_USER_NOTICE : friendButton.label}
+                        />
                       </span>
                     {/if}
-                    <span class="profile-panel__friends-count">{friendCount > 0 ? `${friendCount} ${friendWord(friendCount)}` : 'Друзей пока нет'}</span>
-                  </button>
-              {/if}
-
-                <div class="profile-panel__cta">
-                  {#if isMyProfile || friendButton.action !== 'none'}
-                    <span class="profile-panel__cta-primary">
-                      <UiV2Button
-                        label={friendBusy ? '…' : primaryLabel}
-                        size="lg"
-                        block
-                        variant={!isMyProfile && friendButton.action === 'send' ? 'light' : 'chrome'}
-                        disabled={!isMyProfile && (friendBusy || friendButton.disabled)}
-                        onclick={() => void onFriendClick()}
-                      />
-                    </span>
-                  {:else if friendButton.disabled}
-                    <span class="profile-panel__cta-primary">
-                      <UiV2Button
-                        label={friendButton.label}
-                        size="lg"
-                        block
-                        variant="light"
-                        disabled
-                        title={blockedByUser ? PROFILE_BLOCKED_BY_USER_NOTICE : friendButton.label}
-                      />
-                    </span>
-                  {/if}
-                  {#if !isMyProfile}
-                    {#if blogChannelId && blogSubscribed}
+                    {#if !isMyProfile && blogChannelId && blogSubscribed}
                       <UiV2RoundButton
                         label={blogNotificationsEnabled ? 'Отключить уведомления о записях' : 'Включить уведомления о записях'}
                         size="lg"
@@ -1134,26 +1215,43 @@
                       </UiV2RoundButton>
                     {/if}
                     <UiV2RoundButton
-                      label="Сообщение"
+                      label="Ещё"
                       size="lg"
-                      title="Сообщение"
-                      disabled={socialBusy}
-                      class={!hasSocial ? 'uiv2-round-btn--muted' : ''}
-                      onclick={() => void openSocialSheet(userId, profile)}
+                      title="Ещё"
+                      ariaHaspopup="dialog"
+                      ariaExpanded={moreSheetOpen}
+                      onclick={onMoreClick}
                     >
-                      {@html iconMessageCircle(18)}
+                      {@html iconMoreHorizontal(18)}
                     </UiV2RoundButton>
+                  </div>
+
+                  {#if isMyProfile || profileSocialLinks.length}
+                    <div class="profile-panel__social-row" data-pp-flip aria-label="Социальные сети">
+                      {#each profileSocialLinks as link (link.id)}
+                        <UiV2RoundButton
+                          label={link.label}
+                          title={link.label}
+                          size="lg"
+                          class={`uiv2-round-btn--social uiv2-round-btn--social-${link.id}`}
+                          onclick={() => void onOwnSocialClick(link)}
+                        >
+                          {@html SOCIAL_ICONS[link.id]}
+                        </UiV2RoundButton>
+                      {/each}
+                      {#if isMyProfile}
+                        <UiV2RoundButton
+                          label="Добавить соцсети"
+                          title="Добавить соцсети"
+                          size="lg"
+                          class="profile-panel__social-add"
+                          onclick={() => openEditView('social')}
+                        >
+                          {@html iconPlus(18)}
+                        </UiV2RoundButton>
+                      {/if}
+                    </div>
                   {/if}
-                  <UiV2RoundButton
-                    label="Ещё"
-                    size="lg"
-                    title="Ещё"
-                    ariaHaspopup="dialog"
-                    ariaExpanded={moreSheetOpen}
-                    onclick={onMoreClick}
-                  >
-                    {@html iconMoreHorizontal(18)}
-                  </UiV2RoundButton>
                 </div>
               </div>
 
@@ -1181,28 +1279,6 @@
 
               {#if deletionLabel}
                 <div class="profile-panel__deletion" role="status">{deletionLabel}</div>
-              {/if}
-
-              {#if isMyProfile}
-                <div class="profile-panel__social-row" aria-label="Социальные сети">
-                  <UiV2RoundButton
-                    label="Добавить соцсети"
-                    title="Добавить соцсети"
-                    onclick={() => openEditView('social')}
-                  >
-                    {@html iconPlus(18)}
-                  </UiV2RoundButton>
-                  {#each ownSocialLinks as link (link.id)}
-                    <UiV2RoundButton
-                      label={link.label}
-                      title={link.label}
-                      class={`uiv2-round-btn--social uiv2-round-btn--social-${link.id}`}
-                      onclick={() => void onOwnSocialClick(link)}
-                    >
-                      {@html SOCIAL_ICONS[link.id]}
-                    </UiV2RoundButton>
-                  {/each}
-                </div>
               {/if}
 
               {#if incognitoHint}

@@ -410,44 +410,62 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 .profile-panel__head {
   position: relative;
   z-index: 1;
+  container-type: inline-size;
+  container-name: profile-head;
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: 0.7rem;
   margin-top: -1rem;
+  padding: 0 0.9rem 0.5rem;
   border-radius: 1rem 1rem 0 0;
   background: $color-bg;
 }
 
 .profile-panel__identity {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'avatar main friends';
   align-items: center;
-  text-align: center;
-  padding: 0 0.9rem;
-  margin-top: -2.5rem;
+  column-gap: 0.85rem;
+  row-gap: 0.45rem;
+  text-align: left;
+  padding: 0.55rem 0 0;
 }
 
 .profile-panel__identity-main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   min-width: 0;
   max-width: 100%;
   padding: 0;
+  gap: 0.22rem;
   transition: padding 0.52s cubic-bezier(0.33, 1, 0.68, 1);
 }
 
+.profile-panel__name-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .profile-panel__avatar-wrap {
+  grid-area: avatar;
   position: relative;
-  width: 5.25rem;
-  height: 5.25rem;
+  width: 4.9rem;
+  height: 4.9rem;
   top: 0;
-  margin-bottom: 0.5rem;
+  margin-top: -2.45rem;
+  margin-bottom: 0;
+  flex-shrink: 0;
   transition:
     width 0.52s cubic-bezier(0.33, 1, 0.68, 1),
     height 0.52s cubic-bezier(0.33, 1, 0.68, 1),
     top 0.52s cubic-bezier(0.33, 1, 0.68, 1),
-    margin-bottom 0.52s cubic-bezier(0.33, 1, 0.68, 1);
+    margin 0.52s cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .profile-panel__avatar {
@@ -460,7 +478,7 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   border: 0;
   border-radius: 50%;
   background: $color-surface center / cover no-repeat;
-  box-shadow: 0 0 0 6px $color-bg;
+  box-shadow: 0 0 0 5px $color-bg;
   transition: box-shadow 0.52s cubic-bezier(0.33, 1, 0.68, 1);
   display: block;
 
@@ -511,13 +529,13 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 .profile-panel__name {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
+  justify-content: flex-start;
+  gap: 0.32rem;
   margin: 0;
   max-width: 100%;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .profile-panel__name-text {
@@ -575,12 +593,22 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   }
 }
 
+.profile-panel__extra {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
 .profile-panel__bio {
-  margin: 0.35rem 0 0;
+  margin: 0;
   max-width: 100%;
-  font-size: 0.88rem;
-  line-height: 1.35;
+  font-size: 0.84rem;
+  line-height: 1.38;
   color: $color-text-muted;
+  text-align: left;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -588,11 +616,16 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 .profile-panel__meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.55rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.35rem;
+  margin-top: 0.08rem;
   max-width: 100%;
   color: $color-text-muted;
   user-select: text;
+}
+
+.profile-panel__meta-register-inline {
+  white-space: normal;
 }
 
 .profile-panel__meta-more {
@@ -611,10 +644,10 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 
 .profile-panel__meta-register,
 .profile-panel__friend-hint {
-  margin: 0.25rem 0 0;
+  margin: 0.1rem 0 0;
   color: $color-text-muted;
-  font-size: 0.78rem;
-  text-align: center;
+  font-size: 0.76rem;
+  text-align: left;
 }
 
 .profile-panel__friend-hint {
@@ -681,9 +714,9 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 .profile-panel__roles {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.35rem;
-  margin-top: 0.65rem;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  margin-top: 0;
 }
 
 .profile-panel__role {
@@ -761,22 +794,27 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
 }
 
 .profile-panel__friends-pill {
+  grid-area: friends;
   display: inline-flex;
   align-items: center;
-  align-self: center;
-  gap: 0.55rem;
-  margin: 0.55rem auto 0;
-  padding: 0.25rem 0.7rem 0.25rem 0.28rem;
+  align-self: flex-start;
+  gap: 0.45rem;
+  height: 2.15rem;
+  margin: 0;
+  padding: 0 0.65rem 0 0.3rem;
   border: 0;
-  border-radius: 999px;
-  background: transparent;
+  border-radius: 10px;
+  background: var(--uiv2-surface-raised);
+  box-shadow: none;
   color: inherit;
   font: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    background: color-mix(in srgb, var(--uikit-v2-text) 13%, transparent);
   }
 
   &:active {
@@ -789,10 +827,10 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   }
 
   .profile-panel__friends-av {
-    width: 1.55rem;
-    height: 1.55rem;
-    margin-left: -0.45rem;
-    box-shadow: 0 0 0 2px $color-bg;
+    width: 1.45rem;
+    height: 1.45rem;
+    margin-left: -0.4rem;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--uikit-v2-text) 8%, $color-bg);
 
     &:last-child {
       margin-left: 0;
@@ -800,10 +838,19 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   }
 
   .profile-panel__friends-count {
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: var(--uikit-v2-text);
   }
+}
+
+.profile-panel__actions-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .profile-panel__cta {
@@ -811,18 +858,33 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.45rem;
-  box-sizing: border-box;
   width: 100%;
-  max-width: 32rem;
-  margin-inline: auto;
-  padding: 0.65rem 0.9rem 0.3rem;
+  min-width: 0;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
   isolation: isolate;
 
-  :global(.uiv2-round-btn) {
+  .uiv2-round-btn {
     flex: 0 0 auto;
     position: relative;
     z-index: 1;
+    width: 2.35rem;
+    height: 2.35rem;
+    border: 0;
+    border-radius: 10px;
+    background: var(--uiv2-surface-raised);
+    box-shadow: none;
+    backdrop-filter: none;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    }
+
+    &:active:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-text) 18%, transparent);
+    }
   }
 }
 
@@ -837,6 +899,26 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   .uiv2-btn {
     width: 100%;
     min-width: 0;
+    min-height: 2.35rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .uiv2-btn--chrome {
+    background: var(--uiv2-surface-raised);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    }
+  }
+
+  .uiv2-btn--light {
+    border: 0;
+    box-shadow: none;
   }
 }
 
@@ -844,9 +926,105 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.9rem 0.55rem;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+
+  .uiv2-round-btn {
+    width: 2.35rem;
+    height: 2.35rem;
+    border: 0;
+    border-radius: 10px;
+    background: var(--uiv2-surface-raised);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: $pp-fg-soft;
+    transition: background 0.18s ease, color 0.18s ease, transform 0.16s ease;
+
+    svg {
+      display: block;
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    svg path {
+      fill: currentColor;
+    }
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+    }
+
+    &.uiv2-round-btn--social-vk:hover:not(:disabled) {
+      color: #0077ff;
+    }
+
+    &.uiv2-round-btn--social-tg:hover:not(:disabled) {
+      color: #29a9eb;
+    }
+
+    &.uiv2-round-btn--social-discord:hover:not(:disabled) {
+      color: #5865f2;
+    }
+
+    &.uiv2-round-btn--social-inst:hover:not(:disabled) {
+      color: #e1306c;
+    }
+
+    &.uiv2-round-btn--social-tt {
+      svg {
+        transform: scale(0.82);
+      }
+
+      &:hover:not(:disabled) {
+        color: #fe2c55;
+      }
+    }
+  }
+}
+
+.profile-panel__social-add {
+  color: $pp-fg-soft;
+}
+
+.profile-panel__head--compact {
+  .profile-panel__identity {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'avatar friends'
+      'main main';
+    align-items: center;
+    padding-top: 0.5rem;
+  }
+
+  .profile-panel__avatar-wrap {
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-top: -2.25rem;
+  }
+
+  .profile-panel__friends-pill {
+    justify-self: end;
+    align-self: center;
+  }
+
+  .profile-panel__identity-main {
+    width: 100%;
+    padding-top: 0.1rem;
+  }
+
+  .profile-panel__name {
+    font-size: 1.12rem;
+  }
+
+  .profile-panel__social-row {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1204,7 +1382,7 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   max-width: 100%;
 }
 
-.profile-panel__friends-pill {
+.profile-panel__friends-pill-bar {
   min-width: 0;
   flex: 0 1 auto;
   max-width: min(22rem, 82%);
