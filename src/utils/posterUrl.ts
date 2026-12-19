@@ -1,3 +1,5 @@
+import { buildAnixAppProxyImageUrl, isAnixAppProxyImagesEnabled, shouldProxyImageHost } from '../services/anixapp-proxy';
+
 const POSTER_BASE = 'https://s.anixmirai.com/posters';
 const SCREENSHOT_BASE = 'https://s.anixmirai.com/screenshots';
 const COLLECTION_BASE = 'https://s.anixmirai.com/collections';
@@ -97,10 +99,14 @@ function toDirectCdnUrl(url: string): string {
 export function toCdnProxyUrl(url: string): string {
   const direct = unwrapCdnUrl(url);
   if (!isAnixartCdnUrl(direct)) return direct;
+  const directUrl = toDirectCdnUrl(direct);
+  if (isAnixAppProxyImagesEnabled() && shouldProxyImageHost(directUrl)) {
+    return buildAnixAppProxyImageUrl(directUrl);
+  }
   if (typeof window !== 'undefined' && window.electron && !isTvBuild()) {
     return `anix-cdn://asset/?u=${encodeURIComponent(direct)}`;
   }
-  return toDirectCdnUrl(direct);
+  return directUrl;
 }
 
 /**

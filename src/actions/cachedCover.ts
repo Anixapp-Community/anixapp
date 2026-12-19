@@ -1,3 +1,5 @@
+import { buildAnixAppProxyImageUrl, isAnixAppProxyImagesEnabled } from '../services/anixapp-proxy';
+
 type CoverListener = (visible: boolean) => void;
 
 const viewports = new WeakMap<Element, {
@@ -65,6 +67,17 @@ export function cachedCover(img: HTMLImageElement, url: string) {
         timer = setTimeout(() => {
           retried = true;
           failed = false;
+          if (isAnixAppProxyImagesEnabled() && !current.includes('/api/anixapp-proxy/image?')) {
+            let target = current;
+            if (target.startsWith('anix-cdn://')) {
+              try {
+                target = new URL(target).searchParams.get('u')?.trim() || target;
+              } catch { /* ignore */ }
+            }
+            if (/^https?:\/\//i.test(target)) {
+              current = buildAnixAppProxyImageUrl(target);
+            }
+          }
           clearRequest();
           void start();
         }, 650);

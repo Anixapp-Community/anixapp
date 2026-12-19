@@ -7,6 +7,7 @@ export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
 export interface AnixAppProxySettings {
   enabled: boolean;
   proxySources: boolean;
+  proxyImages?: boolean;
 }
 
 export interface AnixAppProxyRemoteStatus {
@@ -111,16 +112,17 @@ function defaultSettings(): AnixAppProxySettings {
   return {
     enabled: web,
     proxySources: true,
+    proxyImages: web,
   };
 }
 
 function loadSettings(): AnixAppProxySettings {
   const def = defaultSettings();
   if (typeof window === 'undefined') return def;
-  // В веб-версии AnixApp Proxy всегда включён только для источников видео.
+  // В веб-версии AnixApp Proxy всегда включён для источников видео и фолбэка обложек.
   // API Anixart всегда идёт напрямую ради безопасности токенов.
   if (isWebPlatform()) {
-    return { enabled: true, proxySources: true };
+    return { enabled: true, proxySources: true, proxyImages: true };
   }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -129,6 +131,7 @@ function loadSettings(): AnixAppProxySettings {
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : def.enabled,
       proxySources: typeof parsed.proxySources === 'boolean' ? parsed.proxySources : def.proxySources,
+      proxyImages: typeof parsed.proxyImages === 'boolean' ? parsed.proxyImages : def.proxyImages,
     };
   } catch {
     return def;
@@ -144,6 +147,23 @@ export function getAnixAppProxySettings(): AnixAppProxySettings {
 export function isAnixAppProxySourcesEnabled(): boolean {
   const s = getAnixAppProxySettings();
   return s.enabled && s.proxySources;
+}
+
+export function isAnixAppProxyImagesEnabled(): boolean {
+  const s = getAnixAppProxySettings();
+  return s.enabled && (s.proxyImages ?? isWebPlatform());
+}
+
+export function buildAnixAppProxyImageUrl(targetUrl: string): string {
+  const q = new URLSearchParams({
+    u: targetUrl,
+    cid: getAnixAppProxyClientId(),
+    plat: detectProxyPlatform(),
+  });
+  const { userId, login } = readUserMeta();
+  if (userId) q.set('uid', String(userId));
+  if (login) q.set('ulogin', login);
+  return `${getAnixbackOrigin()}/api/anixapp-proxy/image?${q.toString()}`;
 }
 
 export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, cookie?: string): string {
@@ -183,6 +203,7 @@ export async function updateAnixAppProxySettings(
   const next: AnixAppProxySettings = {
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : prev.enabled,
     proxySources: typeof patch.proxySources === 'boolean' ? patch.proxySources : prev.proxySources,
+    proxyImages: typeof patch.proxyImages === 'boolean' ? patch.proxyImages : prev.proxyImages,
   };
   anixappProxySettings.set(next);
   try {
@@ -192,6 +213,83 @@ export async function updateAnixAppProxySettings(
   }
   await resetLegacyAnixartProxyEndpoint();
   return next;
+}
+
+const IMAGE_FALLBACK_ATTR = 'data-anix-img-fallback';
+const FAILED_DIRECT_IMG_HOSTS = new Set<string>();
+let imageFallbackInstalled = false;
+
+/**
+ * Глобальный фолбэк для картинок/обложек с Anixart CDN:
+ * если прямой запрос к CDN падает (например, блокировка/CORS в браузере),
+ * переводим `src` на AnixApp Proxy (`/api/anixapp-proxy/image?u=...`).
+ */
+export function installAnixAppImageProxyFallback(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || imageFallbackInstalled) return;
+  imageFallbackInstalled = true;
+
+  const isAnixCdnHost = (urlStr: string): boolean => {
+    try {
+      const host = new URL(urlStr).hostname.replace(/^www\./, '').toLowerCase();
+      return (
+        host === 'anixmirai.com' || host.endsWith('.anixmirai.com')
+        || host === 'anixart.tv' || host.endsWith('.anixart.tv')
+        || host === 'anixsekai.com' || host.endsWith('.anixsekai.com')
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const unwrapAnixCdn = (urlStr: string): string => {
+    if (!urlStr.startsWith('anix-cdn://')) return urlStr;
+    try {
+      const inner = new URL(urlStr).searchParams.get('u');
+      return inner ? inner.trim() : urlStr;
+    } catch {
+      return urlStr;
+    }
+  };
+
+  const tryProxyImage = (img: HTMLImageElement, rawUrl: string): boolean => {
+    const targetUrl = unwrapAnixCdn(rawUrl);
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return false;
+    if (targetUrl.includes('/api/anixapp-proxy/image?')) return false;
+    if (!isAnixAppProxyImagesEnabled()) return false;
+    if (!isAnixCdnHost(targetUrl)) return false;
+    if (img.dataset.anixImgFallback === 'proxy') return false;
+    try {
+      const host = new URL(targetUrl).hostname.toLowerCase();
+      FAILED_DIRECT_IMG_HOSTS.add(host);
+    } catch {
+      /* ignore */
+    }
+    img.setAttribute(IMAGE_FALLBACK_ATTR, 'proxy');
+    img.src = buildAnixAppProxyImageUrl(targetUrl);
+    return true;
+  };
+
+  document.addEventListener(
+    'error',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLImageElement)) return;
+      const src = target.currentSrc || target.getAttribute('src') || '';
+      if (!src) return;
+      // Only handle Anixart CDN image errors on web/when image proxy is enabled.
+      tryProxyImage(target, src);
+    },
+    true,
+  );
+}
+
+export function shouldProxyImageHost(rawUrl: string): boolean {
+  if (!isAnixAppProxyImagesEnabled() || !rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+  try {
+    return FAILED_DIRECT_IMG_HOSTS.has(new URL(rawUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatus | null> {

@@ -77,7 +77,7 @@
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
         <p class="uiv2-settings__desc">
-          В веб-версии только источники видео автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
+          В веб-версии источники видео и обложки (при сбое прямой загрузки) автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
         </p>
         <div class="uiv2-settings__group">
           <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
@@ -95,7 +95,7 @@
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
         <p class="uiv2-settings__desc">
-          Маршрутизация источников видео через распределённый пул узлов AnixApp с автопереключением при сбоях.
+          Маршрутизация источников видео и обложек через распределённый пул узлов AnixApp с автопереключением при сбоях.
         </p>
 
         <div class="uiv2-settings__group">
@@ -117,6 +117,15 @@
               checked={$anixappProxySettings.proxySources}
               onChange={(checked) => {
                 void updateAnixAppProxySettings({ proxySources: checked });
+              }}
+            />
+
+            <UiV2SettingsToggle
+              label="Обложки"
+              description="Загружать обложки и постеры через пул AnixApp при сбое прямой загрузки"
+              checked={Boolean($anixappProxySettings.proxyImages)}
+              onChange={(checked) => {
+                void updateAnixAppProxySettings({ proxyImages: checked });
               }}
             />
 
