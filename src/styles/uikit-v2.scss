@@ -8,8 +8,8 @@
   padding: 1.5rem 1.25rem 3rem;
   font-family: $font-sans;
   color: var(--uikit-v2-text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 }
 
 .uikit-v2-header {
@@ -2326,9 +2326,8 @@
   background: var(--uiv2-card-bg);
   font-family: $font-sans;
   color: $color-text;
-  // Одинаковый AA и в UI Kit, и внутри profile-panel (transform-слой)
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 
   &--spaced {
     margin-top: 0.85rem;
@@ -14920,8 +14919,8 @@ html:not(.mobile-mode):not(.tv-mode) {
   gap: 1.15rem;
   color: var(--uikit-v2-text);
   font-family: var(--uikit-v2-font, inherit);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 }
 
 .uiv2-settings__block {

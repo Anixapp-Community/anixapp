@@ -403,6 +403,11 @@ export function iconBellRing(size = 20, accent = false): string {
   return toSvg(BellRing, size, accent ? { color: '#f59e0b', stroke: '#f59e0b' } : {});
 }
 
+/** Закрашенный колокол — уведомления включены (профиль/канал, Anixart 11) */
+export function iconBellFilled(size = 20): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22a2.25 2.25 0 0 0 2.12-1.5H9.88A2.25 2.25 0 0 0 12 22Zm7.32-6.12c-.83-.93-1.32-2.14-1.32-3.38V10a6 6 0 0 0-5-5.91V3a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 10v2.5c0 1.24-.49 2.45-1.32 3.38L3.7 16.96a1 1 0 0 0 .74 1.67h15.12a1 1 0 0 0 .74-1.67l-.98-1.08Z"/></svg>`;
+}
+
 export function iconListChecks(size = 20): string {
   return toSvg(ListChecks, size);
 }

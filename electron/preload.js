@@ -678,6 +678,9 @@ contextBridge.exposeInMainWorld('anixApi', {
     mute: (channelId) => ipcRenderer.invoke('anix:channelMute', channelId),
     unmute: (channelId) => ipcRenderer.invoke('anix:channelUnmute', channelId),
     mutes: (page = 0) => ipcRenderer.invoke('anix:channelMutes', page),
+    enableNotifications: (channelId) => ipcRenderer.invoke('anix:channelEnableNotifications', channelId),
+    disableNotifications: (channelId) => ipcRenderer.invoke('anix:channelDisableNotifications', channelId),
+    notificationsDisabled: (query = {}) => ipcRenderer.invoke('anix:channelNotificationsDisabled', query),
     subscriptions: (page = 0, opts) => ipcRenderer.invoke('anix:channelSubscriptions', page, opts ?? {}),
     all: (page = 0, opts) => ipcRenderer.invoke('anix:channelAll', page, opts ?? {}),
     recommendations: (page = 0, opts) =>
@@ -703,6 +706,7 @@ contextBridge.exposeInMainWorld('anixApi', {
 
   config: {
     toggles: () => ipcRenderer.invoke('anix:configToggles'),
+    bulletins: () => ipcRenderer.invoke('anix:configBulletins'),
   },
 
   notification: {

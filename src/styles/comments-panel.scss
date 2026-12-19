@@ -13,9 +13,9 @@
   min-height: 0;
   color: var(--uikit-v2-text);
   background: transparent;
-  // Как у остальных панелей: grayscale AA поверх translate3d
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  // Subpixel AA на Windows (ClearType)
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 }
 
 .comments-panel__head {

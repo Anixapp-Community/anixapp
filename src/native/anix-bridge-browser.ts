@@ -863,6 +863,32 @@ export function createBrowserAnixBridge() {
     'anix:channelMute': h((c, channelId) => c.getClient().endpoints.channel.mute(channelId)),
     'anix:channelUnmute': h((c, channelId) => c.getClient().endpoints.channel.unmute(channelId)),
     'anix:channelMutes': h((c, page = 0) => c.getClient().endpoints.channel.mutes(page)),
+    'anix:channelEnableNotifications': h((c, channelId) => {
+      const ch = c.getClient().endpoints.channel as Record<string, any>;
+      if (typeof ch.enableNotifications === 'function') return ch.enableNotifications(channelId);
+      return c.getClient().call({ path: `/channel/notifications/enable/${channelId}`, method: 'POST' });
+    }),
+    'anix:channelDisableNotifications': h((c, channelId) => {
+      const ch = c.getClient().endpoints.channel as Record<string, any>;
+      if (typeof ch.disableNotifications === 'function') return ch.disableNotifications(channelId);
+      return c.getClient().call({ path: `/channel/notifications/disable/${channelId}`, method: 'POST' });
+    }),
+    'anix:channelNotificationsDisabled': h((c, query = {}) => {
+      const ch = c.getClient().endpoints.channel as Record<string, any>;
+      if (typeof ch.notificationsDisabled === 'function') return ch.notificationsDisabled(query);
+      const q = (query ?? {}) as Record<string, unknown>;
+      return c.getClient().call({
+        path: '/channel/notifications/disabled',
+        queryParams: {
+          ...(q.afterTitle != null || q.after_title != null
+            ? { after_title: String(q.afterTitle ?? q.after_title) }
+            : {}),
+          ...(q.afterId != null || q.after_id != null
+            ? { after_id: Number(q.afterId ?? q.after_id) }
+            : {}),
+        },
+      });
+    }),
     'anix:profileBlockList': h((c, page = 0) =>
       c.getClient().endpoints.profileBlockList.blockList(page)),
     'anix:profileBlockListAdd': h((c, profileId) =>
@@ -1137,10 +1163,20 @@ export function createBrowserAnixBridge() {
       is_article_suggestion_enabled: body?.is_article_suggestion_enabled !== false,
     })),
     'anix:configToggles': h((c) => c.getClient().endpoints.config.toggles({
-      version_code: 26080522,
+      version_code: 26121900,
       is_beta: true,
       is_api_alt: false,
     })),
+    'anix:configBulletins': h((c) => {
+      const cfg = c.getClient().endpoints.config as Record<string, any>;
+      if (typeof cfg.bulletins === 'function') {
+        return cfg.bulletins({ version_code: 26121900, is_beta: true });
+      }
+      return c.getClient().call({
+        path: '/config/bulletins',
+        queryParams: { version_code: 26121900, is_beta: true },
+      });
+    }),
     'anix:loginHistory': h((c, profileId, page = 0) => c.getClient().endpoints.profile.changeLoginHistory(profileId, page)),
     'anix:deleteLoginHistory': h((c) => c.getClient().endpoints.profilePreference.deleteLoginHistory()),
     'anix:searchReleases': h((c, query, page = 0, searchBy = 0) =>

@@ -90,6 +90,41 @@ export interface BookmarksImportBody {
   selected_importer_name: 'Shikimori';
 }
 
+export type ApiBulletinAction = {
+  type: number;
+  value?: string;
+};
+
+export type ApiBulletinButton = {
+  text: string;
+  style?: 'filled' | 'tonal' | 'text';
+  action: ApiBulletinAction;
+  color_light?: string | null;
+  color_dark?: string | null;
+  text_color_light?: string | null;
+  text_color_dark?: string | null;
+};
+
+export type ApiBulletin = {
+  id: number;
+  title?: string | null;
+  text?: string | null;
+  icon?: { url: string; tint?: boolean; badge?: boolean } | null;
+  accent_light?: string | null;
+  accent_dark?: string | null;
+  title_color_light?: string | null;
+  title_color_dark?: string | null;
+  text_color_light?: string | null;
+  text_color_dark?: string | null;
+  surface?: 'tonal' | 'solid' | 'outline' | string | null;
+  surface_dark?: 'tonal' | 'solid' | 'outline' | string | null;
+  action?: ApiBulletinAction | null;
+  buttons?: ApiBulletinButton[] | null;
+  dismissible?: boolean;
+  dismiss_hours?: number | null;
+  ends_at?: number | null;
+};
+
 export interface AnixApi {
   client: {
     readonly baseUrl: string;
@@ -574,6 +609,32 @@ export interface AnixApi {
       total_page_count?: number;
       total_count?: number;
     }>;
+    /** Anixart 11+: включить уведомления о новых записях канала/блога. */
+    enableNotifications: (channelId: number) => Promise<{
+      code?: number;
+      is_notifications_enabled?: boolean;
+      is_article_notifications_enabled?: boolean;
+    }>;
+    /** Anixart 11+: отключить уведомления о новых записях канала/блога, сохранив подписку. */
+    disableNotifications: (channelId: number) => Promise<{
+      code?: number;
+      is_notifications_enabled?: boolean;
+      is_article_notifications_enabled?: boolean;
+    }>;
+    /** Anixart 11+: список каналов и блогов с отключёнными уведомлениями. */
+    notificationsDisabled: (query?: { afterTitle?: string | null; afterId?: number | null }) => Promise<{
+      content?: Array<{
+        id: number;
+        title?: string;
+        avatar?: string | null;
+        is_blog?: boolean;
+        is_verified?: boolean;
+        subscriber_count?: number;
+        is_notifications_enabled?: boolean | null;
+      }>;
+      total_page_count?: number;
+      total_count?: number;
+    }>;
     subscriptions: (
       page?: number,
       opts?: { sort?: number },
@@ -692,12 +753,19 @@ export interface AnixApi {
   };
 
   config: {
-    /** GET config/toggles — в т.ч. minBlogCreateRatingScore */
+    /** GET config/toggles — в т.ч. minBlogCreateRatingScore, bulletins */
     toggles: () => Promise<{
       code?: number;
       minBlogCreateRatingScore?: number;
       min_blog_create_rating_score?: number;
+      bulletins?: ApiBulletin[] | null;
       [key: string]: unknown;
+    }>;
+    /** GET config/bulletins (Anixart 11+) — карточки объявлений на «Главной». */
+    bulletins: () => Promise<{
+      code?: number;
+      bulletins?: ApiBulletin[] | null;
+      refresh_seconds?: number | null;
     }>;
   };
 

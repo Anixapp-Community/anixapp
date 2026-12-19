@@ -4,6 +4,8 @@
   import Page from './Page.svelte';
   import AnimatedMediaOverlay from './AnimatedMediaOverlay.svelte';
   import {
+    iconBellFilled,
+    iconBellPlus,
     iconMoreHorizontal,
     iconMessageCircle,
     iconMessageSquareX,
@@ -106,6 +108,9 @@
   let blogChannelId = $state<number | null>(null);
   let blogMuted = $state(false);
   let blogMuteBusy = $state(false);
+  let blogSubscribed = $state(false);
+  let blogNotificationsEnabled = $state(true);
+  let blogNotifBusy = $state(false);
   let editStartScreen = $state<ProfilePanelEditScreen>('menu');
 
   let badgeLottieEl = $state<HTMLElement | undefined>();
@@ -341,12 +346,16 @@
       const channelId = Number(channel?.id ?? 0);
       blogChannelId = channelId > 0 ? channelId : null;
       blogMuted = !!channel?.is_muted;
+      blogSubscribed = !!channel?.is_subscribed;
+      blogNotificationsEnabled = channel?.is_notifications_enabled !== false;
     } catch {
       coverUrl = null;
       coverAnimation = '';
       blogChannel = null;
       blogChannelId = null;
       blogMuted = false;
+      blogSubscribed = false;
+      blogNotificationsEnabled = true;
     }
   }
 
@@ -420,7 +429,11 @@
 
   /** Один шаг слайда: обзор ↔ любой внутренний экран (как настройки). */
   const innerOffset = $derived(panelView === 'overview' ? 0 : -100);
-  const innerTrackStyle = $derived(`transform:translate3d(${innerOffset}%,0,0)`);
+  const innerTrackStyle = $derived(
+    innerOffset === 0
+      ? 'transform:none'
+      : `transform:translate3d(${innerOffset}%,0,0)`,
+  );
   const subViewActive = $derived(panelView !== 'overview');
 
   function profileShareUrl(): string {
@@ -643,6 +656,45 @@
     else if (id === 'copyLink') void copyProfileLink();
     else if (id === 'block') void toggleBlockProfile();
     else if (id === 'muteBlog') void toggleMuteBlog();
+  }
+
+  async function toggleBlogNotifications() {
+    if (isMyProfile || blogNotifBusy || !blogSubscribed) return;
+    const api = window.anixApi?.channel;
+    const enable = !blogNotificationsEnabled;
+    const call = enable ? api?.enableNotifications : api?.disableNotifications;
+    if (!call) {
+      showToast('API недоступно', 'err');
+      return;
+    }
+    blogNotifBusy = true;
+    try {
+      const channelId = await resolveBlogChannelId();
+      if (!(channelId && channelId > 0)) {
+        showToast('У пользователя нет блога', 'err');
+        return;
+      }
+      const res = await call(channelId);
+      const next = typeof res?.is_notifications_enabled === 'boolean'
+        ? res.is_notifications_enabled
+        : typeof res?.is_article_notifications_enabled === 'boolean'
+          ? res.is_article_notifications_enabled
+          : enable;
+      blogNotificationsEnabled = next;
+      if (blogChannel) {
+        blogChannel = { ...blogChannel, is_notifications_enabled: next };
+      }
+      showToast(
+        next
+          ? 'Уведомления о новых записях включены'
+          : 'Уведомления о новых записях отключены',
+        'ok',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'err');
+    } finally {
+      blogNotifBusy = false;
+    }
   }
 
   async function toggleMuteBlog() {
@@ -1069,6 +1121,18 @@
                     </span>
                   {/if}
                   {#if !isMyProfile}
+                    {#if blogChannelId && blogSubscribed}
+                      <UiV2RoundButton
+                        label={blogNotificationsEnabled ? 'Отключить уведомления о записях' : 'Включить уведомления о записях'}
+                        size="lg"
+                        title={blogNotificationsEnabled ? 'Уведомления о новых записях включены' : 'Уведомления о новых записях отключены'}
+                        disabled={blogNotifBusy}
+                        class={!blogNotificationsEnabled ? 'uiv2-round-btn--muted' : ''}
+                        onclick={() => void toggleBlogNotifications()}
+                      >
+                        {@html blogNotificationsEnabled ? iconBellFilled(18) : iconBellPlus(18)}
+                      </UiV2RoundButton>
+                    {/if}
                     <UiV2RoundButton
                       label="Сообщение"
                       size="lg"

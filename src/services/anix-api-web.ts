@@ -250,6 +250,9 @@ function buildWebAnixApi(): AnixApi {
       mute: (channelId) => invoke('anix:channelMute', channelId),
       unmute: (channelId) => invoke('anix:channelUnmute', channelId),
       mutes: (page = 0) => invoke('anix:channelMutes', page),
+      enableNotifications: (channelId) => invoke('anix:channelEnableNotifications', channelId),
+      disableNotifications: (channelId) => invoke('anix:channelDisableNotifications', channelId),
+      notificationsDisabled: (query) => invoke('anix:channelNotificationsDisabled', query ?? {}),
       subscriptions: (page = 0, opts) => invoke('anix:channelSubscriptions', page, opts ?? {}),
       all: (page = 0, opts) => invoke('anix:channelAll', page, opts ?? {}),
       recommendations: (page = 0, opts) =>
@@ -275,6 +278,7 @@ function buildWebAnixApi(): AnixApi {
 
     config: {
       toggles: () => invoke('anix:configToggles'),
+      bulletins: () => invoke('anix:configBulletins'),
     },
 
     notification: {

@@ -37,6 +37,8 @@ export interface FeedChannel {
   is_verified?: boolean;
   is_subscribed?: boolean;
   is_muted?: boolean;
+  /** Anixart 11+: уведомления о новых записях канала/блога */
+  is_notifications_enabled?: boolean | null;
   is_creator?: boolean;
   is_administrator_or_higher?: boolean;
   /** Участники могут предлагать записи на модерацию. */

@@ -21,9 +21,8 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   display: flex;
   flex-direction: column;
   color: $color-text;
-  // Совпадает с UI Kit / карточками: grayscale AA поверх translate3d
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
 }
 
 .profile-panel__chrome {
@@ -265,9 +264,6 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   display: flex;
   height: 100%;
   width: 100%;
-  // Не даём GPU-слою «размывать» текст относительно UI Kit
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 
   &--ready {
     transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
@@ -281,8 +277,6 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 .profile-panel__block {
@@ -315,8 +309,6 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   display: flex;
   height: 100%;
   width: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 
   &--ready {
     transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);

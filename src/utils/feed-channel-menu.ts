@@ -1,5 +1,5 @@
 import type { UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-import { iconCopy, iconEye, iconEyeOff, iconInfo } from '../components/icons';
+import { iconBell, iconCopy, iconEye, iconEyeOff, iconInfo } from '../components/icons';
 import type { FeedChannel } from '../types/feed';
 import { showToast } from '../stores/toast';
 import { requireAuth } from '../stores/auth';
@@ -18,6 +18,15 @@ export function buildFeedChannelMenuItems(
   ];
 
   if (!channel.is_creator) {
+    if (channel.is_subscribed) {
+      const notificationsEnabled = channel.is_notifications_enabled !== false;
+      items.push({
+        id: notificationsEnabled ? 'notifications:disable' : 'notifications:enable',
+        label: notificationsEnabled ? 'Отключить уведомления о записях' : 'Включить уведомления о записях',
+        icon: iconBell(16),
+      });
+    }
+
     const muted = !!channel.is_muted;
     items.push({
       id: muted ? 'unmute' : 'mute',
@@ -98,7 +107,8 @@ export async function ensureChannelReportReasons(force = false): Promise<FeedArt
 export type FeedChannelMenuResult =
   | { kind: 'none' }
   | { kind: 'muted'; channelId: number }
-  | { kind: 'unmuted'; channelId: number };
+  | { kind: 'unmuted'; channelId: number }
+  | { kind: 'notifications'; channelId: number; enabled: boolean };
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -122,6 +132,36 @@ export async function runFeedChannelMenuAction(
     const copied = await copyText(url);
     showToast(copied ? 'Ссылка скопирована' : url, copied ? 'ok' : 'info');
     return { kind: 'none' };
+  }
+
+  if (actionId === 'notifications:enable' || actionId === 'notifications:disable') {
+    if (!requireAuth()) return { kind: 'none' };
+    const enable = actionId === 'notifications:enable';
+    try {
+      const api = enable
+        ? window.anixApi?.channel?.enableNotifications
+        : window.anixApi?.channel?.disableNotifications;
+      if (!api) {
+        showToast('Недоступно в этой версии клиента', 'err');
+        return { kind: 'none' };
+      }
+      const res = await api(channelId);
+      const enabled = typeof res?.is_notifications_enabled === 'boolean'
+        ? res.is_notifications_enabled
+        : typeof res?.is_article_notifications_enabled === 'boolean'
+          ? res.is_article_notifications_enabled
+          : enable;
+      showToast(
+        enabled
+          ? 'Уведомления о новых записях включены'
+          : 'Уведомления о новых записях отключены',
+        'ok',
+      );
+      return { kind: 'notifications', channelId, enabled };
+    } catch (err) {
+      showToast(String(err), 'err');
+      return { kind: 'none' };
+    }
   }
 
   if (actionId === 'mute') {

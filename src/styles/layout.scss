@@ -2737,7 +2737,6 @@ html.appearance-bg-preview {
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.35);
   transform: translateX(calc(100% + #{$schedule-panel-gap}));
   transition: transform $schedule-duration $schedule-ease;
-  will-change: transform;
   pointer-events: none;
   -webkit-app-region: no-drag;
 

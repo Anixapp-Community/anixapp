@@ -744,6 +744,62 @@ ipcMain.handle('anix:channelMutes', async (_, page = 0) => {
   }
 });
 
+// Уведомления о новых записях канала/блога (Anixart 11+)
+ipcMain.handle('anix:channelEnableNotifications', async (_, channelId) => {
+  const id = toPositiveInt(channelId);
+  if (id == null) return { code: 1 };
+  try {
+    const client = getAnixart();
+    if (typeof client.endpoints.channel.enableNotifications === 'function') {
+      return await client.endpoints.channel.enableNotifications(id);
+    }
+    return await client.call({ path: `/channel/notifications/enable/${id}`, method: 'POST' });
+  } catch (err) {
+    handleAnixError(err, 'channelEnableNotifications');
+  }
+});
+
+ipcMain.handle('anix:channelDisableNotifications', async (_, channelId) => {
+  const id = toPositiveInt(channelId);
+  if (id == null) return { code: 1 };
+  try {
+    const client = getAnixart();
+    if (typeof client.endpoints.channel.disableNotifications === 'function') {
+      return await client.endpoints.channel.disableNotifications(id);
+    }
+    return await client.call({ path: `/channel/notifications/disable/${id}`, method: 'POST' });
+  } catch (err) {
+    handleAnixError(err, 'channelDisableNotifications');
+  }
+});
+
+ipcMain.handle('anix:channelNotificationsDisabled', async (_, query = {}) => {
+  try {
+    const client = getAnixart();
+    const afterTitle = typeof query?.afterTitle === 'string'
+      ? query.afterTitle
+      : typeof query?.after_title === 'string'
+        ? query.after_title
+        : undefined;
+    const afterId = toPositiveInt(query?.afterId ?? query?.after_id);
+    if (typeof client.endpoints.channel.notificationsDisabled === 'function') {
+      return await client.endpoints.channel.notificationsDisabled({
+        ...(afterTitle != null ? { afterTitle } : {}),
+        ...(afterId != null ? { afterId } : {}),
+      });
+    }
+    return await client.call({
+      path: '/channel/notifications/disabled',
+      queryParams: {
+        ...(afterTitle != null ? { after_title: afterTitle } : {}),
+        ...(afterId != null ? { after_id: afterId } : {}),
+      },
+    });
+  } catch (err) {
+    handleAnixError(err, 'channelNotificationsDisabled');
+  }
+});
+
 ipcMain.handle('anix:profileBlockList', async (_, page = 0) => {
   try {
     const client = getAnixart();
@@ -1867,12 +1923,35 @@ ipcMain.handle('anix:configToggles', async () => {
     const client = getAnixart();
     // Android: version_code + is_beta + is_api_alt — без них сервер отдаёт пустое тело.
     return await client.endpoints.config.toggles({
-      version_code: 26080522,
+      version_code: 26121900,
       is_beta: true,
       is_api_alt: false,
     });
   } catch (err) {
     appendLog('configToggles', { error: String(err) });
+    return null;
+  }
+});
+
+// Карточки объявлений на «Главной» (Anixart 11+): GET config/bulletins
+ipcMain.handle('anix:configBulletins', async () => {
+  try {
+    const client = getAnixart();
+    if (typeof client.endpoints.config.bulletins === 'function') {
+      return await client.endpoints.config.bulletins({
+        version_code: 26121900,
+        is_beta: true,
+      });
+    }
+    return await client.call({
+      path: '/config/bulletins',
+      queryParams: {
+        version_code: 26121900,
+        is_beta: true,
+      },
+    });
+  } catch (err) {
+    appendLog('configBulletins', { error: String(err) });
     return null;
   }
 });

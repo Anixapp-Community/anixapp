@@ -40,6 +40,8 @@
   } from '../utils/feed-directory';
   import {
     iconArrowLeft,
+    iconBellFilled,
+    iconBellPlus,
     iconChevronDown,
     iconInfo,
     iconPencil,
@@ -70,6 +72,7 @@
   let loadingMore = $state(false);
   let errorMsg = $state('');
   let subscribeBusy = $state(false);
+  let notifBusy = $state(false);
   let selectedArticleId = $state<number | null>(null);
   let composerOpen = $state(false);
   let composerRepost = $state<FeedArticle | null>(null);
@@ -94,6 +97,7 @@
   const subs = $derived(channelSubscriberCount(channel));
   const isBlog = $derived(!!channel?.is_blog);
   const subscribed = $derived(!!channel?.is_subscribed);
+  const notificationsEnabled = $derived(channel?.is_notifications_enabled !== false);
   const description = $derived((channel?.description ?? '').trim());
   const createdLabel = $derived(formatFeedRelativeTime(channel?.creation_date));
   const updatedLabel = $derived(formatFeedRelativeTime(channel?.last_article_date));
@@ -281,6 +285,24 @@
     if (result.kind === 'unmuted') {
       channel = { ...channel, is_muted: false };
     }
+    if (result.kind === 'notifications') {
+      channel = { ...channel, is_notifications_enabled: result.enabled };
+    }
+  }
+
+  async function onToggleNotifications() {
+    if (!channel || !subscribed || channel.is_creator || notifBusy) return;
+    if (!authed && !requireAuth()) return;
+    const actionId = notificationsEnabled ? 'notifications:disable' : 'notifications:enable';
+    notifBusy = true;
+    try {
+      const result = await runFeedChannelMenuAction(actionId, channel);
+      if (result.kind === 'notifications') {
+        channel = { ...channel, is_notifications_enabled: result.enabled };
+      }
+    } finally {
+      notifBusy = false;
+    }
   }
 
   async function onSubscribe(channelId: number, next: boolean) {
@@ -411,6 +433,18 @@
             disabled={subscribeBusy}
             onclick={() => void onSubscribe(id, false)}
           />
+          {#if !channel?.is_creator}
+            <UiV2Button
+              variant="chrome"
+              size="sm"
+              label={notificationsEnabled ? 'Уведомления вкл.' : 'Без уведомлений'}
+              ariaLabel={notificationsEnabled ? 'Отключить уведомления о новых записях' : 'Включить уведомления о новых записях'}
+              disabled={notifBusy}
+              onclick={() => void onToggleNotifications()}
+            >
+              {#snippet icon()}{@html notificationsEnabled ? iconBellFilled(16) : iconBellPlus(16)}{/snippet}
+            </UiV2Button>
+          {/if}
         {:else}
           <UiV2Button
             variant="primary"

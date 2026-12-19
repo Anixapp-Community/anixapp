@@ -47,7 +47,9 @@
   );
 
   const trackStyle = $derived(
-    `transform:translate3d(${-activeIndex * 100}%,0,0)`,
+    activeIndex === 0
+      ? 'transform:none'
+      : `transform:translate3d(${-activeIndex * 100}%,0,0)`,
   );
 
   function syncActiveScroll() {
