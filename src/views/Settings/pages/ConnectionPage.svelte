@@ -77,7 +77,7 @@
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
         <p class="uiv2-settings__desc">
-          В веб-версии источники видео и обложки (при сбое прямой загрузки) автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
+          В веб-версии источники видео и обложки автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
         </p>
         <div class="uiv2-settings__group">
           <UiV2SettingsRow title="Текущий узел" desc={statusLine}>

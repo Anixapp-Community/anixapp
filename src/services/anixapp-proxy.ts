@@ -222,7 +222,7 @@ let imageProxyModeActive = false;
 let imageFallbackInstalled = false;
 
 export function isImageProxyModeActive(): boolean {
-  return imageProxyModeActive && isAnixAppProxyImagesEnabled();
+  return (isWebPlatform() || imageProxyModeActive) && isAnixAppProxyImagesEnabled();
 }
 
 export function markDirectImageHostFailed(rawUrl: string): void {
@@ -309,7 +309,7 @@ export function installAnixAppImageProxyFallback(): void {
 
 export function shouldProxyImageHost(rawUrl: string): boolean {
   if (!isAnixAppProxyImagesEnabled() || !rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
-  if (imageProxyModeActive) return true;
+  if (isWebPlatform() || imageProxyModeActive) return true;
   try {
     return FAILED_DIRECT_IMG_HOSTS.has(new URL(rawUrl).hostname.toLowerCase());
   } catch {

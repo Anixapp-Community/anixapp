@@ -271,6 +271,9 @@
   });
 </script>
 
+{#if !loaded && !showFallback}
+  <span class="poster-image__preloader {className}" aria-hidden="true"></span>
+{/if}
 {#if showImage}
   <img
     class={className}

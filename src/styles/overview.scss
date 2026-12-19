@@ -1,11 +1,46 @@
 @use 'variables' as *;
 
+.poster-image__preloader,
 .poster-image__fallback {
   display: block;
   width: 100%;
   height: 100%;
   min-height: 100%;
-  background: $color-surface-hover;
+  background-color: $color-surface-hover;
+  background-image: url('/logo/LogoTv1.svg');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: clamp(22px, 34%, 56px);
+}
+
+.poster-image__preloader {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  z-index: 0;
+  animation: poster-logo-pulse 1.8s ease-in-out infinite;
+}
+
+.poster-image__fallback {
+  opacity: 0.28;
+}
+
+@keyframes poster-logo-pulse {
+  0%,
+  100% {
+    opacity: 0.14;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-image__preloader {
+    animation: none;
+    opacity: 0.2;
+  }
 }
 
 img.poster-image--loaded {
