@@ -2,14 +2,16 @@
   /** Единый блок активности, как в Android 11: столбцы по дням и недавно просмотренное. */
   import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
   import ProfileHistorySection from '../../views/Profile/v2/components/ProfileHistorySection.svelte';
-  import { iconCalendar } from '../icons';
+  import { iconCalendar, iconInfo } from '../icons';
 
   interface Props {
     watchDynamics: unknown[];
     history: Record<string, unknown>[];
+    /** Встроено внутрь раздела «Статистика» (тональные bento-подкарточки без лишнего внешнего отступа). */
+    embedded?: boolean;
   }
 
-  let { watchDynamics, history }: Props = $props();
+  let { watchDynamics, history, embedded = false }: Props = $props();
 
   const HINT = 'Динамика просмотра серий за текущий день станет доступна только на следующий день.';
 
@@ -116,7 +118,6 @@
   }
 
   // ── Сетка: колонка — неделя, строка — день недели ──
-  const WEEKDAYS = ['Пн', '', 'Ср', '', 'Пт', '', ''];
 
   function dayStart(ts: number): number {
     const date = new Date(ts < 1e12 ? ts * 1000 : ts);
@@ -134,27 +135,27 @@
   const dayKeys = $derived([...byDay.keys()].sort((a, b) => a - b));
   const gridPeak = $derived(Math.max(0, ...byDay.values()));
 
-  const YEAR_WEEKS = 53;
-  const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+  const MONTH_DAYS = 30;
+  const WEEKDAY_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
-  /** Как на GitHub: год неделями, последняя колонка — текущая неделя до сегодняшнего дня */
-  const weeks = $derived.by(() => {
+  /** Последний месяц (30 дней) компактными ячейками по дням — без горизонтальной прокрутки */
+  const monthDays = $derived.by(() => {
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const monday = now.getDate() - ((now.getDay() + 6) % 7) - (YEAR_WEEKS - 1) * 7;
-    return Array.from({ length: YEAR_WEEKS }, (_, w) =>
-      Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), monday + w * 7 + i).getTime()).filter(
-        (key) => key <= today,
-      ),
-    );
+    const list: { key: number; dayNum: number; label: string; count: number; level: number }[] = [];
+    for (let i = MONTH_DAYS - 1; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = d.getTime();
+      const count = byDay.get(key) ?? 0;
+      list.push({
+        key,
+        dayNum: d.getDate(),
+        label: WEEKDAY_SHORT[d.getDay()],
+        count,
+        level: level(count),
+      });
+    }
+    return list;
   });
-
-  /** Подпись над неделей, с которой начался месяц; первая колонка без подписи, иначе столкнётся со следующей */
-  function monthLabel(week: number[], index: number): string {
-    if (index === 0) return '';
-    const month = new Date(week[0]).getMonth();
-    return new Date(weeks[index - 1][0]).getMonth() === month ? '' : MONTHS[month];
-  }
 
   function level(count: number): number {
     return count > 0 && gridPeak ? Math.ceil((count / gridPeak) * 4) : 0;
@@ -176,12 +177,19 @@
   }
 </script>
 
-{#if days.length || history.length}
-  <section class="watch-activity uiv2-card" aria-label="Активность">
-    {#if days.length}
+{#if days.length}
+  <section class={embedded ? "watch-activity watch-activity--embedded" : "watch-activity uiv2-card"} aria-label="Динамика просмотра">
       <header class="watch-activity__head">
-        <h3 class="watch-activity__title">Динамика просмотра серий</h3>
-        <span class="watch-activity__summary">{total.toLocaleString('ru-RU')} за период · максимум {peak} в день</span>
+        <div class="watch-activity__head-text">
+          <h3 class="watch-activity__title">Динамика просмотра</h3>
+          <span class="watch-activity__summary">{total.toLocaleString('ru-RU')} за период · макс. {peak} в день</span>
+        </div>
+        <button
+          type="button"
+          class="watch-activity__info"
+          aria-label="О динамике просмотра"
+          onclick={() => (hintOpen = true)}
+        >{@html iconInfo(17)}</button>
       </header>
 
       <div class="watch-activity__chips" role="tablist">
@@ -205,10 +213,11 @@
           <div class="watch-activity__chart" use:trackChart>
             {#each days as day (day.timestamp)}
               <div class="watch-activity__day">
-                <span class="watch-activity__count">{day.count}</span>
+                <span class="watch-activity__count" class:watch-activity__count--zero={day.count <= 0}>{day.count}</span>
                 <span
                   class="watch-activity__bar"
-                  style={`height:${peak ? Math.max(14, (day.count / peak) * 150) : 14}px`}
+                  class:watch-activity__bar--empty={day.count <= 0}
+                  style={`height:${day.count > 0 && peak ? Math.max(16, Math.round((day.count / peak) * 88)) : 6}px`}
                 ></span>
                 <span class="watch-activity__date">{dayLabel(day.timestamp)}</span>
               </div>
@@ -216,35 +225,21 @@
           </div>
         </div>
       {:else}
-        <div class="watch-activity__bars">
-          <div class="watch-activity__year" use:trackChart>
-            <div class="watch-activity__grid" style={`grid-template-columns:1.75rem repeat(${weeks.length}, minmax(0.6875rem, 1fr))`}>
-              {#each WEEKDAYS as label, row (row)}
-                <span class="watch-activity__axis" style={`grid-column:1;grid-row:${row + 2}`}>{label}</span>
-              {/each}
-              {#each weeks as week, col (week[0])}
-                <span class="watch-activity__axis watch-activity__axis--month" style={`grid-column:${col + 2};grid-row:1`}>{monthLabel(week, col)}</span>
-                {#each week as key, row (key)}
-                  {@const count = byDay.get(key)}
-                  {@const place = `grid-column:${col + 2};grid-row:${row + 2}`}
-                  {#if count != null}
-                    <button
-                      type="button"
-                      class="watch-activity__cell"
-                      class:watch-activity__cell--picked={key === shownDay}
-                      data-level={level(count)}
-                      style={place}
-                      aria-label={`${fullDate(key)}: ${episodes(count)}`}
-                      onmouseenter={() => (pickedDay = key)}
-                      onclick={() => (pickedDay = key)}
-                    ></button>
-                  {:else}
-                    <i class="watch-activity__cell watch-activity__cell--none" style={place}></i>
-                  {/if}
-                {/each}
-              {/each}
-            </div>
-          </div>
+        <div class="watch-activity__month-grid" role="grid" aria-label="Активность за последние 30 дней">
+          {#each monthDays as d (d.key)}
+            <button
+              type="button"
+              class="watch-activity__day-cell"
+              class:watch-activity__day-cell--picked={d.key === shownDay}
+              data-level={d.level}
+              aria-label={`${fullDate(d.key)}: ${episodes(d.count)}`}
+              title={`${fullDate(d.key)}: ${episodes(d.count)}`}
+              onmouseenter={() => (pickedDay = d.key)}
+              onclick={() => (pickedDay = d.key)}
+            >
+              <span class="watch-activity__day-num">{d.dayNum}</span>
+            </button>
+          {/each}
         </div>
         <div class="watch-activity__heat-foot">
           <span class="watch-activity__picked">
@@ -258,16 +253,17 @@
         </div>
       {/if}
 
-      <button type="button" class="watch-activity__more" onclick={() => (hintOpen = true)}>Узнать подробнее</button>
-    {/if}
+  </section>
+{/if}
 
-    {#if history.length}
-      {#if days.length}<hr class="watch-activity__divider" />{/if}
+{#if history.length}
+  <section class={embedded ? "watch-activity watch-activity--recent watch-activity--embedded" : "watch-activity watch-activity--recent uiv2-card"} aria-label="Просмотрено недавно">
+    <header class="watch-activity__head">
       <h3 class="watch-activity__title">Просмотрено недавно</h3>
-      <div class="profile-panel__recent">
-        <ProfileHistorySection items={history} />
-      </div>
-    {/if}
+    </header>
+    <div class="profile-panel__recent">
+      <ProfileHistorySection items={history} layout="carousel" />
+    </div>
   </section>
 {/if}
 
@@ -286,62 +282,109 @@
   .watch-activity {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-    padding: 1.25rem;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+    padding: 0.85rem 0.9rem 0.8rem;
+    border-radius: 20px;
     content-visibility: auto;
-    contain-intrinsic-size: auto 260px;
+    contain-intrinsic-size: auto 220px;
   }
 
   .watch-activity__head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.25rem 1rem;
+    gap: 0.5rem;
+  }
+
+  .watch-activity__head-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
   }
 
   .watch-activity__title {
     margin: 0;
     color: var(--uikit-v2-text);
-    font-size: 1.125rem;
+    font-size: 0.98rem;
     font-weight: 600;
   }
 
   .watch-activity__summary {
     color: var(--uiv2-fg-muted);
-    font-size: 0.8125rem;
+    font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Как чипы разделов витрины */
+  .watch-activity__info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: -0.2rem -0.25rem 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--uiv2-fg-muted);
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    }
+  }
+
+  .watch-activity--recent {
+    overflow: hidden;
+    gap: 0.7rem;
+  }
+
+  /* Тональные пилюли в стиле нового дизайна */
   .watch-activity__chips {
-    display: flex;
-    gap: 0.75rem;
+    display: inline-flex;
+    align-self: flex-start;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
   }
 
   .watch-activity__chip {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 0.4rem;
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid color-mix(in srgb, var(--uikit-v2-text) 28%, transparent);
-    border-radius: 0.625rem;
+    gap: 0.35rem;
+    height: 1.9rem;
+    padding: 0 0.68rem;
+    border: 0;
+    border-radius: 9px;
     background: transparent;
     color: var(--uiv2-fg-muted);
     font: inherit;
-    font-size: 0.875rem;
+    font-size: 0.8rem;
+    font-weight: 500;
     cursor: pointer;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+    }
   }
 
   .watch-activity__chip--on {
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 55%, transparent);
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    background: color-mix(in srgb, var(--uikit-v2-text) 13%, transparent);
     color: var(--uikit-v2-text);
     font-weight: 600;
+
+    &:hover {
+      background: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
+    }
   }
 
   .watch-activity__chip-icon {
@@ -352,7 +395,7 @@
     display: flex;
     align-items: flex-end;
     overflow-x: auto;
-    padding-top: 0.5rem;
+    padding: 0.35rem 0.55rem 0.1rem 0.8rem;
     scrollbar-width: none;
 
     &::-webkit-scrollbar {
@@ -366,29 +409,90 @@
 
   /* Курсор-рука: полосу можно тащить мышью */
   @media (pointer: fine) {
-    .watch-activity__chart,
-    .watch-activity__year {
+    .watch-activity__chart {
       cursor: grab;
       user-select: none;
-
-      /* И над клетками дней: наведение и так показывает день внизу, а рука говорит, что полосу можно тащить */
-      :global(*) {
-        cursor: inherit !important;
-      }
     }
 
-    :global(.watch-activity--dragging) {
+    .watch-activity__chart :global(*) {
+      cursor: inherit !important;
+    }
+
+    .watch-activity__chart:global(.watch-activity--dragging) {
       cursor: grabbing;
     }
   }
 
-  .watch-activity__year {
-    overflow-x: auto;
-    scrollbar-width: none;
+  .watch-activity--embedded {
+    margin-top: 0;
+    padding: 0.78rem 0.88rem;
+    border-radius: 5px;
+    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    content-visibility: visible;
+    contain-intrinsic-size: none;
+  }
 
-    &::-webkit-scrollbar {
-      display: none;
+  .watch-activity__month-grid {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    padding-top: 0.1rem;
+  }
+
+  .watch-activity__day-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    color: color-mix(in srgb, var(--uikit-v2-text) 48%, transparent);
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+
+    &:hover {
+      transform: scale(1.06);
+      color: var(--uikit-v2-text);
     }
+
+    &[data-level='1'] {
+      background: color-mix(in srgb, var(--uikit-v2-accent) 32%, transparent);
+      color: var(--uikit-v2-text);
+    }
+
+    &[data-level='2'] {
+      background: color-mix(in srgb, var(--uikit-v2-accent) 52%, transparent);
+      color: var(--uikit-v2-text);
+    }
+
+    &[data-level='3'] {
+      background: color-mix(in srgb, var(--uikit-v2-accent) 76%, transparent);
+      color: #fff;
+    }
+
+    &[data-level='4'] {
+      background: var(--uikit-v2-accent);
+      color: #fff;
+      font-weight: 600;
+    }
+  }
+
+  .watch-activity__day-cell--picked {
+    outline: 1.5px solid color-mix(in srgb, var(--uikit-v2-text) 85%, transparent);
+    outline-offset: 1px;
+  }
+
+  .watch-activity__day-num {
+    line-height: 1;
+    pointer-events: none;
   }
 
   .watch-activity__grid {
@@ -486,43 +590,61 @@
   }
 
   .watch-activity__count {
-    color: var(--uiv2-fg-muted);
-    font-size: 0.875rem;
+    color: var(--uikit-v2-text);
+    font-size: 0.78rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
+  .watch-activity__count--zero {
+    color: color-mix(in srgb, var(--uikit-v2-text) 35%, transparent);
+    font-weight: 500;
+  }
+
   .watch-activity__bar {
-    width: 1.25rem;
-    border-radius: 0.625rem 0.625rem 0 0;
+    width: 1.15rem;
+    border-radius: 999px 999px 4px 4px;
     background: linear-gradient(
       to bottom,
-      var(--uikit-v2-text) 35%,
-      color-mix(in srgb, var(--uikit-v2-text) 35%, transparent)
+      var(--uikit-v2-accent) 0%,
+      color-mix(in srgb, var(--uikit-v2-accent) 45%, transparent) 100%
     );
+    transition: opacity 0.15s ease;
+  }
+
+  .watch-activity__bar--empty {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
   }
 
   .watch-activity__date {
-    height: 2.25rem;
-    margin-top: 0.5rem;
+    height: 2.15rem;
+    margin-top: 0.45rem;
     color: var(--uiv2-fg-muted);
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    transform: rotate(-60deg);
-    transform-origin: center 0.5rem;
+    transform: rotate(-55deg);
+    transform-origin: center 0.45rem;
   }
 
   .watch-activity__more {
     align-self: center;
-    padding: 0.5rem 1rem;
+    padding: 0.35rem 0.85rem;
     border: 0;
-    background: none;
-    color: var(--uikit-v2-text);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--uiv2-fg-muted);
     font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 500;
     cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+    }
   }
 
   .watch-activity__divider {

@@ -230,6 +230,10 @@ function createThumbnail(buffer, width, height) {
     width: cropWidth,
     height: cropHeight,
   });
+  // Не апскейлим маленькие исходники — только аккуратно уменьшаем крупные
+  if (cropWidth <= width && cropHeight <= height) {
+    return cropped.toJPEG(88);
+  }
   // JPEG: меньше PNG при постерах, качество достаточно для превью
   return cropped.resize({ width, height, quality: 'better' }).toJPEG(88);
 }

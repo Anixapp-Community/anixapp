@@ -57,7 +57,6 @@
   import ProfilePanelBadgesView from './ProfilePanelBadgesView.svelte';
   import ProfileSectionsCard from './profile-sections/ProfileSectionsCard.svelte';
   import ProfileBlogFeed from './profile-sections/ProfileBlogFeed.svelte';
-  import ProfileWatchActivity from './profile-sections/ProfileWatchActivity.svelte';
   import ProfileSocialSheet from './ProfileSocialSheet.svelte';
   import ProfilePanelMoreSheet, { type ProfileMoreAction } from './ProfilePanelMoreSheet.svelte';
   import { openFeedMediaLightbox } from '../utils/feed-media-lightbox';
@@ -961,17 +960,6 @@
                       {/if}
                     </h2>
 
-                    {#if isMyProfile}
-                      <button
-                        type="button"
-                        class="profile-panel__bio profile-panel__bio--own"
-                        class:profile-panel__bio--empty={!statusText}
-                        onclick={() => openEditView('status')}
-                      >{statusText || 'Статус не установлен'}</button>
-                    {:else if statusText}
-                      <p class="profile-panel__bio">{statusText}</p>
-                    {/if}
-
                     {#if level != null || metaLine}
                       <div class="profile-panel__meta">
                         {#if level != null}
@@ -1003,6 +991,17 @@
                       {/if}
                     {/if}
 
+                    {#if isMyProfile}
+                      <button
+                        type="button"
+                        class="profile-panel__bio profile-panel__bio--own"
+                        class:profile-panel__bio--empty={!statusText}
+                        onclick={() => openEditView('status')}
+                      >{statusText || 'Статус не установлен'}</button>
+                    {:else if statusText}
+                      <p class="profile-panel__bio">{statusText}</p>
+                    {/if}
+
                     {#if roles.length}
                       <div class="profile-panel__roles">
                         {#each roles as role (role.id ?? role.name)}
@@ -1027,6 +1026,23 @@
                     {/if}
                   </div>
                 </div>
+
+              {#if !blockedByUser && !profile.is_counts_hidden}
+                <button type="button" class="profile-panel__friends-pill" onclick={openFriendsView}>
+                    {#if friendsAvatars.length}
+                      <span class="profile-panel__friends-stack" aria-hidden="true">
+                        {#each friendsAvatars as fr, i (fr.id ?? i)}
+                          {@const av = friendAvatar(fr)}
+                          <span
+                            class="profile-panel__friends-av"
+                            style={`${av ? `background-image:url('${av}');` : ''}z-index:${friendsAvatars.length - i}`}
+                          ></span>
+                        {/each}
+                      </span>
+                    {/if}
+                    <span class="profile-panel__friends-count">{friendCount > 0 ? `${friendCount} ${friendWord(friendCount)}` : 'Друзей пока нет'}</span>
+                  </button>
+              {/if}
 
                 <div class="profile-panel__cta">
                   {#if isMyProfile || friendButton.action !== 'none'}
@@ -1129,27 +1145,7 @@
                 <p class="profile-panel__privacy">У вас включен режим инкогнито. Ваш онлайн-статус и время последнего визита скрыты от других пользователей.</p>
               {/if}
 
-              {#if !blockedByUser && !profile.is_counts_hidden}
-                <button type="button" class="profile-panel__friends-row" onclick={openFriendsView}>
-                  <div class="profile-panel__friends-copy">
-                    <span class="profile-panel__friends-count">{friendCount > 0 ? `${friendCount} ${friendWord(friendCount)}` : 'Друзей пока нет'}</span>
-                    {#if friendNamesPreview}
-                      <span class="profile-panel__friends-names">{friendNamesPreview}</span>
-                    {/if}
-                  </div>
-                  {#if friendsAvatars.length}
-                    <div class="profile-panel__friends-stack" aria-hidden="true">
-                      {#each friendsAvatars as fr, i (fr.id ?? i)}
-                        {@const av = friendAvatar(fr)}
-                        <span
-                          class="profile-panel__friends-av"
-                          style={`${av ? `background-image:url('${av}');` : ''}z-index:${friendsAvatars.length - i}`}
-                        ></span>
-                      {/each}
-                    </div>
-                  {/if}
-                </button>
-              {/if}
+
 
               {#if blockedByUser}
                 <div class="profile-panel__block-hint" role="status">
@@ -1165,20 +1161,17 @@
 
             <div class="profile-panel__tab-body">
               {#if !blockedByUser}
-                <!-- Разделы как в Android 10.5: статистика, оценки, коллекции, комментарии, видео, значки -->
+                <!-- Разделы как в Android 11: статистика (с динамикой и историей), оценки, коллекции, комментарии, видео, значки -->
                 <ProfileSectionsCard
                   {profile}
                   profileId={userId}
                   {isMyProfile}
+                  {watchDynamics}
+                  history={recentHistory}
                   paused={overviewPaused}
                   onOpenBadges={openBadgesView}
                   {onProfilePatched}
                 />
-              {/if}
-              {#if !blockedByUser && (!profile.is_stats_hidden || isMyProfile)}
-                <ProfileWatchActivity {watchDynamics} history={recentHistory} />
-              {:else if !blockedByUser && !isMyProfile}
-                <p class="profile-panel__hint">Статистика скрыта настройками приватности.</p>
               {/if}
               {#if !blockedByUser && blogChannel}
                 {#key blogChannel.id}

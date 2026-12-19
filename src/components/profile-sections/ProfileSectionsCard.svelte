@@ -21,6 +21,7 @@
   import { mapOverviewCommentWeek, type OverviewCommentWeekItem } from '../../utils/overview';
   import { resolveJacksonEntity, resolveJacksonRefsByKey } from '../../utils/jackson-refs';
   import ProfileStatsSection from '../../views/Profile/v2/components/ProfileStatsSection.svelte';
+  import ProfileWatchActivity from './ProfileWatchActivity.svelte';
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
   import UiV2ReleaseCarousel from '../uikit-v2/UiV2ReleaseCarousel.svelte';
@@ -42,6 +43,10 @@
     profile: Record<string, unknown>;
     profileId: number;
     isMyProfile: boolean;
+    /** Динамика просмотра серий (для раздела «Статистика»). */
+    watchDynamics?: unknown[];
+    /** Недавно просмотренные релизы (для раздела «Статистика»). */
+    history?: Record<string, unknown>[];
     /** Приостановить фоновые анимации витрины, когда профиль не активен. */
     paused?: boolean;
     /** Все значки: свой профиль — экран «Установка значка», чужой — коллекция для просмотра */
@@ -50,7 +55,7 @@
     onProfilePatched?: (patch: Record<string, unknown>) => void;
   }
 
-  let { profile, profileId, isMyProfile, paused = false, onOpenBadges, onProfilePatched }: Props = $props();
+  let { profile, profileId, isMyProfile, watchDynamics = [], history = [], paused = false, onOpenBadges, onProfilePatched }: Props = $props();
 
   const LABELS: Record<SectionId, string> = {
     0: 'Статистика',
@@ -515,7 +520,8 @@
   const footStyle = $derived.by(() => {
     const size = footHeight ? `height:${footVisible * footHeight}px;` : '';
     const motion = swipeTarget == null ? '' : `transition:${swipeMs ? `height ${swipeMs}ms ease, opacity ${swipeMs}ms ease, margin-top ${swipeMs}ms ease` : 'none'};`;
-    return `${size}opacity:${footVisible};margin-top:${(footVisible - 1) * 0.75}rem;${motion}`;
+    const marginTop = footSection === 0 && footVisible === 1 ? 'calc(3px - 0.75rem)' : `${(footVisible - 1) * 0.75}rem`;
+    return `${size}opacity:${footVisible};margin-top:${marginTop};${motion}`;
   });
 
   function onSwipeProgress(dir: 1 | -1 | null, progress: number, ms: number) {
@@ -528,6 +534,18 @@
     swipeMs = ms;
   }
 
+  function onChipsWheel(e: WheelEvent) {
+    const el = chipsEl;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!dx) return;
+    const next = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + dx));
+    if (next !== el.scrollLeft) {
+      e.preventDefault();
+      el.scrollLeft = next;
+    }
+  }
+
   function runAction(id: SectionId) {
     if (id === 0) openLists();
     else showAll(id);
@@ -537,11 +555,19 @@
 {#snippet sectionBody(id: SectionId)}
       {#if id === 0}
         <div class="profile-panel__stats">
-          <ProfileStatsSection {profile} {profileId} {isMyProfile} plain />
+          <ProfileStatsSection
+            {profile}
+            {profileId}
+            {isMyProfile}
+            plain
+            onOpenHelp={isMyProfile ? () => (statsHelpOpen = true) : undefined}
+          />
+          {#if !profile.is_stats_hidden || isMyProfile}
+            <ProfileWatchActivity {watchDynamics} {history} embedded />
+          {:else}
+            <p class="pp-sections__empty">Статистика скрыта настройками приватности.</p>
+          {/if}
         </div>
-        {#if isMyProfile}
-          <button type="button" class="pp-sections__details" onclick={() => (statsHelpOpen = true)}>Узнать подробнее</button>
-        {/if}
       {:else if id === 1}
         {#if votes.length}
           <ul class="profile-v2__recent-list">
@@ -641,7 +667,7 @@
   <section class="pp-sections uiv2-card" class:pp-sections--themed={themed} aria-label="Разделы профиля">
     <ShowcaseThemeLayer profile={profile as ProfileThemeFields} {paused} />
     <div class="pp-sections__head">
-      <div class="pp-sections__chips" role="tablist" bind:this={chipsEl}>
+      <div class="pp-sections__chips" role="tablist" bind:this={chipsEl} onwheel={onChipsWheel}>
         {#each sections as id (id)}
           <button
             type="button"
@@ -654,6 +680,9 @@
           >
             <span class="pp-sections__chip-icon" aria-hidden="true">{@html CHIP_ICONS[id]}</span>
             {LABELS[id]}
+            {#if id === pinned}
+              <span class="pp-sections__chip-pin" aria-label="Закреплено">{@html iconPin(12)}</span>
+            {/if}
           </button>
         {/each}
       </div>
@@ -673,7 +702,7 @@
       {#if isMobileMode() && !reordering && peekSections.next != null}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
     </div>
 
-    <div class="pp-sections__foot" style={footStyle} inert={footVisible === 0 ? true : undefined}>
+    <div class="pp-sections__foot" class:pp-sections__foot--joined={footSection === 0} style={footStyle} inert={footVisible === 0 ? true : undefined}>
       <div bind:clientHeight={footHeight}>
         {#if footSection != null}
           {@const section = footSection}
@@ -779,7 +808,7 @@
   .pp-sections__chips {
     display: flex;
     flex: 1 1 auto;
-    gap: 0.75rem;
+    gap: 0.35rem;
     min-width: 0;
     overflow-x: auto;
     /* Слева строка выходит к краю карточки (поле — внутри прокрутки), иначе вкладки обрывались по полю */
@@ -799,32 +828,52 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 0.4rem;
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid color-mix(in srgb, var(--uikit-v2-text) 28%, transparent);
-    border-radius: 0.625rem;
+    gap: 0.38rem;
+    height: 2.05rem;
+    padding: 0 0.72rem;
+    border: 0;
+    border-radius: 10px;
     background: transparent;
     color: var(--uiv2-fg-muted);
     font: inherit;
-    font-size: 0.875rem;
+    font-size: 0.82rem;
+    font-weight: 500;
     cursor: pointer;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    }
   }
 
   .pp-sections__chip--on {
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 55%, transparent);
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
     color: var(--uikit-v2-text);
     font-weight: 600;
+
+    &:hover {
+      background: color-mix(in srgb, var(--uikit-v2-text) 15%, transparent);
+    }
   }
 
   .pp-sections__chip-icon {
     display: inline-flex;
 
     :global(svg) {
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  .pp-sections__chip-pin {
+    display: inline-flex;
+    margin-left: 0.05rem;
+    opacity: 0.65;
+
+    :global(svg) {
+      width: 12px;
+      height: 12px;
     }
   }
 
@@ -845,6 +894,12 @@
     padding: 0.4rem;
     border-radius: 50%;
     color: var(--uiv2-fg-muted);
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    }
   }
 
   .pp-sections__done {
@@ -860,35 +915,52 @@
     transition: height 0.22s ease, opacity 0.22s ease, margin-top 0.22s ease;
   }
 
-  /* «Показать все» — контурная, как вкладки раздела, а не тёмная плашка поверх темы витрины */
+  /* «Показать все» — мягкая тональная кнопка в стиле приложения */
   .pp-sections__foot :global(.uiv2-btn) {
-    height: 2.5rem;
-    border: 1px solid color-mix(in srgb, var(--uikit-v2-text) 28%, transparent) !important;
-    border-radius: 0.625rem !important;
-    background: transparent !important;
+    height: 2.4rem;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent) !important;
     box-shadow: none !important;
     color: var(--uikit-v2-text) !important;
     font-weight: 600;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    font-size: 0.86rem;
+    transition: background 0.15s ease, transform 0.15s ease;
   }
 
   .pp-sections__foot :global(.uiv2-btn:hover),
   .pp-sections__foot :global(.uiv2-btn:focus-visible) {
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 55%, transparent) !important;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent) !important;
+    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent) !important;
+  }
+
+  .pp-sections__foot--joined :global(.uiv2-btn) {
+    border-radius: 5px 5px 14px 14px !important;
+    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)) !important;
+  }
+
+  .pp-sections__foot--joined :global(.uiv2-btn:hover),
+  .pp-sections__foot--joined :global(.uiv2-btn:focus-visible) {
+    background: color-mix(in srgb, var(--uikit-v2-text) 7%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))) !important;
   }
 
   .pp-sections__details {
     display: block;
-    margin: 0.25rem auto 0;
-    padding: 0.5rem 1rem;
+    margin: 0.35rem auto 0;
+    padding: 0.35rem 0.85rem;
     border: 0;
-    background: none;
-    color: var(--uikit-v2-text);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--uiv2-fg-muted);
     font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 500;
     cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:hover {
+      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+    }
   }
 
   .pp-sections__empty {
@@ -901,12 +973,12 @@
 
   /* Лента раздела — до краёв карточки: карточки уезжают под край, а не обрываются по внутреннему полю.
      Первая карточка при этом стоит вровень с содержимым (поле переехало внутрь прокрутки) */
-  .pp-sections__body :global(.uiv2-carousel) {
+  .pp-sections__body :global(.uiv2-carousel:not(.pp-recent-carousel)) {
     width: auto;
     margin-inline: calc(-1 * var(--pp-pad-x));
   }
 
-  .pp-sections__body :global(.uiv2-carousel__scroll) {
+  .pp-sections__body :global(.uiv2-carousel:not(.pp-recent-carousel) .uiv2-carousel__scroll) {
     padding-inline: var(--pp-pad-x);
     scroll-padding-inline: var(--pp-pad-x);
   }
