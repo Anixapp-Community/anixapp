@@ -217,7 +217,36 @@ export async function updateAnixAppProxySettings(
 
 const IMAGE_FALLBACK_ATTR = 'data-anix-img-fallback';
 const FAILED_DIRECT_IMG_HOSTS = new Set<string>();
+const IMAGE_PROXY_MODE_EVENT = 'anix:imageProxyMode';
+let imageProxyModeActive = false;
 let imageFallbackInstalled = false;
+
+export function isImageProxyModeActive(): boolean {
+  return imageProxyModeActive && isAnixAppProxyImagesEnabled();
+}
+
+export function markDirectImageHostFailed(rawUrl: string): void {
+  if (!isAnixAppProxyImagesEnabled() || !rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+  if (rawUrl.includes('/api/anixapp-proxy/image?')) return;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    const first = !imageProxyModeActive;
+    FAILED_DIRECT_IMG_HOSTS.add(host);
+    imageProxyModeActive = true;
+    if (first && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(IMAGE_PROXY_MODE_EVENT));
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export function onImageProxyModeChange(cb: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => cb();
+  window.addEventListener(IMAGE_PROXY_MODE_EVENT, handler);
+  return () => window.removeEventListener(IMAGE_PROXY_MODE_EVENT, handler);
+}
 
 /**
  * Глобальный фолбэк для картинок/обложек с Anixart CDN:
@@ -258,12 +287,7 @@ export function installAnixAppImageProxyFallback(): void {
     if (!isAnixAppProxyImagesEnabled()) return false;
     if (!isAnixCdnHost(targetUrl)) return false;
     if (img.dataset.anixImgFallback === 'proxy' || img.dataset.anixImgFallback === 'managed') return false;
-    try {
-      const host = new URL(targetUrl).hostname.toLowerCase();
-      FAILED_DIRECT_IMG_HOSTS.add(host);
-    } catch {
-      /* ignore */
-    }
+    markDirectImageHostFailed(targetUrl);
     img.setAttribute(IMAGE_FALLBACK_ATTR, 'proxy');
     img.src = buildAnixAppProxyImageUrl(targetUrl);
     return true;
@@ -285,6 +309,7 @@ export function installAnixAppImageProxyFallback(): void {
 
 export function shouldProxyImageHost(rawUrl: string): boolean {
   if (!isAnixAppProxyImagesEnabled() || !rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+  if (imageProxyModeActive) return true;
   try {
     return FAILED_DIRECT_IMG_HOSTS.has(new URL(rawUrl).hostname.toLowerCase());
   } catch {

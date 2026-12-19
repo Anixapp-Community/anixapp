@@ -11,6 +11,9 @@
   import {
     buildAnixAppProxyImageUrl,
     isAnixAppProxyImagesEnabled,
+    isImageProxyModeActive,
+    markDirectImageHostFailed,
+    onImageProxyModeChange,
   } from '../services/anixapp-proxy';
 
   interface Props {
@@ -111,11 +114,14 @@
       isAnixAppProxyImagesEnabled() && /^https?:\/\//i.test(proxyTarget) && isAnixartCdnUrl(proxyTarget)
         ? buildAnixAppProxyImageUrl(proxyTarget)
         : '';
-    // Вне Electron прямой URL надёжнее зеркала; при сбое — AnixApp Proxy.
+    // Вне Electron прямой URL надёжнее зеркала; как только прямой CDN упал — сразу идём через AnixApp Proxy.
     const isElectron = typeof window !== 'undefined' && !!(window as unknown as { electron?: unknown }).electron;
-    const list = direct && !isElectron
-      ? [direct, proxyCandidate, normalizedSrc, mirrorSrc]
-      : [normalizedSrc, proxyCandidate, mirrorSrc, raw];
+    const preferProxy = Boolean(proxyCandidate) && isImageProxyModeActive();
+    const list = preferProxy
+      ? [proxyCandidate, normalizedSrc, mirrorSrc, raw]
+      : direct && !isElectron
+        ? [direct, proxyCandidate, normalizedSrc, mirrorSrc]
+        : [normalizedSrc, proxyCandidate, mirrorSrc, raw];
     const filtered = list.filter(Boolean);
     return filtered.filter((u, i) => filtered.indexOf(u) === i);
   });
@@ -186,9 +192,22 @@
     retrying = true;
     loaded = false;
     clearLoadTimer();
+    const failedSrc = imgSrc;
+    if (failedSrc && !failedSrc.includes('/api/anixapp-proxy/image?')) {
+      const target = unwrapCdnUrl(failedSrc);
+      if (/^https?:\/\//i.test(target) && isAnixartCdnUrl(target)) {
+        markDirectImageHostFailed(target);
+      }
+    }
     const list = candidates;
     if (!list.length) {
       failed = true;
+      return;
+    }
+    if (isImageProxyModeActive() && list[0]?.includes('/api/anixapp-proxy/image?') && !failedSrc.includes('/api/anixapp-proxy/image?')) {
+      hostIdx = 0;
+      round = 0;
+      tryCandidate(0);
       return;
     }
     hostIdx += 1;
@@ -235,9 +254,16 @@
     const onVisible = () => {
       if (document.visibilityState === 'visible') kick();
     };
+    const offProxyMode = onImageProxyModeChange(() => {
+      if (loaded || !normalizedSrc) return;
+      hostIdx = 0;
+      round = 0;
+      tryCandidate(0);
+    });
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      offProxyMode();
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
       clearLoadTimer();
