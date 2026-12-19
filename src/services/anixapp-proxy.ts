@@ -257,7 +257,7 @@ export function installAnixAppImageProxyFallback(): void {
     if (targetUrl.includes('/api/anixapp-proxy/image?')) return false;
     if (!isAnixAppProxyImagesEnabled()) return false;
     if (!isAnixCdnHost(targetUrl)) return false;
-    if (img.dataset.anixImgFallback === 'proxy') return false;
+    if (img.dataset.anixImgFallback === 'proxy' || img.dataset.anixImgFallback === 'managed') return false;
     try {
       const host = new URL(targetUrl).hostname.toLowerCase();
       FAILED_DIRECT_IMG_HOSTS.add(host);

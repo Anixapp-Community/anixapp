@@ -4,8 +4,14 @@
     toCdnProxyUrl,
     toPosterDisplayUrl,
     fromCdnProxyUrl,
+    unwrapCdnUrl,
+    isAnixartCdnUrl,
     type PosterThumbPreset,
   } from '../utils/posterUrl';
+  import {
+    buildAnixAppProxyImageUrl,
+    isAnixAppProxyImagesEnabled,
+  } from '../services/anixapp-proxy';
 
   interface Props {
     src?: string | null;
@@ -87,9 +93,9 @@
     return () => clearRetryTimer();
   });
 
-  /** Кандидаты хостов: основной → зеркало → оригинал (без переписывания в mirror). */
+  /** Кандидаты хостов: основной → AnixApp Proxy (если включён) → зеркало → оригинал. */
   const candidates = $derived.by(() => {
-    const raw = fromCdnProxyUrl((src ?? '').trim());
+    const raw = unwrapCdnUrl((src ?? '').trim());
     let direct = '';
     try {
       const u = new URL(raw);
@@ -100,12 +106,18 @@
     } catch {
       /* ignore */
     }
-    // Оригинал надёжнее зеркала: даём ему две попытки, зеркало — последним.
-    // Только вне Electron: там anix-cdn:// добавляет нужный Referer, а прямой s.* без него отдаёт заглушку.
+    const proxyTarget = direct || raw;
+    const proxyCandidate =
+      isAnixAppProxyImagesEnabled() && /^https?:\/\//i.test(proxyTarget) && isAnixartCdnUrl(proxyTarget)
+        ? buildAnixAppProxyImageUrl(proxyTarget)
+        : '';
+    // Вне Electron прямой URL надёжнее зеркала; при сбое — AnixApp Proxy.
     const isElectron = typeof window !== 'undefined' && !!(window as unknown as { electron?: unknown }).electron;
-    if (direct && !isElectron) return [direct, direct, normalizedSrc, mirrorSrc].filter(Boolean);
-    const list = [normalizedSrc, mirrorSrc, raw].filter(Boolean);
-    return list.filter((u, i) => list.indexOf(u) === i);
+    const list = direct && !isElectron
+      ? [direct, proxyCandidate, normalizedSrc, mirrorSrc]
+      : [normalizedSrc, proxyCandidate, mirrorSrc, raw];
+    const filtered = list.filter(Boolean);
+    return filtered.filter((u, i) => filtered.indexOf(u) === i);
   });
 
   /** Если картинка не пришла за это время — считаем хост зависшим и идём дальше. */
@@ -241,6 +253,7 @@
     {alt}
     loading={retrying ? 'eager' : loading}
     decoding="async"
+    data-anix-img-fallback="managed"
     onload={handleLoad}
     onerror={handleError}
     use:watchInView
