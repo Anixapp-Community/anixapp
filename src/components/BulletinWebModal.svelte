@@ -311,17 +311,39 @@
         <div class="bulletin-fs__splash-glow"></div>
 
         <div class="bulletin-fs__splash-center">
-          {#if activeSource?.fromSidebarTile && activeSource.yearParts}
-            <div class="bulletin-fs__hero-tile">
-              <span>{activeSource.yearParts[0]}</span>
-              <span>{activeSource.yearParts[1]}</span>
-            </div>
-          {:else if activeSource?.iconUrl}
+          {#if activeSource?.iconUrl}
             <img class="bulletin-fs__hero-icon" src={activeSource.iconUrl} alt="" />
           {:else if activeSource?.yearParts}
-            <div class="bulletin-fs__hero-tile">
-              <span>{activeSource.yearParts[0]}</span>
-              <span>{activeSource.yearParts[1]}</span>
+            <div class="bulletin-fs__hero-tile" aria-hidden="true">
+              <span class="bulletin-fs__hero-tile-inner">
+                <span class="bulletin-fs__hero-tile-rays"></span>
+                <span class="bulletin-fs__hero-tile-dots"></span>
+                <svg class="bulletin-fs__hero-tile-svg" viewBox="0 0 36 36" fill="none">
+                  <defs>
+                    <linearGradient id="bfs-hero-num-grad" x1="0" y1="4" x2="0" y2="32" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#FFF7CE" />
+                      <stop offset="52%" stop-color="#FDE28A" />
+                      <stop offset="100%" stop-color="#F6B95E" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M29.4 4.4L30.1 6.3L32 7L30.1 7.7L29.4 9.6L28.7 7.7L26.8 7L28.7 6.3Z"
+                    fill="var(--bfs-end, #FCE08B)"
+                  />
+                  <path
+                    d="M6.4 26.8L6.85 28.05L8.1 28.5L6.85 28.95L6.4 30.2L5.95 28.95L4.7 28.5L5.95 28.05Z"
+                    fill="var(--bfs-start, #F05A78)"
+                  />
+                  <g transform="rotate(-7 18 18)">
+                    <g transform="translate(1.5 1.55)">
+                      <text class="bulletin-fs__hero-num-shadow" x="16.0" y="16.7" text-anchor="middle">{activeSource.yearParts[0]}</text>
+                      <text class="bulletin-fs__hero-num-shadow" x="19.8" y="29.2" text-anchor="middle">{activeSource.yearParts[1]}</text>
+                    </g>
+                    <text class="bulletin-fs__hero-num-fill" x="16.0" y="16.7" text-anchor="middle">{activeSource.yearParts[0]}</text>
+                    <text class="bulletin-fs__hero-num-fill" x="19.8" y="29.2" text-anchor="middle">{activeSource.yearParts[1]}</text>
+                  </g>
+                </svg>
+              </span>
             </div>
           {/if}
 
@@ -736,42 +758,117 @@
   }
 
   .bulletin-fs__hero-icon {
-    width: 72px;
-    height: 72px;
+    width: 76px;
+    height: 76px;
     border-radius: 18px;
-    object-fit: cover;
-    box-shadow:
-      0 0 0 2px color-mix(in srgb, var(--bfs-end, #ffe082) 65%, transparent),
-      0 14px 36px rgba(0, 0, 0, 0.55);
+    object-fit: contain;
+    filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
     margin-bottom: 1rem;
   }
 
   .bulletin-fs__hero-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 74px;
-    height: 74px;
-    border-radius: 20px;
+    position: relative;
+    display: block;
+    width: 78px;
+    height: 78px;
+    padding: 2.5px;
+    border-radius: 22px;
     margin-bottom: 1rem;
-    background:
-      radial-gradient(circle at 24% 18%, rgba(255, 210, 170, 0.36) 0%, transparent 52%),
-      linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--bfs-start, #ff5e73) 76%, #700818) 0%,
-        #cf2436 46%,
-        color-mix(in srgb, var(--bfs-end, #ffbf47) 48%, #c93c14) 100%
-      );
+    background: linear-gradient(
+      135deg,
+      var(--bfs-start, #f05a78) 0%,
+      color-mix(in srgb, var(--bfs-start, #f05a78) 48%, var(--bfs-end, #fce08b)) 48%,
+      var(--bfs-end, #fce08b) 100%
+    );
     box-shadow:
-      0 0 0 2.5px rgba(255, 255, 255, 0.88),
-      0 16px 40px color-mix(in srgb, var(--bfs-start, #ff6b7a) 45%, transparent);
+      0 0 26px color-mix(in srgb, var(--bfs-start, #f05a78) 44%, transparent),
+      0 16px 40px rgba(0, 0, 0, 0.56);
+  }
+
+  .bulletin-fs__hero-tile-inner {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 19.5px;
+    overflow: hidden;
+    background:
+      radial-gradient(
+        circle at 18% 14%,
+        color-mix(in srgb, var(--bfs-start, #f05a78) 30%, transparent) 0%,
+        transparent 60%
+      ),
+      radial-gradient(
+        circle at 86% 90%,
+        color-mix(in srgb, var(--bfs-end, #fce08b) 24%, transparent) 0%,
+        transparent 58%
+      ),
+      #0b0a0e;
+  }
+
+  .bulletin-fs__hero-tile-rays {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 185%;
+    height: 185%;
+    transform: translate(-50%, -50%);
+    opacity: 0.68;
+    background: repeating-conic-gradient(
+      from 4deg at 50% 50%,
+      color-mix(in srgb, var(--bfs-end, #fce08b) 50%, transparent) 0deg 2.2deg,
+      transparent 2.2deg 13deg,
+      color-mix(in srgb, var(--bfs-start, #f05a78) 56%, transparent) 13deg 15.2deg,
+      transparent 15.2deg 27deg
+    );
+    -webkit-mask-image: radial-gradient(circle at center, transparent 14%, #000 54%);
+    mask-image: radial-gradient(circle at center, transparent 14%, #000 54%);
+  }
+
+  .bulletin-fs__hero-tile-dots {
+    position: absolute;
+    inset: 0;
+    opacity: 0.72;
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--bfs-start, #f05a78) 72%, transparent) 1.2px,
+      transparent 1.5px
+    );
+    background-size: 6px 6px;
+    -webkit-mask-image: radial-gradient(circle at center, transparent 36%, #000 92%);
+    mask-image: radial-gradient(circle at center, transparent 36%, #000 92%);
+  }
+
+  .bulletin-fs__hero-tile-svg {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .bulletin-fs__hero-num-shadow,
+  .bulletin-fs__hero-num-fill {
+    font-family: 'Montserrat', 'Inter', 'Segoe UI', system-ui, sans-serif;
     font-weight: 900;
-    font-size: 27px;
-    line-height: 0.86;
-    letter-spacing: -0.04em;
-    color: #fff078;
-    text-shadow: 0 2px 8px rgba(110, 10, 0, 0.6);
+    font-size: 14.6px;
+    letter-spacing: -0.7px;
+    paint-order: stroke fill;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .bulletin-fs__hero-num-shadow {
+    fill: var(--bfs-start, #f05a78);
+    stroke: #0b0a0e;
+    stroke-width: 2.5px;
+  }
+
+  .bulletin-fs__hero-num-fill {
+    fill: url(#bfs-hero-num-grad);
+    stroke: #130b10;
+    stroke-width: 2.3px;
   }
 
   .bulletin-fs__hero-title {

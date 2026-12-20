@@ -1095,10 +1095,15 @@
         bulletin={activeBulletin}
         variant="home"
         canDock={!isMobileMode()}
+        allowDismiss={!isMobileMode()}
         onDock={dockBulletinToSidebar}
         onDismiss={dismissBulletinItem}
       />
     </div>
+  {/if}
+
+  {#if isMobileMode()}
+    <HomeContinueWatching />
   {/if}
 
   <div class="home-content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: false, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>

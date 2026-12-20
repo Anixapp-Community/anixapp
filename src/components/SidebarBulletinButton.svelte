@@ -28,7 +28,7 @@
 
   const bulletin = $derived($sidebarDockedBulletin);
   const yearParts = $derived(bulletin ? extractBulletinYearParts(bulletin) : null);
-  const fallbackIconUrl = $derived(
+  const iconUrl = $derived(
     bulletin?.icon?.url ? resolveCdnAssetUrl(bulletin.icon.url) : '',
   );
 
@@ -110,7 +110,7 @@
         radius: 10,
       },
       subtitle: bulletin.text?.replace(/<[^>]*>/g, '').trim() || null,
-      iconUrl: fallbackIconUrl || null,
+      iconUrl: iconUrl || null,
       bgImageUrl: bgUrl,
       strokeStart: badgeColors.strokeStart,
       strokeEnd: badgeColors.strokeEnd,
@@ -170,18 +170,22 @@
       onblur={scheduleClose}
       onclick={handleBadgeClick}
     >
-      <span class="sidebar-bulletin__tile" bind:this={tileEl} aria-hidden="true">
-        {#if yearParts}
-          <span class="sidebar-bulletin__year">
-            <span>{yearParts[0]}</span>
-            <span>{yearParts[1]}</span>
-          </span>
-        {:else if fallbackIconUrl}
-          <img class="sidebar-bulletin__img" src={fallbackIconUrl} alt="" />
-        {:else}
-          <span class="sidebar-bulletin__sparkle">{@html iconSparkles(18)}</span>
-        {/if}
-      </span>
+      {#if iconUrl}
+        <span class="sidebar-bulletin__avatar-wrap" bind:this={tileEl} aria-hidden="true">
+          <img class="sidebar-bulletin__avatar" src={iconUrl} alt="" />
+        </span>
+      {:else}
+        <span class="sidebar-bulletin__tile" bind:this={tileEl} aria-hidden="true">
+          {#if yearParts}
+            <span class="sidebar-bulletin__year">
+              <span>{yearParts[0]}</span>
+              <span>{yearParts[1]}</span>
+            </span>
+          {:else}
+            <span class="sidebar-bulletin__sparkle">{@html iconSparkles(18)}</span>
+          {/if}
+        </span>
+      {/if}
     </button>
   </div>
 
@@ -230,47 +234,63 @@
     background: transparent;
     cursor: pointer;
     -webkit-app-region: no-drag;
-    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
     &:hover,
     &--active {
-      transform: scale(1.06);
+      transform: scale(1.08);
+
+      .sidebar-bulletin__avatar-wrap {
+        filter: drop-shadow(
+          0 0 10px color-mix(in srgb, var(--sb-stroke-end, #fce08b) 48%, transparent)
+        )
+        drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+      }
 
       .sidebar-bulletin__tile {
         box-shadow:
-          0 0 0 1.5px rgba(255, 255, 255, 0.92),
-          0 6px 18px color-mix(in srgb, var(--sb-stroke-start, #ff6b7a) 55%, transparent);
+          0 0 14px color-mix(in srgb, var(--sb-stroke-start, #f05a78) 46%, transparent),
+          0 6px 16px rgba(0, 0, 0, 0.52);
       }
     }
 
     &:active {
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
   }
 
-  // Квадратик в стиле Яндекса: яркая белая/градиентная окантовка + глубокий красно-оранжевый глянец + 20 / 26
+  .sidebar-bulletin__avatar-wrap {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.42));
+    transition: filter 0.2s ease;
+  }
+
+  .sidebar-bulletin__avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  // Фолбэк-плитка, если у бюллетеня нет иконки
   .sidebar-bulletin__tile {
     position: relative;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    overflow: hidden;
-    background:
-      radial-gradient(circle at 24% 18%, rgba(255, 210, 170, 0.36) 0%, transparent 52%),
-      linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--sb-stroke-start, #ff5e73) 76%, #700818) 0%,
-        #cf2436 46%,
-        color-mix(in srgb, var(--sb-stroke-end, #ffbf47) 48%, #c93c14) 100%
-      );
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: #0b0a0e;
     box-shadow:
-      0 0 0 1.5px rgba(255, 255, 255, 0.85),
-      inset 0 1px 1px rgba(255, 255, 255, 0.42),
-      inset 0 -2px 5px rgba(90, 0, 14, 0.5),
-      0 4px 12px rgba(0, 0, 0, 0.38);
-    transition: box-shadow 0.18s ease;
+      inset 0 0 0 1.5px var(--sb-stroke-start, #f05a78),
+      0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: box-shadow 0.2s ease;
   }
 
   .sidebar-bulletin__year {
@@ -279,30 +299,17 @@
     align-items: center;
     justify-content: center;
     font-weight: 900;
-    font-size: 13.5px;
-    line-height: 0.86;
+    font-size: 13px;
+    line-height: 0.88;
     letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-    color: var(--sb-num, #fff078);
-    text-shadow:
-      0 1px 0 rgba(125, 18, 0, 0.72),
-      0 2px 6px rgba(110, 10, 0, 0.55);
-    transform: translateY(0.5px);
+    color: var(--sb-num, #fde28a);
     user-select: none;
-  }
-
-  .sidebar-bulletin__img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
   }
 
   .sidebar-bulletin__sparkle {
     display: grid;
     place-items: center;
-    color: var(--sb-num, #fff078);
-    filter: drop-shadow(0 1px 3px rgba(90, 10, 0, 0.5));
+    color: var(--sb-num, #fde28a);
   }
 
   .sidebar-bulletin__popover {

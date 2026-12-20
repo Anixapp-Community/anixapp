@@ -25,6 +25,7 @@
     bulletin: ApiBulletin;
     variant?: 'home' | 'popover';
     canDock?: boolean;
+    allowDismiss?: boolean;
     onDock?: (bulletin: ApiBulletin) => void;
     onRestore?: (bulletin: ApiBulletin) => void;
     onDismiss?: (bulletin: ApiBulletin) => void;
@@ -35,6 +36,7 @@
     bulletin,
     variant = 'home',
     canDock = false,
+    allowDismiss = true,
     onDock,
     onRestore,
     onDismiss,
@@ -305,7 +307,7 @@
   const hasText = $derived(Boolean(bulletin.text?.trim()));
   const showCloseBtn = $derived(
     variant === 'home'
-      ? (canDock || bulletin.dismissible !== false)
+      ? (canDock || (allowDismiss && bulletin.dismissible !== false))
       : false,
   );
   const showRestoreBtn = $derived(variant === 'popover' && Boolean(onRestore));
@@ -944,40 +946,62 @@
   }
 
   @media (max-width: 640px) {
+    .home-bulletin__layer--bg {
+      background-position: right 28%;
+    }
+
+    .home-bulletin__layer--scrim {
+      background: linear-gradient(
+        90deg,
+        rgba(8, 8, 10, 0.72) 0%,
+        rgba(8, 8, 10, 0.48) 58%,
+        rgba(8, 8, 10, 0.34) 100%
+      );
+    }
+
     .home-bulletin__inner {
-      align-items: flex-start;
-      gap: 0.7rem;
-      padding: 0.78rem 0.85rem;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.62rem 0.72rem;
     }
 
     .home-bulletin__icon-wrap--picture {
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 10px;
     }
 
     .home-bulletin__main {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.55rem;
+      flex-direction: row;
+      align-items: center;
+      gap: 0.65rem;
     }
 
     .home-bulletin__title {
-      font-size: 0.91rem;
+      font-size: 0.89rem;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+
+    .home-bulletin__text {
+      margin-top: 0.12rem;
+      font-size: 0.75rem;
+      line-height: 1.28;
       -webkit-line-clamp: 2;
       line-clamp: 2;
     }
 
-    .home-bulletin__text {
-      font-size: 0.8rem;
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
+    .home-bulletin__buttons {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.35rem;
     }
 
     .home-bulletin__btn {
       height: 32px;
-      padding: 0 0.9rem;
-      font-size: 0.81rem;
+      padding: 0 0.85rem;
+      border-radius: 10px;
+      font-size: 0.79rem;
     }
   }
 

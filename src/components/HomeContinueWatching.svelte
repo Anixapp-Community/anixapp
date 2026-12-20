@@ -7,7 +7,6 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import UiV2Card from './uikit-v2/UiV2Card.svelte';
-  import { isMobileMode } from '../platform/mobile';
   import { iconPlay, iconX } from './icons';
   import { isAuthenticated } from '../stores/auth';
   import { navigate } from '../stores/navigation';
@@ -50,8 +49,7 @@
       const raw = data?.content?.[0];
       if (!raw) return;
       const card = mapHistoryRawToReleaseCard(raw);
-      // На телефоне плашку не скрывают — прежнее «Скрыть» тоже не действует
-      if (!card.id || (!isMobileMode() && isDismissed(card))) {
+      if (!card.id || isDismissed(card)) {
         item = null;
         return;
       }
@@ -327,6 +325,95 @@
     &:hover {
       background: var(--uiv2-hover-bg);
       color: var(--uiv2-fg-strong);
+    }
+  }
+
+  @media (max-width: 640px) {
+    :global(.home-continue) {
+      margin: 0 0 0.75rem;
+      padding: 0.65rem 0.72rem;
+      border-radius: 14px;
+    }
+
+    .home-continue__row {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 0.72rem;
+      row-gap: 0.42rem;
+      align-items: start;
+    }
+
+    .home-continue__poster {
+      grid-row: 1 / span 2;
+      align-self: center;
+      width: 4.1rem;
+      border-radius: 9px;
+    }
+
+    .home-continue__meta {
+      grid-column: 2;
+      padding-right: 1.75rem;
+      gap: 0.1rem;
+    }
+
+    .home-continue__kicker {
+      font-size: 0.69rem;
+    }
+
+    .home-continue__title {
+      font-size: 0.87rem;
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      -webkit-box-orient: vertical;
+    }
+
+    .home-continue__sub {
+      font-size: 0.74rem;
+    }
+
+    .home-continue__track {
+      width: 100%;
+      gap: 0.45rem;
+      margin-top: 0.25rem;
+    }
+
+    .home-continue__time {
+      font-size: 0.69rem;
+    }
+
+    .home-continue__actions {
+      grid-column: 2;
+      justify-content: flex-start;
+      gap: 0.35rem;
+    }
+
+    .home-continue__actions :global(.uiv2-btn) {
+      height: 29px;
+      padding: 0 0.78rem;
+      border-radius: 9px;
+      font-size: 0.78rem;
+      gap: 0.28rem;
+    }
+
+    .home-continue__play-icon {
+      display: inline-flex;
+      align-items: center;
+
+      :global(svg) {
+        width: 14px;
+        height: 14px;
+      }
+    }
+
+    .home-continue__dismiss {
+      position: absolute;
+      top: -0.15rem;
+      right: -0.2rem;
+      width: 26px;
+      height: 26px;
     }
   }
 </style>
