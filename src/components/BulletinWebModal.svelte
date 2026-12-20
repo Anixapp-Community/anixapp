@@ -8,7 +8,6 @@
     iconX,
   } from './icons';
   import { openExternalInBrowser } from '../utils/external-link';
-  import { getAnixbackOrigin } from '../services/anixback-endpoint';
   import {
     bulletinDialogText,
     closeBulletinDialog,
@@ -33,52 +32,29 @@
   let iframeLoaded = $state(false);
   let slowLoad = $state(false);
   let activeUrl = $state('');
-  let frameUrl = $state('');
   let activeTitle = $state('Итоги года');
   let activeSource = $state<BulletinMorphSource | null>(null);
+  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 800);
 
-  const RECAP_URL_RE = /^https?:\/\/(?:www\.)?(?:anixart-app\.com|anixart\.tv|anixart\.app|anixartapp\.com)\/recap\/20\d{2}(?:\/|$|\?|#)/i;
-  let webRecapProxyStatus: boolean | null = null;
-  let webRecapProxyProbe: Promise<boolean> | null = null;
+  const RECAP_URL_RE = /^https?:\/\/(?:www\.)?(?:anixart-app\.com|anixart\.tv|anixart\.app|anixartapp\.com)\/recap(?:\/|$|\?|#)/i;
+  const isElectron = typeof window !== 'undefined' && Boolean((window as any).electron);
+  const isWebRecapDesktop = $derived(
+    !isElectron
+      && RECAP_URL_RE.test(activeUrl)
+      && viewportW >= 640
+      && viewportH >= 560,
+  );
 
-  async function probeWebRecapProxy(): Promise<boolean> {
-    if (webRecapProxyStatus !== null) return webRecapProxyStatus;
-    if (!webRecapProxyProbe) {
-      webRecapProxyProbe = (async () => {
-        try {
-          const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/recap/health`, {
-            method: 'GET',
-            signal: AbortSignal.timeout(2000),
-          });
-          webRecapProxyStatus = res.ok;
-          return res.ok;
-        } catch {
-          webRecapProxyStatus = false;
-          return false;
-        } finally {
-          webRecapProxyProbe = null;
-        }
-      })();
-    }
-    return webRecapProxyProbe;
-  }
-
-  async function resolveIframeUrl(rawUrl: string): Promise<string> {
-    // В Electron полноэкранные стили внедряются напрямую в субфрейм (main-window.js).
-    if (typeof window !== 'undefined' && (window as any).electron) {
-      return rawUrl;
-    }
-    if (!RECAP_URL_RE.test(rawUrl)) return rawUrl;
-    const ok = await probeWebRecapProxy();
-    if (!ok) return rawUrl;
-    try {
-      const parsed = new URL(rawUrl);
-      const origin = getAnixbackOrigin();
-      return `${origin}/api/anixapp-proxy/recap${parsed.pathname}${parsed.search}${parsed.hash}`;
-    } catch {
-      return rawUrl;
-    }
-  }
+  // В веб-версии Anixart ограничивает карточку scale: 1.1 (~880px высоты), из-за чего на 1080p/1440p/4K
+  // она кажется мелкой. Мягко масштабируем сам iframe, чтобы рекап заполнял высоту монитора.
+  const webIframeScale = $derived.by(() => {
+    if (!isWebRecapDesktop) return 1;
+    // Базовая высота карточки в рекапе ~800px + 48px отступа → 848px
+    const targetH = Math.min(viewportH * 0.96, viewportW * 0.92 * (800 / 566));
+    const desired = targetH / 848;
+    return Math.round(Math.min(1.42, Math.max(1, desired)) * 1000) / 1000;
+  });
 
   let raf1: number | null = null;
   let raf2: number | null = null;
@@ -195,19 +171,11 @@
       if (isOpen && nextUrl) {
         clearTimers();
         activeUrl = nextUrl;
-        frameUrl = '';
         activeTitle = nextTitle || 'Итоги года';
         activeSource = nextSource ?? null;
         iframeLoaded = false;
         frameKey += 1;
         startSlowWatch();
-
-        const targetUrl = nextUrl;
-        void resolveIframeUrl(targetUrl).then((resolved) => {
-          if (activeUrl === targetUrl) {
-            frameUrl = resolved;
-          }
-        });
 
         const reduced = typeof window !== 'undefined'
           && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -249,13 +217,21 @@
       }
     };
 
+    const onResize = () => {
+      viewportW = window.innerWidth;
+      viewportH = window.innerHeight;
+    };
+    onResize();
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize, { passive: true });
 
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onResize);
     };
   });
 </script>
@@ -283,19 +259,32 @@
       style:clip-path={clipPathStyle}
     >
       <!-- Полноэкранный iframe итогов (грузится заранее в фоне) -->
-      {#if frameUrl}
-        {#key `${frameUrl}::${frameKey}`}
-          <iframe
-            class="bulletin-fs__iframe"
-            class:bulletin-fs__iframe--ready={showIframe}
-            src={frameUrl}
-            title={activeTitle}
-            allow="autoplay; fullscreen; clipboard-write; web-share"
-            allowfullscreen
-            referrerpolicy="no-referrer-when-downgrade"
-            onload={handleIframeLoad}
-          ></iframe>
-        {/key}
+      {#key `${activeUrl}::${frameKey}`}
+        <iframe
+          class="bulletin-fs__iframe"
+          class:bulletin-fs__iframe--ready={showIframe}
+          class:bulletin-fs__iframe--web-scaled={webIframeScale > 1.005}
+          style:--web-scale={webIframeScale}
+          src={activeUrl}
+          title={activeTitle}
+          allow="autoplay; fullscreen; clipboard-write; web-share"
+          allowfullscreen
+          referrerpolicy="no-referrer-when-downgrade"
+          onload={handleIframeLoad}
+        ></iframe>
+      {/key}
+
+      <!-- Веб-версия (без прокси): манга-атмосфера по бокам, продолжающая лучи и полутоны на весь экран -->
+      {#if isWebRecapDesktop}
+        <div
+          class="bulletin-fs__web-wings"
+          class:bulletin-fs__web-wings--visible={showIframe && phase === 'open'}
+          aria-hidden="true"
+        >
+          <div class="bulletin-fs__web-speedlines"></div>
+          <div class="bulletin-fs__web-halftone"></div>
+          <div class="bulletin-fs__web-glow"></div>
+        </div>
       {/if}
 
       <!-- Бесшовный стартовый экран-морф с фоном и символикой самой плашки -->
@@ -549,6 +538,113 @@
 
     &--ready {
       opacity: 1;
+    }
+
+    &--web-scaled {
+      top: 50%;
+      left: 50%;
+      inset: auto;
+      width: calc(100vw / var(--web-scale, 1));
+      height: calc(100dvh / var(--web-scale, 1));
+      transform: translate(-50%, -50%) scale(var(--web-scale, 1));
+      transform-origin: center center;
+    }
+  }
+
+  // Полноэкранное манга-дополнение для веб-версии поверх боковых полей (без прокси и без перекрытия карточки)
+  .bulletin-fs__web-wings {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    overflow: hidden;
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity 0.55s ease;
+    // Мягко вырезаем центральную зону, где карточка рекапа и кнопки < >, оставляя боковые крылья
+    -webkit-mask-image: radial-gradient(
+      ellipse clamp(250px, 28vw, 400px) 78vh at 50% 50%,
+      transparent 0%,
+      transparent 68%,
+      rgba(0, 0, 0, 0.55) 86%,
+      #000 100%
+    );
+    mask-image: radial-gradient(
+      ellipse clamp(250px, 28vw, 400px) 78vh at 50% 50%,
+      transparent 0%,
+      transparent 68%,
+      rgba(0, 0, 0, 0.55) 86%,
+      #000 100%
+    );
+
+    &--visible {
+      opacity: 1;
+    }
+  }
+
+  .bulletin-fs__web-speedlines {
+    position: absolute;
+    inset: -12%;
+    opacity: 0.32;
+    background:
+      repeating-conic-gradient(
+        from 0deg at 50% 50%,
+        transparent 0 3.1deg,
+        color-mix(in srgb, var(--bfs-end, #ffe082) 55%, transparent) 3.3deg 3.65deg,
+        transparent 3.85deg 7deg
+      ),
+      repeating-conic-gradient(
+        from 1.4deg at 50% 50%,
+        transparent 0 5.2deg,
+        color-mix(in srgb, var(--bfs-start, #ff6b7a) 52%, transparent) 5.4deg 6deg,
+        transparent 6.2deg 11deg
+      ),
+      repeating-conic-gradient(
+        from 2.6deg at 50% 50%,
+        transparent 0 8.6deg,
+        rgba(255, 255, 255, 0.28) 8.8deg 9.2deg,
+        transparent 9.4deg 13deg
+      );
+    animation: bfs-wings-spin 42s linear infinite;
+  }
+
+  .bulletin-fs__web-halftone {
+    position: absolute;
+    inset: 0;
+    opacity: 0.36;
+    background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--bfs-start, #ff6b7a) 68%, transparent) 1.2px,
+      transparent 1.75px
+    ) 0 0 / 8px 8px;
+    -webkit-mask-image:
+      linear-gradient(25deg, #000 0%, transparent 34%),
+      linear-gradient(205deg, #000 0%, transparent 32%);
+    mask-image:
+      linear-gradient(25deg, #000 0%, transparent 34%),
+      linear-gradient(205deg, #000 0%, transparent 32%);
+  }
+
+  .bulletin-fs__web-glow {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 12% 28%, color-mix(in srgb, var(--bfs-start, #ff6b7a) 22%, transparent), transparent 44%),
+      radial-gradient(circle at 88% 72%, color-mix(in srgb, var(--bfs-end, #ffe082) 18%, transparent), transparent 46%);
+  }
+
+  @keyframes bfs-wings-spin {
+    from {
+      transform: rotate(0deg) scale(1.04);
+    }
+    to {
+      transform: rotate(360deg) scale(1.04);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bulletin-fs__web-speedlines {
+      animation: none;
     }
   }
 
