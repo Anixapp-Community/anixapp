@@ -50,10 +50,18 @@
   // она кажется мелкой. Мягко масштабируем сам iframe, чтобы рекап заполнял высоту монитора.
   const webIframeScale = $derived.by(() => {
     if (!isWebRecapDesktop) return 1;
-    // Базовая высота карточки в рекапе ~800px + 48px отступа → 848px
     const targetH = Math.min(viewportH * 0.96, viewportW * 0.92 * (800 / 566));
     const desired = targetH / 848;
     return Math.round(Math.min(1.42, Math.max(1, desired)) * 1000) / 1000;
+  });
+
+  // Точная полуширина карточки рекапа на экране (390px * cardScale * webIframeScale / 2) для чистого выреза боковых крыльев
+  const webCardHalfWidth = $derived.by(() => {
+    if (!isWebRecapDesktop) return 240;
+    const virtW = viewportW / webIframeScale;
+    const virtH = viewportH / webIframeScale;
+    const innerCardScale = Math.min((virtW - 176) / 390, (virtH - 48) / 800, 1.1);
+    return Math.round((390 * innerCardScale * webIframeScale) / 2);
   });
 
   let raf1: number | null = null;
@@ -279,6 +287,7 @@
         <div
           class="bulletin-fs__web-wings"
           class:bulletin-fs__web-wings--visible={showIframe && phase === 'open'}
+          style:--wing-hole={`${webCardHalfWidth + 6}px`}
           aria-hidden="true"
         >
           <div class="bulletin-fs__web-speedlines"></div>
@@ -543,7 +552,8 @@
     &--web-scaled {
       top: 50%;
       left: 50%;
-      inset: auto;
+      right: auto;
+      bottom: auto;
       width: calc(100vw / var(--web-scale, 1));
       height: calc(100dvh / var(--web-scale, 1));
       transform: translate(-50%, -50%) scale(var(--web-scale, 1));
@@ -561,19 +571,23 @@
     mix-blend-mode: screen;
     opacity: 0;
     transition: opacity 0.55s ease;
-    // Мягко вырезаем центральную зону, где карточка рекапа и кнопки < >, оставляя боковые крылья
-    -webkit-mask-image: radial-gradient(
-      ellipse clamp(250px, 28vw, 400px) 78vh at 50% 50%,
-      transparent 0%,
-      transparent 68%,
-      rgba(0, 0, 0, 0.55) 86%,
+    // Вырезаем ровно ширину центральной карточки, чтобы лучи начинались мягко сразу за её краями
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 calc(50% - var(--wing-hole, 240px) - 72px),
+      transparent calc(50% - var(--wing-hole, 240px)),
+      transparent calc(50% + var(--wing-hole, 240px)),
+      #000 calc(50% + var(--wing-hole, 240px) + 72px),
       #000 100%
     );
-    mask-image: radial-gradient(
-      ellipse clamp(250px, 28vw, 400px) 78vh at 50% 50%,
-      transparent 0%,
-      transparent 68%,
-      rgba(0, 0, 0, 0.55) 86%,
+    mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 calc(50% - var(--wing-hole, 240px) - 72px),
+      transparent calc(50% - var(--wing-hole, 240px)),
+      transparent calc(50% + var(--wing-hole, 240px)),
+      #000 calc(50% + var(--wing-hole, 240px) + 72px),
       #000 100%
     );
 
@@ -584,8 +598,11 @@
 
   .bulletin-fs__web-speedlines {
     position: absolute;
-    inset: -12%;
-    opacity: 0.32;
+    top: 50%;
+    left: 50%;
+    width: 170vmax;
+    height: 170vmax;
+    opacity: 0.22;
     background:
       repeating-conic-gradient(
         from 0deg at 50% 50%,
@@ -605,13 +622,14 @@
         rgba(255, 255, 255, 0.28) 8.8deg 9.2deg,
         transparent 9.4deg 13deg
       );
-    animation: bfs-wings-spin 42s linear infinite;
+    transform: translate(-50%, -50%) rotate(0deg);
+    animation: bfs-wings-spin 48s linear infinite;
   }
 
   .bulletin-fs__web-halftone {
     position: absolute;
     inset: 0;
-    opacity: 0.36;
+    opacity: 0.34;
     background: radial-gradient(
       circle,
       color-mix(in srgb, var(--bfs-start, #ff6b7a) 68%, transparent) 1.2px,
@@ -635,10 +653,10 @@
 
   @keyframes bfs-wings-spin {
     from {
-      transform: rotate(0deg) scale(1.04);
+      transform: translate(-50%, -50%) rotate(0deg);
     }
     to {
-      transform: rotate(360deg) scale(1.04);
+      transform: translate(-50%, -50%) rotate(360deg);
     }
   }
 
