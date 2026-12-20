@@ -58,6 +58,7 @@
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
   const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
+  const showMobileWinBar = $derived(mobileLayout && hasWindowApi && !effectiveIsMac);
   const showMacPreviewTrafficLights = $derived($platformPreview === 'mac' && !isMac && !$fullscreenPreview && !$titlebarMediaDock);
   const previewSearchShortcut = $derived(
     $platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K'),
@@ -952,6 +953,7 @@
   bind:this={titlebarEl}
   class="titlebar"
   class:titlebar--mobile={mobileLayout}
+  class:titlebar--mobile-winbar={showMobileWinBar}
   class:titlebar--mobile-searching={mobileSearchExpanded}
   class:titlebar--mobile-single-row={mobileSingleRow}
   class:titlebar--drag-hover={hasWindowApi && dragHovered}
@@ -965,6 +967,35 @@
   {#if hasWindowApi}
     <div class="titlebar__drag-surface" aria-hidden="true"></div>
     <span class="titlebar__grab-pill" aria-hidden="true"></span>
+  {/if}
+
+  {#if showMobileWinBar}
+    <div class="titlebar__mobile-winbar" role="group" aria-label="Управление окном">
+      <div class="titlebar__mobile-winbar-drag" aria-hidden="true">
+        <span class="titlebar__mobile-winbar-brand">AnixApp</span>
+      </div>
+      <div class="titlebar__mobile-winbar-controls">
+        <button
+          type="button"
+          class="titlebar__btn titlebar__btn--min"
+          aria-label="Свернуть"
+          onclick={handleMinimize}
+        ></button>
+        <button
+          type="button"
+          class="titlebar__btn titlebar__btn--max"
+          class:titlebar__btn--max-restore={isMaximized}
+          aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
+          onclick={handleMaximize}
+        ></button>
+        <button
+          type="button"
+          class="titlebar__btn titlebar__btn--close"
+          aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
+          onclick={handleClose}
+        ></button>
+      </div>
+    </div>
   {/if}
 
   {#if mobileLayout}

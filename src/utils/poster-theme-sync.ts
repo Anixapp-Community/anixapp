@@ -88,8 +88,13 @@ export function buildMonochromaticThemeVars(hexColor: string, baseVars: ThemeVar
   };
 }
 
+function isAmoledThemeActive(): boolean {
+  return getActiveThemeId() === 'amoled';
+}
+
 function getEffectiveBaselineThemeVars(): ThemeVars {
   const raw = getRawBaseThemeVars();
+  if (isAmoledThemeActive()) return raw;
   const palette = getThemePaletteColor();
   return palette ? buildMonochromaticThemeVars(palette, raw) : raw;
 }
@@ -248,6 +253,10 @@ function animateToColorMap(target: AnimatedColorMap, durationMs: number, onDone?
  */
 export function applyReleaseDynamicTheme(colors: PosterThemeColors): void {
   if (typeof window === 'undefined' || isMobileMode()) return;
+  if (isAmoledThemeActive()) {
+    clearReleaseDynamicTheme(true);
+    return;
+  }
   const baseline = varsToColorMap(getRawBaseThemeVars());
   const target = buildAdaptiveColorMapFromRgb(colors.rawPrimary, baseline);
   mode = 'dynamic';
@@ -258,6 +267,9 @@ export function applyReleaseDynamicTheme(colors: PosterThemeColors): void {
  * Сохраняет выбранный пользователем цвет палитры и плавно применяет его к теме.
  */
 export function applyUserPaletteColor(hexColor: string, immediate = false): string {
+  if (isAmoledThemeActive()) {
+    return getThemePaletteColor();
+  }
   const saved = setThemePaletteColor(hexColor);
   if (typeof window === 'undefined' || isMobileMode()) return saved;
   const raw = getRawBaseThemeVars();

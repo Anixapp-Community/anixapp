@@ -279,7 +279,9 @@ export function setCustomBgEnabled(enabled: boolean): boolean {
 
 export function getCustomBgOpacity(): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 0.28;
-  const raw = Number(window.localStorage.getItem(CUSTOM_BG_OPACITY_KEY));
+  const stored = window.localStorage.getItem(CUSTOM_BG_OPACITY_KEY);
+  if (stored === null || stored.trim() === '') return 0.28;
+  const raw = Number(stored);
   if (!Number.isFinite(raw)) return 0.28;
   return Math.max(0, Math.min(0.85, Math.round(raw * 100) / 100));
 }
@@ -295,7 +297,9 @@ export function setCustomBgOpacity(value: number): number {
 
 export function getCustomBgOpacityEnd(): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 0;
-  const raw = Number(window.localStorage.getItem(CUSTOM_BG_OPACITY_END_KEY));
+  const stored = window.localStorage.getItem(CUSTOM_BG_OPACITY_END_KEY);
+  if (stored === null || stored.trim() === '') return 0;
+  const raw = Number(stored);
   if (!Number.isFinite(raw)) return 0;
   return Math.max(0, Math.min(0.85, Math.round(raw * 100) / 100));
 }
@@ -311,7 +315,9 @@ export function setCustomBgOpacityEnd(value: number): number {
 
 export function getCustomBgBlur(): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 8;
-  const raw = Number(window.localStorage.getItem(CUSTOM_BG_BLUR_KEY));
+  const stored = window.localStorage.getItem(CUSTOM_BG_BLUR_KEY);
+  if (stored === null || stored.trim() === '') return 8;
+  const raw = Number(stored);
   if (!Number.isFinite(raw)) return 8;
   return Math.max(0, Math.min(40, Math.round(raw)));
 }
@@ -426,7 +432,9 @@ export function setCustomBgGradient(enabled: boolean): boolean {
 
 export function getCustomBgGradientAngle(): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 180;
-  const raw = Number(window.localStorage.getItem(CUSTOM_BG_GRADIENT_ANGLE_KEY));
+  const stored = window.localStorage.getItem(CUSTOM_BG_GRADIENT_ANGLE_KEY);
+  if (stored === null || stored.trim() === '') return 180;
+  const raw = Number(stored);
   if (!Number.isFinite(raw)) return 180;
   return ((Math.round(raw) % 360) + 360) % 360;
 }
@@ -442,7 +450,9 @@ export function setCustomBgGradientAngle(angle: number): number {
 
 export function getCustomBgPosY(): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 25;
-  const raw = Number(window.localStorage.getItem(CUSTOM_BG_POS_Y_KEY));
+  const stored = window.localStorage.getItem(CUSTOM_BG_POS_Y_KEY);
+  if (stored === null || stored.trim() === '') return 25;
+  const raw = Number(stored);
   if (!Number.isFinite(raw)) return 25;
   return Math.max(0, Math.min(100, Math.round(raw)));
 }

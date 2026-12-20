@@ -1,9 +1,9 @@
 import {
   iconCheck,
-  iconClipboardList,
   iconCopy,
   iconFlag,
 } from '../components/icons';
+import { shellIconStatus } from '../components/shell-icons';
 import type { UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
 import { parseAltTitles } from './titleInfo';
 
@@ -13,6 +13,14 @@ export type ReleaseMenuListStatus =
   | 'completed'
   | 'dropped'
   | 'on_hold';
+
+const STATUS_COLORS: Record<ReleaseMenuListStatus, string> = {
+  watching: '#6fa873',
+  planned: '#a76fac',
+  completed: '#6974ac',
+  on_hold: '#d29742',
+  dropped: '#c24e4d',
+};
 
 export const RELEASE_MENU_LIST_STATUSES: { id: ReleaseMenuListStatus; label: string }[] = [
   { id: 'watching', label: 'Смотрю' },
@@ -111,13 +119,14 @@ export function buildReleaseDefaultMenuItems(opts: {
     {
       id: 'status',
       label: releaseStatusMenuLabel(listStatus),
-      icon: iconClipboardList(18),
+      icon: shellIconStatus(listStatus ?? '', 18, listStatus ? (STATUS_COLORS[listStatus] ?? '#8f8f8f') : '#8f8f99'),
       dividerBefore: true,
       children: [
         {
           id: 'status-none',
           label: 'Не смотрю',
           type: 'radio',
+          icon: shellIconStatus('', 18, '#8f8f99'),
           checked: listStatus == null,
           keepOpen: true,
         },
@@ -125,6 +134,7 @@ export function buildReleaseDefaultMenuItems(opts: {
           id: `status-${s.id}`,
           label: s.label,
           type: 'radio' as const,
+          icon: shellIconStatus(s.id, 18, STATUS_COLORS[s.id] ?? '#8f8f8f'),
           checked: listStatus === s.id,
           keepOpen: true,
         })),

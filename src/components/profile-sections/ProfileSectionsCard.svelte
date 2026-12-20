@@ -8,7 +8,7 @@
   import { flip } from 'svelte/animate';
   import { tick } from 'svelte';
   import { prepareTabFade, swipeTabs } from '../../actions/swipeTabs';
-  import { fetchThemePatch, type ProfileThemeFields } from '../../utils/profile-showcase-theme';
+  import { fetchThemePatch, parseAnixColor, type ProfileThemeFields } from '../../utils/profile-showcase-theme';
   import ShowcaseThemeLayer from './ShowcaseThemeLayer.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
   import { isMobileMode } from '../../platform/mobile';
@@ -444,6 +444,20 @@
   }
 
   const themed = $derived(!!(profile as ProfileThemeFields).theme_enabled);
+  const showcaseThemeStyle = $derived.by(() => {
+    const p = profile as ProfileThemeFields;
+    if (!p?.theme_enabled) return undefined;
+    const start = parseAnixColor(p.theme_gradient_start_color ?? undefined);
+    const end = parseAnixColor(p.theme_gradient_end_color ?? undefined);
+    const iconColor = parseAnixColor(p.theme_icon_color ?? undefined);
+    const primary = iconColor ?? start ?? end;
+    if (!primary) return undefined;
+    const parts = [`--showcase-accent:${primary}`];
+    if (start) parts.push(`--showcase-start:${start}`);
+    if (end) parts.push(`--showcase-end:${end}`);
+    if (iconColor) parts.push(`--showcase-icon:${iconColor}`);
+    return parts.join(';');
+  });
 
   let pinSheetOpen = $state(false);
   let pinBusy = $state(false);
@@ -664,7 +678,7 @@
 {/snippet}
 
 {#if sections.length && current != null}
-  <section class="pp-sections uiv2-card" class:pp-sections--themed={themed} aria-label="Разделы профиля">
+  <section class="pp-sections uiv2-card" class:pp-sections--themed={themed} style={showcaseThemeStyle} aria-label="Разделы профиля">
     <ShowcaseThemeLayer profile={profile as ProfileThemeFields} {paused} />
     <div class="pp-sections__head">
       <div class="pp-sections__chips" role="tablist" bind:this={chipsEl} onwheel={onChipsWheel}>

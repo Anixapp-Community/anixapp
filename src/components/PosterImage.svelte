@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import {
     toCdnProxyUrl,
+    toCdnThumbnailUrl,
     toPosterDisplayUrl,
     fromCdnProxyUrl,
     unwrapCdnUrl,
@@ -23,6 +24,8 @@
     loading?: 'lazy' | 'eager';
     /** Если задан — Electron отдаёт физически уменьшенный постер под область */
     thumb?: PosterThumbPreset | null;
+    /** Подбирать размер превью динамически по реальной ширине/высоте элемента (с шагом кэширования) */
+    adaptive?: boolean;
   }
 
   let {
@@ -31,18 +34,36 @@
     class: className = '',
     loading = 'lazy',
     thumb = null,
+    adaptive = false,
   }: Props = $props();
 
   let loaded = $state(false);
   let failed = $state(false);
   let imgSrc = $state('');
   let retryTimer = $state<ReturnType<typeof setTimeout> | null>(null);
+  let adaptiveSize = $state<{ w: number; h: number } | null>(null);
+  let lastSourceKey = '';
+
+  function computeAdaptiveSize(w: number, h: number): { w: number; h: number } | null {
+    if (!Number.isFinite(w) || w < 24 || !Number.isFinite(h) || h < 24) return null;
+    const dpr = typeof window !== 'undefined'
+      ? Math.min(2, Math.max(1, Math.round((window.devicePixelRatio || 1) * 2) / 2))
+      : 1;
+    const ratio = Math.max(0.4, Math.min(2.5, h / w));
+    // Квантуем с шагом 64px, чтобы кэш миниатюр не раздувался при плавном ресайзе окна
+    const bucketW = Math.min(640, Math.max(128, Math.ceil((w * dpr) / 64) * 64));
+    const bucketH = Math.min(960, Math.max(128, Math.round(bucketW * ratio)));
+    return { w: bucketW, h: bucketH };
+  }
 
   function proxiedSrc(raw: string, preferMirror: boolean): string {
     const trimmed = raw.trim();
     if (!trimmed) return '';
     const https = fromCdnProxyUrl(trimmed);
     const target = preferMirror ? (buildCdnMirrorHttps(https) || https) : https;
+    if (adaptive && adaptiveSize) {
+      return toCdnThumbnailUrl(target, adaptiveSize.w, adaptiveSize.h);
+    }
     if (thumb) return toPosterDisplayUrl(target, thumb);
     return toCdnProxyUrl(target);
   }
@@ -78,17 +99,22 @@
   }
 
   $effect(() => {
+    const sourceKey = (src ?? '').trim();
     const next = normalizedSrc;
     untrack(() => {
+      const sourceChanged = sourceKey !== lastSourceKey;
+      lastSourceKey = sourceKey;
       clearRetryTimer();
       hostIdx = 0;
       round = 0;
-      loaded = false;
+      if (sourceChanged || !loaded) {
+        loaded = false;
+      }
       failed = false;
       retrying = false;
       imgSrc = candidates[0] || next;
       clearLoadTimer();
-      if (next && inView) armLoadTimer();
+      if (next && inView && !loaded) armLoadTimer();
     });
   });
 
@@ -225,21 +251,65 @@
 
   /** Таймаут — только для картинки у экрана; ленивую браузер начинает грузить сам, когда она подходит к нему. */
   function watchInView(node: HTMLImageElement) {
+    const cleanups: Array<() => void> = [];
+
+    if (adaptive && typeof ResizeObserver !== 'undefined') {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+      const updateFromRect = (w: number, h: number, immediate: boolean) => {
+        const next = computeAdaptiveSize(w, h);
+        if (!next) return;
+        const apply = () => {
+          if (adaptiveSize && adaptiveSize.w === next.w && adaptiveSize.h === next.h) return;
+          adaptiveSize = next;
+        };
+        if (immediate) {
+          apply();
+        } else {
+          if (debounceTimer != null) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            apply();
+          }, 160);
+        }
+      };
+
+      const initialRect = node.getBoundingClientRect();
+      updateFromRect(initialRect.width, initialRect.height, true);
+
+      const ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const rect = entry.contentRect;
+        updateFromRect(rect.width, rect.height, adaptiveSize == null);
+      });
+      ro.observe(node);
+      cleanups.push(() => {
+        if (debounceTimer != null) clearTimeout(debounceTimer);
+        ro.disconnect();
+      });
+    }
+
     if (inView || typeof IntersectionObserver === 'undefined') {
       inView = true;
-      return;
+    } else {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          io.disconnect();
+          inView = true;
+          if (!loaded && loadTimer == null && retryTimer == null) armLoadTimer();
+        },
+        { rootMargin: '400px 0px' },
+      );
+      io.observe(node);
+      cleanups.push(() => io.disconnect());
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        io.disconnect();
-        inView = true;
-        if (!loaded && loadTimer == null && retryTimer == null) armLoadTimer();
+
+    return {
+      destroy: () => {
+        for (const fn of cleanups) fn();
       },
-      { rootMargin: '400px 0px' },
-    );
-    io.observe(node);
-    return { destroy: () => io.disconnect() };
+    };
   }
 
   /** Сеть вернулась / приложение снова на экране — повторяем сразу, если картинка так и не загрузилась. */

@@ -27,7 +27,6 @@
   import { parseAltTitles } from '../../utils/titleInfo';
   import { formatHistoryViewTime, formatHistoryViewTimeShort } from '../../utils/historyFormat';
   import { isReleaseAnnounce } from '../../utils/release-card';
-  import { toPosterDisplayUrl, type PosterThumbPreset } from '../../utils/posterUrl';
   import { isTvMode } from '../../platform/tv';
   import PosterImage from '../PosterImage.svelte';
 
@@ -356,12 +355,6 @@
   const rate = $derived(ratingLabel(rating));
   const dur = $derived(durationLabel(duration));
   const descriptionText = $derived(description ? withEllipsis(description) : null);
-  const posterThumb = $derived<PosterThumbPreset>(
-    variant === 'horizontal' ? 'cardHorizontal' : 'cardVertical',
-  );
-  const displayPosterUrl = $derived(
-    posterUrl ? toPosterDisplayUrl(posterUrl, posterThumb) : null,
-  );
   const deferPoster = isTvMode();
   const useDesktopVertical = $derived(!isMobileMode());
   const myVoteValue = $derived(
@@ -770,8 +763,8 @@
     oncontextmenu={onContextMenu}
   >
     <div class="uiv2-anime-card__poster">
-      {#if displayPosterUrl}
-        <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
+      {#if posterUrl}
+        <PosterImage src={posterUrl} thumb="cardVertical" adaptive alt="" loading="lazy" />
       {:else}
         <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
       {/if}
@@ -1103,8 +1096,8 @@
   >
     <div class="uiv2-anime-card__media">
       <div class="uiv2-anime-card__poster uiv2-anime-card__poster--h">
-        {#if displayPosterUrl}
-          <PosterImage src={posterUrl} thumb={posterThumb} alt="" loading="lazy" />
+        {#if posterUrl}
+          <PosterImage src={posterUrl} thumb="cardHorizontal" adaptive alt="" loading="lazy" />
         {:else}
           <span class="uiv2-anime-card__poster-fallback" aria-hidden="true"></span>
         {/if}

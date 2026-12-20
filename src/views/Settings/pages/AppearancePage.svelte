@@ -50,7 +50,10 @@
     type BookmarksTabId,
     type CardLayout,
   } from '../../../prefs';
-  import { applyUserPaletteColor } from '../../../utils/poster-theme-sync';
+  import {
+    applyUserPaletteColor,
+    cancelReleaseDynamicThemeAnimation,
+  } from '../../../utils/poster-theme-sync';
   import {
     saveCustomWallpaperBlob,
     loadCustomWallpaperBlob,
@@ -258,15 +261,21 @@
   };
 
   let activeThemeId = $state(resolvedThemeId());
+  const isAmoledTheme = $derived(activeThemeId === 'amoled');
   let uiZoom = $state<ZoomLevel>(DEFAULT_ZOOM);
   let zoomLoaded = $state(false);
 
   function selectTheme(themeId: string) {
+    if (themeId === 'amoled') {
+      pickerOpen = false;
+      cancelReleaseDynamicThemeAnimation();
+    }
     applyThemeById(themeId);
     activeThemeId = themeId;
   }
 
   function selectPalette(hex: string, immediate = false) {
+    if (isAmoledTheme) return;
     paletteColor = applyUserPaletteColor(hex, immediate);
   }
 
@@ -291,7 +300,7 @@
       const palette = await extractWallpaperPaletteHexes(file, 6);
       customBgPaletteColors = setCustomBgPaletteColors(palette);
       await refreshWallpaperPreview();
-      if (wasUsingWallpaperColor && palette[0]) {
+      if (wasUsingWallpaperColor && palette[0] && !isAmoledTheme) {
         paletteColor = applyUserPaletteColor(palette[0]);
       }
     } finally {
@@ -300,6 +309,7 @@
   }
 
   function selectWallpaperColor(hex: string) {
+    if (isAmoledTheme) return;
     const next = paletteColor === hex ? '' : hex;
     paletteColor = applyUserPaletteColor(next);
   }
@@ -394,7 +404,7 @@
         value={activeThemeId}
         onChange={selectTheme}
       />
-      {#if !touchOnly}
+      {#if !touchOnly && !isAmoledTheme}
         <UiV2SettingsToggle
           label="Цвета темы под страницу релиза"
           description="Плавно подстраивать цвета интерфейса и акцентов под обложку открытого тайтла"
@@ -408,6 +418,7 @@
   </section>
 
   {#if !touchOnly}
+    {#if !isAmoledTheme}
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Палитра темы</h3>
       <div class="theme-palette-card">
@@ -478,6 +489,7 @@
         </p>
       </div>
     </section>
+    {/if}
 
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">{isTvMode() ? 'Фон' : 'Фон и боковая панель'}</h3>
@@ -581,7 +593,7 @@
               }}
             />
 
-            {#if customBgPaletteColors.length > 0}
+            {#if !isAmoledTheme && customBgPaletteColors.length > 0}
               <div class="custom-bg-palette" transition:slide={{ duration: 200, easing: cubicOut }}>
                 <span class="custom-bg-palette__label">Оттенки с картинки</span>
                 <div class="theme-palette-grid" role="radiogroup" aria-label="Оттенки с фоновой картинки">
@@ -733,28 +745,34 @@
   {/if}
 
   <section class="uiv2-settings__block">
-    <UiV2Select
-      appearance="row"
-      label="Списки релизов"
-      options={[{ value: 'wide', label: 'Списком' }, { value: 'mini', label: 'Карточками' }]}
-      value={cardLayout}
-      onChange={(value) => selectLayout(value as CardLayout)}
-    />
+    <div class="uiv2-settings__group">
+      <UiV2Select
+        appearance="row"
+        label="Списки релизов"
+        options={[{ value: 'wide', label: 'Списком' }, { value: 'mini', label: 'Карточками' }]}
+        value={cardLayout}
+        onChange={(value) => selectLayout(value as CardLayout)}
+      />
+    </div>
   </section>
 
   <section class="uiv2-settings__block">
     <h3 class="uiv2-settings__title">Закладки</h3>
-    <UiV2Select
-      appearance="row"
-      label="Вкладка по умолчанию"
-      description="Какой список открывать первым в разделе «Закладки»"
-      options={BOOKMARKS_OPTIONS}
-      value={bookmarksTab}
-      onChange={(v) => { bookmarksTab = setDefaultBookmarksTab(v); }}
-    />
+    <div class="uiv2-settings__group">
+      <UiV2Select
+        appearance="row"
+        label="Вкладка по умолчанию"
+        description="Какой список открывать первым в разделе «Закладки»"
+        options={BOOKMARKS_OPTIONS}
+        value={bookmarksTab}
+        onChange={(v) => { bookmarksTab = setDefaultBookmarksTab(v); }}
+      />
+    </div>
   </section>
 
-    <section class="uiv2-settings__block">
+  <section class="uiv2-settings__block">
+    <h3 class="uiv2-settings__title">Интерфейс</h3>
+    <div class="uiv2-settings__group">
       <div
         class="bg-preview-item"
         class:bg-preview-item--active={activePreviewControl === 'pageWidth'}
@@ -772,21 +790,25 @@
           onDragStateChange={(d) => setPreviewDrag('pageWidth', d)}
         />
       </div>
-    </section>
-
-    <section class="uiv2-settings__block">
       {#if zoomLoaded}
         <UiV2ZoomScaleSlider
           value={uiZoom}
           onChange={(next) => { uiZoom = next; }}
           onCommit={saveZoom}
         />
-        <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
       {:else}
-        <h3 class="uiv2-settings__title">Масштаб интерфейса</h3>
-        <p class="uiv2-settings__status">Загрузка…</p>
+        <div class="uiv2-settings__row">
+          <div class="uiv2-settings__row-info">
+            <p class="uiv2-settings__row-title">Масштаб интерфейса</p>
+            <p class="uiv2-settings__row-desc">Загрузка…</p>
+          </div>
+        </div>
       {/if}
-    </section>
+    </div>
+    {#if zoomLoaded}
+      <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
+    {/if}
+  </section>
 </div>
 
 <style lang="scss">
@@ -880,7 +902,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-    margin-top: 0.55rem;
     padding: 0.85rem 0.95rem;
     border-radius: 14px;
     background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
@@ -1044,7 +1065,7 @@
   .custom-bg-card__controls {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.5rem;
   }
 
   .custom-bg-palette {

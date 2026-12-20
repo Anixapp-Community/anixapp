@@ -464,22 +464,22 @@
     }
 
     &[data-level='1'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 32%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 32%, transparent);
       color: var(--uikit-v2-text);
     }
 
     &[data-level='2'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 52%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 52%, transparent);
       color: var(--uikit-v2-text);
     }
 
     &[data-level='3'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 76%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 76%, transparent);
       color: #fff;
     }
 
     &[data-level='4'] {
-      background: var(--uikit-v2-accent);
+      background: var(--showcase-accent, var(--uikit-v2-accent));
       color: #fff;
       font-weight: 600;
     }
@@ -529,19 +529,19 @@
     cursor: pointer;
 
     &[data-level='1'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 35%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 35%, transparent);
     }
 
     &[data-level='2'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 55%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 55%, transparent);
     }
 
     &[data-level='3'] {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 80%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 80%, transparent);
     }
 
     &[data-level='4'] {
-      background: var(--uikit-v2-accent);
+      background: var(--showcase-accent, var(--uikit-v2-accent));
     }
   }
 
@@ -606,8 +606,8 @@
     border-radius: 999px 999px 4px 4px;
     background: linear-gradient(
       to bottom,
-      var(--uikit-v2-accent) 0%,
-      color-mix(in srgb, var(--uikit-v2-accent) 45%, transparent) 100%
+      var(--showcase-accent, var(--uikit-v2-accent)) 0%,
+      color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 45%, transparent) 100%
     );
     transition: opacity 0.15s ease;
   }

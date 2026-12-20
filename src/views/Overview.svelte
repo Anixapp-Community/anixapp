@@ -226,14 +226,14 @@
     </div>
 
     {#each [
-      { id: 'rec', title: 'Рекомендации', sub: 'На основе ваших оценок', items: recommendations },
-      { id: 'watch', title: 'Смотрят сейчас', sub: '', items: watching },
-      { id: 'disc', title: 'Обсуждают сегодня', sub: '', items: discussing },
+      { id: 'rec', title: 'Рекомендации', sub: 'На основе ваших оценок', items: recommendations, href: '/catalog' },
+      { id: 'watch', title: 'Смотрят сейчас', sub: '', items: watching, href: '/overview/watching' },
+      { id: 'disc', title: 'Обсуждают сегодня', sub: '', items: discussing, href: '/catalog' },
     ] as sec (sec.id)}
       {#if sec.items.length > 0}
         <div class="m-section-head">
           <div><h2>{sec.title}</h2>{#if sec.sub}<p>{sec.sub}</p>{/if}</div>
-          <button type="button" onclick={() => navigate('/catalog')}>Показать все</button>
+          <button type="button" onclick={() => navigate(sec.href)}>Показать все</button>
         </div>
         <div class="m-hscroll m-hscroll--posters">
           {#each sec.items as r (r.id)}
@@ -276,7 +276,7 @@
             <OverviewSectionHeader
               title="Смотрят сейчас"
               showAllLabel="Показать все"
-              onShowAll={() => navigate('/catalog')}
+              onShowAll={() => navigate('/overview/watching')}
             />
             <OverviewReleaseCarousel
               items={watching}

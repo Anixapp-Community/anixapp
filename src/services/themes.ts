@@ -217,7 +217,8 @@ export function applyTheme(theme: Theme): void {
   }
 
   const root = document.documentElement;
-  const paletteColor = getThemePaletteColor();
+  const isAmoled = effective.id === 'amoled';
+  const paletteColor = isAmoled ? '' : getThemePaletteColor();
   const v = paletteColor ? buildMonochromaticThemeVars(paletteColor, effective.vars) : effective.vars;
   root.style.setProperty('--color-bg',            v.colorBg);
   root.style.setProperty('--color-surface',       v.colorSurface);

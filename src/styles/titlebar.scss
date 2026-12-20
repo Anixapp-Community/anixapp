@@ -1949,6 +1949,7 @@
     min-height: 0;
     padding: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px))) 8px 6px;
     background: transparent;
+    -webkit-app-region: no-drag;
 
     &::before {
       content: '';
@@ -1981,6 +1982,70 @@
     > * {
       position: relative;
       z-index: 2;
+    }
+  }
+
+  .titlebar--mobile-winbar {
+    padding-top: calc(28px + var(--safe-top, env(safe-area-inset-top, 0px)));
+  }
+
+  .titlebar__mobile-winbar {
+    position: absolute;
+    top: var(--safe-top, env(safe-area-inset-top, 0px));
+    left: 0;
+    right: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 28px;
+    padding: 0 0 0 8px;
+    background: transparent;
+    border-bottom: 0;
+    -webkit-app-region: drag;
+  }
+
+  .titlebar__mobile-winbar-drag {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .titlebar__mobile-winbar-brand {
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    color: color-mix(in srgb, $color-text 55%, transparent);
+    user-select: none;
+  }
+
+  .titlebar__mobile-winbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 100%;
+    flex-shrink: 0;
+    -webkit-app-region: no-drag;
+
+    .titlebar__btn {
+      width: 28px;
+      height: 24px;
+      border-radius: 6px;
+      color: color-mix(in srgb, $color-text 72%, transparent);
+
+      &:hover {
+        color: $color-text;
+      }
+    }
+
+    .titlebar__btn--close:hover {
+      background: $color-error;
+      color: #fff;
     }
   }
 

@@ -33,8 +33,8 @@ function createMainWindow(deps) {
   const winOpts = {
     width: isTv ? 1920 : 1280,
     height: isTv ? 1080 : 800,
-    minWidth: isTv ? 1280 : 900,
-    minHeight: isTv ? 720 : 600,
+    minWidth: isTv ? 1280 : 460,
+    minHeight: isTv ? 720 : 780,
     frame: false,
     titleBarStyle: 'hidden',
     ...macTitleBarOptions(56, 70),

@@ -6185,6 +6185,7 @@ html.mobile-mode .uiv2-anime-card__credits {
   flex: 1;
   min-width: 0;
   line-height: 1.25;
+  transform: translateY(-0.5px);
   overflow-wrap: anywhere;
   word-break: break-word;
   white-space: normal;
@@ -6298,6 +6299,28 @@ html.mobile-mode .uiv2-anime-card__credits {
   flex: none;
   padding: 8px 8px 8px;
   touch-action: none;
+}
+
+.uiv2-menu-sheet__head--has-header {
+  position: relative;
+  padding: 0;
+
+  > .uiv2-menu-sheet__handle {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    z-index: 2;
+    margin: 0;
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    opacity: 0.9;
+    pointer-events: none;
+  }
+}
+
+.uiv2-menu-sheet__custom-header {
+  min-width: 0;
 }
 
 .uiv2-menu-sheet__handle {

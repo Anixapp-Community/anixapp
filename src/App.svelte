@@ -69,6 +69,7 @@
   import ReleaseCommentsPage from './views/ReleaseComments.svelte';
   import Release from './views/Release/page.svelte';
   import Related from './views/Related.svelte';
+  import WatchingNow from './views/WatchingNow.svelte';
   import ReleaseCollections from './views/ReleaseCollections.svelte';
   import Bookmarks from './views/Bookmarks.svelte';
   import ProfileFriends from './views/ProfileFriends.svelte';
@@ -965,6 +966,8 @@
       <Feed />
     {:else if path === '/overview/popular'}
       <Popular />
+    {:else if path === '/overview/watching'}
+      <WatchingNow />
     {:else if path === '/schedule'}
       <Overview />
     {:else if path === '/collections/my'}

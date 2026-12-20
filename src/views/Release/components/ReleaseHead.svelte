@@ -177,9 +177,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
     statusOptions.map((opt) => ({
       id: `status:${opt.value}`,
       label: opt.label,
-      iconHtml: shellIconStatus(opt.value, 16),
-      active: opt.value === (currentStatus ?? ''),
-      accentColor: opt.value ? (STATUS_COLORS[opt.value] ?? undefined) : undefined,
+      type: 'radio',
+      icon: shellIconStatus(opt.value, 18, opt.value ? (STATUS_COLORS[opt.value] ?? '#8f8f8f') : '#8f8f99'),
+      checked: opt.value === (currentStatus ?? ''),
     })),
   );
 
@@ -644,12 +644,15 @@ import { requestOpenExternal } from '../../../utils/external-link';
         aria-pressed={isFavorite}
         onclick={onToggleFavorite}
       >
-        <span class="release-page__mobile-dock-icon" aria-hidden="true">
-          {@html shellNavIcon('bookmarks', isFavorite, 16)}
+        <span class="release-page__mobile-dock-top">
+          <span class="release-page__mobile-dock-icon" aria-hidden="true">
+            {@html shellNavIcon('bookmarks', isFavorite, 16)}
+          </span>
+          {#if favLabel}
+            <span class="release-page__mobile-dock-label">{favLabel}</span>
+          {/if}
         </span>
-        {#if favLabel}
-          <span class="release-page__mobile-dock-label">{favLabel}</span>
-        {/if}
+        <span class="release-page__mobile-dock-caption">Избранное</span>
       </button>
 
       <button
@@ -658,12 +661,15 @@ import { requestOpenExternal } from '../../../utils/external-link';
         aria-label="Комментарии"
         onclick={scrollToComments}
       >
-        <span class="release-page__mobile-dock-icon" aria-hidden="true">
-          {@html shellIconComments(16)}
+        <span class="release-page__mobile-dock-top">
+          <span class="release-page__mobile-dock-icon" aria-hidden="true">
+            {@html shellIconComments(16)}
+          </span>
+          {#if commentsLabel}
+            <span class="release-page__mobile-dock-label">{commentsLabel}</span>
+          {/if}
         </span>
-        {#if commentsLabel}
-          <span class="release-page__mobile-dock-label">{commentsLabel}</span>
-        {/if}
+        <span class="release-page__mobile-dock-caption">Комментарии</span>
       </button>
 
       {#if showNotify}
@@ -674,9 +680,12 @@ import { requestOpenExternal } from '../../../utils/external-link';
           aria-label={notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}
           onclick={() => onOpenNotify?.()}
         >
-          <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            {@html shellIconBell(16, notifyEnabled)}
+          <span class="release-page__mobile-dock-top">
+            <span class="release-page__mobile-dock-icon" aria-hidden="true">
+              {@html shellIconBell(16, notifyEnabled)}
+            </span>
           </span>
+          <span class="release-page__mobile-dock-caption">Уведомления</span>
         </button>
       {/if}
 
@@ -687,9 +696,12 @@ import { requestOpenExternal } from '../../../utils/external-link';
           aria-label="Добавить в коллекцию"
           onclick={onAddToCollection}
         >
-          <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            {@html shellIconCollectionAdd(16)}
+          <span class="release-page__mobile-dock-top">
+            <span class="release-page__mobile-dock-icon" aria-hidden="true">
+              {@html shellIconCollectionAdd(16)}
+            </span>
           </span>
+          <span class="release-page__mobile-dock-caption">Коллекция</span>
         </button>
       {/if}
 

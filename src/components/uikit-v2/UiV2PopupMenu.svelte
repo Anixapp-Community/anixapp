@@ -1287,6 +1287,11 @@
         {:else}
           <span class="uiv2-popup-menu__label">{item.label}</span>
         {/if}
+        {#if item.type === 'radio' && item.checked && (item.icon || item.thumbnail)}
+          <span class="uiv2-popup-menu__icon uiv2-popup-menu__icon--check" aria-hidden="true">
+            {@html iconCheck(16)}
+          </span>
+        {/if}
         {#if item.badgeText}
           <span class="uiv2-popup-menu__badge" class:uiv2-popup-menu__badge--accent={item.badgeTone === 'accent'}>{item.badgeText}</span>
         {/if}
@@ -1421,7 +1426,10 @@
       use:sheetDrag={{ panel: () => sheetEl, onClose: () => onClose?.() }}
       transition:fly|global={{ y: '100%', duration: 280, easing: cubicOut, opacity: 1 }}
     >
-      <div class="uiv2-menu-sheet__head">
+      <div
+        class="uiv2-menu-sheet__head"
+        class:uiv2-menu-sheet__head--has-header={Boolean(header) && !sheetLevelItem}
+      >
         <span class="uiv2-menu-sheet__handle" aria-hidden="true"></span>
         {#if sheetLevelItem}
           <div class="uiv2-menu-sheet__bar">
@@ -1430,11 +1438,18 @@
             </button>
             <span class="uiv2-menu-sheet__title">{sheetLevelItem.label}</span>
           </div>
-        {:else if title || searchable}
-          <div class="uiv2-popup-menu__header uiv2-menu-sheet__bar">
-            {@render menuHeader()}
-          </div>
-          {@render menuDescription()}
+        {:else}
+          {#if header}
+            <div class="uiv2-menu-sheet__custom-header">
+              {@render header()}
+            </div>
+          {/if}
+          {#if title || searchable}
+            <div class="uiv2-popup-menu__header uiv2-menu-sheet__bar">
+              {@render menuHeader()}
+            </div>
+            {@render menuDescription()}
+          {/if}
         {/if}
       </div>
       <div class="uiv2-menu-sheet__body" style:height={sheetBodyHeight == null ? undefined : `${sheetBodyHeight}px`}>

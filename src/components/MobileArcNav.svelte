@@ -109,16 +109,10 @@
 
   const downloadsBadge = $derived($activeDownloadsCount);
 
-  function mod(n: number, m: number): number {
-    if (m <= 0) return 0;
-    return ((n % m) + m) % m;
-  }
+  const MAX_VISIBLE_ITEMS = 5;
 
-  function shortestDelta(from: number, to: number, len: number): number {
-    if (len <= 0) return 0;
-    let d = mod(to - from, len);
-    if (d > len / 2) d -= len;
-    return d;
+  function clamp(n: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, n));
   }
 
   function findActiveIndex(list: SidebarNavItemDef[], path: string): number {
@@ -126,26 +120,39 @@
     return idx >= 0 ? idx : 0;
   }
 
-  const COLLAPSED_H = 92;
-  const STEP_PX = 84;
+  const COLLAPSED_H = 88;
 
   let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 760);
+  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 390);
+  const stepPx = $derived(
+    Math.max(64, Math.min(82, Math.floor((viewportW - 16) / MAX_VISIBLE_ITEMS))),
+  );
   const expandedH = $derived(
     Math.min(Math.round(viewportH * 0.86), Math.max(360, orderedAllItems.length * 50 + 84)),
   );
   const travelH = $derived(Math.max(200, expandedH - COLLAPSED_H));
 
-  // Единый непрерывный прогресс трансформации: 0 = безрамная дуга, 1 = раскрытая шторка
+  // Скролл по горизонтали разрешён только если закреплённых разделов больше 5
+  const canScrollX = $derived(wheelItems.length > MAX_VISIBLE_ITEMS);
+  const minScrollPos = $derived(canScrollX ? (MAX_VISIBLE_ITEMS - 1) / 2 : (wheelItems.length - 1) / 2);
+  const maxScrollPos = $derived(canScrollX ? wheelItems.length - 1 - (MAX_VISIBLE_ITEMS - 1) / 2 : (wheelItems.length - 1) / 2);
+
+  // Единый непрерывный прогресс трансформации: 0 = нижняя полоса, 1 = раскрытая шторка
   let expand = $state(0);
   let expandTarget = 0;
   let expandRaf = 0;
   let scrollHidden = $state(false);
   let lastPageScrollTop = 0;
 
-  const initialIdx = untrack(() => findActiveIndex(wheelItems, currentPath));
-  let pos = $state<number>(initialIdx);
-  let targetPos = $state<number>(initialIdx);
-  let lastHapticIdx = initialIdx;
+  const initialPos = untrack(() => {
+    const len = wheelItems.length;
+    if (len <= MAX_VISIBLE_ITEMS) return Math.max(0, (len - 1) / 2);
+    const active = findActiveIndex(wheelItems, currentPath);
+    return clamp(active, 2, len - 3);
+  });
+  let pos = $state<number>(initialPos);
+  let targetPos = $state<number>(initialPos);
+  let lastHapticIdx = Math.round(initialPos);
   let isDragging = $state(false);
   let lastSyncedPath = untrack(() => currentPath);
 
@@ -191,7 +198,7 @@
   }
 
   function animatePosTo(nextTarget: number) {
-    targetPos = nextTarget;
+    targetPos = clamp(nextTarget, minScrollPos, maxScrollPos);
     stopPosAnim();
     let prevTs = performance.now();
 
@@ -256,17 +263,40 @@
 
   $effect(() => {
     const path = currentPath;
-    if (path === lastSyncedPath) return;
+    const len = wheelItems.length;
+    if (len <= 0) return;
+    if (!canScrollX) {
+      const center = (len - 1) / 2;
+      if (Math.abs(pos - center) > 0.01) {
+        stopPosAnim();
+        pos = center;
+        targetPos = center;
+      }
+      if (path !== lastSyncedPath) {
+        lastSyncedPath = path;
+        scrollHidden = false;
+        lastPageScrollTop = 0;
+      }
+      return;
+    }
+    if (path === lastSyncedPath) {
+      const clamped = clamp(pos, minScrollPos, maxScrollPos);
+      if (Math.abs(clamped - pos) > 0.01 && !isDragging) {
+        animatePosTo(clamped);
+      }
+      return;
+    }
     lastSyncedPath = path;
     scrollHidden = false;
     lastPageScrollTop = 0;
     if (isDragging) return;
-    const len = wheelItems.length;
-    if (len <= 0) return;
     const activeIdx = findActiveIndex(wheelItems, path);
-    const delta = shortestDelta(pos, activeIdx, len);
-    if (Math.abs(delta) > 0.01) {
-      animatePosTo(pos + delta);
+    // Плавно доводим полосу, чтобы активный пункт был виден
+    const half = (MAX_VISIBLE_ITEMS - 1) / 2;
+    if (activeIdx < pos - half) {
+      animatePosTo(activeIdx + half);
+    } else if (activeIdx > pos + half) {
+      animatePosTo(activeIdx - half);
     }
   });
 
@@ -333,7 +363,14 @@
 
     if (dragAxis === 'none') {
       if (Math.hypot(dx, dy) < 6) return;
-      dragAxis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+      if (Math.abs(dy) > Math.abs(dx)) {
+        dragAxis = 'y';
+      } else if (canScrollX) {
+        dragAxis = 'x';
+      } else {
+        // Если иконок <= 5, горизонтальный скролл отключён
+        return;
+      }
     }
 
     if (dragAxis === 'y') {
@@ -345,11 +382,20 @@
       return;
     }
 
-    const instVx = ((e.clientX - lastX) / STEP_PX) / dt;
+    if (!canScrollX) return;
+    const instVx = ((e.clientX - lastX) / stepPx) / dt;
     velocityX = velocityX * 0.65 + instVx * 0.35;
     lastX = e.clientX;
     lastTime = now;
-    pos = dragStartPos - dx / STEP_PX;
+    const rawPos = dragStartPos - dx / stepPx;
+    // Небольшое сопротивление на краях ленты
+    if (rawPos < minScrollPos) {
+      pos = minScrollPos - (minScrollPos - rawPos) * 0.22;
+    } else if (rawPos > maxScrollPos) {
+      pos = maxScrollPos + (rawPos - maxScrollPos) * 0.22;
+    } else {
+      pos = rawPos;
+    }
     const rounded = Math.round(pos);
     if (rounded !== lastHapticIdx) {
       lastHapticIdx = rounded;
@@ -385,16 +431,21 @@
         return;
       }
       if (expand < 0.35) {
-        const btn = el?.closest<HTMLElement>('[data-arc-delta]');
+        const btn = el?.closest<HTMLElement>('[data-arc-index]');
         if (btn && wheelItems.length > 0) {
-          const slotDelta = Number(btn.dataset.arcDelta ?? '0');
-          const nextTarget = Math.round(pos) + slotDelta;
-          animatePosTo(nextTarget);
-          const targetItem = wheelItems[mod(nextTarget, wheelItems.length)];
-          if (targetItem) openItem(targetItem);
+          const itemIdx = Number(btn.dataset.arcIndex ?? '-1');
+          const targetItem = wheelItems[itemIdx];
+          if (targetItem) {
+            if (canScrollX) {
+              const half = (MAX_VISIBLE_ITEMS - 1) / 2;
+              if (itemIdx < pos - half + 0.5) animatePosTo(itemIdx + half);
+              else if (itemIdx > pos + half - 0.5) animatePosTo(itemIdx - half);
+            }
+            openItem(targetItem);
+          }
           return;
         }
-        animatePosTo(Math.round(pos));
+        if (canScrollX) animatePosTo(Math.round(pos));
       }
       return;
     }
@@ -405,8 +456,10 @@
       return;
     }
 
-    const projected = pos - Math.max(-2.6, Math.min(2.6, velocityX * 0.14));
-    animatePosTo(Math.round(projected));
+    if (canScrollX) {
+      const projected = pos - Math.max(-2.6, Math.min(2.6, velocityX * 0.14));
+      animatePosTo(Math.round(projected));
+    }
   }
 
   function onPanelClickCapture(e: MouseEvent) {
@@ -484,7 +537,7 @@
   }
 
   function onArcWheel(e: WheelEvent) {
-    if (expand > 0.35) return;
+    if (expand > 0.35 || !canScrollX) return;
     e.preventDefault();
     const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(raw) < 4) return;
@@ -537,7 +590,10 @@
   }
 
   onMount(() => {
-    const onResize = () => { viewportH = window.innerHeight; };
+    const onResize = () => {
+      viewportH = window.innerHeight;
+      viewportW = window.innerWidth;
+    };
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === ORDER_STORAGE_KEY) menuOrder = loadMenuOrder();
       if (ev.key === PINNED_STORAGE_KEY) pinnedIds = loadPinnedIds();
@@ -576,11 +632,10 @@
     const list = wheelItems;
     const len = list.length;
     if (len === 0) return [];
-    const centerInt = Math.round(pos);
-    const halfSpan = len <= 2 ? 0 : len <= 4 ? 1 : 2;
+    const scrollCenter = canScrollX ? pos : (len - 1) / 2;
     const out: Array<{
-      slotKey: number;
-      slotDelta: number;
+      slotKey: string;
+      itemIndex: number;
       delta: number;
       item: SidebarNavItemDef;
       x: number;
@@ -588,23 +643,26 @@
       rot: number;
       scale: number;
       opacity: number;
-      activeFactor: number;
+      isCurrent: boolean;
     }> = [];
 
-    for (let k = -halfSpan; k <= halfSpan; k++) {
-      const virtualIdx = centerInt + k;
-      const delta = virtualIdx - pos;
-      const item = list[mod(virtualIdx, len)];
+    for (let i = 0; i < len; i++) {
+      const item = list[i];
+      const delta = i - scrollCenter;
       const absD = Math.abs(delta);
-      const x = delta * 84;
-      const y = absD * absD * 3.2;
-      const rot = delta * 1.4;
-      const scale = Math.max(0.84, 1.04 - absD * 0.09);
-      const opacity = Math.max(0, 1 - Math.pow(absD / 2.45, 2));
-      const activeFactor = Math.max(0, 1 - absD * 1.4);
+      if (canScrollX && absD > 3.2) continue;
+      // Почти плоская линия: едва заметная дуга и лёгкое затухание по краям при прокрутке
+      const x = delta * stepPx;
+      const y = absD * absD * 1.1;
+      const rot = delta * 0.45;
+      const isCurrent = isSidebarTabActive(item.href, currentPath);
+      const scale = canScrollX ? Math.max(0.9, 1.0 - Math.max(0, absD - 1.5) * 0.08) : 1;
+      const opacity = canScrollX
+        ? Math.max(0, Math.min(1, 1 - Math.max(0, absD - 2.1) * 0.95))
+        : 1;
       out.push({
-        slotKey: virtualIdx,
-        slotDelta: k,
+        slotKey: item.id,
+        itemIndex: i,
         delta,
         item,
         x,
@@ -612,7 +670,7 @@
         rot,
         scale,
         opacity,
-        activeFactor,
+        isCurrent,
       });
     }
     return out;
@@ -698,21 +756,19 @@
       style:pointer-events={expand < 0.25 ? 'auto' : 'none'}
     >
       {#each visibleSlots as slot (slot.slotKey)}
-        {@const isCenter = slot.activeFactor > 0.55}
-        {@const isCurrent = isSidebarTabActive(slot.item.href, currentPath)}
         <div
           class="mobile-arc-nav__slot"
-          class:mobile-arc-nav__slot--center={isCenter}
-          class:mobile-arc-nav__slot--current={isCurrent}
-          data-arc-delta={slot.slotDelta}
+          class:mobile-arc-nav__slot--current={slot.isCurrent}
+          data-arc-index={slot.itemIndex}
+          style:width={`${stepPx}px`}
+          style:margin-left={`${(-stepPx / 2).toFixed(1)}px`}
           style:transform={`translate3d(${slot.x.toFixed(1)}px, ${(slot.y * (1 - expand)).toFixed(1)}px, 0) rotate(${(slot.rot * (1 - expand)).toFixed(1)}deg) scale(${slot.scale.toFixed(3)})`}
           style:opacity={slot.opacity.toFixed(3)}
-          style:z-index={Math.round(10 - Math.abs(slot.delta) * 3)}
-          style:--slot-active={slot.activeFactor.toFixed(3)}
+          style:z-index={slot.isCurrent ? 12 : Math.round(10 - Math.abs(slot.delta))}
         >
           <div class="mobile-arc-nav__tile">
             <span class="mobile-arc-nav__icon">
-              {@html shellNavIcon(slot.item.id, isCurrent || isCenter, 23)}
+              {@html shellNavIcon(slot.item.id, slot.isCurrent, 22)}
             </span>
             {#if slot.item.id === 'downloads' && downloadsBadge > 0}
               <span class="mobile-arc-nav__badge">{downloadsBadge > 9 ? '9+' : downloadsBadge}</span>
@@ -736,7 +792,7 @@
     >
       <div class="mobile-arc-sheet__title-row">
         <span class="mobile-arc-sheet__title">Разделы</span>
-        <span class="mobile-arc-sheet__hint">Порядок и закреп на колесо</span>
+        <span class="mobile-arc-sheet__hint">Порядок и закреп на панель</span>
       </div>
 
       <div

@@ -27,7 +27,7 @@
   import UiV2Button from '../uikit-v2/UiV2Button.svelte';
   import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
   import UserBadge from '../UserBadge.svelte';
-  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal } from '../icons';
+  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal, iconX } from '../icons';
   import { normalizeRoleColor, rolePillStyle } from '../../utils/profile-roles';
 
   interface Props {
@@ -39,6 +39,7 @@
     /** Есть что сбрасывать (своя обложка / фото) */
     canReset?: boolean;
     busy?: boolean;
+    title?: string;
     onClose: () => void;
     /** Готовое кадрированное изображение (JPEG data URL) */
     onSave: (dataUrl: string, name: string) => void | Promise<void>;
@@ -53,6 +54,7 @@
     preview = {},
     canReset = false,
     busy = false,
+    title = '',
     onClose,
     onSave,
     onReset,
@@ -443,9 +445,20 @@
 
     <!-- Полотно -->
     <div class="pp-media__editor">
-      <h3 id={titleId} class="uiv2-choice-sheet__title pp-media__title">
-        {isAvatar ? 'Фото профиля' : 'Обложка профиля'}
-      </h3>
+      <div class="pp-media__head">
+        <h3 id={titleId} class="uiv2-choice-sheet__title pp-media__title">
+          {title || (isAvatar ? 'Фото профиля' : 'Обложка профиля')}
+        </h3>
+        <button
+          type="button"
+          class="pp-media__close"
+          aria-label="Закрыть"
+          disabled={busy}
+          onclick={onClose}
+        >
+          {@html iconX(16)}
+        </button>
+      </div>
 
       <!-- Полотно редактора: перетаскивание и колесо мыши -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -548,20 +561,39 @@
 <style lang="scss">
   .pp-media {
     display: grid;
-    grid-template-columns: var(--pp-preview-w, 21rem) minmax(0, 1fr);
-    gap: 1rem;
+    grid-template-columns: var(--pp-preview-w, 21.5rem) minmax(0, 1fr);
+    gap: 1.15rem;
     width: min(100%, 60rem);
-    height: min(calc(100vh - 2.5rem), 36rem);
-    padding: 0.85rem;
+    height: min(calc(100dvh - 2.5rem), 36rem);
+    padding: 1rem;
+    border: 0;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--uikit-v2-surface, #161414) 94%, var(--uiv2-bg, #0d0c0c));
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+    overflow: hidden;
 
     &--drop {
-      outline: 2px dashed color-mix(in srgb, var(--uikit-v2-accent) 70%, transparent);
+      outline: 2px dashed color-mix(in srgb, var(--uikit-v2-accent) 72%, transparent);
       outline-offset: -6px;
     }
 
-    @media (max-width: 760px) {
+    @media (max-width: 780px) {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 0.85rem;
+      width: min(100%, 34rem);
+      height: min(calc(100dvh - 2rem), 48rem);
+      padding: 0.9rem;
+    }
+
+    @media (max-width: 560px) {
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+      padding: calc(0.75rem + var(--safe-top, 0px)) 0.85rem calc(0.85rem + var(--safe-bottom, 0px));
+      gap: 0.75rem;
     }
   }
 
@@ -569,12 +601,22 @@
   .pp-media__preview {
     overflow: hidden;
     min-height: 0;
-    border-radius: 14px;
-    background: var(--color-bg);
-    box-shadow: inset 0 0 0 1px var(--uiv2-panel-border);
+    border: 0;
+    border-radius: 16px;
+    background: var(--uiv2-bg, var(--color-bg));
+    box-shadow: none;
 
     :global(.pp-media__preview-scroll) {
       height: 100%;
+    }
+
+    @media (max-width: 780px) {
+      max-height: 14.5rem;
+    }
+
+    @media (max-width: 560px) {
+      max-height: 12.25rem;
+      border-radius: 14px;
     }
   }
 
@@ -584,10 +626,15 @@
   }
 
   .pp-media__comments {
-    margin: 0.6rem 0.9rem 0;
-    padding: 0 0.85rem;
-    border-radius: 20px;
-    background: var(--uiv2-card-bg);
+    margin: 0.55rem 0.85rem 0;
+    padding: 0 0.8rem;
+    border: 0;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+
+    @media (max-width: 780px) {
+      display: none;
+    }
   }
 
   .pp-media__comment-avatar {
@@ -608,29 +655,66 @@
   .pp-media__editor {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.75rem;
     min-width: 0;
     min-height: 0;
   }
 
+  .pp-media__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.05rem 0.05rem 0;
+  }
+
   .pp-media__title {
     margin: 0;
-    padding: 0.15rem 0.1rem 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .pp-media__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    color: var(--uiv2-fg-muted);
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+      color: var(--uikit-v2-text);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
   }
 
   /* Полотно: рамка по центру, снаружи затемнение, изображение двигается под ней */
   .pp-media__stage {
     position: relative;
     flex: 1 1 auto;
-    min-height: 12rem;
+    min-height: 11rem;
     overflow: hidden;
-    border-radius: 14px;
+    border: 0;
+    border-radius: 16px;
     background:
       repeating-conic-gradient(
-        color-mix(in srgb, var(--uikit-v2-text) 5%, transparent) 0% 25%,
+        color-mix(in srgb, var(--uikit-v2-text) 4%, transparent) 0% 25%,
         transparent 0% 50%
-      ) 0 0 / 22px 22px,
-      var(--color-bg);
+      ) 0 0 / 20px 20px,
+      color-mix(in srgb, var(--uikit-v2-text) 3%, var(--uiv2-bg, var(--color-bg)));
     user-select: none;
     touch-action: none;
 
@@ -656,10 +740,10 @@
 
   .pp-media__frame {
     position: absolute;
-    border-radius: 6px;
+    border-radius: 10px;
     box-shadow:
-      0 0 0 9999px rgba(0, 0, 0, 0.6),
-      inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+      0 0 0 9999px rgba(0, 0, 0, 0.62),
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.88);
     pointer-events: none;
 
     &--round {
@@ -669,39 +753,51 @@
 
   .pp-media__drop {
     position: absolute;
-    inset: 0.6rem;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    border: 1.5px dashed var(--uiv2-chrome-separator);
-    border-radius: 10px;
+    gap: 0.4rem;
+    padding: 1rem;
+    border: 0;
+    border-radius: inherit;
     background: transparent;
     color: var(--uiv2-fg-muted);
     font: inherit;
+    text-align: center;
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    transition: background 0.16s ease;
 
     &:hover:not(:disabled) {
-      border-color: color-mix(in srgb, var(--uikit-v2-text) 35%, transparent);
-      background: var(--uiv2-surface-subtle);
+      background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
     }
   }
 
   .pp-media__drop-icon {
-    display: inline-flex;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 0.15rem;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
     color: var(--uikit-v2-text);
   }
 
   .pp-media__drop-title {
     color: var(--uikit-v2-text);
     font-size: 0.95rem;
-    font-weight: 600;
+    font-weight: 650;
   }
 
   .pp-media__drop-sub {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
+    opacity: 0.82;
+
+    @media (max-width: 560px) {
+      display: none;
+    }
   }
 
   .pp-media__error {
@@ -715,9 +811,12 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    padding: 0.25rem 0.3rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
 
     &--off {
-      opacity: 0.4;
+      opacity: 0.42;
     }
   }
 
@@ -726,18 +825,18 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
+    width: 1.9rem;
+    height: 1.9rem;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: var(--uiv2-surface-raised);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
     color: var(--uikit-v2-text);
     cursor: pointer;
     transition: background 0.15s ease, opacity 0.15s ease;
 
     &:hover:not(:disabled) {
-      background: var(--uiv2-chrome-separator);
+      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
     }
 
     &:disabled {
@@ -759,22 +858,23 @@
     }
 
     &::-webkit-slider-runnable-track {
-      height: 0.28rem;
+      height: 0.3rem;
       border-radius: 999px;
       background: linear-gradient(
         to right,
-        var(--uikit-v2-text) var(--fill),
-        color-mix(in srgb, var(--uikit-v2-text) 16%, transparent) var(--fill)
+        var(--uikit-v2-accent, var(--uikit-v2-text)) var(--fill),
+        color-mix(in srgb, var(--uikit-v2-text) 14%, transparent) var(--fill)
       );
     }
 
     &::-webkit-slider-thumb {
       width: 0.95rem;
       height: 0.95rem;
-      margin-top: -0.335rem;
+      margin-top: -0.325rem;
       border: 0;
       border-radius: 50%;
-      background: var(--uikit-v2-text);
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
       appearance: none;
     }
   }
@@ -783,6 +883,13 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    flex-wrap: wrap;
+
+    :global(.uiv2-btn) {
+      border: 0;
+      border-radius: 10px;
+      box-shadow: none;
+    }
   }
 
   .pp-media__actions-start {

@@ -3456,21 +3456,41 @@ html.tv-mode .release-poster-backdrop {
   background: color-mix(in srgb, $color-text 12%, transparent);
 }
 
+// В узком формате с обложкой по центру (≤ 960px, как на телефоне) убираем сплошную подложку карточки
+// и усиливаем размытый фон позади, чтобы по бокам от обложки не было пустого тёмного прямоугольника.
+@media (max-width: 960px) {
+  .view-release,
+  .release-view-wrap--themed .view-release,
+  .layout--release-immersive .view-release {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-radius: 0;
+  }
+
+  .release-poster-backdrop__img {
+    inset: -24px;
+    filter: blur(18px) saturate(1.16) brightness(0.46);
+    opacity: 0.72;
+  }
+
+  .release-poster-backdrop__shot {
+    filter: blur(6px) saturate(1.1) brightness(0.42);
+    opacity: 0.74;
+  }
+}
+
 @media (max-width: 768px) {
   .view-release,
   .release-view-wrap--themed .view-release,
   .layout--release-immersive .view-release {
     padding: 6px 4px 16px;
-    border-radius: 0;
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 
   .release-poster-backdrop {
     display: block;
-    left: -0.5rem;
-    right: -0.5rem;
+    left: calc(-1 * (var(--page-left-inset, 0px) + 1.5rem));
+    right: -1.5rem;
     height: 480px;
   }
 
@@ -4487,6 +4507,70 @@ html.tv-mode .release-poster-backdrop {
   align-items: center;
   opacity: 0.72;
   transition: transform 0.18s ease;
+}
+
+.release-page__mobile-dock-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.release-page__mobile-dock-caption {
+  display: none;
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: color-mix(in srgb, var(--uiv2-chrome-fg-muted, $color-text-muted) 82%, transparent);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (min-width: 560px) {
+  .release-page__mobile-dock {
+    min-height: 54px;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .release-page__mobile-dock-sep {
+    height: 28px;
+  }
+
+  .release-page__mobile-dock-btn:not(.release-page__mobile-dock-btn--status) {
+    height: 44px;
+    padding: 4px 10px;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .release-page__mobile-dock-btn--status {
+    height: 44px;
+    padding: 0 12px 0 10px;
+  }
+
+  .release-page__mobile-dock-caption {
+    display: block;
+  }
+
+  .release-page__mobile-dock-btn:hover .release-page__mobile-dock-caption {
+    color: var(--uiv2-chrome-fg, $color-text);
+  }
+
+  .release-page__mobile-dock-btn--active .release-page__mobile-dock-caption {
+    color: var(--uikit-v2-accent);
+  }
+
+  .release-page__mobile-dock-more {
+    position: relative;
+    flex: 0 0 auto;
+    height: 44px;
+    padding: 0 4px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+  }
 }
 
 .release-page__mobile-dock-label {
@@ -6129,8 +6213,41 @@ html.tv-mode .release-poster-backdrop {
 @media (max-width: 640px) {
   .release-cards-grid-root.release-cards-grid,
   .uiv2-anime-grid.release-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+
+    .uiv2-anime-card--vertical {
+      gap: 0.32rem;
+      padding: 0.3rem 0.3rem 0.45rem;
+      border-radius: 12px;
+
+      .uiv2-anime-card__poster {
+        border-radius: 8px;
+      }
+
+      .uiv2-anime-card__body {
+        padding: 0 0.1rem;
+        gap: 0.22rem;
+      }
+
+      .uiv2-anime-card__title {
+        font-size: 0.74rem;
+        line-height: 1.2;
+      }
+
+      .uiv2-anime-card__meta {
+        font-size: 0.64rem;
+        column-gap: 0.2rem;
+      }
+
+      .uiv2-anime-card__status-badge {
+        left: 0.28rem;
+        bottom: 0.28rem;
+        max-width: calc(100% - 0.56rem);
+        padding: 0.14rem 0.34rem;
+        font-size: 0.58rem;
+      }
+    }
   }
 
   .release-cards-grid-root--wide {
