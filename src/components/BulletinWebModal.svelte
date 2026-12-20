@@ -8,6 +8,7 @@
     iconX,
   } from './icons';
   import { openExternalInBrowser } from '../utils/external-link';
+  import { getAnixbackOrigin } from '../services/anixback-endpoint';
   import {
     bulletinDialogText,
     closeBulletinDialog,
@@ -32,8 +33,52 @@
   let iframeLoaded = $state(false);
   let slowLoad = $state(false);
   let activeUrl = $state('');
+  let frameUrl = $state('');
   let activeTitle = $state('Итоги года');
   let activeSource = $state<BulletinMorphSource | null>(null);
+
+  const RECAP_URL_RE = /^https?:\/\/(?:www\.)?(?:anixart-app\.com|anixart\.tv|anixart\.app|anixartapp\.com)\/recap\/20\d{2}(?:\/|$|\?|#)/i;
+  let webRecapProxyStatus: boolean | null = null;
+  let webRecapProxyProbe: Promise<boolean> | null = null;
+
+  async function probeWebRecapProxy(): Promise<boolean> {
+    if (webRecapProxyStatus !== null) return webRecapProxyStatus;
+    if (!webRecapProxyProbe) {
+      webRecapProxyProbe = (async () => {
+        try {
+          const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/recap/health`, {
+            method: 'GET',
+            signal: AbortSignal.timeout(2000),
+          });
+          webRecapProxyStatus = res.ok;
+          return res.ok;
+        } catch {
+          webRecapProxyStatus = false;
+          return false;
+        } finally {
+          webRecapProxyProbe = null;
+        }
+      })();
+    }
+    return webRecapProxyProbe;
+  }
+
+  async function resolveIframeUrl(rawUrl: string): Promise<string> {
+    // В Electron полноэкранные стили внедряются напрямую в субфрейм (main-window.js).
+    if (typeof window !== 'undefined' && (window as any).electron) {
+      return rawUrl;
+    }
+    if (!RECAP_URL_RE.test(rawUrl)) return rawUrl;
+    const ok = await probeWebRecapProxy();
+    if (!ok) return rawUrl;
+    try {
+      const parsed = new URL(rawUrl);
+      const origin = getAnixbackOrigin();
+      return `${origin}/api/anixapp-proxy/recap${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return rawUrl;
+    }
+  }
 
   let raf1: number | null = null;
   let raf2: number | null = null;
@@ -150,11 +195,19 @@
       if (isOpen && nextUrl) {
         clearTimers();
         activeUrl = nextUrl;
+        frameUrl = '';
         activeTitle = nextTitle || 'Итоги года';
         activeSource = nextSource ?? null;
         iframeLoaded = false;
         frameKey += 1;
         startSlowWatch();
+
+        const targetUrl = nextUrl;
+        void resolveIframeUrl(targetUrl).then((resolved) => {
+          if (activeUrl === targetUrl) {
+            frameUrl = resolved;
+          }
+        });
 
         const reduced = typeof window !== 'undefined'
           && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -230,18 +283,20 @@
       style:clip-path={clipPathStyle}
     >
       <!-- Полноэкранный iframe итогов (грузится заранее в фоне) -->
-      {#key `${activeUrl}::${frameKey}`}
-        <iframe
-          class="bulletin-fs__iframe"
-          class:bulletin-fs__iframe--ready={showIframe}
-          src={activeUrl}
-          title={activeTitle}
-          allow="autoplay; fullscreen; clipboard-write; web-share"
-          allowfullscreen
-          referrerpolicy="no-referrer-when-downgrade"
-          onload={handleIframeLoad}
-        ></iframe>
-      {/key}
+      {#if frameUrl}
+        {#key `${frameUrl}::${frameKey}`}
+          <iframe
+            class="bulletin-fs__iframe"
+            class:bulletin-fs__iframe--ready={showIframe}
+            src={frameUrl}
+            title={activeTitle}
+            allow="autoplay; fullscreen; clipboard-write; web-share"
+            allowfullscreen
+            referrerpolicy="no-referrer-when-downgrade"
+            onload={handleIframeLoad}
+          ></iframe>
+        {/key}
+      {/if}
 
       <!-- Бесшовный стартовый экран-морф с фоном и символикой самой плашки -->
       <div
