@@ -1,0 +1,850 @@
+<script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
+  import { portal } from '../actions/portal';
+  import {
+    iconChevronLeft,
+    iconExternalLink,
+    iconRefreshCw,
+    iconX,
+  } from './icons';
+  import { openExternalInBrowser } from '../utils/external-link';
+  import {
+    bulletinDialogText,
+    closeBulletinDialog,
+    type BulletinMorphRect,
+    type BulletinMorphSource,
+  } from '../stores/bulletins';
+
+  interface Props {
+    open: boolean;
+    url: string;
+    title?: string;
+    source?: BulletinMorphSource | null;
+    onClose: () => void;
+  }
+
+  let { open, url, title = 'Итоги года', source = null, onClose }: Props = $props();
+
+  type Phase = 'closed' | 'from' | 'expanding' | 'open' | 'closing';
+
+  let phase = $state<Phase>('closed');
+  let frameKey = $state(0);
+  let iframeLoaded = $state(false);
+  let slowLoad = $state(false);
+  let activeUrl = $state('');
+  let activeTitle = $state('Итоги года');
+  let activeSource = $state<BulletinMorphSource | null>(null);
+
+  let raf1: number | null = null;
+  let raf2: number | null = null;
+  let phaseTimer: ReturnType<typeof setTimeout> | null = null;
+  let slowTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const isVisible = $derived(phase !== 'closed');
+  const isExpanded = $derived(phase === 'expanding' || phase === 'open');
+  const showIframe = $derived(phase === 'open' && iframeLoaded);
+
+  const strokeStart = $derived(activeSource?.strokeStart || '#ff6b7a');
+  const strokeEnd = $derived(activeSource?.strokeEnd || '#ffe082');
+
+  function clearTimers() {
+    if (raf1 != null) {
+      cancelAnimationFrame(raf1);
+      raf1 = null;
+    }
+    if (raf2 != null) {
+      cancelAnimationFrame(raf2);
+      raf2 = null;
+    }
+    if (phaseTimer) {
+      clearTimeout(phaseTimer);
+      phaseTimer = null;
+    }
+    if (slowTimer) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+    }
+  }
+
+  function computeClipFromRect(r: BulletinMorphRect | null | undefined): string {
+    if (!r || typeof window === 'undefined') {
+      return 'inset(8% 8% 8% 8% round 24px)';
+    }
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const top = Math.max(0, Math.round(r.top));
+    const left = Math.max(0, Math.round(r.left));
+    const right = Math.max(0, Math.round(vw - (r.left + r.width)));
+    const bottom = Math.max(0, Math.round(vh - (r.top + r.height)));
+    const radius = Math.max(0, Math.round(r.radius));
+    return `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius}px)`;
+  }
+
+  const clipPathStyle = $derived.by(() => {
+    if (isExpanded) return 'inset(0px 0px 0px 0px round 0px)';
+    return computeClipFromRect(activeSource?.rect);
+  });
+
+  const haloStyle = $derived.by(() => {
+    const r = activeSource?.rect;
+    if (!r) return '';
+    if (isExpanded) {
+      return 'left:0px;top:0px;width:100vw;height:100dvh;border-radius:0px;';
+    }
+    return `left:${Math.round(r.left)}px;top:${Math.round(r.top)}px;width:${Math.round(r.width)}px;height:${Math.round(r.height)}px;border-radius:${Math.round(r.radius)}px;`;
+  });
+
+  function startSlowWatch() {
+    slowLoad = false;
+    if (slowTimer) clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (!iframeLoaded) slowLoad = true;
+    }, 6500);
+  }
+
+  function handleIframeLoad() {
+    iframeLoaded = true;
+    slowLoad = false;
+    if (slowTimer) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+    }
+  }
+
+  function handleReload() {
+    iframeLoaded = false;
+    frameKey += 1;
+    startSlowWatch();
+  }
+
+  function handleOpenExternal() {
+    if (!activeUrl) return;
+    void openExternalInBrowser(activeUrl);
+  }
+
+  function requestClose() {
+    if (phase === 'closed' || phase === 'closing') return;
+    clearTimers();
+    const reduced = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      phase = 'closed';
+      onClose();
+      return;
+    }
+    phase = 'closing';
+    phaseTimer = setTimeout(() => {
+      phaseTimer = null;
+      phase = 'closed';
+      onClose();
+    }, 360);
+  }
+
+  $effect(() => {
+    const isOpen = open;
+    const nextUrl = url;
+    const nextTitle = title;
+    const nextSource = source;
+
+    untrack(() => {
+      if (isOpen && nextUrl) {
+        clearTimers();
+        activeUrl = nextUrl;
+        activeTitle = nextTitle || 'Итоги года';
+        activeSource = nextSource ?? null;
+        iframeLoaded = false;
+        frameKey += 1;
+        startSlowWatch();
+
+        const reduced = typeof window !== 'undefined'
+          && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (reduced) {
+          phase = 'open';
+          return;
+        }
+
+        phase = 'from';
+        raf1 = requestAnimationFrame(() => {
+          raf1 = null;
+          raf2 = requestAnimationFrame(() => {
+            raf2 = null;
+            phase = 'expanding';
+            phaseTimer = setTimeout(() => {
+              phaseTimer = null;
+              phase = 'open';
+            }, 460);
+          });
+        });
+      } else if (!isOpen && phase !== 'closed' && phase !== 'closing') {
+        clearTimers();
+        phase = 'closed';
+      }
+    });
+  });
+
+  onDestroy(() => {
+    clearTimers();
+  });
+
+  $effect(() => {
+    if (!isVisible) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        requestClose();
+      }
+    };
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown, true);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  });
+</script>
+
+{#if isVisible && activeUrl}
+  <div
+    class="bulletin-fs"
+    class:bulletin-fs--from={phase === 'from'}
+    class:bulletin-fs--expanding={phase === 'expanding'}
+    class:bulletin-fs--open={phase === 'open'}
+    class:bulletin-fs--closing={phase === 'closing'}
+    style:--bfs-start={strokeStart}
+    style:--bfs-end={strokeEnd}
+    use:portal
+    role="dialog"
+    aria-modal="true"
+    aria-label={activeTitle}
+  >
+    <!-- Мягкое затемнение подложки под морфом -->
+    <div class="bulletin-fs__scrim" aria-hidden="true"></div>
+
+    <!-- Главная полноэкранная поверхность с GPU clip-path морфом из исходной плашки / квадратика -->
+    <div
+      class="bulletin-fs__surface"
+      style:clip-path={clipPathStyle}
+    >
+      <!-- Полноэкранный iframe итогов (грузится заранее в фоне) -->
+      {#key `${activeUrl}::${frameKey}`}
+        <iframe
+          class="bulletin-fs__iframe"
+          class:bulletin-fs__iframe--ready={showIframe}
+          src={activeUrl}
+          title={activeTitle}
+          allow="autoplay; fullscreen; clipboard-write; web-share"
+          allowfullscreen
+          referrerpolicy="no-referrer-when-downgrade"
+          onload={handleIframeLoad}
+        ></iframe>
+      {/key}
+
+      <!-- Бесшовный стартовый экран-морф с фоном и символикой самой плашки -->
+      <div
+        class="bulletin-fs__splash"
+        class:bulletin-fs__splash--hidden={showIframe && phase === 'open'}
+        aria-hidden={showIframe && phase === 'open'}
+      >
+        {#if activeSource?.bgImageUrl}
+          <div
+            class="bulletin-fs__splash-art"
+            style:background-image={`url('${activeSource.bgImageUrl}')`}
+          ></div>
+        {/if}
+        <div class="bulletin-fs__splash-glow"></div>
+
+        <div class="bulletin-fs__splash-center">
+          {#if activeSource?.fromSidebarTile && activeSource.yearParts}
+            <div class="bulletin-fs__hero-tile">
+              <span>{activeSource.yearParts[0]}</span>
+              <span>{activeSource.yearParts[1]}</span>
+            </div>
+          {:else if activeSource?.iconUrl}
+            <img class="bulletin-fs__hero-icon" src={activeSource.iconUrl} alt="" />
+          {:else if activeSource?.yearParts}
+            <div class="bulletin-fs__hero-tile">
+              <span>{activeSource.yearParts[0]}</span>
+              <span>{activeSource.yearParts[1]}</span>
+            </div>
+          {/if}
+
+          <h2 class="bulletin-fs__hero-title">{activeTitle}</h2>
+          {#if activeSource?.subtitle}
+            <p class="bulletin-fs__hero-sub">{activeSource.subtitle}</p>
+          {/if}
+
+          <div class="bulletin-fs__loader-dots" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+
+          {#if slowLoad && phase === 'open'}
+            <p class="bulletin-fs__slow-hint">
+              Если страница загружается слишком долго, её можно открыть в браузере.
+            </p>
+            <button
+              type="button"
+              class="bulletin-fs__fallback-btn"
+              onclick={handleOpenExternal}
+            >
+              {@html iconExternalLink(15)}
+              <span>Открыть в браузере</span>
+            </button>
+          {/if}
+        </div>
+      </div>
+
+      <!-- Плавающие минималистичные стеклянные кнопки поверх полноэкранных итогов -->
+      <div
+        class="bulletin-fs__controls"
+        class:bulletin-fs__controls--visible={phase === 'open'}
+      >
+        <button
+          type="button"
+          class="bulletin-fs__ctrl bulletin-fs__ctrl--mobile-back"
+          onclick={requestClose}
+          title="Назад"
+          aria-label="Назад"
+          data-tv-focusable
+        >
+          {@html iconChevronLeft(20)}
+        </button>
+
+        <div class="bulletin-fs__ctrl-group">
+          <button
+            type="button"
+            class="bulletin-fs__ctrl"
+            onclick={handleReload}
+            title="Обновить"
+            aria-label="Обновить"
+            data-tv-focusable
+          >
+            {@html iconRefreshCw(19)}
+          </button>
+
+          <button
+            type="button"
+            class="bulletin-fs__ctrl"
+            onclick={handleOpenExternal}
+            title="Открыть в браузере"
+            aria-label="Открыть в браузере"
+            data-tv-focusable
+          >
+            {@html iconExternalLink(19)}
+          </button>
+
+          <button
+            type="button"
+            class="bulletin-fs__ctrl bulletin-fs__ctrl--close"
+            onclick={requestClose}
+            title="Закрыть (Esc)"
+            aria-label="Закрыть"
+            data-tv-focusable
+          >
+            {@html iconX(21)}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Светящаяся градиентная рамка-ореол, синхронно растягивающаяся из исходной плашки -->
+    {#if activeSource?.rect}
+      <div
+        class="bulletin-fs__halo"
+        style={haloStyle}
+        aria-hidden="true"
+      ></div>
+    {/if}
+  </div>
+{/if}
+
+{#if $bulletinDialogText}
+  <div
+    class="bulletin-info-backdrop"
+    use:portal
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) closeBulletinDialog();
+    }}
+  >
+    <div class="bulletin-info-dialog" role="alertdialog" aria-modal="true" aria-label={$bulletinDialogText.title}>
+      <h3 class="bulletin-info-dialog__title">{$bulletinDialogText.title}</h3>
+      <p class="bulletin-info-dialog__body">{$bulletinDialogText.body}</p>
+      <div class="bulletin-info-dialog__foot">
+        <button type="button" class="bulletin-info-dialog__ok" onclick={closeBulletinDialog}>
+          Закрыть
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style lang="scss">
+  $morph-open-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  $morph-close-ease: cubic-bezier(0.32, 0, 0.2, 1);
+
+  .bulletin-fs {
+    position: fixed;
+    inset: 0;
+    z-index: 12600;
+    -webkit-app-region: no-drag;
+    overflow: hidden;
+  }
+
+  .bulletin-fs__scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 5, 8, 0.78);
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    transition: opacity 0.38s ease;
+    pointer-events: none;
+  }
+
+  .bulletin-fs--expanding .bulletin-fs__scrim,
+  .bulletin-fs--open .bulletin-fs__scrim {
+    opacity: 1;
+  }
+
+  .bulletin-fs--closing .bulletin-fs__scrim {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .bulletin-fs__surface {
+    position: absolute;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: #0b0a0e;
+    will-change: clip-path;
+  }
+
+  .bulletin-fs--from .bulletin-fs__surface {
+    transition: none;
+  }
+
+  .bulletin-fs--expanding .bulletin-fs__surface,
+  .bulletin-fs--open .bulletin-fs__surface {
+    transition: clip-path 0.48s $morph-open-ease;
+  }
+
+  .bulletin-fs--closing .bulletin-fs__surface {
+    transition: clip-path 0.35s $morph-close-ease;
+  }
+
+  // Синхронный градиентный ореол рамки при растягивании/сворачивании
+  .bulletin-fs__halo {
+    position: fixed;
+    z-index: 4;
+    pointer-events: none;
+    border: 2px solid transparent;
+    background:
+      linear-gradient(135deg, var(--bfs-start, #ff6b7a), var(--bfs-end, #ffe082)) border-box;
+    -webkit-mask:
+      linear-gradient(#fff 0 0) padding-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    box-shadow: 0 0 28px color-mix(in srgb, var(--bfs-start, #ff6b7a) 45%, transparent);
+    opacity: 1;
+    will-change: left, top, width, height, border-radius, opacity;
+  }
+
+  .bulletin-fs--from .bulletin-fs__halo {
+    transition: none;
+    opacity: 1;
+  }
+
+  .bulletin-fs--expanding .bulletin-fs__halo,
+  .bulletin-fs--open .bulletin-fs__halo {
+    opacity: 0;
+    transition:
+      left 0.48s $morph-open-ease,
+      top 0.48s $morph-open-ease,
+      width 0.48s $morph-open-ease,
+      height 0.48s $morph-open-ease,
+      border-radius 0.48s $morph-open-ease,
+      opacity 0.36s ease 0.14s;
+  }
+
+  .bulletin-fs--closing .bulletin-fs__halo {
+    opacity: 0.92;
+    transition:
+      left 0.35s $morph-close-ease,
+      top 0.35s $morph-close-ease,
+      width 0.35s $morph-close-ease,
+      height 0.35s $morph-close-ease,
+      border-radius 0.35s $morph-close-ease,
+      opacity 0.16s ease;
+  }
+
+  .bulletin-fs__iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #0b0a0e;
+    opacity: 0;
+    transition: opacity 0.32s ease;
+
+    &--ready {
+      opacity: 1;
+    }
+  }
+
+  .bulletin-fs--closing .bulletin-fs__iframe {
+    opacity: 0.35;
+    transition: opacity 0.18s ease;
+  }
+
+  // Бесшовный splash-экран во время морфа и загрузки итогов
+  .bulletin-fs__splash {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(
+        circle at 50% 42%,
+        color-mix(in srgb, var(--bfs-start, #ff6b7a) 22%, #130b0f) 0%,
+        #0b0a0e 72%
+      );
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity 0.34s ease, transform 0.38s $morph-open-ease;
+
+    &--hidden {
+      opacity: 0;
+      transform: scale(1.03);
+      pointer-events: none;
+    }
+  }
+
+  .bulletin-fs--closing .bulletin-fs__splash {
+    opacity: 0.85;
+    transform: scale(1);
+    transition: opacity 0.2s ease;
+  }
+
+  .bulletin-fs__splash-art {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.42;
+    filter: saturate(1.15);
+    pointer-events: none;
+  }
+
+  .bulletin-fs__splash-glow {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      circle at 50% 48%,
+      color-mix(in srgb, var(--bfs-end, #ffe082) 16%, transparent) 0%,
+      rgba(9, 8, 12, 0.52) 55%,
+      rgba(9, 8, 12, 0.88) 100%
+    );
+    pointer-events: none;
+  }
+
+  .bulletin-fs__splash-center {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 1.5rem;
+    max-width: 26rem;
+    animation: bfs-hero-in 0.42s $morph-open-ease both;
+  }
+
+  .bulletin-fs__hero-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    object-fit: cover;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--bfs-end, #ffe082) 65%, transparent),
+      0 14px 36px rgba(0, 0, 0, 0.55);
+    margin-bottom: 1rem;
+  }
+
+  .bulletin-fs__hero-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 74px;
+    height: 74px;
+    border-radius: 20px;
+    margin-bottom: 1rem;
+    background:
+      radial-gradient(circle at 24% 18%, rgba(255, 210, 170, 0.36) 0%, transparent 52%),
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--bfs-start, #ff5e73) 76%, #700818) 0%,
+        #cf2436 46%,
+        color-mix(in srgb, var(--bfs-end, #ffbf47) 48%, #c93c14) 100%
+      );
+    box-shadow:
+      0 0 0 2.5px rgba(255, 255, 255, 0.88),
+      0 16px 40px color-mix(in srgb, var(--bfs-start, #ff6b7a) 45%, transparent);
+    font-weight: 900;
+    font-size: 27px;
+    line-height: 0.86;
+    letter-spacing: -0.04em;
+    color: #fff078;
+    text-shadow: 0 2px 8px rgba(110, 10, 0, 0.6);
+  }
+
+  .bulletin-fs__hero-title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: -0.01em;
+  }
+
+  .bulletin-fs__hero-sub {
+    margin: 0.35rem 0 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .bulletin-fs__loader-dots {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 1.25rem;
+
+    span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--bfs-end, #ffe082);
+      opacity: 0.35;
+      animation: bfs-dot-pulse 1.1s ease-in-out infinite;
+
+      &:nth-child(2) {
+        animation-delay: 0.16s;
+      }
+
+      &:nth-child(3) {
+        animation-delay: 0.32s;
+      }
+    }
+  }
+
+  .bulletin-fs__slow-hint {
+    margin: 1rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .bulletin-fs__fallback-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+    padding: 0.55rem 1.05rem;
+    border: 0;
+    border-radius: 10px;
+    background: var(--bfs-end, #ffe082);
+    color: #141416;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.14s ease, transform 0.12s ease;
+
+    &:hover {
+      opacity: 0.92;
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+  }
+
+  // Кнопки управления в едином стиле с .recap-icon-button рекапа (прозрачные 40×40 круги на линии тулбара)
+  .bulletin-fs__controls {
+    position: absolute;
+    top: calc(var(--safe-top, 0px) + 27px);
+    left: 16px;
+    right: 16px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.22s ease, transform 0.22s $morph-open-ease;
+
+    &--visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .bulletin-fs__ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    background: transparent;
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+  }
+
+  .bulletin-fs__ctrl {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #ffffffd9;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+
+    &:hover {
+      background: #ffffff1a;
+      color: #fff;
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+
+    &--mobile-back {
+      display: none;
+    }
+  }
+
+  @keyframes bfs-hero-in {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes bfs-dot-pulse {
+    0%, 100% {
+      opacity: 0.3;
+      transform: scale(0.85);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+
+  @mixin bulletin-fs-mobile {
+    .bulletin-fs__controls {
+      top: calc(var(--safe-top, 0px) + 10px);
+      left: 10px;
+      right: 10px;
+      justify-content: space-between;
+    }
+
+    .bulletin-fs__ctrl--mobile-back {
+      display: inline-flex;
+    }
+
+    .bulletin-fs__ctrl--close {
+      display: none;
+    }
+  }
+
+  :global(html.mobile-mode) {
+    @include bulletin-fs-mobile;
+  }
+
+  @media (max-width: 640px) {
+    @include bulletin-fs-mobile;
+  }
+
+  :global(html.tv-mode) {
+    .bulletin-fs__ctrl:focus-visible {
+      outline: 2px solid var(--uikit-v2-accent, #e35454);
+      outline-offset: 2px;
+    }
+  }
+
+  .bulletin-info-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12650;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-app-region: no-drag;
+  }
+
+  .bulletin-info-dialog {
+    width: min(420px, 100%);
+    padding: 1.25rem;
+    border-radius: 16px;
+    background: var(--uikit-v2-surface, #1c1c1f);
+    color: var(--uikit-v2-text, #f2f2f2);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  }
+
+  .bulletin-info-dialog__title {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .bulletin-info-dialog__body {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: var(--uikit-v2-text-muted, rgba(255, 255, 255, 0.78));
+  }
+
+  .bulletin-info-dialog__foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+  }
+
+  .bulletin-info-dialog__ok {
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 10%, transparent);
+    color: var(--uikit-v2-text, #f2f2f2);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--uikit-v2-text, #fff) 16%, transparent);
+    }
+  }
+</style>

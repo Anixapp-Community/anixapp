@@ -105,6 +105,34 @@ export type ApiBulletinButton = {
   text_color_dark?: string | null;
 };
 
+export type ApiBulletinTheme = {
+  theme_enabled?: boolean;
+  theme_gradient_start_color?: string | null;
+  theme_gradient_end_color?: string | null;
+  theme_gradient_angle?: string | null;
+  theme_icon_res_name?: string | null;
+  theme_icon_url?: string | null;
+  theme_icon_color?: string | null;
+  theme_icon_alpha?: number | null;
+  theme_icon_density?: string | null;
+  theme_icon_size?: string | null;
+  theme_animation_enabled?: boolean;
+  theme_animation_speed?: string | null;
+  theme_background_url?: string | null;
+  theme_background_mode?: string | null;
+  theme_background_alpha?: number | null;
+};
+
+export type ApiBulletinStroke = {
+  width?: number;
+  color?: string | null;
+  color_end?: string | null;
+  angle?: string | null;
+  style?: 'solid' | 'dashed' | 'dotted' | string | null;
+  dash?: number;
+  gap?: number;
+};
+
 export type ApiBulletin = {
   id: number;
   title?: string | null;
@@ -118,6 +146,10 @@ export type ApiBulletin = {
   text_color_dark?: string | null;
   surface?: 'tonal' | 'solid' | 'outline' | string | null;
   surface_dark?: 'tonal' | 'solid' | 'outline' | string | null;
+  theme?: ApiBulletinTheme | null;
+  theme_dark?: ApiBulletinTheme | null;
+  stroke?: ApiBulletinStroke | null;
+  stroke_dark?: ApiBulletinStroke | null;
   action?: ApiBulletinAction | null;
   buttons?: ApiBulletinButton[] | null;
   dismissible?: boolean;

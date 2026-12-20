@@ -166,6 +166,7 @@
 .sidebar__nav,
 .uiv2-sidenav,
 .sidebar-continue,
+.sidebar-bulletin,
 .sidebar__bottom {
   -webkit-app-region: no-drag;
 }
@@ -2236,6 +2237,7 @@
 // без теней и бордеров — на пустом фоне полностью сливаются, а поверх яркой картинки дают чёткий контраст
 .uiv2-sidenav,
 .sidebar-continue,
+.sidebar-bulletin,
 .sidebar__bottom {
   width: 2.75rem;
   padding: 0.25rem 0;
@@ -2248,6 +2250,14 @@
   flex-direction: column;
   align-items: center;
   margin-top: 0.45rem;
+  flex-shrink: 0;
+}
+
+.sidebar-bulletin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 0.35rem;
   flex-shrink: 0;
 }
 
@@ -2488,6 +2498,7 @@ html.appearance-bg-preview .layout--custom-bg-active.layout--sidebar-transparent
 html.appearance-bg-preview .layout--release-immersive {
   .uiv2-sidenav,
   .sidebar-continue,
+  .sidebar-bulletin,
   .sidebar__bottom {
     background: var(--shell-dock-bg);
     backdrop-filter: blur(18px) saturate(1.2);

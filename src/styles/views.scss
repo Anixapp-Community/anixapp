@@ -1308,6 +1308,17 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-bottom: 0.75rem;
 }
 
+.home-bulletins {
+  margin-bottom: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .home-bulletins {
+    margin-top: -0.5rem;
+    margin-bottom: 0.75rem;
+  }
+}
+
 .releases-type {
   margin-bottom: 1.5rem;
   margin-top: 0;

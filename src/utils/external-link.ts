@@ -9,6 +9,10 @@ export const pendingExternalUrl = writable<string | null>(null);
 const ANIXART_APP_HOSTS = new Set([
   'anixart-app.com',
   'www.anixart-app.com',
+  'anixartapp.com',
+  'www.anixartapp.com',
+  'anixart.app',
+  'www.anixart.app',
   'anixart.io',
   'www.anixart.io',
   'anixart.tv',
@@ -22,8 +26,12 @@ const ANIXART_APP_HOSTS = new Set([
 const TRUSTED_EXTERNAL_HOSTS = [
   'anixapp.com',
   'anixart-app.com',
+  'anixartapp.com',
+  'anixart.app',
   'anixart.io',
   'anixart.tv',
+  'anixmirai.com',
+  'anixsekai.com',
   'github.com',
   'discord.gg',
   'discord.com',

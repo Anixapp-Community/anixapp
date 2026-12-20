@@ -1,9 +1,10 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, shell } = require('electron');
+const { BrowserWindow, shell, webFrameMain } = require('electron');
 const state = require('../lib/app-state');
 const logger = require('../logger');
+const { attachRecapFullscreenInjector } = require('../lib/recap-fullscreen-css');
 const { flushPendingDeepLink } = require('../lib/deep-link');
 const { getDevServerOrigin } = require('../lib/dev-server');
 const { macTitleBarOptions, setupMacWindow } = require('../lib/mac-window');
@@ -76,6 +77,7 @@ function createMainWindow(deps) {
   // Политику доверия решает рендерер (`requestOpenExternal`): доверенные хосты открываются сразу,
   // остальные — через модалку подтверждения. Здесь лишь не даём окну уехать на чужой origin.
   const wc = state.mainWindow.webContents;
+  attachRecapFullscreenInjector(wc, webFrameMain);
 
   function openExternalUrl(url) {
     try {

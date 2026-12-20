@@ -47,6 +47,13 @@
   import { toIpcArgs } from '../utils/ipc-args';
   import { fetchAnnouncements, type Announcement } from '../services/announcements';
   import AnnouncementBanner from '../components/AnnouncementBanner.svelte';
+  import {
+    dismissBulletinItem,
+    dockBulletinToSidebar,
+    homeBulletin,
+    refreshBulletins,
+  } from '../stores/bulletins';
+  import HomeBulletinBanner from '../components/HomeBulletinBanner.svelte';
   import HomeContinueWatching from '../components/HomeContinueWatching.svelte';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isAuthenticated } from '../stores/auth';
@@ -655,6 +662,9 @@
   let scrollListener: (() => void) | null = null;
   let wrapEl: HTMLElement | undefined = $state();
   let announcements = $state<Announcement[]>([]);
+  let lastBulletinAuth: boolean | null = null;
+
+  const activeBulletin = $derived($homeBulletin);
 
   const isMyTab = $derived(activeTab === 'my');
   const showMyTabEmpty = $derived(isMyTab && !customTabConfigured);
@@ -893,6 +903,13 @@
     announcements = list;
   }
 
+  async function loadBulletins(force = false) {
+    await refreshBulletins({
+      force,
+      authKey: $isAuthenticated ? 'auth' : 'guest',
+    });
+  }
+
   async function handleRandom() {
     if (!window.anixApi || randomLoading) return;
     randomLoading = true;
@@ -915,6 +932,7 @@
     resetList();
     errorMsg = '';
     void loadAnnouncements();
+    void loadBulletins(true);
     if (activeTab === 'my' && !isHomeCustomTabConfigured(customTabData)) {
       loadState = 'unconfigured';
       return;
@@ -965,6 +983,15 @@
         loadPage();
       }
     })();
+  });
+
+  $effect(() => {
+    const authed = $isAuthenticated;
+    const authChanged = lastBulletinAuth !== null && lastBulletinAuth !== authed;
+    lastBulletinAuth = authed;
+    untrack(() => {
+      void loadBulletins(authChanged);
+    });
   });
 
   // Верхняя капсула главной страницы на ПК: название страницы + вкладки + настройки вкладок и случайный релиз
@@ -1060,6 +1087,18 @@
         </div>
       {/snippet}
     </Tabs>
+  {/if}
+
+  {#if activeBulletin}
+    <div class="home-bulletins">
+      <HomeBulletinBanner
+        bulletin={activeBulletin}
+        variant="home"
+        canDock={!isMobileMode()}
+        onDock={dockBulletinToSidebar}
+        onDismiss={dismissBulletinItem}
+      />
+    </div>
   {/if}
 
   <div class="home-content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: false, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>

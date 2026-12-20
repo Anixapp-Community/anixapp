@@ -35,6 +35,7 @@
   import SidebarPanelResizeHandle from '../components/SidebarPanelResizeHandle.svelte';
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
   import SidebarContinueButton from '../components/SidebarContinueButton.svelte';
+  import SidebarBulletinButton from '../components/SidebarBulletinButton.svelte';
   import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
   import MobileAccountDrawer from '../components/MobileAccountDrawer.svelte';
   import MobileArcNav from '../components/MobileArcNav.svelte';
@@ -862,6 +863,7 @@
           />
 
           <SidebarContinueButton />
+          <SidebarBulletinButton />
           <LobbyNowWatching />
 
           <SidebarAccountMenu

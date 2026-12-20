@@ -94,6 +94,8 @@
   import SettingsModal from './components/SettingsModal.svelte';
   import NotificationsModal from './components/NotificationsModal.svelte';
   import WatchModal from './components/WatchModal.svelte';
+  import BulletinWebModal from './components/BulletinWebModal.svelte';
+  import { bulletinWebModal, closeBulletinWeb } from './stores/bulletins';
   import UiV2ExternalLinkConfirm from './components/uikit-v2/UiV2ExternalLinkConfirm.svelte';
   import Toast from './components/Toast.svelte';
   import BanAlertDialog from './components/BanAlertDialog.svelte';
@@ -1039,6 +1041,13 @@
     />
   {/if}
   <UiV2ExternalLinkConfirm />
+  <BulletinWebModal
+    open={$bulletinWebModal.open}
+    url={$bulletinWebModal.url}
+    title={$bulletinWebModal.title}
+    source={$bulletinWebModal.source}
+    onClose={closeBulletinWeb}
+  />
   {#if $loginPromptOpen}
     <Login
       overlay

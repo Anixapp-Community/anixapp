@@ -32,15 +32,51 @@ function upsertHeader(headers, name, value) {
   headers[name] = value;
 }
 
-function applyAnixartSiteHeaders(requestHeaders) {
+function applyAnixartSiteHeaders(requestHeaders, resourceType) {
   upsertHeader(requestHeaders, 'Referer', ANIXART_SITE_REFERER);
   upsertHeader(requestHeaders, 'Origin', ANIXART_SITE_ORIGIN);
   upsertHeader(requestHeaders, 'User-Agent', BROWSER_UA);
-  upsertHeader(requestHeaders, 'Accept', 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8');
+  if (!resourceType || resourceType === 'image') {
+    upsertHeader(requestHeaders, 'Accept', 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8');
+  }
   upsertHeader(requestHeaders, 'Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');
   upsertHeader(requestHeaders, 'sec-ch-ua', '"Chromium";v="122", "Not(A:Brand";v="24", "Google Chrome";v="122"');
   upsertHeader(requestHeaders, 'sec-ch-ua-mobile', '?0');
   upsertHeader(requestHeaders, 'sec-ch-ua-platform', '"Windows"');
+}
+
+const IN_APP_EMBED_HOSTS = [
+  'anixart-app.com',
+  'anixart.tv',
+  'anixart.app',
+  'anixart.io',
+  'anixmirai.com',
+  'anixsekai.com',
+  'anixhelper.github.io',
+];
+
+function stripFrameBlockingHeaders(headers) {
+  const out = {};
+  for (const [key, val] of Object.entries(headers || {})) {
+    const lower = key.toLowerCase();
+    if (lower === 'x-frame-options') continue;
+    if (lower === 'content-security-policy' || lower === 'content-security-policy-report-only') {
+      const list = Array.isArray(val) ? val : [String(val)];
+      const cleaned = list
+        .map((policy) =>
+          String(policy)
+            .split(';')
+            .map((part) => part.trim())
+            .filter((part) => part && !/^frame-ancestors\b/i.test(part))
+            .join('; '),
+        )
+        .filter(Boolean);
+      if (cleaned.length > 0) out[key] = cleaned;
+      continue;
+    }
+    out[key] = val;
+  }
+  return out;
 }
 
 function hostUrlPatterns(hosts) {
@@ -74,7 +110,7 @@ function setupSessionRequestHeaders() {
 
   ses.webRequest.onBeforeSendHeaders({ urls: cdnPatterns }, (details, callback) => {
     const requestHeaders = { ...details.requestHeaders };
-    applyAnixartSiteHeaders(requestHeaders);
+    applyAnixartSiteHeaders(requestHeaders, details.resourceType);
     callback({ requestHeaders });
   });
 
@@ -280,6 +316,10 @@ function setupSessionRequestHeaders() {
     let host;
     try { host = new URL(details.url).host.replace(/^www\./, '').toLowerCase(); } catch {
       callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
+    if (details.resourceType === 'subFrame' && hostMatchesList(host, IN_APP_EMBED_HOSTS)) {
+      callback({ responseHeaders: stripFrameBlockingHeaders(details.responseHeaders) });
       return;
     }
     if (hostMatchesList(host, EMBED_MEDIA_HOSTS)) {

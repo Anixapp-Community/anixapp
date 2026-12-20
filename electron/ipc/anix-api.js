@@ -1923,8 +1923,8 @@ ipcMain.handle('anix:configToggles', async () => {
     const client = getAnixart();
     // Android: version_code + is_beta + is_api_alt — без них сервер отдаёт пустое тело.
     return await client.endpoints.config.toggles({
-      version_code: 26121900,
-      is_beta: true,
+      version_code: 26122006,
+      is_beta: false,
       is_api_alt: false,
     });
   } catch (err) {
@@ -1933,21 +1933,21 @@ ipcMain.handle('anix:configToggles', async () => {
   }
 });
 
-// Карточки объявлений на «Главной» (Anixart 11+): GET config/bulletins
+// Карточки объявлений на «Главной» (Anixart 11.1+): GET config/bulletins
 ipcMain.handle('anix:configBulletins', async () => {
   try {
     const client = getAnixart();
     if (typeof client.endpoints.config.bulletins === 'function') {
       return await client.endpoints.config.bulletins({
-        version_code: 26121900,
-        is_beta: true,
+        version_code: 26122006,
+        is_beta: false,
       });
     }
     return await client.call({
       path: '/config/bulletins',
       queryParams: {
-        version_code: 26121900,
-        is_beta: true,
+        version_code: 26122006,
+        is_beta: false,
       },
     });
   } catch (err) {

@@ -1163,18 +1163,18 @@ export function createBrowserAnixBridge() {
       is_article_suggestion_enabled: body?.is_article_suggestion_enabled !== false,
     })),
     'anix:configToggles': h((c) => c.getClient().endpoints.config.toggles({
-      version_code: 26121900,
-      is_beta: true,
+      version_code: 26122006,
+      is_beta: false,
       is_api_alt: false,
     })),
     'anix:configBulletins': h((c) => {
       const cfg = c.getClient().endpoints.config as Record<string, any>;
       if (typeof cfg.bulletins === 'function') {
-        return cfg.bulletins({ version_code: 26121900, is_beta: true });
+        return cfg.bulletins({ version_code: 26122006, is_beta: false });
       }
       return c.getClient().call({
         path: '/config/bulletins',
-        queryParams: { version_code: 26121900, is_beta: true },
+        queryParams: { version_code: 26122006, is_beta: false },
       });
     }),
     'anix:loginHistory': h((c, profileId, page = 0) => c.getClient().endpoints.profile.changeLoginHistory(profileId, page)),

@@ -774,7 +774,7 @@
       }
       const target = event.target as HTMLElement | null;
       const overInteractive = !!target?.closest(
-        '.titlebar__nav, .titlebar__search-btn, .titlebar__release-dock, .titlebar-island, .titlebar__menu, .titlebar__controls, .schedule-panel-shell, .schedule-panel-backdrop'
+        '.titlebar__nav, .titlebar__search-btn, .titlebar__release-dock, .titlebar-island, .titlebar__menu, .titlebar__controls, .titlebar__mac-traffic-preview, .schedule-panel-shell, .schedule-panel-backdrop'
       );
       dragHovered = !overInteractive && inBar;
     };
@@ -911,35 +911,6 @@
   {/if}
 {/snippet}
 
-{#if showMacPreviewTrafficLights}
-  <div class="titlebar__mac-traffic-preview" role="group" aria-label="macOS traffic lights (превью)">
-    <UiV2Tooltip text="Закрыть (macOS превью)">
-      <button
-        type="button"
-        class="titlebar__mac-dot titlebar__mac-dot--close"
-        aria-label="Закрыть"
-        onclick={handleClose}
-      ></button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Свернуть (macOS превью)">
-      <button
-        type="button"
-        class="titlebar__mac-dot titlebar__mac-dot--min"
-        aria-label="Свернуть"
-        onclick={handleMinimize}
-      ></button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Развернуть (macOS превью)">
-      <button
-        type="button"
-        class="titlebar__mac-dot titlebar__mac-dot--max"
-        aria-label="Развернуть"
-        onclick={handleMaximize}
-      ></button>
-    </UiV2Tooltip>
-  </div>
-{/if}
-
 <div class="titlebar__scrim" aria-hidden="true"></div>
 {#if hasWindowApi}
   <div
@@ -1070,7 +1041,40 @@
     </div>
   {:else}
     <div class="titlebar__left" bind:this={leftZoneEl}>
-      {#if !effectiveIsMac}
+      {#if showMacPreviewTrafficLights}
+        <div
+          class="titlebar__mac-traffic-preview"
+          role="group"
+          aria-label="macOS traffic lights (превью)"
+          onpointerenter={onInteractiveEnter}
+          onpointerleave={onInteractiveLeave}
+        >
+          <UiV2Tooltip text="Закрыть (macOS превью)">
+            <button
+              type="button"
+              class="titlebar__mac-dot titlebar__mac-dot--close"
+              aria-label="Закрыть"
+              onclick={handleClose}
+            ></button>
+          </UiV2Tooltip>
+          <UiV2Tooltip text="Свернуть (macOS превью)">
+            <button
+              type="button"
+              class="titlebar__mac-dot titlebar__mac-dot--min"
+              aria-label="Свернуть"
+              onclick={handleMinimize}
+            ></button>
+          </UiV2Tooltip>
+          <UiV2Tooltip text="Развернуть (macOS превью)">
+            <button
+              type="button"
+              class="titlebar__mac-dot titlebar__mac-dot--max"
+              aria-label="Развернуть"
+              onclick={handleMaximize}
+            ></button>
+          </UiV2Tooltip>
+        </div>
+      {:else if !effectiveIsMac}
         {@render navButtons()}
         {@render compactSearchBtn(-10)}
       {/if}
