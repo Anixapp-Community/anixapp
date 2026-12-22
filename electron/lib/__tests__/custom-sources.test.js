@@ -228,8 +228,9 @@ describe('AnimeLib custom source integration', () => {
                 player: 'Animelib',
                 team: { id: 1, name: 'AniLiberty (AniLibria)' },
                 video: {
+                  timecode: [{ type: 'op', from: '01:10', to: '02:40' }],
                   quality: [
-                    { href: '/uploads/ep1_360.mp4', quality: 360 },
+                    { href: '/uploads/ep1_360.mp4', quality: '360p' },
                     { href: '/uploads/ep1_1080.mp4', quality: 1080 },
                   ],
                 },
@@ -313,6 +314,7 @@ describe('AnimeLib custom source integration', () => {
       epDetail.episode.url,
       'anix-stream://video1.cdnlibs.org/.%D0%B0s/uploads/ep1_1080.mp4',
     );
+    assert.deepEqual(epDetail.episode.skip, { opening: { start: 70, end: 160 }, ending: null });
     assert.deepEqual(epDetail.episode.qualityMap, {
       '360': 'anix-stream://video1.cdnlibs.org/.%D0%B0s/uploads/ep1_360.mp4',
       '1080': 'anix-stream://video1.cdnlibs.org/.%D0%B0s/uploads/ep1_1080.mp4',

@@ -1,22 +1,12 @@
-/**
- * По умолчанию TV APK: интерфейс грузится с https://tv.anixapp.com, а не из APK.
- *
- * За счёт этого правки UI (включая новые страницы) доезжают до пользователей
- * простым перезаходом в приложение — после `npm run deploy:tv` пересобирать APK
- * и перевыпускать релиз не нужно. APK обновляют только когда меняется нативный код.
- *
- *   npm run build:android-tv:lite                 # встроенный интерфейс из локальных исходников
- *   npm run build:android-tv                      # release/AnixApp-TV-<version>.apk
- *   ANIXAPP_TV_REMOTE_URL=https://… npm run …     # другой адрес вместо tv.anixapp.com
- */
+// Standard TV release bundles the optimized UI. An explicit remote URL is
+// supported for installations managed via deploy:tv.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, copyFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeMissingAndroidEnv, findAndroidSdk, findJavaHome, javaMajor } from './lib/android-env.mjs';
 
-const lite = process.argv.includes('--lite');
-const REMOTE_URL = (process.env.ANIXAPP_TV_REMOTE_URL || 'https://tv.anixapp.com').replace(/\/$/, '');
+const REMOTE_URL = (process.env.ANIXAPP_TV_REMOTE_URL || '').replace(/\/$/, '');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const androidDir = path.join(root, 'android');
@@ -35,13 +25,11 @@ const env = {
   ANDROID_SDK_ROOT: sdkDir,
   JAVA_HOME: javaHome,
   ANIXAPP_TARGET: 'tv',
-  ANIXAPP_TV_REMOTE_URL: lite ? '' : REMOTE_URL,
-  ...(lite ? {
-    ANIXAPP_TV_LIVE_URL: '',
-    ANIXAPP_OUT_DIR: 'dist-android',
-    VITE_TV_MODE: '1',
-    VITE_MOBILE_MODE: '0',
-  } : {}),
+  ANIXAPP_TV_REMOTE_URL: REMOTE_URL,
+  ANIXAPP_TV_LIVE_URL: '',
+  ANIXAPP_OUT_DIR: 'dist-android',
+  VITE_TV_MODE: '1',
+  VITE_MOBILE_MODE: '0',
 };
 
 function run(cmd, args, cwd = root) {
@@ -57,7 +45,7 @@ function run(cmd, args, cwd = root) {
   }
 }
 
-if (lite) {
+if (!REMOTE_URL) {
   run('npx', ['vite', 'build']);
 } else {
   console.log(`→ TV APK: UI грузится с ${REMOTE_URL}/`);
@@ -84,13 +72,13 @@ writeFileSync(
 run('npx', ['cap', 'sync', 'android']);
 // gradlew лежит в git без +x — на Linux/macOS запускаем через sh, как в build-android-mobile.
 const gradlew = process.platform === 'win32' ? 'gradlew.bat' : 'sh';
-const task = lite ? 'assembleLite' : 'assembleDebug';
+const task = 'assembleRelease';
 const gradlewArgs = process.platform === 'win32'
   ? [task, '--no-daemon', '--console=plain']
   : ['./gradlew', task, '--no-daemon', '--console=plain'];
 run(gradlew, gradlewArgs, androidDir);
 
-const apkSrc = path.join(androidDir, 'app', 'build', 'outputs', 'apk', lite ? 'lite' : 'debug', lite ? 'app-lite.apk' : 'app-debug.apk');
+const apkSrc = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 if (!existsSync(apkSrc)) {
   console.error('APK не найден:', apkSrc);
   process.exit(1);
@@ -99,8 +87,8 @@ if (!existsSync(apkSrc)) {
 const outDir = path.join(root, 'release');
 mkdirSync(outDir, { recursive: true });
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const apkDest = path.join(outDir, `AnixApp-TV-${lite ? 'Lite-' : ''}${pkg.version}.apk`);
+const apkDest = path.join(outDir, `AnixApp-TV-${pkg.version}.apk`);
 copyFileSync(apkSrc, apkDest);
 
 console.log('✓ APK:', apkDest);
-if (!lite) console.log(`✓ UI: ${REMOTE_URL} (обновляется через npm run deploy:tv)`);
+if (REMOTE_URL) console.log(`✓ UI: ${REMOTE_URL} (обновляется через npm run deploy:tv)`);

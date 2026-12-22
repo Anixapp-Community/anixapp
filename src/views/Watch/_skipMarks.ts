@@ -1,4 +1,5 @@
-import type { AnixApi } from '../../types/api';
+import { normalizeSkipMarks, episodeMarks, isVoiceoverIntro, rangeFromUnknown } from '../../../electron/lib/episode-marks.mjs';
+export { normalizeSkipMarks };
 import { episodeDisplayNumber } from '../../utils/episode-display';
 
 export interface SkipRange {
@@ -13,43 +14,8 @@ export interface SkipMarks {
 
 export type SkipMarkKind = 'opening' | 'ending';
 
-/** Короткий бампер озвучки в начале — не опенинг. */
-const INTRO_MAX_DURATION = 45;
-
-function usable(start: unknown, end: unknown): SkipRange | null {
-  const a = Number(start);
-  const b = Number(end);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || b - a < 2) return null;
-  return { start: a, end: b };
-}
-
-function isVoiceoverIntro(range: SkipRange | null | undefined): boolean {
-  if (!range) return false;
-  const dur = range.end - range.start;
-  return dur > 0 && dur < INTRO_MAX_DURATION && range.start < 90;
-}
-
-export function normalizeSkipMarks(raw: unknown): SkipMarks | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const skip = raw as Record<string, unknown>;
-  let opening = usable(
-    (skip.opening as SkipRange | undefined)?.start,
-    (skip.opening as SkipRange | undefined)?.end,
-  );
-  const ending = usable(
-    (skip.ending as SkipRange | undefined)?.start,
-    (skip.ending as SkipRange | undefined)?.end,
-  );
-  if (isVoiceoverIntro(opening)) opening = null;
-  if (!opening && !ending) return null;
-  return { opening, ending };
-}
-
 export function mergeSkipMarks(incoming: SkipMarks | null | undefined, carry: SkipMarks | null | undefined): SkipMarks | null {
-  const opening = incoming?.opening ?? carry?.opening ?? null;
-  const ending = incoming?.ending ?? carry?.ending ?? null;
-  if (!opening && !ending) return null;
-  return { opening, ending };
+  return normalizeSkipMarks(incoming, carry);
 }
 
 /** Подрезать OP/ED под длительность файла, если серия короче предыдущей. */
@@ -59,7 +25,7 @@ export function clampSkipMarksToDuration(marks: SkipMarks | null | undefined, du
   const clampRange = (range: SkipRange | null): SkipRange | null => {
     if (!range) return null;
     if (range.start >= duration - 1) return null;
-    return usable(range.start, Math.min(range.end, duration));
+    return rangeFromUnknown([range.start, Math.min(range.end, duration)]);
   };
   let opening = clampRange(marks.opening);
   const ending = clampRange(marks.ending);
@@ -152,6 +118,7 @@ const kodikSkipInflight = new Map<string, Promise<SkipMarks | null>>();
 export interface KodikSkipFallbackParams {
   releaseId: number;
   currentSourceId?: number | null;
+  isCurrent?: () => boolean;
   dubberId?: number | null;
   dubberName?: string | null;
   episodePosition: number;
@@ -167,15 +134,23 @@ export async function fetchKodikFallbackSkipMarks(params: KodikSkipFallbackParam
   const rId = Math.trunc(Number(params.releaseId));
   if (!(rId > 0)) return null;
 
-  const list = params.episodes ?? [];
+  const api = window.anixApi?.release;
+  if (!api?.getDubbers || !api?.getDubberSources || !api?.getDirectVideoLink) return null;
+  let list = params.episodes ?? [];
+  // The initial player load can precede the episode list (0-based sources).
+  if (!params.episodeName && params.currentSourceId && params.dubberId && api.getEpisodes) {
+    try {
+      list = (await api.getEpisodes(rId, params.dubberId, params.currentSourceId))?.episodes ?? list;
+    } catch { /* use the current list */ }
+  }
   const displayNum = episodeDisplayNumber(
-    list.find((e) => e.position === params.episodePosition) ?? {
+    (params.episodeName ? undefined : list.find((e) => e.position === params.episodePosition)) ?? {
       position: params.episodePosition,
       name: params.episodeName ?? null,
     },
     list,
   );
-  if (displayNum == null || displayNum < 0) return null;
+  if (displayNum == null || displayNum < 0 || params.isCurrent?.() === false) return null;
 
   const dubKey = String(params.dubberId || params.dubberName || '').trim().toLowerCase();
   const cacheKey = `${rId}:${dubKey}:${params.currentSourceId ?? ''}:${displayNum}`;
@@ -186,9 +161,7 @@ export async function fetchKodikFallbackSkipMarks(params: KodikSkipFallbackParam
 
   const task = (async (): Promise<SkipMarks | null> => {
     try {
-      const api: AnixApi['release'] | undefined = window.anixApi?.release;
-      if (!api?.getDubbers || !api?.getDubberSources || !api?.getDirectVideoLink) return null;
-
+      let found: SkipMarks | null = null;
       const dubRes = await api.getDubbers(rId, true);
       const dubbers = (dubRes?.types ?? []).filter((dub) => dub.id < 1_000_000_000);
       if (!dubbers.length) return null;
@@ -202,33 +175,37 @@ export async function fetchKodikFallbackSkipMarks(params: KodikSkipFallbackParam
         ? [preferredDub, ...dubbers.filter((d) => d.id !== preferredDub.id)]
         : dubbers;
 
-      for (const dub of orderedDubs) {
+      for (const dub of orderedDubs.slice(0, 3)) {
+        if (params.isCurrent?.() === false) return null;
         let sources: Array<{ id: number; name?: string }> = [];
         try {
           sources = (await api.getDubberSources(rId, dub.id, true))?.sources ?? [];
         } catch {
           continue;
         }
-        const kodikSources = sources.filter((s) =>
-          /kodik|aniqit/i.test(String(s.name ?? '')) && Number(s.id) !== Number(params.currentSourceId));
-        for (const src of kodikSources) {
+        const candidates = sources.filter((s) =>
+          /kodik|aniqit|anixis|aniqart|anilibria|aniliberty/i.test(s.name ?? '')
+          && (Number(s.id) !== Number(params.currentSourceId) || Number(dub.id) !== Number(params.dubberId)));
+        for (const src of candidates) {
+          if (params.isCurrent?.() === false) return null;
           try {
-            const eps = (await api.getEpisodes(rId, dub.id, src.id).catch(() => null))?.episodes ?? [];
+            const eps = (await api.getEpisodes(rId, dub.id, src.id))?.episodes ?? [];
             const match = eps.find((e) => episodeDisplayNumber(e, eps) === displayNum);
-            if (eps.length && !match) continue;
-            const embedUrl = match?.url || (await api.getEpisode(rId, src.id, match?.position ?? displayNum))?.episode?.url;
-            if (!embedUrl) continue;
-            const direct = await api.getDirectVideoLink(embedUrl);
-            const skip = normalizeSkipMarks(direct?.skip);
-            if (skip) {
-              kodikSkipCache.set(cacheKey, { expires: Date.now() + KODIK_SKIP_TTL_MS, value: skip });
-              return skip;
-            }
-          } catch { /* try next Kodik source */ }
+            if (!match) continue; // Never guess a raw position across different numbering schemes.
+            const episode = match.url ? match : (await api.getEpisode(rId, src.id, match.position))?.episode;
+            const native = normalizeSkipMarks(episodeMarks(episode), episodeMarks(match));
+            const direct = (!native?.opening || !native.ending) && episode?.url ? await api.getDirectVideoLink(episode.url) : null;
+            const skip = normalizeSkipMarks(native, episodeMarks(direct));
+            if (!skip) continue;
+            found = mergeSkipMarks(found, skip);
+            if (found?.opening && found.ending) break;
+          } catch { /* try next source */ }
         }
+        // Avoid mixing timelines from multiple dubs if this dub has usable marks.
+        if (found) break;
       }
-      kodikSkipCache.set(cacheKey, { expires: Date.now() + KODIK_SKIP_TTL_MS, value: null });
-      return null;
+      if (found) kodikSkipCache.set(cacheKey, { expires: Date.now() + KODIK_SKIP_TTL_MS, value: found });
+      return found;
     } catch {
       return null;
     } finally {
@@ -259,19 +236,22 @@ export function skipMarksDisagree(
     || rangesDiffer(source.ending, kodik.ending, toleranceSec);
 }
 
-/**
- * Cross-references non-Kodik skip marks (e.g. AnimeLib, AniLibria) against Kodik.
- * Returns Kodik's marks if source marks are missing or disagree beyond tolerance.
- */
+// Preserve marks from this exact cut. Fill missing fields only when shared
+// ranges agree; different releases can include a bumper or a recap.
 export async function resolveVerifiedSkipMarks(
   sourceSkip: SkipMarks | null | undefined,
   params: KodikSkipFallbackParams,
 ): Promise<SkipMarks | null> {
-  const kodikSkip = await fetchKodikFallbackSkipMarks(params);
-  if (!sourceSkip) return kodikSkip;
-  if (!kodikSkip) return sourceSkip;
-  if (!skipMarksDisagree(sourceSkip, kodikSkip)) return sourceSkip;
-  return mergeSkipMarks(kodikSkip, sourceSkip);
+  if (sourceSkip?.opening && sourceSkip.ending) return sourceSkip;
+  const fallback = await fetchKodikFallbackSkipMarks(params);
+  if (!sourceSkip) return fallback;
+  if (!fallback) return sourceSkip;
+  for (const key of ['opening', 'ending'] as const) {
+    const own = sourceSkip[key];
+    const other = fallback[key];
+    if (own && other && rangesDiffer(own, other)) return sourceSkip;
+  }
+  return mergeSkipMarks(sourceSkip, fallback);
 }
 
 /** Сколько процентов сосиски уже проиграно. */

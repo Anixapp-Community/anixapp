@@ -7,6 +7,8 @@
 
 const { RutubeParser, VKVideoParser, OKParser } = require('anixapi');
 const { getDirectVideoLink: getKodikDirectVideoLink } = require('../kodik-direct');
+const { episodeMarks } = require('./episode-marks.mjs');
+const { parseMasterM3u8Variants } = require('./providers/provider-utils.mjs');
 const { skipFromLibriaEpisode } = require('./skip-marks');
 const { rememberCookies } = require('./playback-cookies');
 const {
@@ -607,13 +609,12 @@ async function getStudioMirDirectLink(url) {
 
   const qualityMap = {};
   const hls = episode.hls || {};
-  if (hls['2160p']) qualityMap['2160'] = toAbs(hls['2160p']);
-  if (hls['1080p']) qualityMap['1080'] = toAbs(hls['1080p']);
-  if (hls['720p']) qualityMap['720'] = toAbs(hls['720p']);
-  if (!Object.keys(qualityMap).length && episode.url) {
-    qualityMap['720'] = toAbs(episode.url);
+  for (const [label, value] of Object.entries(hls)) {
+    const height = /^(\d{3,4})p?$/i.exec(label)?.[1];
+    if (height && typeof value === 'string') qualityMap[height] = toAbs(value);
   }
-  return resultFromMap(qualityMap, headers);
+  if (!Object.keys(qualityMap).length && episode.url) qualityMap.auto = toAbs(episode.url);
+  return resultFromMap(qualityMap, headers, { skip: episodeMarks(episode) });
 }
 
 function cookieFromResponse(res) {
@@ -728,7 +729,8 @@ function providerDirectLink(resolve) {
   return async (url) => {
     const result = await resolve(url, { fetcher: fetchPublicProviderUrl });
     if (!result?.directUrl) return empty(result?.error ? { error: result.error } : {});
-    return resultFromMap(result.qualityMap, result.downloadHeaders);
+    const map = Object.keys(result.qualityMap ?? {}).length ? result.qualityMap : { auto: result.directUrl };
+    return resultFromMap(map, result.downloadHeaders, { skip: episodeMarks(result) });
   };
 }
 
@@ -763,23 +765,12 @@ async function getSovetRomanticaDirectLink(url) {
     if (res.ok) playlist = await res.text();
   } catch { /* play master */ }
 
-  const dirMatch = master.match(/(.+\/)[^/]*\.m3u8/i);
-  const dir = dirMatch ? dirMatch[1] : master.replace(/[^/]+$/, '');
+  const { variants, hasSeparateAudio } = parseMasterM3u8Variants(playlist, master);
   const qualityMap = {};
-  const re = /RESOLUTION=.*x(\d+)\s*\n(?!#)(.*)/gi;
-  let match;
-  while ((match = re.exec(playlist))) {
-    const height = match[1];
-    const src = absFromEmbed(String(match[2] || '').trim(), dir);
-    if (!src) continue;
-    if (height === '2160') qualityMap['2160'] = src;
-    else if (height === '1440') qualityMap['1440'] = src;
-    else if (height === '1080') qualityMap['1080'] = src;
-    else if (height === '720') qualityMap['720'] = src;
-    else if (height === '480') qualityMap['480'] = src;
-    else if (height === '360') qualityMap['360'] = src;
+  if (!hasSeparateAudio) {
+    for (const variant of variants) qualityMap[variant.height] ??= variant.url;
   }
-  if (!Object.keys(qualityMap).length) qualityMap['720'] = master;
+  if (!Object.keys(qualityMap).length) qualityMap.auto = master;
   return resultFromMap(qualityMap, headers);
 }
 
@@ -816,8 +807,8 @@ async function getDirectVideoLink(embedUrl) {
       if (!direct || isHtmlPlayerPage(direct)) return empty();
       return {
         directUrl: direct,
-        quality: '720',
-        qualityMap: { '720': direct },
+        quality: 'auto',
+        qualityMap: { auto: direct },
         downloadHeaders: { Referer: url, 'User-Agent': BROWSER_UA },
         skip: null,
       };

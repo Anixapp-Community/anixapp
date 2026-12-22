@@ -245,17 +245,15 @@ async function getDirectVideoLink(embedUrl) {
       if (directUrl && !await probeKodikMedia(directUrl, dlHeaders)) {
         const unavailableUrl = directUrl;
         const alternates = [...candidates].filter(([url]) => url !== unavailableUrl).slice(0, 8);
-        const cancelProbes = new AbortController();
-        directUrl = await Promise.any(alternates.map(async ([url, quality]) => {
-          if (!await probeKodikMedia(url, dlHeaders, cancelProbes.signal)) throw new Error('CDN candidate unavailable');
-          return { url, quality };
-        })).then((candidate) => {
-          best = candidate.quality;
-          // Other candidates are unverified on this network after the preferred CDN failed.
-          for (const quality of Object.keys(qualityMap)) delete qualityMap[quality];
-          qualityMap[best] = candidate.url;
-          return candidate.url;
-        }, () => null).finally(() => cancelProbes.abort());
+        // Probe each mirror once. A failed top rendition must not hide working lower qualities.
+        const usable = await Promise.all(alternates.map(async ([url, quality]) =>
+          await probeKodikMedia(url, dlHeaders) ? { url, quality } : null));
+        for (const key of Object.keys(qualityMap)) delete qualityMap[key];
+        for (const candidate of usable) {
+          if (candidate) qualityMap[candidate.quality] ??= candidate.url;
+        }
+        best = PRIO.find((key) => qualityMap[key]) || Object.keys(qualityMap)[0];
+        directUrl = best ? qualityMap[best] : null;
 
         if (!directUrl) console.warn('[kodik-direct] CDN candidates unreachable, fallback to embed iframe');
       }

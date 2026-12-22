@@ -1,4 +1,5 @@
 import Hls from 'hls.js';
+import { parseMasterM3u8Variants } from '../../../../electron/lib/hls-variants.mjs';
 import { isDashUrl, isHlsUrl } from '../_utils';
 import { buildHlsConfig } from './hls-media-context';
 
@@ -21,6 +22,8 @@ export type StreamQuality = {
 };
 
 export interface SwapMediaHandlers {
+  /** Native HLS cannot select a rendition with separate audio. Use MSE only on explicit selection. */
+  manualHeight?: string;
   onStreamQuality?: (quality: StreamQuality) => void;
   onReady?: () => void;
   onFatal?: (kind: HlsFatalKind) => void;
@@ -125,6 +128,8 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
       const previous = byHeight.get(key);
       if (previous == null || hls.levels[previous].bitrate < level.bitrate) byHeight.set(key, index);
     });
+    const initialLevel = handlers.manualHeight ? byHeight.get(handlers.manualHeight) : undefined;
+    if (initialLevel != null) hls.currentLevel = initialLevel;
     handlers.onStreamQuality?.({
       heights: [...byHeight.keys()],
       select(quality) {
@@ -249,7 +254,7 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
   hls.on(Hls.Events.FRAG_LOADED, onFragLoaded);
 }
 
-function preferNativeHls(): boolean {
+export function preferNativeHls(): boolean {
   if (typeof window === 'undefined') return false;
   // Телефон (Capacitor): нативный MediaPlayer WebView не принимает плейлисты CDN (text/plain, относительные
   // сегменты) — играем через hls.js (MSE). Проверка раньше Capacitor.isNativePlatform().
@@ -264,6 +269,35 @@ function preferNativeHls(): boolean {
   if (/(?:Chrome|Chromium|CriOS|Edg)\//.test(navigator.userAgent)) return false;
   const el = document.createElement('video');
   return !!el.canPlayType('application/vnd.apple.mpegurl');
+}
+
+// Called only when the user opens the quality menu in native playback.
+// Never fetch segments here. Resolve relative paths against the original CDN URL.
+export async function nativeHlsChoices(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok || Number(response.headers.get('Content-Length')) > 512_000) return null;
+  const text = await response.text();
+  if (!text.trimStart().startsWith('#EXTM3U') || text.length > 512_000) return null;
+  const request = new URL(url, location.href);
+  const wrapped = request.searchParams.get('u');
+  const proxy = wrapped && /^https?:\/\//i.test(wrapped) && /\/(?:media|_capacitor_http_interceptor_\/?)$/.test(request.pathname);
+  const base = proxy ? wrapped : response.url && !response.url.includes('_capacitor_http_interceptor_') ? response.url : request.href;
+  const manifest = proxy ? text.replace(/^\/(?:api\/anixapp-proxy|__anix|tv)\/media\?[^\r\n]*/gm,
+    path => new URL(path, request).href) : text;
+  const { variants, hasSeparateAudio } = parseMasterM3u8Variants(manifest, base);
+  const urls: Record<string, string> = { auto: url };
+  for (const { height, url: variant } of variants) {
+    if (urls[height]) continue;
+    if (hasSeparateAudio) {
+      if (!Hls.isSupported()) return null;
+      urls[height] = url;
+    } else if (proxy && !variant.includes('/api/anixapp-proxy/media') && !variant.includes('/__anix/media') && !variant.includes('/tv/media')) {
+      const wrappedVariant = new URL(request);
+      wrappedVariant.searchParams.set('u', variant);
+      urls[height] = wrappedVariant.href;
+    } else urls[height] = variant;
+  }
+  return Object.keys(urls).length > 2 ? { urls, hasSeparateAudio } : null;
 }
 
 export function swapMediaSource(
@@ -310,7 +344,7 @@ export function swapMediaSource(
   }
   // Android TV WebView: MSE/hls.js часто даёт чёрный кадр при живом currentTime.
   // Нативный HLS в <video src> — тот же путь, что у старого Anixholy APK.
-  const wantHls = isHlsUrl(url) && Hls.isSupported() && !preferNativeHls();
+  const wantHls = isHlsUrl(url) && Hls.isSupported() && (!!handlers.manualHeight || !preferNativeHls());
   const existing = getAttachedHls(video);
 
   if (wantHls) {

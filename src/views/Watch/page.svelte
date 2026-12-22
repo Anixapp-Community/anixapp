@@ -36,7 +36,9 @@
   import { LobbyState }  from './_useLobby.svelte';
   import { PlayerCore } from './core/PlayerCore';
   import { initWebGpuAvailability, isGpuAvailable } from '../../utils/webgpu-availability.svelte';
-  import { swapMediaSource, type StreamQuality } from './core/hls-engine';
+  import { episodeMarks } from '../../../electron/lib/episode-marks.mjs';
+  import { qualityChoices, currentRendition } from './core/quality';
+  import { nativeHlsChoices, preferNativeHls, type StreamQuality } from './core/hls-engine';
   import {
     anime4kTargetHeight,
     mapAnime4kPreset,
@@ -286,6 +288,25 @@
   /** Manual quality pick from UI — skip auto until next episode / setting toggle. */
   let qualityManualLock = $state(false);
   let streamQuality = $state<StreamQuality | null>(null);
+  let decodedHeight = $state(0);
+  let splitAudioMaster = '';
+  let qualitySwap: AbortController | null = null;
+
+  $effect(() => {
+    if (popoverType !== 'settings' || !player.useVideo || streamQuality || !preferNativeHls()) return;
+    const url = player.playUrl;
+    if (!isHlsUrl(url) || Object.keys(player.availableQualities).length > 1) return;
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 5000);
+    void nativeHlsChoices(url, ctrl.signal).then(result => {
+      if (!result || ctrl.signal.aborted || player.playUrl !== url) return;
+      splitAudioMaster = result.hasSeparateAudio ? url : '';
+      player.availableQualities = result.urls;
+      player.currentQuality = 'auto';
+    }).catch(() => { /* Keep native playback when the playlist cannot be inspected. */ })
+      .finally(() => clearTimeout(timeout));
+    return () => { clearTimeout(timeout); ctrl.abort(); };
+  });
   let adaptiveQualityTimer: ReturnType<typeof setTimeout> | null = null;
 
   function showOsd(text: string, opts?: { warn?: boolean }) {
@@ -343,6 +364,8 @@
   // ── Episode nav derived ────────────────────────────────────────────────────
   const currentDubLabel = $derived((watchState.dubberName || watchState.sourceName || '').trim());
   const isLocalPlaybackMode = $derived(!!localPlaybackPath);
+  const singleHeight = $derived(player.useVideo && !isLocalPlaybackMode && decodedHeight && !streamQuality
+    && Object.keys(player.availableQualities).length <= 1 ? String(decodedHeight) : '');
 
   /** Онлайн-стрим в плеере → пауза фоновых загрузок (в т.ч. при смене озвучки со скачанного). */
   $effect(() => {
@@ -1923,7 +1946,15 @@
     titleStr: string, srcName: string, dubId: string,
     seekTime?: number, initialPaused?: boolean,
     resolveError?: string | null,
+    manualHeight?: string,
   ) {
+    if (qualitySwap) {
+      qualitySwap.abort();
+      qualitySwap = null;
+      localMediaSwap = false;
+      isApplyingSync = false;
+    }
+    decodedHeight = 0;
     streamQuality = null;
     watchState.ep = ep; watchState.title = titleStr;
     watchState.sourceName = srcName; watchState.dubberId = dubId;
@@ -1973,10 +2004,12 @@
       sourceId: watchState.sourceId,
       syncPlaybackRate: syncVideoPlaybackRate,
       onReconnect: setPlayerReconnecting,
+      manualHeight,
       onStreamQuality: (quality) => {
-        if (isCustomSourceId(watchState.sourceId) && quality.heights.length && Object.keys(player.availableQualities).length <= 1) {
+        if (quality.heights.length && (manualHeight || Object.keys(player.availableQualities).length <= 1)) {
           streamQuality = quality;
-          player.currentQuality = quality.heights.length > 1 ? 'auto' : quality.heights[0];
+          player.currentQuality = manualHeight && quality.heights.includes(manualHeight)
+            ? manualHeight : quality.heights.length > 1 ? 'auto' : quality.heights[0];
         }
       },
       onFallback: () => {
@@ -2053,7 +2086,7 @@
         return { url: resolved.url, useVideo: true };
       },
     });
-    if (useVid) bindVideoElementListeners();
+    if (useVid) bindVideoElementListeners(initialPaused);
     scheduleUpscaleRestart();
     void prefetchNearby();
   }
@@ -2079,24 +2112,32 @@
     }
   }
 
+  type EpisodeMedia = {
+    url: string; iframe?: boolean; qualityMap?: Record<string, string>; currentQuality?: string;
+    qualities?: unknown; skip?: unknown; downloadHeaders?: Record<string, string>;
+  };
+
+  function withEpisodeMetadata(episode: EpisodeMedia, resolved: Awaited<ReturnType<typeof core.resolve>>) {
+    const skip = mergeSkipMarks(episodeMarks(episode), resolved.skip);
+    if (!resolved.useVideo) return { ...resolved, skip };
+    const episodeMap = qualityChoices(episode.qualityMap ?? episode.qualities);
+    const safeMap = Object.fromEntries(Object.entries(episodeMap)
+      .map(([label, url]) => [label, toCorsSafePlayUrl(url, episode.downloadHeaders?.Referer)]));
+    const qualityMap = qualityChoices(safeMap, resolved.qualityMap);
+    const currentQuality = currentRendition(qualityMap, resolved.playUrl, episode.currentQuality || resolved.currentQuality);
+    return { ...resolved, qualityMap, currentQuality, skip };
+  }
+
   async function resolvePlaybackSource(
     rId: number, sId: number, ep: number, dubId: string | number | null,
-    episode: { url: string; iframe?: boolean; qualityMap?: Record<string, string>; currentQuality?: string; skip?: unknown }, isCurrent: () => boolean,
+    episode: EpisodeMedia, isCurrent: () => boolean,
   ) {
     const explicitWebPlayer = new URLSearchParams(location.search).get('webplayer') === '1';
     const url = episode.url;
     const resolved = explicitWebPlayer && episode.iframe && allowsIframeFallback(url)
-      ? { playUrl: url.startsWith('//') ? `https:${url}` : url, useVideo: false, qualityMap: undefined, currentQuality: '', skip: undefined, error: undefined }
+      ? { playUrl: url.startsWith('//') ? `https:${url}` : url, useVideo: false, qualityMap: {}, currentQuality: '', skip: null, error: undefined }
       : await core.resolve(url, !!episode.iframe);
-    const episodeSkip = normalizeSkipMarks(episode.skip);
-    const corsSafeQualityMap = episode.qualityMap
-      ? Object.fromEntries(
-          Object.entries(episode.qualityMap).map(([q, qUrl]) => [q, toCorsSafePlayUrl(qUrl)]),
-        )
-      : undefined;
-    const media = corsSafeQualityMap && resolved.useVideo
-      ? { ...resolved, qualityMap: corsSafeQualityMap, currentQuality: episode.currentQuality ?? '', skip: resolved.skip ?? episodeSkip }
-      : { ...resolved, skip: resolved.skip ?? episodeSkip };
+    const media = withEpisodeMetadata(episode, resolved);
     const api = window.anixApi?.release;
     const dubber = positiveId(dubId);
     const original = { media, url, source: null };
@@ -2114,7 +2155,7 @@
         if (!other?.url || other.url === episode.url || !isCurrent()) throw new Error('No alternate episode URL');
         const resolved = await core.resolve(other.url, !!other.iframe, 1);
         if (!resolved.useVideo || !resolved.playUrl) throw new Error('No alternate direct stream');
-        return { source, url: other.url, media: resolved };
+        return { source, url: other.url, media: withEpisodeMetadata(other, resolved) };
       }));
     } catch {
       return original;
@@ -2183,7 +2224,7 @@
       const resolved = applyQualityMap(qualityMap, cq, pUrl, { resetManualLock: true });
       applyVideoAndUI(resolved.url, uv, ep, titleStr, srcName, dubId, seekTime, initialPaused, resolveError);
       setSkipMarks(skip, { carry: true });
-      maybeVerifySkipMarksWithKodik(rId, selection.source?.id ?? sId, srcName, ep, episode?.name, dubId, skip, !webPlayer && uv, () => myGen === episodeLoadGen);
+      maybeVerifySkipMarksWithKodik(rId, selection.source?.id ?? sId, ep, episode?.name, dubId, skip, !webPlayer && uv, () => myGen === episodeLoadGen);
       applyLobbyJoinSeekIfNeeded();
     }).catch(() => {
       if (myGen !== episodeLoadGen) return;
@@ -3431,6 +3472,7 @@
     opts?: { resetManualLock?: boolean },
   ): { quality: string; url: string } {
     if (opts?.resetManualLock) qualityManualLock = false;
+    splitAudioMaster = '';
     player.availableQualities = qualityMap;
     const resolved = pickQualityForMap(qualityMap, fallbackQuality, fallbackUrl);
     player.currentQuality = resolved.quality;
@@ -3458,7 +3500,7 @@
     await changeQuality(picked, { fromAdaptive: true, osd: opts?.osd });
   }
 
-  /** Switch quality — reuse HLS instance, keep the current frame. */
+  /** Engine levels switch in place. Separate URLs need fresh watchdogs and seek restoration. */
   async function changeQuality(quality: string, opts?: { fromAdaptive?: boolean; osd?: boolean }) {
     if (streamQuality) {
       if (quality !== player.currentQuality && streamQuality.select(quality)) {
@@ -3470,8 +3512,9 @@
     const src = player.availableQualities[quality];
     if (!src || quality === player.currentQuality) return;
 
-    if (!opts?.fromAdaptive) qualityManualLock = true;
+    if (!opts?.fromAdaptive) qualityManualLock = quality !== 'auto';
 
+    if (qualitySwap) return;
     const savedTime    = videoEl && !isNaN(videoEl.currentTime) ? videoEl.currentTime : 0;
     const wasPaused    = videoEl?.paused ?? true;
 
@@ -3489,102 +3532,36 @@
     }
 
     player.currentQuality = quality;
-    if (opts?.osd) showOsd(`${quality.replace(/p$/i, '')}p`);
+    if (opts?.osd) showOsd(quality === 'auto' ? 'Авто' : `${quality}p`);
     if (!videoEl) {
       localMediaSwap = false;
       isApplyingSync = false;
       return;
     }
-    bindCoreEls();
-    holdUpscaleForNewSource(savedTime);
-
-    const finishSwap = () => {
-      preventAutoPause = false;
+    const requestedHeight = src === splitAudioMaster && quality !== 'auto' ? quality : undefined;
+    applyVideoAndUI(src, true, watchState.ep, watchState.title, watchState.sourceName,
+      watchState.dubberId, savedTime, wasPaused || inLobbyRoom(), undefined, requestedHeight);
+    const swap = new AbortController();
+    qualitySwap = swap;
+    const finish = () => {
+      if (swap.signal.aborted) return;
+      swap.abort();
+      qualitySwap = null;
+      localMediaSwap = false;
       upscaleHoldForNewFrame = false;
+      if (applySyncTimer) clearTimeout(applySyncTimer);
+      applySyncTimer = setTimeout(() => { isApplyingSync = false; applySyncTimer = null; }, 400);
       syncVideoPlaybackRate();
-      if (player.upscaleEnabled && isGpuAvailable()) startUpscale();
+      seedPlayerTimeFromVideo();
       if (inLobbyRoom()) {
-        // Снимаем блок до catch-up, иначе remotePlayback уйдёт в pending и забудется.
-        localMediaSwap = false;
-        if (applySyncTimer) clearTimeout(applySyncTimer);
-        applySyncTimer = setTimeout(() => { isApplyingSync = false; applySyncTimer = null; }, 400);
         requestLobbyCatchUpFromUi();
         if (pendingSync) applyPendingSync();
         armLobbyPlayerSyncedOnce();
-      } else {
-        localMediaSwap = false;
-        if (applySyncTimer) clearTimeout(applySyncTimer);
-        applySyncTimer = setTimeout(() => { isApplyingSync = false; applySyncTimer = null; }, 400);
       }
     };
-
-    const doPlay = () => {
-      if (!wasPaused) videoEl.play().catch(() => {});
-    };
-
-    const restoreTime = () => {
-      if (savedTime > 0 && isFinite(videoEl.duration) && videoEl.duration > 0) {
-        videoEl.currentTime = Math.min(savedTime, videoEl.duration);
-      } else if (savedTime > 0) {
-        videoEl.currentTime = savedTime;
-      }
-      syncVideoPlaybackRate();
-      if (wasPaused) videoEl.pause(); else doPlay();
-      seedPlayerTimeFromVideo();
-    };
-
-    /** В лобби: только якорь для буфера; финальная позиция — catch-up к часам комнаты. */
-    const restoreTimeLobbyAnchor = () => {
-      if (savedTime > 0 && isFinite(videoEl.duration) && videoEl.duration > 0) {
-        videoEl.currentTime = Math.min(savedTime, videoEl.duration);
-      } else if (savedTime > 0) {
-        videoEl.currentTime = savedTime;
-      }
-      syncVideoPlaybackRate();
-      videoEl.pause();
-      player.paused = true;
-      seedPlayerTimeFromVideo();
-    };
-
-    swapMediaSource(videoEl, src, {
-      onReady: () => {
-        if (inLobbyRoom()) restoreTimeLobbyAnchor();
-        else restoreTime();
-        finishSwap();
-      },
-    });
-    videoEl.addEventListener('loadedmetadata', () => {
-      syncVideoPlaybackRate();
-      seedPlayerTimeFromVideo();
-    }, { once: true });
-    videoEl.addEventListener('resize', () => {
-      restartUpscaleIfFrameSizeChanged();
-    }, { once: true });
-    videoEl.addEventListener('playing', () => {
-      player.paused = false;
-      player.switching = false;
-      syncVideoPlaybackRate();
-      restartUpscaleIfFrameSizeChanged();
-    }, { once: true });
-    window.setTimeout(() => {
-      if (localMediaSwap) {
-        if (inLobbyRoom()) restoreTimeLobbyAnchor();
-        else restoreTime();
-        finishSwap();
-      } else if (player.upscaleEnabled && !core.upscale.active && videoEl.videoWidth >= 2) {
-        upscaleHoldForNewFrame = false;
-        startUpscale();
-      }
-    }, 1200);
-    if (!isHlsUrl(src)) {
-      videoEl.addEventListener('loadeddata', () => {
-        if (inLobbyRoom()) restoreTimeLobbyAnchor();
-        else restoreTime();
-        finishSwap();
-      }, { once: true });
-      syncVideoPlaybackRate();
-      if (!inLobbyRoom()) doPlay();
-    }
+    videoEl.addEventListener('loadeddata', finish, { once: true, signal: swap.signal });
+    const timer = setTimeout(finish, 4000);
+    swap.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
   }
 
   function openSettingsPopover() {
@@ -3600,13 +3577,12 @@
     if (localPlaybackPath) {
       return `local:${watchState.releaseId}:${watchState.dubberName}:${watchState.sourceName}:${watchState.ep}`;
     }
-    return `${watchState.releaseId}:${watchState.sourceId}:${watchState.ep}`;
+    return `${watchState.releaseId}:${watchState.dubberId}:${watchState.sourceId}:${watchState.ep}`;
   }
 
   function maybeVerifySkipMarksWithKodik(
     rId: number,
     sId: number,
-    srcName: string,
     epPos: number,
     epName: string | null | undefined,
     dubId: string | number | null | undefined,
@@ -3614,10 +3590,11 @@
     enabled: boolean,
     isStillCurrent: () => boolean,
   ) {
-    if (!enabled || /kodik|aniqit/i.test(srcName || '')) return;
+    if (!enabled || (existingSkip?.opening && existingSkip.ending)) return;
     void resolveVerifiedSkipMarks(existingSkip, {
       releaseId: rId,
       currentSourceId: sId,
+      isCurrent: isStillCurrent,
       dubberId: positiveId(dubId),
       dubberName: watchState.dubberName,
       episodePosition: epPos,
@@ -3626,7 +3603,7 @@
     }).then((verified) => {
       if (!verified || !isStillCurrent()) return;
       if (!existingSkip || verified !== existingSkip) {
-        setSkipMarks(verified, { carry: false });
+        setSkipMarks(mergeSkipMarks(skipMarksRaw, verified), { carry: false });
       }
     });
   }
@@ -4325,7 +4302,6 @@
     skipDismissedKind = null;
     await tick();
     applyVideoAndUI(fileUrl, true, watchState.ep, watchState.title, src, watchState.dubberId);
-    bindVideoElementListeners();
     showAndSchedule();
     await loadLocalContextForFile(filePath);
     void loadSkipMarksForLocalPlayback();
@@ -4410,7 +4386,6 @@
       player.loadState = 'ready';
       await tick();
       applyVideoAndUI(resolved.url, uv, 1, watchState.title, watchState.sourceName, '', undefined, undefined, resolveError);
-      if (uv) bindVideoElementListeners();
       showAndSchedule();
     } catch {
       if (!isRetry) {
@@ -4576,7 +4551,7 @@
 
   let videoListenersAbort: AbortController | null = null;
 
-  function bindVideoElementListeners() {
+  function bindVideoElementListeners(initialPaused = false) {
     const el = videoEl;
     if (!el) return;
 
@@ -4717,11 +4692,16 @@
         scheduleUpscaleRestart();
       }
     }, { signal });
-    el.addEventListener('canplay',    doAutoPlay, { once: true, signal });
-    el.addEventListener('loadeddata', doAutoPlay, { once: true, signal });
+    const readHeight = () => { decodedHeight = el.videoHeight; };
+    el.addEventListener('loadedmetadata', readHeight, { signal });
+    el.addEventListener('resize', readHeight, { signal });
     seedPlayerTimeFromVideo();
-    setTimeout(doAutoPlay, 800);
-    doAutoPlay();
+    if (!initialPaused) {
+      el.addEventListener('canplay', doAutoPlay, { once: true, signal });
+      el.addEventListener('loadeddata', doAutoPlay, { once: true, signal });
+      setTimeout(() => { if (!signal.aborted && el.paused && el.readyState < 2) doAutoPlay(); }, 800);
+      doAutoPlay();
+    }
     initResizeObserver();
   }
 
@@ -4857,11 +4837,11 @@
         setOrigEpisodeUrl(selection.url);
         const { playUrl: pUrl, useVideo: uv, qualityMap, currentQuality: cq, skip, error: resolveError } = selection.media;
         const resolved = applyQualityMap(qualityMap, cq, pUrl, { resetManualLock: true });
+        watchState.ep = ep;
         setSkipMarks(skip, { carry: true });
         maybeVerifySkipMarksWithKodik(
           rId,
           selection.source?.id ?? sId,
-          watchState.sourceName,
           ep,
           episode?.name,
           dubId,
@@ -4876,9 +4856,6 @@
         if (initialSeek != null) rememberLobbyJoinSeek(initialSeek);
         fetchEpisodesSilently();
 
-        if (uv) {
-          bindVideoElementListeners();
-        }
         showAndSchedule();
       } catch {
         if (!isCurrent()) return;
@@ -5409,6 +5386,7 @@
 
     return () => {
       episodeLoadGen += 1;
+      qualitySwap?.abort();
       videoListenersAbort?.abort();
       videoListenersAbort = null;
       stopAmbientLoop();
@@ -5500,8 +5478,8 @@
     availableQualities: streamQuality
       ? Object.fromEntries((streamQuality.heights.length > 1 ? ['auto', ...streamQuality.heights] : streamQuality.heights)
           .map((quality) => [quality, '']))
-      : player.availableQualities,
-    currentQuality: player.currentQuality,
+      : singleHeight ? { [singleHeight]: player.playUrl } : player.availableQualities,
+    currentQuality: singleHeight || player.currentQuality,
     speedLocked: inLobby,
     lastEpisodeTypeUpdateId,
     seekSeconds: hotkeys.seekSeconds,

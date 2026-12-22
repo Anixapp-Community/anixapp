@@ -2,6 +2,7 @@
  * Resolve embed → direct playable URL via AnixBack.
  * Used by web/TV bridges; falls back to local kodik-direct when offline.
  */
+import { episodeMarks } from '../../electron/lib/episode-marks.mjs';
 import { getAnixbackOrigin } from './anixback-endpoint';
 import { getAnixAppProxyHeaders, isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from './anixapp-proxy';
 
@@ -73,7 +74,7 @@ export async function resolveViaAnixback(embedUrl: string): Promise<DirectVideoR
         json.downloadHeaders && typeof json.downloadHeaders === 'object'
           ? json.downloadHeaders
           : {},
-      skip: json.skip ?? null,
+      skip: episodeMarks(json),
       error: null,
     };
   } finally {

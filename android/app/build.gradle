@@ -8,7 +8,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 155
-        versionName "0.1.55"
+        versionName = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,25 +38,11 @@ android {
         debug {
             if (anixHasKey) signingConfig signingConfigs.anix
         }
-        lite {
-            debuggable false
-            signingConfig anixHasKey ? signingConfigs.anix : signingConfigs.debug
-            matchingFallbacks = ['release']
-        }
         release {
-            if (anixHasKey) signingConfig signingConfigs.anix
+            signingConfig anixHasKey ? signingConfigs.anix : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-// Lite ships this checkout's UI. Keep the shell's versionCode so the remote
-// variant can still be installed over Lite with the same signing key.
-androidComponents {
-    onVariants(selector().withBuildType('lite')) { variant ->
-        def pkg = new groovy.json.JsonSlurper().parse(file('../../package.json'))
-        variant.outputs.each { output -> output.versionName.set(pkg.version + '-lite') }
     }
 }
 

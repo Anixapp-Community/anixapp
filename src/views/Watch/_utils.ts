@@ -1,3 +1,5 @@
+import { qualityChoices, currentRendition } from './core/quality';
+import { episodeMarks } from '../../../electron/lib/episode-marks.mjs';
 import { setEmbedMediaContext, getEmbedCookie } from './core/hls-media-context';
 import { normalizeSkipMarks, type SkipMarks } from './_skipMarks';
 import { matchesSourceHost, getSourceHeaders } from '../../../electron/lib/source-domains.mjs';
@@ -248,9 +250,6 @@ export function isDubberBlacklisted(_name: string): boolean {
   return false;
 }
 
-/** Quality label priorities when auto-selecting default */
-const QUALITY_PRIORITY = ['2160', '2160p', '1440', '1440p', '1080', '1080p', '720', '720p', '480', '480p', '360', '360p', '240', '240p'];
-
 export async function resolveEpisodeUrl(
   episodeUrl: string,
   iframe: boolean,
@@ -332,10 +331,10 @@ export async function resolveEpisodeUrl(
   if (needsDirectFetch && (window as any).anixApi?.release?.getDirectVideoLink) {
     try {
       const res = await (window as any).anixApi.release.getDirectVideoLink(url);
-      const directUrl: string | null = res?.directUrl ?? null;
-      const remoteMap: Record<string, string> = res?.qualityMap ?? {};
+      const remoteMap = qualityChoices(res?.qualityMap, res?.qualities);
+      const directUrl = res?.directUrl || remoteMap[currentRendition(remoteMap, '', res?.quality)];
       const dlHeaders = (res?.downloadHeaders as Record<string, string> | undefined) ?? {};
-      skip = normalizeSkipMarks(res?.skip);
+      skip = episodeMarks(res);
       if (typeof res?.error === 'string' && res.error) resolveError = res.error;
       setEmbedMediaContext(url, dlHeaders);
       if (dlHeaders.Referer) embedReferer = dlHeaders.Referer;
@@ -348,18 +347,12 @@ export async function resolveEpisodeUrl(
             const rawEntry = typeof v === 'string' ? v : String(v ?? '');
             if (!rawEntry || isUnplayableVideoSrc(rawEntry)) continue;
             const abs = rawEntry.startsWith('//') ? `https:${rawEntry}` : rawEntry;
-            qualityMap[k.replace(/p$/, '')] = toResolvedMediaUrl(abs);
+            qualityMap[k] = toResolvedMediaUrl(abs);
           }
-          const preferred = String(res?.quality ?? '').replace(/p$/i, '');
-          const best = qualityMap[preferred] ? preferred : QUALITY_PRIORITY.find((k) => qualityMap[k]) || Object.keys(qualityMap)[0];
-          currentQuality = best || '';
+          currentQuality = currentRendition(qualityMap, toResolvedMediaUrl(raw), res?.quality);
           playUrl = currentQuality ? qualityMap[currentQuality] : toResolvedMediaUrl(raw);
         } else {
           playUrl = toResolvedMediaUrl(raw);
-          if (isSibnet) {
-            qualityMap = { '720': playUrl };
-            currentQuality = '720';
-          }
         }
         useVideo = !isUnplayableVideoSrc(playUrl);
         resolveError = null;
@@ -390,6 +383,8 @@ export async function resolveEpisodeUrl(
   }
 
   if (!useVideo && iframe) { playUrl = url; useVideo = false; }
+  qualityMap = qualityChoices(qualityMap);
+  currentQuality = currentRendition(qualityMap, playUrl, currentQuality);
   return { playUrl, useVideo, qualityMap, currentQuality, skip, error: resolveError };
 }
 

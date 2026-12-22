@@ -5,6 +5,7 @@
  * Falls back to local resolver when anixback is unreachable.
  */
 
+const { episodeMarks } = require('./episode-marks.mjs');
 const config = require('./config-store');
 
 const ANIXBACK_LOCAL_ORIGIN = 'http://localhost:8787';
@@ -76,7 +77,7 @@ async function resolveViaAnixback(embedUrl) {
         json.downloadHeaders && typeof json.downloadHeaders === 'object'
           ? json.downloadHeaders
           : {},
-      skip: json.skip ?? null,
+      skip: episodeMarks(json),
       error: null,
     };
   } finally {

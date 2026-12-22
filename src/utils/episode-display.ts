@@ -26,7 +26,7 @@ export function parseEpisodeNumberFromName(name?: string | null): number | null 
   if (!n || isUnnumberedEpisodeName(n)) return null;
 
   const patterns = [
-    /^(\d{1,4})\s*серия(?:\b|$)/i,
+    /^(\d{1,4})\s*серия(?=\s|[.:,–—-]|$)/i,
     /^серия\s*(\d{1,4})(?:\b|$)/i,
     /^episode\s*(\d{1,4})(?:\b|$)/i,
     /^ep\.?\s*(\d{1,4})(?:\b|$)/i,

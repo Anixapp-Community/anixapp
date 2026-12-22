@@ -31,7 +31,7 @@ function sleep(ms) {
 
 function apkPath() {
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const versioned = path.join(root, 'release', `AnixApp-TV-${pkg.version}-alpha.apk`);
+  const versioned = path.join(root, 'release', `AnixApp-TV-${pkg.version}.apk`);
   if (existsSync(versioned)) return versioned;
   return null;
 }

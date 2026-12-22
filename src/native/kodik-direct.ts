@@ -1,3 +1,4 @@
+import { parseKodikSkipButton } from '../../electron/lib/episode-marks.mjs';
 /**
  * Резолвер прямой ссылки Kodik для Capacitor / browser-bridge.
  * Тот же протокол, что electron/kodik-direct.js — без Node Buffer.
@@ -51,34 +52,6 @@ function parseKodikEmbedHtml(html: string) {
     id: html.match(/\w+\.id\s=\s'([^']+)';/is)?.[1],
     type: html.match(/\w+\.type\s=\s'([^']+)';/is)?.[1],
   };
-}
-
-function parseClock(raw: string): number {
-  const parts = String(raw || '').trim().split(':').map((n) => Number.parseInt(n, 10));
-  if (parts.some((n) => !Number.isFinite(n))) return NaN;
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  return parts[0] ?? NaN;
-}
-
-function parseKodikSkipButton(html: string): unknown {
-  const m = String(html || '').match(/parseSkipButton\(\s*"([^"]*)"\s*,\s*"[^"]*"\s*\)/);
-  if (!m) return null;
-  const ranges = m[1].split(',').map((part) => {
-    const bits = part.split('-');
-    if (bits.length < 2) return null;
-    const start = parseClock(bits[0]);
-    const end = parseClock(bits[1]);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end - start < 2) return null;
-    return { start, end };
-  }).filter(Boolean) as { start: number; end: number }[];
-  if (ranges.length >= 2) return { opening: ranges[0], ending: ranges[1] };
-  if (ranges.length === 1) {
-    return ranges[0].start >= 600
-      ? { opening: null, ending: ranges[0] }
-      : { opening: ranges[0], ending: null };
-  }
-  return null;
 }
 
 function decryptKodikLinks(links: Record<string, Array<{ src?: string }> | undefined>) {

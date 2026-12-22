@@ -1,4 +1,5 @@
-﻿import { getSourceHeaders, isSourceEnabled } from './source-domains.mjs';
+﻿import { episodeMarks, normalizeSkipMarks } from './episode-marks.mjs';
+import { getSourceHeaders, isSourceEnabled } from './source-domains.mjs';
 import { domainMediaUrl as studioMediaUrl, episodePosition, secureUrl } from './providers/provider-utils.mjs';
 import { findAnimeGoForRelease, resolveAniboomStream } from './providers/animego.mjs';
 import { fetchDreamCastEpisodes } from './providers/dreamcast.mjs';
@@ -211,6 +212,7 @@ export function createCustomSources({
         const rows = await (await studioRequest(origin + '/v1/playlist', { id })).json();
         return (Array.isArray(rows) ? rows : []).map((row, index) => ({
           position: episodePosition(row.name, index),
+          skips: episodeMarks(row),
           qualities: { 480: animeVostMediaUrl(row.std), 720: animeVostMediaUrl(row.hd) },
         }));
       }
@@ -253,9 +255,10 @@ export function createCustomSources({
       if (!playlist) return [];
       const rows = await (await studioRequest(playlist)).json();
       return (Array.isArray(rows) ? rows : []).map((row, index) => ({
+        skips: episodeMarks(row),
         position: episodePosition(String(row.title ?? '').replace(/<[^>]*>/g, ''), index),
         qualities: Object.fromEntries(String(row.file ?? '').split(',').flatMap((item) => {
-          const match = /^\[(\d+)p\](\/v\/[^,]+\.m3u8)$/i.exec(item.trim());
+          const match = /^\[(\d+)p?\]\s*(\/v\/[^,]+\.m3u8(?:[?#][^,]*)?)$/i.exec(item.trim());
           const url = match && urlOnSite(match[2], playlist);
           return url ? [[match[1], url]] : [];
         })),
@@ -506,7 +509,7 @@ export function createCustomSources({
           const players = Array.isArray(full?.players) ? full.players : [];
           const directPlayers = players.filter((p) => Array.isArray(p?.video?.quality) && p.video.quality.length > 0);
           if (directPlayers.length > 0) {
-            detailsByEpId.set(ep.epId, { ...ep, players: directPlayers });
+            detailsByEpId.set(ep.epId, { ...ep, skips: episodeMarks(full), players: directPlayers });
           }
         }
       }
@@ -784,7 +787,13 @@ export function createCustomSources({
           ? SOURCE_BASE + dubberId * SOURCE_STRIDE + index
           : EXTRA_SOURCE_BASE + dubberId * EXTRA_SOURCE_STRIDE + index;
         const group = groups.get(id) ?? { id, name, order: index, episodes: new Map() };
-        if (!group.episodes.has(position)) {
+        const previous = group.episodes.get(position);
+        if (previous && previous.provider === extra.provider && previous.qualities && extra.qualities
+          && !Array.isArray(previous.qualities) && !Array.isArray(extra.qualities)) {
+          previous.qualities = { ...extra.qualities, ...previous.qualities };
+          previous.skips = normalizeSkipMarks(previous.skips, extra.skips);
+        }
+        if (!previous) {
           group.episodes.set(position, { position, name: `Серия ${position}`, url, iframe, ...extra });
         }
         groups.set(id, group);
@@ -823,7 +832,7 @@ export function createCustomSources({
           const [, name, index] = studio;
           for (const row of studioList ?? []) {
             const url = Object.values(row.qualities).find(Boolean);
-            add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities, shikiId: effectiveShikiId });
+            add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities, skips: row.skips, shikiId: effectiveShikiId });
           }
         }
       }
@@ -836,7 +845,7 @@ export function createCustomSources({
           const provider = yummyProvider(video);
           if (!provider) continue;
           add(provider.index, `${provider.name} (YummyAnime)`, video.number, provider.url, true, {
-            skips: video.skips,
+            skips: normalizeSkipMarks(episodeMarks(video), episodeMarks(video.data)),
             shikiId: effectiveShikiId,
           });
         }
@@ -856,7 +865,7 @@ export function createCustomSources({
                 epId: ep.epId,
                 dub,
                 qualities: matched.video?.quality ?? [],
-                timecodes: matched.timecode ?? [],
+                skips: normalizeSkipMarks(episodeMarks(matched), episodeMarks(matched.video), episodeMarks(ep)),
                 shikiId: effectiveShikiId,
               });
             } else if (libData.isPartial) {
@@ -879,7 +888,7 @@ export function createCustomSources({
           const dream = await withCooldown('dreamcast', () => dreamcastEpisodes(detail, releaseId), []);
           for (const row of dream ?? []) {
             add(DREAMCAST_INDEX, DREAMCAST_NAME, row.position, row.url, false, {
-              provider: 'dreamcast',
+              provider: 'dreamcast', skips: episodeMarks(row),
               shikiId: effectiveShikiId,
             });
           }
@@ -890,7 +899,7 @@ export function createCustomSources({
           const studioRows = await withCooldown(studioProvider.id, () => providerEpisodes(studioProvider, detail, releaseId), []);
           for (const ep of studioRows) {
             add(studioProvider.index, studioProvider.name, ep.position, ep.embedUrl, Boolean(ep.iframe), {
-              provider: studioProvider.id,
+              provider: studioProvider.id, skips: episodeMarks(ep),
               qualities: ep.qualities,
               downloadHeaders: ep.downloadHeaders,
               playerType: ep.playerType,
@@ -904,7 +913,7 @@ export function createCustomSources({
           const telegram = await withCooldown('telegram', () => telegramEpisodes(detail, releaseId, tgMatch.channel), []);
           for (const ep of telegram ?? []) {
             add(TELEGRAM_INDEX, `${TELEGRAM_NAME} (${tgMatch.studioName || tgMatch.channel})`, ep.position, ep.embedUrl, Boolean(ep.iframe), {
-              provider: 'telegram',
+              provider: 'telegram', skips: episodeMarks(ep),
               channel: ep.channel || tgMatch.channel,
               ...(ep.qualities ? { qualities: ep.qualities } : {}),
               shikiId: effectiveShikiId,
@@ -919,7 +928,7 @@ export function createCustomSources({
           if (trKey !== dub) continue;
           for (const ep of tr.episodes ?? []) {
             add(ANIMEGO_INDEX, ANIMEGO_NAME, ep.position, ep.embedUrl, false, {
-              provider: 'animego',
+              provider: 'animego', skips: episodeMarks(ep),
               shikiId: effectiveShikiId,
             });
           }
@@ -1017,38 +1026,9 @@ export function createCustomSources({
     return adaptiveUrl ? { url: adaptiveUrl } : null;
   }
 
-  function toSkipRange(start, end) {
-    const a = Number(start);
-    const b = Number(end);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b - a < 2) return null;
-    return { start: a, end: b };
-  }
-
-  function normalizeSkipMarksObj(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const parseRange = (v) => {
-      if (v == null) return null;
-      if (Array.isArray(v) && v.length >= 2) return toSkipRange(v[0], v[1]);
-      if (typeof v === 'object') return toSkipRange(v.start ?? v.from ?? v.begin, v.stop ?? v.end ?? v.to ?? v.finish);
-      return null;
-    };
-    let opening = parseRange(raw.opening);
-    const ending = parseRange(raw.ending);
-    if (opening && opening.end - opening.start < 45 && opening.start < 90) opening = null;
-    if (!opening && !ending) return null;
-    return { opening, ending };
-  }
-
-  function skipFromAnimeLibTimecodes(timecodes) {
-    if (!Array.isArray(timecodes) || timecodes.length === 0) return null;
-    const op = timecodes.find((t) => /op|opening/i.test(String(t?.type ?? '')));
-    const ed = timecodes.find((t) => /ed|ending/i.test(String(t?.type ?? '')));
-    return normalizeSkipMarksObj({ opening: op, ending: ed });
-  }
-
   function attachNativeSkip(resolved, nativeSkip = null) {
     if (!resolved) return null;
-    const skip = normalizeSkipMarksObj(nativeSkip);
+    const skip = normalizeSkipMarks(episodeMarks(resolved), nativeSkip);
     return skip ? { ...resolved, skip } : resolved;
   }
 
@@ -1072,7 +1052,7 @@ export function createCustomSources({
       ...(currentQuality ? { currentQuality } : {}),
       ...(Object.keys(qualityMap).length ? { qualityMap } : {}),
       downloadHeaders: resolved.downloadHeaders,
-    }, episode.skips);
+    }, normalizeSkipMarks(episodeMarks(resolved), episode.skips));
   }
 
   async function resolveDirectProviderEpisode(episode, cacheKey, load) {
@@ -1152,7 +1132,7 @@ export function createCustomSources({
     if (episode.provider === 'animelib') {
       try {
         let rawQualities = Array.isArray(episode.qualities) ? episode.qualities : null;
-        let rawTimecodes = Array.isArray(episode.timecodes) ? episode.timecodes : null;
+        let marks = episodeMarks(episode);
         if ((!rawQualities || rawQualities.length === 0) && episode.epId) {
           const full = await cached(`animelib:ep:${episode.epId}`, () =>
             animeLibJson(`/api/episodes/${episode.epId}`, {}, { useToken: true, anonymousFallback: true })
@@ -1163,10 +1143,10 @@ export function createCustomSources({
             player.video.quality.length > 0 &&
             (!episode.dub || animeLibTeamInfo(player).key === episode.dub));
           rawQualities = matched?.video?.quality ?? [];
-          if (!rawTimecodes && Array.isArray(matched?.timecode)) rawTimecodes = matched.timecode;
+          marks = normalizeSkipMarks(episodeMarks(matched), episodeMarks(matched?.video), episodeMarks(full), marks);
         }
         const entries = await Promise.all((rawQualities ?? []).map(async (item) => {
-          const height = Number(item?.quality);
+          const height = Number(String(item?.quality).replace(/p$/i, ''));
           const candidate = buildAnimeLibVideoUrl(item?.href);
           if (!Number.isInteger(height) || height <= 0 || !candidate) return null;
           const stream = resolveAnimeLibStream
@@ -1189,7 +1169,7 @@ export function createCustomSources({
           availabilityVerified: Boolean(resolveAnimeLibStream),
           qualityMap,
           currentQuality,
-        }, skipFromAnimeLibTimecodes(rawTimecodes));
+        }, marks);
       } catch {
         return null;
       }
@@ -1302,7 +1282,7 @@ export function createCustomSources({
             : null,
         };
       }
-      return { code: 0, episode: await resolveEpisode(episode) ?? null };
+      return { code: 0, episode: attachNativeSkip(await resolveEpisode(episode), episodeMarks(episode)) };
     },
   };
 }

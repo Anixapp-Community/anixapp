@@ -14,6 +14,7 @@ export type PlayerCorePlayOpts = {
   sourceName: string;
   dubberId: string;
   seekTime?: number;
+  manualHeight?: string;
   initialPaused?: boolean;
   volume: number;
   muted?: boolean;
@@ -111,7 +112,10 @@ export class PlayerCore {
     };
 
     if (opts.seekTime != null) {
+      let restored = false;
       const restoreTime = () => {
+        if (restored) return;
+        restored = true;
         const t = Math.max(0, opts.seekTime!);
         video.currentTime = Number.isFinite(video.duration) && video.duration > 0
           ? Math.min(t, video.duration)
@@ -148,6 +152,7 @@ export class PlayerCore {
       forceNew: true,
       // Load from resume time — avoid fetching seg-1 then seeking (OP/black flash).
       startPosition: opts.seekTime,
+      manualHeight: opts.manualHeight,
       onReady: () => {
         if (myGen !== this.wdGen) return;
         opts.onReconnect?.(false);
