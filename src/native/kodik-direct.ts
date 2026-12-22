@@ -173,11 +173,83 @@ async function loadKodikPlayer(embedUrl: string) {
   return { links, skip };
 }
 
+function parseLibriaQualityMap(rawFile: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  const cleaned = String(rawFile || '').replace(/\\\//g, '/').trim();
+  if (!cleaned) return map;
+  const tagRe = /\[(\d{3,4})p?\](https?:\/\/[^,\s"']+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(cleaned)) !== null) {
+    map[m[1]] = m[2];
+  }
+  if (Object.keys(map).length > 0) return map;
+  if (/^https?:\/\//i.test(cleaned)) {
+    map.auto = cleaned;
+  }
+  return map;
+}
+
+async function resolveLibriaDirect(url: string) {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html,application/xhtml+xml' },
+    redirect: 'follow',
+  });
+  const html = await res.text().catch(() => '');
+  if (res.status === 404 || (/\/404\/404\.png|libria\.fun\/404\//i.test(html) && !/"file"\s*:/.test(html))) {
+    return { ...EMPTY, error: 'libria-release-missing' };
+  }
+  const fileMatch = html.match(/["']?file["']?\s*:\s*["']([^"']+)["']/i)
+    ?? html.match(/(https?:\/\/[^\s"'<>]+\.m3u8[^\s"'<>]*)/i);
+  if (!fileMatch?.[1]) return { ...EMPTY };
+  const qualityMap = parseLibriaQualityMap(fileMatch[1]);
+  const best = PRIO.find((k) => qualityMap[k]) || Object.keys(qualityMap)[0];
+  const directUrl = best ? qualityMap[best] : null;
+  return {
+    directUrl,
+    quality: directUrl ? best : null,
+    qualityMap: directUrl ? qualityMap : {},
+    skip: null,
+    downloadHeaders: directUrl ? { Referer: url, 'User-Agent': BROWSER_UA } : {},
+  };
+}
+
+async function resolveSibnetDirect(url: string) {
+  const html = await fetchText(url, {
+    Referer: 'https://sibnet.ru/',
+    Accept: 'text/html,application/xhtml+xml',
+  });
+  if (/видео удалено|ролик удал[её]н|видео не найдено|video not found/i.test(html)) {
+    return { ...EMPTY };
+  }
+  const m = html.match(/player\.src\(\[\s*\{\s*src:\s*["'](\/[^"']+)["']/i)
+    ?? html.match(/src:\s*["'](\/v\/[^"']+\.mp4[^"']*)["']/i);
+  if (!m?.[1]) return { ...EMPTY };
+  const directUrl = new URL(m[1], 'https://video.sibnet.ru').href;
+  return {
+    directUrl,
+    quality: 'auto',
+    qualityMap: { auto: directUrl },
+    skip: null,
+    downloadHeaders: { Referer: url, 'User-Agent': BROWSER_UA },
+  };
+}
+
 export async function getDirectVideoLink(embedUrl: string) {
   if (!embedUrl || typeof embedUrl !== 'string') return { ...EMPTY };
   const url = embedUrl.startsWith('http') ? embedUrl : `https:${embedUrl}`;
   const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
   const toAbs = (src?: string) => (!src ? null : src.startsWith('http') ? src : `https:${src}`);
+
+  // Уже прямая ссылка на медиапоток (AniLiberty HLS, MP4 и т.д.)
+  if (/\.(m3u8|mp4|webm)(\?|$)/i.test(url) || /cache\.libria\.fun/i.test(url)) {
+    return {
+      directUrl: url,
+      quality: 'auto',
+      qualityMap: { auto: url },
+      skip: null,
+      downloadHeaders: { 'User-Agent': BROWSER_UA },
+    };
+  }
 
   try {
     if (host.includes('kodik') || host.includes('aniqit') || host.includes('anixis') || host.includes('aniqart')) {
@@ -202,6 +274,14 @@ export async function getDirectVideoLink(embedUrl: string) {
         skip: skip || null,
         downloadHeaders: directUrl ? dlHeaders : {},
       };
+    }
+
+    if (host.includes('sibnet')) {
+      return await resolveSibnetDirect(url);
+    }
+
+    if (host.includes('libria') || host.includes('anilibria') || host.includes('aniliberty')) {
+      return await resolveLibriaDirect(url);
     }
   } catch (err) {
     console.error('[kodik-direct]', err);

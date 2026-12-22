@@ -12,6 +12,7 @@
     iconRefreshCw,
   } from '../components/icons';
   import ConnectionBanner from '../components/ConnectionBanner.svelte';
+  import TopSnowfall from '../components/TopSnowfall.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
   import AnixappTermsModal, { isAnixappAboutHidden } from '../components/AnixappTermsModal.svelte';
   import { isTvMode } from '../platform/tv';
@@ -991,6 +992,7 @@
 </script>
 
 <svelte:window onkeydown={onGlobalKeydown} />
+<TopSnowfall />
 
 {#snippet authSubPanels()}
   {#if !hasApi}

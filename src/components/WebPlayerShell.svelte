@@ -51,12 +51,15 @@
 
 <style lang="scss">
   .web-player-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
     display: flex;
     flex-direction: column;
+    width: 100%;
     height: 100%;
-    height: 100dvh;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
     background: #000;
     color: #fff;
   }

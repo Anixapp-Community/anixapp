@@ -10,7 +10,7 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
 
 .app--player-window #app {
   padding: 0;
-  max-height: 100vh;
+  max-height: 100%;
 }
 
 .view-watch {
