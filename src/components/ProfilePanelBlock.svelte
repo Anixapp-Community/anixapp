@@ -166,7 +166,7 @@
         return;
       }
       if (nextCompact === headCompact) return;
-      if (reduced) {
+      if (import.meta.env.VITE_TV_MODE === '1' || reduced) {
         headCompact = nextCompact;
         return;
       }
@@ -392,7 +392,7 @@
         container: target,
         renderer: 'svg',
         loop: true,
-        autoplay: !overviewPaused && badgeInView && !docHidden,
+        autoplay: import.meta.env.VITE_TV_MODE !== '1' && !overviewPaused && badgeInView && !docHidden,
         animationData: json,
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });
@@ -937,7 +937,7 @@
 
   $effect(() => {
     if (!badgeAnim) return;
-    if (!overviewPaused && badgeInView && !docHidden) badgeAnim.play?.();
+    if (import.meta.env.VITE_TV_MODE !== '1' && !overviewPaused && badgeInView && !docHidden) badgeAnim.play?.();
     else badgeAnim.pause?.();
   });
 

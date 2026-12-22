@@ -455,7 +455,7 @@
 
     const reduceMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const syncReduced = () => {
-      reduced = reduceMq.matches;
+      reduced = import.meta.env.VITE_TV_MODE === '1' || reduceMq.matches;
     };
     syncReduced();
 

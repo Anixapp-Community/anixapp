@@ -134,7 +134,7 @@
     if (!el || !hasIcons) return;
     const g = el.getContext('2d');
     if (!g) return;
-    const animated = !!profile.theme_animation_enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animated = import.meta.env.VITE_TV_MODE !== '1' && !!profile.theme_animation_enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isPaused = () => paused || document.hidden;
 
     let sprite: HTMLCanvasElement | null = null;

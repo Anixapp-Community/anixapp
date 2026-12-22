@@ -31,7 +31,7 @@
   } from './icons';
   import UserAvatar from './UserAvatar.svelte';
   import { isMac, shortcutLabel } from '../utils/platform';
-  import { getCssZoom, isTvMode } from '../platform/tv';
+  import { uiScrollBehavior, getCssZoom, isTvMode } from '../platform/tv';
   import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -620,7 +620,7 @@
     };
     if (scrollActiveIntoView) {
       const targetLeft = activeBtn.offsetLeft - (el.clientWidth - activeBtn.offsetWidth) / 2;
-      el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+      el.scrollTo({ left: Math.max(0, targetLeft), behavior: uiScrollBehavior() });
     }
     updatePageTabsFade();
   }

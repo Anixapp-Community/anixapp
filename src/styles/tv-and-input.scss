@@ -1069,6 +1069,22 @@ html.tv-app {
     -webkit-backdrop-filter: none !important;
   }
 
+  // Снег использует только CSS. Не резервируем слои для остальных эффектов.
+  &,
+  *:not(.top-snowfall__flake),
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+    will-change: auto !important;
+  }
+
+  .watch-page,
+  .watch-page * {
+    filter: none !important;
+  }
+
   // Компенсируем отключённый blur плотными читаемыми подложками
   .titlebar__dynamic-island,
   .titlebar__nav,
@@ -1109,7 +1125,7 @@ html.tv-app {
     contain: layout style paint;
     content-visibility: auto;
     contain-intrinsic-size: 165px 275px;
-    transition: background-color 0.1s ease !important;
+
   }
 
   // Упрощаем тяжёлые многослойные тени на карточках и попапах

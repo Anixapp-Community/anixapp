@@ -182,6 +182,7 @@
   }
 
   function prefersReducedMotion(): boolean {
+    if (import.meta.env.VITE_TV_MODE === '1') return true;
     return typeof window !== 'undefined'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }

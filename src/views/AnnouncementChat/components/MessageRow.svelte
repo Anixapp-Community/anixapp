@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../../platform/tv';
   import type { Comment } from "../../../services/announcements";
   import type { ReleaseEmbed } from "../_types";
   import type { ReleaseCardData } from "../../../types/release";
@@ -95,7 +96,7 @@
     if (!replied) return;
     const el = document.getElementById(`msg-${replied.id}`);
     if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.scrollIntoView({ behavior: uiScrollBehavior(), block: "center" });
     setTimeout(() => {
       el.classList.remove("dc-row--flash");
       void el.offsetWidth;

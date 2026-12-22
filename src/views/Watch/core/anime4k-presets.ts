@@ -10,7 +10,7 @@ import {
   decodeAnixPlayerMode,
   isAnixPlayerMode,
   type AnixPlayerType,
-} from '../../../utils/anime4k-anixplayer';
+} from '../../../utils/anime4k-modes';
 
 export type Anime4kType = 'off' | AnixPlayerType;
 export type Anime4kIntensity = 'easy' | 'optimal' | 'max';

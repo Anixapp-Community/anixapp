@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { onMount, onDestroy, tick } from 'svelte';
   import { navigate } from '../../stores/navigation';
   import { handleUserProfileClick } from '../../stores/user-profile';
@@ -88,7 +89,7 @@
   function scrollToBottom(smooth = false) {
     const el = document.getElementById('content');
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? uiScrollBehavior() : 'instant' });
   }
 
   async function loadMessages(autoScroll = false) {

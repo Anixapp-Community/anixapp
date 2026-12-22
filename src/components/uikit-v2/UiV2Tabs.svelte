@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import type { Snippet } from 'svelte';
   import { tick, untrack } from 'svelte';
   import { iconChevronLeft, iconChevronRight } from '../icons';
@@ -273,7 +274,7 @@
       tabRight <= viewRight - fadePad - margin;
     if (fullyVisible) return;
 
-    el.scrollTo({ left: Math.max(0, tabLeft - fadePad - margin), behavior: 'smooth' });
+    el.scrollTo({ left: Math.max(0, tabLeft - fadePad - margin), behavior: uiScrollBehavior() });
   }
 
   function scrollByDir(dir: -1 | 1) {
@@ -281,7 +282,7 @@
     if (!el) return;
     const fadePad = 56;
     const step = Math.max(140, el.clientWidth - fadePad);
-    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+    el.scrollBy({ left: dir * step, behavior: uiScrollBehavior() });
   }
 
   function handleTabClick(tab: UiV2TabItem) {

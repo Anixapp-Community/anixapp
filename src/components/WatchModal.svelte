@@ -767,7 +767,7 @@
     if (!episodesListEl) return;
     const target = episodesListEl.querySelector<HTMLElement>(`.watch-modal__episode-card[data-position="${position}"]`);
     if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target.scrollIntoView({ block: 'center', behavior: isTv ? 'auto' : 'smooth' });
     target.classList.add('watch-modal__episode-card--highlight');
     window.setTimeout(() => target.classList.remove('watch-modal__episode-card--highlight'), 1200);
   }
@@ -1462,7 +1462,7 @@
                       aria-pressed={coverBlur}
                       onclick={toggleCoverBlur}
                     >
-                      {coverBlur ? 'Убрать блюр' : 'Включить блюр'}
+                      {coverBlur ? 'Показать кадры' : 'Скрыть кадры'}
                     </button>
                   {/if}
                   <span class="watch-modal__tv-progress">
@@ -1587,7 +1587,7 @@
                     class:watch-modal__episode-card--cover-missing={coverMissing}
                     data-position={ep.position}
                   >
-                    {#if cover}
+                    {#if cover && !(isTv && coverBlur && !watched)}
                       <span class="watch-modal__episode-frame" aria-hidden="true">
                         <img
                           class="watch-modal__episode-cover"
@@ -1595,7 +1595,7 @@
                           decoding="async"
                           use:cachedCover={cover}
                         />
-                        {#if frame?.alt && !(coverBlur && !watched)}
+                        {#if !isTv && frame?.alt && !(coverBlur && !watched)}
                           <img
                             class="watch-modal__episode-cover watch-modal__episode-cover--alt"
                             alt=""

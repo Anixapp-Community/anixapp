@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTvMode } from '../../../platform/tv';
   import { onDestroy, untrack } from 'svelte';
   import { listSortedQualities } from '../../../utils/adaptive-quality';
   import Hls from 'hls.js';
@@ -45,6 +46,7 @@
   // ── Live timeline frame preview ────────────────────────────────────────────
   let failedVariant = $state('');
   const previewUrl = $derived.by(() => {
+    if (isTvMode()) return '';
     // A previous episode's quality map can outlive a transition to a local file.
     if (!playbackUrl || !Object.values(previewQualities).includes(playbackUrl)) return playbackUrl;
     const lowest = listSortedQualities(previewQualities).reverse()
@@ -239,8 +241,9 @@
   });
 
   $effect(() => {
+    if (!previewUrl) return;
     const time = progressPct * duration / 100;
-    if (!previewUrl || !duration || Math.abs(lastSample - time) < 3) return;
+    if (!duration || Math.abs(lastSample - time) < 3) return;
     const video = untrack(() => previewVideoElement?.());
     if (!video || Math.abs(video.currentTime - time) > 1 || video.readyState < 2) return;
     lastSample = time;
@@ -265,6 +268,10 @@
   });
 
   $effect(() => {
+    if (isTvMode()) {
+      skipRowOn = skipRowIn = wantSkipRow;
+      return;
+    }
     if (wantSkipRow) {
       skipRowOn = true;
       skipRowIn = false;
@@ -360,12 +367,14 @@
       style={`left:clamp(94px, ${hoverPct}%, calc(100% - 94px))`}
       aria-hidden="true"
     >
-      <canvas
-        bind:this={previewCanvas}
-        class="watch-page__seek-preview-canvas"
-        width="320"
-        height="180"
-      ></canvas>
+      {#if previewUrl}
+        <canvas
+          bind:this={previewCanvas}
+          class="watch-page__seek-preview-canvas"
+          width="320"
+          height="180"
+        ></canvas>
+      {/if}
       <span class="watch-page__seek-preview-time">{hoverTime}</span>
     </div>
   {/if}

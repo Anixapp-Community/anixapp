@@ -1,0 +1,5 @@
+// Only rectangular flags are used by release metadata and the endpoint picker.
+@use 'flag-icons/sass/flag-icons' with (
+  $flag-icons-path: 'flag-icons/flags',
+  $flag-icons-use-square: false
+);

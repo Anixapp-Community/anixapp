@@ -53,6 +53,7 @@
 </script>
 
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { iconChevronLeft, iconChevronRight } from '../icons';
   import type { UiV2FeedPostMedia } from './UiV2FeedPost.svelte';
   import { openFeedMediaLightbox, type FeedLightboxCaption } from '../../utils/feed-media-lightbox';
@@ -107,7 +108,7 @@
     const slide = el.querySelector<HTMLElement>('.uiv2-feed-post__carousel-slide');
     const gap = 8;
     const step = (slide?.offsetWidth ?? el.clientWidth * 0.9) + gap;
-    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+    el.scrollBy({ left: dir * step, behavior: uiScrollBehavior() });
   }
 
   function showGifBadge(item: UiV2FeedPostMedia): boolean {

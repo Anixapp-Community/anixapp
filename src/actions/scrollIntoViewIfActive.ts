@@ -1,3 +1,4 @@
+import { uiScrollBehavior } from '../platform/tv';
 /**
  * Svelte action: scroll element into view when it becomes active (e.g. keyboard selection).
  * Useful for list items navigated with arrow keys.
@@ -8,14 +9,14 @@ export function scrollIntoViewIfActive(
 ): { update?(active: boolean): void } {
   if (active) {
     queueMicrotask(() => {
-      node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      node.scrollIntoView({ block: 'nearest', behavior: uiScrollBehavior() });
     });
   }
   return {
     update(next: boolean) {
       if (next) {
         queueMicrotask(() => {
-          node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          node.scrollIntoView({ block: 'nearest', behavior: uiScrollBehavior() });
         });
       }
     },

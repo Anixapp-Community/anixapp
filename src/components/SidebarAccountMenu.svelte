@@ -374,7 +374,7 @@
         container: target,
         renderer: 'svg',
         loop: true,
-        autoplay: true,
+        autoplay: import.meta.env.VITE_TV_MODE !== '1',
         animationData: json,
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });

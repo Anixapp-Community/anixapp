@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { isMobileMode } from '../../platform/mobile';
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
@@ -1096,7 +1097,7 @@
       if (!mobile && canNav) {
         revealFilmstrip();
         const activeThumb = filmstripEl?.querySelector<HTMLElement>('.uiv2-media-lightbox__thumb--active');
-        activeThumb?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+        activeThumb?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: uiScrollBehavior() });
       }
     });
   });

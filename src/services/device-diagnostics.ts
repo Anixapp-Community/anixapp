@@ -63,6 +63,7 @@ function formatAbis(abis?: string[]): string {
 }
 
 function buildAnime4kTips(native: NativeDeviceDiagnostics | null): string[] {
+  if (import.meta.env.VITE_TV_MODE === '1') return ['На ТВ обработка кадров через WebGPU отключена для снижения нагрузки.'];
   const tips: string[] = [];
   const major = webGpuDiagnostics.chromiumMajor;
   const webViewVersion = native?.webViewVersion ?? null;
@@ -170,7 +171,7 @@ export async function refreshDeviceDiagnostics(): Promise<{
   tips: string[];
 }> {
   await initWebGpuAvailability(true);
-  if (isCapacitorNative()) {
+  if (import.meta.env.VITE_TV_MODE !== '1' && isCapacitorNative()) {
     await new Promise((r) => setTimeout(r, 300));
     await initWebGpuAvailability(true);
   }

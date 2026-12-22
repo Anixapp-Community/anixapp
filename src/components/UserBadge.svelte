@@ -90,7 +90,7 @@
 
   function syncAnimState() {
     if (!anim) return;
-    if (inView && !document.hidden) anim.play?.();
+    if (import.meta.env.VITE_TV_MODE !== '1' && inView && !document.hidden) anim.play?.();
     else anim.pause?.();
   }
 
@@ -114,7 +114,7 @@
         container: target,
         renderer: 'svg',
         loop: true,
-        autoplay: inView && !document.hidden,
+        autoplay: import.meta.env.VITE_TV_MODE !== '1' && inView && !document.hidden,
         animationData: json,
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });

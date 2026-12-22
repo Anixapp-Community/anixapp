@@ -78,6 +78,7 @@
 </script>
 
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -251,7 +252,7 @@
     queueMicrotask(() => {
       cardRoot
         ?.querySelector(`#feed-article-comments-${article.id}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        ?.scrollIntoView({ behavior: uiScrollBehavior(), block: 'nearest' });
     });
   }
 

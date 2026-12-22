@@ -6,7 +6,7 @@
  *   - v-track / v-thumb, h-track / h-thumb (опционально по axis)
  */
 
-import { isTvMode } from '../platform/tv';
+import { uiScrollBehavior, isTvMode } from '../platform/tv';
 
 export type Uiv2ScrollAxis = 'y' | 'x' | 'both';
 
@@ -345,7 +345,7 @@ export function uiv2CustomScroll(
     if (!scrollEl || lastSegCount < 2) return;
     const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     const target = (segIdx / (lastSegCount - 1)) * maxScroll;
-    scrollEl.scrollTo({ top: target, behavior: 'smooth' });
+    scrollEl.scrollTo({ top: target, behavior: uiScrollBehavior() });
   }
 
   function ensureJogDots(segCount: number) {

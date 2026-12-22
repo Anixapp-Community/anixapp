@@ -32,7 +32,7 @@
   ];
 
   const tv = isTvMode();
-  const flakes = tv ? ALL_FLAKES.filter((_, i) => i % 2 === 0) : ALL_FLAKES;
+  const flakes = tv ? ALL_FLAKES.filter((_, i) => i % 3 === 0) : ALL_FLAKES;
 </script>
 
 <div class="top-snowfall" class:top-snowfall--tv={tv} aria-hidden="true">
@@ -73,6 +73,23 @@
 
   .top-snowfall--tv {
     height: 118px;
+    // Fade each flake without compositing a full-width masked surface.
+    mask-image: none;
+    -webkit-mask-image: none;
+    contain: strict;
+
+    .top-snowfall__flake {
+      animation-name: tv-snowfall-drop;
+    }
+  }
+
+  @keyframes tv-snowfall-drop {
+    0% { transform: translate3d(0, -10px, 0); }
+    55% { opacity: var(--sf-op, 0.4); }
+    100% {
+      opacity: 0;
+      transform: translate3d(var(--sf-drift, 12px), 140px, 0) rotate(150deg);
+    }
   }
 
   .top-snowfall__flake {

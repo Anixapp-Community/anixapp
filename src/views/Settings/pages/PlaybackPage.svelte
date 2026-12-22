@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTvMode } from '../../../platform/tv';
   import { onMount } from 'svelte';
   import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
   import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
@@ -334,60 +335,62 @@
       </section>
     {/if}
 
-    <!-- Anime4K — главное отличие плеера, поэтому первым -->
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Anime4K</h3>
-      <p class="uiv2-settings__desc">
-        Улучшает картинку в реальном времени через WebGPU: повышает резкость и убирает шум. Новых деталей не добавляет — проявляет имеющиеся.
-      </p>
-      {#if !gpuAvailable}
-        <div class="uiv2-settings__notice uiv2-settings__notice--warn">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-            <circle cx="10" cy="10" r="8" />
-            <line x1="10" y1="6" x2="10" y2="10.5" />
-            <circle cx="10" cy="13.5" r=".7" fill="currentColor" stroke="none" />
-          </svg>
-          <span>
-            На этом устройстве WebGPU недоступен — Anime4K не включится.
-            {#if gpuReason}<br />{gpuReason}{/if}
-          </span>
-        </div>
-      {/if}
-      <div class="uiv2-settings__group">
-        <UiV2Select
-          appearance="row"
-          label="Режим Anime4K"
-          description={mappedUpscale.enabled ? ANIME4K_TYPES.find((mode) => mode.id === upscaleType)?.hint : undefined}
-          value={upscaleType}
-          options={typeOptions.map((opt) => ({
-            value: opt.id,
-            label: opt.label,
-            hint: opt.recommended ? 'Рекомендуется' : undefined,
-          }))}
-          disabled={!gpuAvailable}
-          onChange={(value) => { upscaleType = value as Anime4kType; saveUpscale(); }}
-        />
-        <UiV2Select
-          appearance="row"
-          label="Нагрузка на GPU"
-          value={upscaleIntensity}
-          options={intensityOptions.map(({ id, label }) => ({ value: id, label }))}
-          disabled={!gpuAvailable || upscaleType === 'off'}
-          onChange={(value) => { upscaleIntensity = value as Anime4kIntensity; saveUpscale(); }}
-        />
-        {#if !touchUi}
+    {#if !isTvMode()}
+      <!-- Anime4K — главное отличие плеера, поэтому первым -->
+      <section class="uiv2-settings__block">
+        <h3 class="uiv2-settings__title">Anime4K</h3>
+        <p class="uiv2-settings__desc">
+          Улучшает картинку в реальном времени через WebGPU: повышает резкость и убирает шум. Новых деталей не добавляет — проявляет имеющиеся.
+        </p>
+        {#if !gpuAvailable}
+          <div class="uiv2-settings__notice uiv2-settings__notice--warn">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" />
+              <line x1="10" y1="6" x2="10" y2="10.5" />
+              <circle cx="10" cy="13.5" r=".7" fill="currentColor" stroke="none" />
+            </svg>
+            <span>
+              На этом устройстве WebGPU недоступен — Anime4K не включится.
+              {#if gpuReason}<br />{gpuReason}{/if}
+            </span>
+          </div>
+        {/if}
+        <div class="uiv2-settings__group">
           <UiV2Select
             appearance="row"
-            label="Разрешение обработки"
-            value={upscaleTargetRes}
-            options={ANIME4K_TARGET_RES.map(({ id, label }) => ({ value: id, label: id === 'auto' ? 'Авто · под окно' : label }))}
-            description={upscaleTargetRes === 'auto' && upscaleType !== 'off' ? 'Подстраивается под размер окна.' : undefined}
-            disabled={!gpuAvailable || upscaleType === 'off'}
-            onChange={(value) => { upscaleTargetRes = value as Anime4kTargetRes; saveUpscale(); }}
+            label="Режим Anime4K"
+            description={mappedUpscale.enabled ? ANIME4K_TYPES.find((mode) => mode.id === upscaleType)?.hint : undefined}
+            value={upscaleType}
+            options={typeOptions.map((opt) => ({
+              value: opt.id,
+              label: opt.label,
+              hint: opt.recommended ? 'Рекомендуется' : undefined,
+            }))}
+            disabled={!gpuAvailable}
+            onChange={(value) => { upscaleType = value as Anime4kType; saveUpscale(); }}
           />
-        {/if}
-      </div>
-    </section>
+          <UiV2Select
+            appearance="row"
+            label="Нагрузка на GPU"
+            value={upscaleIntensity}
+            options={intensityOptions.map(({ id, label }) => ({ value: id, label }))}
+            disabled={!gpuAvailable || upscaleType === 'off'}
+            onChange={(value) => { upscaleIntensity = value as Anime4kIntensity; saveUpscale(); }}
+          />
+          {#if !touchUi}
+            <UiV2Select
+              appearance="row"
+              label="Разрешение обработки"
+              value={upscaleTargetRes}
+              options={ANIME4K_TARGET_RES.map(({ id, label }) => ({ value: id, label: id === 'auto' ? 'Авто · под окно' : label }))}
+              description={upscaleTargetRes === 'auto' && upscaleType !== 'off' ? 'Подстраивается под размер окна.' : undefined}
+              disabled={!gpuAvailable || upscaleType === 'off'}
+              onChange={(value) => { upscaleTargetRes = value as Anime4kTargetRes; saveUpscale(); }}
+            />
+          {/if}
+        </div>
+      </section>
+    {/if}
 
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Перемотка</h3>
@@ -499,7 +502,7 @@
       <div class="uiv2-settings__group">
         <UiV2SettingsToggle
           label="HUD на экране плеера"
-          description="Разрешение потока и окна, битрейт HLS, кадры, состояние Anime4K / WebGPU и размер canvas."
+          description={isTvMode() ? "Разрешение, битрейт HLS, кадры и буфер." : "Разрешение потока и окна, битрейт HLS, кадры, состояние Anime4K / WebGPU и размер canvas."}
           checked={playerDebugOverlay}
           onChange={(checked) => {
             playerDebugOverlay = checked;

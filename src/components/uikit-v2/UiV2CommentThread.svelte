@@ -49,7 +49,7 @@
     iconUser,
     iconVerifiedSeal,
   } from '../icons';
-  import { isTvMode } from '../../platform/tv';
+  import { uiScrollBehavior, isTvMode } from '../../platform/tv';
   import { inputMode } from '../../stores/input-mode';
   import { segmentedGrid } from '../../utils/segmented-grid';
   import UserAvatar from '../UserAvatar.svelte';
@@ -325,19 +325,19 @@
         const below = er.bottom > sr.bottom - pad;
         if (!above && !below) return;
         if (below) {
-          scroller.scrollBy({ top: er.bottom - (sr.bottom - pad), behavior: 'smooth' });
+          scroller.scrollBy({ top: er.bottom - (sr.bottom - pad), behavior: uiScrollBehavior() });
         } else {
-          scroller.scrollBy({ top: er.top - (sr.top + pad), behavior: 'smooth' });
+          scroller.scrollBy({ top: er.top - (sr.top + pad), behavior: uiScrollBehavior() });
         }
         return;
       }
 
       const top = scroller.scrollTop + (er.top - sr.top) - pad;
-      scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      scroller.scrollTo({ top: Math.max(0, top), behavior: uiScrollBehavior() });
       return;
     }
     el.scrollIntoView({
-      behavior: 'smooth',
+      behavior: uiScrollBehavior(),
       block: mode === 'nearest' ? 'nearest' : 'start',
     });
   }

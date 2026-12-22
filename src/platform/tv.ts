@@ -46,6 +46,11 @@ export function isTvMode(): boolean {
   return isTvBuild();
 }
 
+// Explicit 'smooth' overrides the CSS scroll-behavior on the element.
+export function uiScrollBehavior(): ScrollBehavior {
+  return isTvMode() ? 'auto' : 'smooth';
+}
+
 let currentWebTvZoom = 1;
 
 export function getTvUiScale(): number {

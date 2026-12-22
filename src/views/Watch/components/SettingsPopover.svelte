@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTvMode } from '../../../platform/tv';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import { iconAudioLines, iconSettings, iconSparkles, iconTv } from '../../../components/icons';
   import {
@@ -109,47 +110,49 @@
       });
     }
 
-    const a4kTypeLabel = ANIME4K_TYPES.find((t) => t.id === upscaleType)?.label;
-    const a4kResShort = ANIME4K_TARGET_RES.find((t) => t.id === upscaleTargetRes)?.label ?? '1080p';
-    next.push({
-      id: 'anime4k',
-      label: gpuAvailable && upscaleType !== 'off' && a4kTypeLabel ? `Anime4K · ${a4kTypeLabel}` : 'Anime4K',
-      icon: iconSparkles(18),
-      children: gpuAvailable
-        ? [
-            {
-              id: 'a4k-res',
-              label: `Разрешение · ${a4kResShort}`,
-              disabled: upscaleType === 'off',
-              children: ANIME4K_TARGET_RES.map((opt) => ({
-                id: `a4k-res:${opt.id}`,
-                label: anime4kTargetResMenuLabel(opt.id),
+    if (!isTvMode()) {
+      const a4kTypeLabel = ANIME4K_TYPES.find((t) => t.id === upscaleType)?.label;
+      const a4kResShort = ANIME4K_TARGET_RES.find((t) => t.id === upscaleTargetRes)?.label ?? '1080p';
+      next.push({
+        id: 'anime4k',
+        label: gpuAvailable && upscaleType !== 'off' && a4kTypeLabel ? `Anime4K · ${a4kTypeLabel}` : 'Anime4K',
+        icon: iconSparkles(18),
+        children: gpuAvailable
+          ? [
+              {
+                id: 'a4k-res',
+                label: `Разрешение · ${a4kResShort}`,
+                disabled: upscaleType === 'off',
+                children: ANIME4K_TARGET_RES.map((opt) => ({
+                  id: `a4k-res:${opt.id}`,
+                  label: anime4kTargetResMenuLabel(opt.id),
+                  type: 'radio' as const,
+                  checked: upscaleTargetRes === opt.id,
+                  disabled: upscaleType === 'off',
+                  keepOpen: true,
+                })),
+              },
+              ...ANIME4K_TYPES.map((opt, i) => ({
+                id: `a4k-type:${opt.id}`,
+                label: opt.recommended ? `${opt.label} ★` : opt.label,
                 type: 'radio' as const,
-                checked: upscaleTargetRes === opt.id,
+                checked: upscaleType === opt.id,
+                keepOpen: true,
+                dividerBefore: i === 0,
+              })),
+              ...ANIME4K_INTENSITIES.map((opt, i) => ({
+                id: `a4k-intensity:${opt.id}`,
+                label: opt.label,
+                type: 'radio' as const,
+                checked: upscaleIntensity === opt.id,
                 disabled: upscaleType === 'off',
                 keepOpen: true,
+                dividerBefore: i === 0,
               })),
-            },
-            ...ANIME4K_TYPES.map((opt, i) => ({
-              id: `a4k-type:${opt.id}`,
-              label: opt.recommended ? `${opt.label} ★` : opt.label,
-              type: 'radio' as const,
-              checked: upscaleType === opt.id,
-              keepOpen: true,
-              dividerBefore: i === 0,
-            })),
-            ...ANIME4K_INTENSITIES.map((opt, i) => ({
-              id: `a4k-intensity:${opt.id}`,
-              label: opt.label,
-              type: 'radio' as const,
-              checked: upscaleIntensity === opt.id,
-              disabled: upscaleType === 'off',
-              keepOpen: true,
-              dividerBefore: i === 0,
-            })),
-          ]
-        : [{ id: 'a4k-unavailable', label: 'Нет WebGPU — фильтр недоступен', disabled: true }],
-    });
+            ]
+          : [{ id: 'a4k-unavailable', label: 'Нет WebGPU — фильтр недоступен', disabled: true }],
+      });
+    }
 
     const aspectLabel = ASPECTS.find((a) => a.value === aspectRatio)?.label;
     next.push({

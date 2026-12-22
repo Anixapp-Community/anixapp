@@ -241,6 +241,7 @@
   }
 
   function startLoop() {
+    if (import.meta.env.VITE_TV_MODE === '1') return;
     stopLoop();
     if (paused) return;
     lastTickTs = performance.now();

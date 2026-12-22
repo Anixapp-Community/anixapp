@@ -1,8 +1,9 @@
+import { isTvMode } from '../platform/tv';
 import { cubicIn, quintOut } from 'svelte/easing';
 
 export function revealFilterList(_node: HTMLElement, { upward, fromRight = false, closing = false }: { upward: boolean; fromRight?: boolean; closing?: boolean }) {
   return {
-    duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : closing ? 180 : 290,
+    duration: isTvMode() || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : closing ? 180 : 290,
     easing: closing ? cubicIn : quintOut,
     css: (t: number) => {
       const horizontal = `max(0px, calc(${(1 - t) * 100}% - ${(1 - t) * 36}px))`;

@@ -34,7 +34,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   import PosterImage from '../../../components/PosterImage.svelte';
   import AnimatedMediaOverlay from '../../../components/AnimatedMediaOverlay.svelte';
   import { isMobileMode } from '../../../platform/mobile';
-  import { isTvMode } from '../../../platform/tv';
+  import { uiScrollBehavior, isTvMode } from '../../../platform/tv';
   import { openSearchPage } from '../../../search-controller';
 
   interface Props {
@@ -222,11 +222,11 @@ import { requestOpenExternal } from '../../../utils/external-link';
   }
 
   function scrollToComments() {
-    document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('comments')?.scrollIntoView({ behavior: uiScrollBehavior(), block: 'start' });
   }
 
   function scrollToRatings() {
-    document.getElementById('release-rating')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('release-rating')?.scrollIntoView({ behavior: uiScrollBehavior(), block: 'start' });
   }
 
   /** На узком экране часть характеристик уже показана в heroStats — убираем дубли из мета-строк. */

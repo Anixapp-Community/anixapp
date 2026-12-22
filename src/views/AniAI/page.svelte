@@ -41,7 +41,7 @@
   import { openSupportModal } from '../../stores/support-promo';
   import { titlebarPageDock } from '../../stores/titlebar-page-dock';
   import { isMobileMode } from '../../platform/mobile';
-  import { isTvMode } from '../../platform/tv';
+  import { uiScrollBehavior, isTvMode } from '../../platform/tv';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { renderAniAiMarkdown } from './markdown';
   import AniAiLogo from './AniAiLogo.svelte';
@@ -173,7 +173,7 @@
     if (!listEl) return;
     listEl.scrollTo({
       top: listEl.scrollHeight,
-      behavior: smooth ? 'smooth' : 'auto',
+      behavior: smooth ? uiScrollBehavior() : 'auto',
     });
   }
 

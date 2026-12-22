@@ -90,7 +90,7 @@
     if (!banner) return '';
     const customBg = resolveCustomBgUrl(overrideById.get(banner.id) ?? null);
     if (customBg) return '';
-    return banner.imageAnimation || '';
+    return import.meta.env.VITE_TV_MODE === '1' ? '' : banner.imageAnimation || '';
   }
 
   const activeImage = $derived(resolveBannerImage(activeBanner));
@@ -282,7 +282,7 @@
       const fwdDist = (next - activeIndex + count) % count;
       slideDir = fwdDist <= count / 2 ? 1 : -1;
     }
-    prevBanner = outgoing;
+    prevBanner = import.meta.env.VITE_TV_MODE === '1' ? null : outgoing;
     if (fadeTimer) clearTimeout(fadeTimer);
     fadeTimer = setTimeout(() => {
       prevBanner = null;
@@ -376,6 +376,7 @@
   }
 
   function startRaf() {
+    if (import.meta.env.VITE_TV_MODE === '1') return;
     if (rafId != null || paused || count <= 1) return;
     lastTickTs = performance.now();
     rafId = requestAnimationFrame(tick);

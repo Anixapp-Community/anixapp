@@ -6,11 +6,8 @@ import {
 import type { Anime4KPipeline } from 'anime4k-webgpu';
 import { hasWebGpuApi, probeWebGpuAvailable } from './webgpu-availability.svelte';
 import { isAnixartCdnUrl, unwrapCdnUrl } from './posterUrl';
-import {
-  buildAnixPlayerPipeline,
-  decodeAnixPlayerMode,
-  isAnixPlayerMode,
-} from './anime4k-anixplayer';
+import { buildAnixPlayerPipeline } from './anime4k-anixplayer';
+import { decodeAnixPlayerMode, isAnixPlayerMode } from './anime4k-modes';
 
 type PresetModeCtor = new (opts: {
   device: GPUDevice;

@@ -38,11 +38,25 @@ android {
         debug {
             if (anixHasKey) signingConfig signingConfigs.anix
         }
+        lite {
+            debuggable false
+            signingConfig anixHasKey ? signingConfigs.anix : signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
         release {
             if (anixHasKey) signingConfig signingConfigs.anix
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+// Lite ships this checkout's UI. Keep the shell's versionCode so the remote
+// variant can still be installed over Lite with the same signing key.
+androidComponents {
+    onVariants(selector().withBuildType('lite')) { variant ->
+        def pkg = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+        variant.outputs.each { output -> output.versionName.set(pkg.version + '-lite') }
     }
 }
 

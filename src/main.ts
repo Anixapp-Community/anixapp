@@ -7,7 +7,8 @@ import { initWebAnixApi } from './services/anix-api-web';
 import { installAnixAppImageProxyFallback } from './services/anixapp-proxy';
 import { initWebGpuAvailability } from './utils/webgpu-availability.svelte';
 
-void import('flag-icons/css/flag-icons.min.css');
+if (import.meta.env.VITE_TV_MODE === '1') void import('./styles/tv-flags.scss');
+else void import('flag-icons/css/flag-icons.min.css');
 
 installWindowFluo();
 installAnixAppImageProxyFallback();

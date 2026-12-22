@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../platform/tv';
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import { onMount, onDestroy } from 'svelte';
   import AnimatedMediaOverlay from '../components/AnimatedMediaOverlay.svelte';
@@ -228,7 +229,7 @@
   }
 
   function scrollToComments() {
-    document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('comments')?.scrollIntoView({ behavior: uiScrollBehavior(), block: 'start' });
   }
 
   async function deleteCollection() {

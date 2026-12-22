@@ -70,11 +70,7 @@ public class AnixDeviceBridge {
                 out.put("lowRamDevice", activityManager.isLowRamDevice());
             }
 
-            out.put("gpuFlagsApplied", WebGpuWebViewBootstrap.wereSwitchesApplied());
-            String gpuError = WebGpuWebViewBootstrap.getLastError();
-            if (!gpuError.isEmpty()) {
-                out.put("gpuFlagsError", gpuError);
-            }
+            out.put("gpuFlagsApplied", false);
 
             try {
                 Class<?> zygoteClass = Class.forName("android.webkit.WebViewZygote");

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   /**
    * Разделы профиля как в Android 11 (item_profile_header_middle): «Статистика · Оценки релизов ·
    * Коллекции · Комментарии · Видео · Значки», закреплённый раздел первым, превью и «Показать все».
@@ -247,7 +248,7 @@
     const id = current;
     if (!row || id == null) return;
     const chip = row.querySelector<HTMLElement>(`[data-section="${id}"]`);
-    if (chip) row.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' });
+    if (chip) row.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: uiScrollBehavior() });
   });
 
   // ── Шестерёнка: тема, закреплённая секция, порядок значков ──

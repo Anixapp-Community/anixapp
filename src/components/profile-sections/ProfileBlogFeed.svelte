@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   /** Записи блога в конце профиля, как в Android 11: подгружаются по мере прокрутки. */
   import { tick } from 'svelte';
   import FeedArticleCard from '../feed/FeedArticleCard.svelte';
@@ -116,7 +117,7 @@
     void tick().then(() => {
       requestAnimationFrame(() => {
         const firstPost = root.querySelector<HTMLElement>('.feed-article-card') ?? root;
-        firstPost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        firstPost.scrollIntoView({ behavior: uiScrollBehavior(), block: 'start' });
       });
     });
   });

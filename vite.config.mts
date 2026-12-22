@@ -39,6 +39,12 @@ export default defineConfig(({ command, mode }) => {
     alias: {
       // binauralfir@0.1.2 has invalid `"exports": "BinauralFIR"` — bypass for Vite 8 / rolldown.
       binauralfir: resolve(rootDir, 'node_modules/binauralfir/dist/binaural-fir.js'),
+      ...(tvMode ? {
+        'svelte/transition': resolve(rootDir, 'src/platform/tv-motion.ts'),
+        'svelte/animate': resolve(rootDir, 'src/platform/tv-motion.ts'),
+        '../../../utils/anime4kUpscale': resolve(rootDir, 'src/platform/tv-upscale.ts'),
+        '../../utils/anime4kUpscale': resolve(rootDir, 'src/platform/tv-upscale.ts'),
+      } : {}),
       ...(tvMode || webBase
         ? { 'form-data': resolve(rootDir, 'src/native/form-data-stub.ts') }
         : {}),

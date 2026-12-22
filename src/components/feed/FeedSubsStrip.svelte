@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import UiV2FeedPersonTile from '../uikit-v2/UiV2FeedPersonTile.svelte';
@@ -41,6 +42,7 @@
   const measureKey = $derived(`${items.length}:${loading ? 1 : 0}`);
 
   function prefersReducedMotion(): boolean {
+    if (import.meta.env.VITE_TV_MODE === '1') return true;
     return typeof window !== 'undefined'
       && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
@@ -122,7 +124,7 @@
     const el = scrollEl;
     if (!el) return;
     cancelWheelAnim();
-    el.scrollBy({ left: dir * getScrollStep(el), behavior: 'smooth' });
+    el.scrollBy({ left: dir * getScrollStep(el), behavior: uiScrollBehavior() });
   }
 
   function onStripWheel(e: WheelEvent) {
@@ -190,7 +192,7 @@
       active.scrollIntoView({
         inline: 'center',
         block: 'nearest',
-        behavior: instant ? 'auto' : 'smooth',
+        behavior: instant ? 'auto' : uiScrollBehavior(),
       });
     });
   });

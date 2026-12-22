@@ -1,3 +1,4 @@
+import { isTvMode } from '../../../platform/tv';
 import Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { matchesSourceHost } from '../../../../electron/lib/source-domains.mjs';
@@ -99,8 +100,9 @@ class CapacitorSafeLoader extends BaseLoader {
 }
 
 export function buildHlsConfig(): Partial<HlsConfig> {
+  const tv = isTvMode();
   return {
-    ...(typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-mode')
+    ...(tv || (typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-mode'))
       ? { loader: CapacitorSafeLoader as unknown as HlsConfig['loader'] }
       : {}),
     // Unstable CDNs / proxy: longer timeouts + deep forward buffer so a slow
@@ -109,10 +111,10 @@ export function buildHlsConfig(): Partial<HlsConfig> {
     enableWorker: true,
     lowLatencyMode: false,
     startFragPrefetch: true,
-    maxBufferLength: 60,
-    maxMaxBufferLength: 120,
-    maxBufferSize: 100 * 1000 * 1000,
-    backBufferLength: 30,
+    maxBufferLength: tv ? 18 : 60,
+    maxMaxBufferLength: tv ? 30 : 120,
+    maxBufferSize: (tv ? 16 : 100) * 1000 * 1000,
+    backBufferLength: tv ? 5 : 30,
     maxBufferHole: 0.2,
     nudgeMaxRetry: 3,
     highBufferWatchdogPeriod: 3,

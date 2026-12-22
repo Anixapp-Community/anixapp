@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../platform/tv';
   import { tick } from 'svelte';
   import { fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -390,7 +391,7 @@
       const activeEl = dropEl?.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!activeEl) return;
       const inDrum = !!phraseDrumEl?.contains(activeEl);
-      activeEl.scrollIntoView({ block: inDrum ? 'center' : 'nearest', behavior: 'smooth' });
+      activeEl.scrollIntoView({ block: inDrum ? 'center' : 'nearest', behavior: uiScrollBehavior() });
       updatePhraseDrumFades();
     });
   }
@@ -685,7 +686,7 @@
               class="search-smart-drop__drum-more"
               aria-label="Показать ещё подсказки"
               onclick={() => {
-                phraseDrumEl?.scrollBy({ top: 120, behavior: 'smooth' });
+                phraseDrumEl?.scrollBy({ top: 120, behavior: uiScrollBehavior() });
               }}
               transition:slide={{ duration: 150, easing: cubicOut }}
             >

@@ -222,6 +222,7 @@
   }
 
   function spawnParticles(count = 14, mega = false) {
+    if (import.meta.env.VITE_TV_MODE === '1') return;
     bumpLogoActivity();
     logoShattering = true;
     logoScale = mega ? 0.78 : 0.9;

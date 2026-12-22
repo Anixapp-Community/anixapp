@@ -11,14 +11,7 @@ public class MainActivity extends BridgeActivity {
     private AnixTvLanBridge lanBridge;
 
     @Override
-    protected void attachBaseContext(android.content.Context base) {
-        WebGpuWebViewBootstrap.applyEarly(base);
-        super.attachBaseContext(base);
-    }
-
-    @Override
     public void onCreate(Bundle savedInstanceState) {
-        WebGpuWebViewBootstrap.applyEarly(this);
         super.onCreate(savedInstanceState);
         if (getBridge() == null) return;
 

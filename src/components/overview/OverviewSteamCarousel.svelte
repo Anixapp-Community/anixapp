@@ -39,7 +39,8 @@
   let slideDurationMs = AUTO_ADVANCE_SEC * 1000;
   /** Слайд, для которого таймер уже подогнан под видео (повторно не сбрасываем) */
   let slideSyncedId = 0;
-  const SLIDE_ANIM_MS = 520;
+  const tvMode = import.meta.env.VITE_TV_MODE === '1';
+  const SLIDE_ANIM_MS = tvMode ? 0 : 520;
   const VIDEO_MUTED_STORAGE_KEY = 'anixapp.overviewSteam.muted';
 
   function readStoredVideoMuted(): boolean {
@@ -106,7 +107,7 @@
   );
   /** Anixart 11+: анимированный баннер, пока не выбран свой фон, скриншот или трейлер */
   const bannerAnimation = $derived(
-    activeBanner?.imageAnimation && !thumbPreview && !showVideo && !resolveCustomBgUrl(activeOverride)
+    !tvMode && activeBanner?.imageAnimation && !thumbPreview && !showVideo && !resolveCustomBgUrl(activeOverride)
       ? activeBanner.imageAnimation
       : ''
   );
@@ -143,7 +144,7 @@
     const cached = getSteamSlideMedia(cacheKey);
     if (cached) {
       void warmSteamImage(cached.poster);
-      if (warmVideo && cached.video) void warmSteamVideo(cached.video);
+      if (!tvMode && warmVideo && cached.video) void warmSteamVideo(cached.video);
       if (
         requestedMediaKeys.get(banner.id) === cacheKey
         && appliedMediaKeys.get(banner.id) !== cacheKey
@@ -157,7 +158,7 @@
     const pending = getSteamSlideMediaInflight(cacheKey);
     if (pending) {
       const media = await pending;
-      if (warmVideo && media.video) void warmSteamVideo(media.video);
+      if (!tvMode && warmVideo && media.video) void warmSteamVideo(media.video);
       if (requestedMediaKeys.get(banner.id) === cacheKey) {
         appliedMediaKeys.set(banner.id, cacheKey);
         slideMediaById = { ...slideMediaById, [banner.id]: media };
@@ -203,8 +204,8 @@
         slideMediaById = { ...slideMediaById, [banner.id]: media };
       }
       void warmSteamImage(media.poster);
-      for (const screenshot of media.screenshots) void warmSteamImage(screenshot);
-      if (warmVideo && media.video) void warmSteamVideo(media.video);
+      if (!tvMode) for (const screenshot of media.screenshots) void warmSteamImage(screenshot);
+      if (!tvMode && warmVideo && media.video) void warmSteamVideo(media.video);
       return media;
     })().finally(() => {
       clearSteamSlideMediaInflight(cacheKey);
@@ -236,6 +237,7 @@
     bannerItems: OverviewBanner[],
     overrideRows: OverviewOverride[]
   ) {
+    if (tvMode) return;
     for (const banner of bannerItems) {
       const override = overrideRows.find((o) => o.bannerId === banner.id) ?? null;
       const customBg = resolveCustomBgUrl(override);
@@ -298,6 +300,7 @@
   }
 
   function onMediaEnter() {
+    if (tvMode) return;
     mediaHover = true;
     interfaceHidden = false;
     thumbPreview = '';
@@ -440,6 +443,7 @@
   }
 
   function startProgressTimer() {
+    if (tvMode) return;
     stopProgressTimer();
     progressLastTs = 0;
 

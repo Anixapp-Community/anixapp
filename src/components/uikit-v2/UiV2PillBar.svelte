@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { tick } from 'svelte';
   import { iconChevronLeft, iconChevronRight } from '../icons';
   import UiV2RoundButton from './UiV2RoundButton.svelte';
@@ -95,7 +96,7 @@
       if (instant) {
         root.scrollLeft = target;
       } else {
-        root.scrollTo({ left: target, behavior: 'smooth' });
+        root.scrollTo({ left: target, behavior: uiScrollBehavior() });
       }
     }
     updateFade();

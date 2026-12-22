@@ -700,6 +700,7 @@
     _node: HTMLElement,
     params: { width: number; duration?: number; easing?: (t: number) => number }
   ) {
+    if (tvMode) return { duration: 0 };
     const { width, duration = 340, easing = quintOut } = params;
     const travel = width + 24;
     return {

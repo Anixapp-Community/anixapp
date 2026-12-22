@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScrollBehavior } from '../../platform/tv';
   import { tick, untrack } from 'svelte';
 
   export interface UiV2IslandTabItem {
@@ -77,7 +78,7 @@
     };
     if (scrollActiveIntoView) {
       const targetLeft = activeBtn.offsetLeft - (el.clientWidth - activeBtn.offsetWidth) / 2;
-      el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+      el.scrollTo({ left: Math.max(0, targetLeft), behavior: uiScrollBehavior() });
     }
     updateFade();
   }

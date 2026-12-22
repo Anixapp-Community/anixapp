@@ -1,3 +1,4 @@
+import { isTvMode } from '../platform/tv';
 import { isCapacitorNative } from '../native/anix-api-native';
 
 export type WebGpuStatus = 'pending' | 'available' | 'unavailable';
@@ -141,6 +142,11 @@ async function requestAnyAdapter(): Promise<GPUAdapter | null> {
 }
 
 export async function probeWebGpuAvailable(force = false): Promise<boolean> {
+  if (isTvMode()) {
+    webGpu.status = 'unavailable';
+    webGpu.reason = 'WebGPU отключён в режиме ТВ';
+    return false;
+  }
   if (!force && webGpu.status === 'available') return true;
   if (!force && webGpu.status === 'unavailable' && webGpu.reason) return false;
 

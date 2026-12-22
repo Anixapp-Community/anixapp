@@ -116,6 +116,11 @@ function animateScrollAxis(
     ? Math.max(0, container.scrollHeight - container.clientHeight)
     : Math.max(0, container.scrollWidth - container.clientWidth);
   const target = Math.max(0, Math.min(max, rawTarget));
+  if (isTvMode()) {
+    if (axis === 'y') container.scrollTop = target;
+    else container.scrollLeft = target;
+    return;
+  }
   const map = axis === 'y' ? smoothScrollY : smoothScrollX;
   const existing = map.get(container);
   if (existing) {
@@ -223,7 +228,7 @@ function smoothScrollIntoView(el: HTMLElement, block: ScrollLogicalPosition): vo
 
   if (!scrollY && !scrollX) {
     try {
-      el.scrollIntoView({ behavior: 'smooth', block, inline: 'nearest' });
+      el.scrollIntoView({ behavior: isTvMode() ? 'auto' : 'smooth', block, inline: 'nearest' });
     } catch {
       el.scrollIntoView();
     }

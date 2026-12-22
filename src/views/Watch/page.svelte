@@ -578,6 +578,7 @@
   const NEXT_PREVIEW_BUFFER_AT = 6 * 60;
   const NEXT_PREVIEW_PLAY_AT = 6 * 60 + 20;
 
+  const tvMode = isTvMode();
   let nextPreviewUrl = $state('');
   let nextPreviewReady = $state(false);
   let nextPreviewDismissed = $state(false);
@@ -753,7 +754,7 @@
   });
 
   $effect(() => {
-    if (!nextPreviewCanRun) return;
+    if (tvMode || !nextPreviewCanRun) return;
     void ensureNextPreviewPreload();
   });
 
@@ -960,7 +961,7 @@
 
   function bindCoreEls() {
     core.video = videoEl ?? null;
-    core.canvas = canvasEl
+    core.canvas = tvMode ? null : canvasEl
       ?? (playerWrapEl?.querySelector('.watch-page__upscale-canvas') as HTMLCanvasElement | null)
       ?? null;
     core.iframe = iframeEl ?? null;
@@ -1190,6 +1191,7 @@
     const bufPct = dur > 0 ? Math.round((buf / dur) * 100) : 0;
     lines.push(`Буфер: ~${bufPct}% · ${v.paused ? 'пауза' : 'воспроизведение'} · ×${v.playbackRate.toFixed(2)}`);
     lines.push(`Состояние: readyState ${v.readyState} · network ${v.networkState}`);
+    if (tvMode) return lines.join('\n');
     if (player.upscaleEnabled && isGpuAvailable() && canvasEl && player.upscaleCanvasOn && core.upscale.active) {
       lines.push(`Anime4K: активен · ${player.upscaleType} · canvas ${canvasEl.width}×${canvasEl.height}`);
     } else if (player.upscaleEnabled && isGpuAvailable()) {
@@ -1223,8 +1225,8 @@
         rafStep();
       });
     };
-    rafStep();
-    const id = window.setInterval(() => { debugHudText = buildDebugHud(); }, 300);
+    if (!tvMode) rafStep();
+    const id = window.setInterval(() => { debugHudText = buildDebugHud(); }, tvMode ? 1000 : 300);
     debugHudText = buildDebugHud();
     return () => {
       alive = false;
@@ -1692,7 +1694,7 @@
   }
 
   async function publishLobbyPreview(force = false): Promise<void> {
-    if (!inLobbyRoom()) return;
+    if (tvMode || !inLobbyRoom()) return;
     const now = Date.now();
     if (!force && now - lastLobbyPreviewAt < 4000) return;
     const dataUrl = captureVideoJpeg();
@@ -1709,6 +1711,7 @@
 
   function startLobbyPreviewLoop(): void {
     stopLobbyPreviewLoop();
+    if (tvMode) return;
     lobbyPreviewTimer = setInterval(() => {
       if (!inLobbyRoom()) return;
       if (videoEl && !videoEl.paused) void publishLobbyPreview(false);
@@ -2731,12 +2734,12 @@
   let volumeBeforeMute = 50;
 
   /**
-   * Телефон: Web Audio (createMediaElementSource) на WebView с MSE даёт писк/тишину/рывки звука
+   * Телефон и ТВ: Web Audio (createMediaElementSource) на WebView с MSE даёт писк/тишину/рывки звука
    * (частота AudioContext не совпадает с 44,1 кГц потока, маршрут рвётся при паузе). Без объёмного звука и эквалайзера
    * играем напрямую через <video> — громкость и mute работают штатно.
    */
   function needsWebAudio(): boolean {
-    if (!document.documentElement.classList.contains('mobile-mode')) return true;
+    if (!tvMode && !document.documentElement.classList.contains('mobile-mode')) return true;
     return player.surroundMode !== 'off' || player.eqLevel !== 0;
   }
 
@@ -3250,6 +3253,7 @@
     upscaleIntensity?: unknown;
     upscaleTargetRes?: unknown;
   }) {
+    if (tvMode) return;
     const preset = normalizeAnime4kPreset(s);
     const mapped = mapAnime4kPreset(preset);
     const targetRes = normalizeAnime4kTargetRes(s.upscaleTargetRes);
@@ -3743,14 +3747,16 @@
           skipMediaMark(kind, false);
           return;
         }
-        raf = requestAnimationFrame(tickFrame);
+        raf = tvMode ? window.setTimeout(() => tickFrame(performance.now()), 250) : requestAnimationFrame(tickFrame);
       };
-      raf = requestAnimationFrame(tickFrame);
+      if (tvMode) tickFrame(performance.now());
+      else raf = requestAnimationFrame(tickFrame);
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       player.overlayVisible = true;
 
       return () => {
-        if (raf) cancelAnimationFrame(raf);
+        if (tvMode) clearTimeout(raf);
+        else if (raf) cancelAnimationFrame(raf);
       };
     }
 
@@ -3771,14 +3777,16 @@
           confirmWatchSkip(kind, false);
           return;
         }
-        raf = requestAnimationFrame(tickFrame);
+        raf = tvMode ? window.setTimeout(() => tickFrame(performance.now()), 250) : requestAnimationFrame(tickFrame);
       };
-      raf = requestAnimationFrame(tickFrame);
+      if (tvMode) tickFrame(performance.now());
+      else raf = requestAnimationFrame(tickFrame);
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       player.overlayVisible = true;
 
       return () => {
-        if (raf) cancelAnimationFrame(raf);
+        if (tvMode) clearTimeout(raf);
+        else if (raf) cancelAnimationFrame(raf);
       };
     }
   });
@@ -4148,6 +4156,7 @@
   }
 
   function drawAmbientFrame(instant = false) {
+    if (tvMode) return;
     const v = videoEl;
     const glow = ambientGlowEl;
     if (!v || !glow || !player.useVideo || pipActive || player.loadState !== 'ready' || player.switching) return;
@@ -4199,7 +4208,7 @@
   }
 
   function startAmbientLoop() {
-    if (ambientTimer) return;
+    if (tvMode || ambientTimer) return;
     ambientTimer = setInterval(() => {
       if (!player.paused) drawAmbientFrame(false);
     }, 110);
@@ -5595,13 +5604,15 @@
           hidden={player.useVideo || player.loadState !== 'ready' || player.switching || !watchState.releaseId}
           title="Видео плеер"
         ></iframe>
-        <div
-          bind:this={ambientGlowEl}
-          class="watch-page__ambient-glow"
-          class:watch-page__ambient-glow--on={player.useVideo && player.loadState === 'ready' && !player.switching && !pipActive}
-          aria-hidden="true"
-        ></div>
-        <div class="watch-page__ambient-keepalive" aria-hidden="true"></div>
+        {#if !tvMode}
+          <div
+            bind:this={ambientGlowEl}
+            class="watch-page__ambient-glow"
+            class:watch-page__ambient-glow--on={player.useVideo && player.loadState === 'ready' && !player.switching && !pipActive}
+            aria-hidden="true"
+          ></div>
+          <div class="watch-page__ambient-keepalive" aria-hidden="true"></div>
+        {/if}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
@@ -5610,17 +5621,19 @@
           crossorigin="anonymous"
           hidden={!player.useVideo || player.loadState === 'error' || player.switching || player.loadState === 'loading'}
         ></video>
-        {#key upscaleCanvasEpoch}
-          <canvas
-            bind:this={canvasEl}
-            class="watch-page__upscale-canvas {player.aspectRatio !== 'auto' ? `watch-page__upscale-canvas--ratio watch-page__upscale-canvas--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
-            class:watch-page__upscale-canvas--on={player.upscaleCanvasOn && !player.switching && !pipActive}
-          ></canvas>
-        {/key}
+        {#if !tvMode}
+          {#key upscaleCanvasEpoch}
+            <canvas
+              bind:this={canvasEl}
+              class="watch-page__upscale-canvas {player.aspectRatio !== 'auto' ? `watch-page__upscale-canvas--ratio watch-page__upscale-canvas--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
+              class:watch-page__upscale-canvas--on={player.upscaleCanvasOn && !player.switching && !pipActive}
+            ></canvas>
+          {/key}
+        {/if}
 
         {#if pipActive}
           <div class="watch-page__pip-standby" role="status">
-            {#if posterUrl}
+            {#if !tvMode && posterUrl}
               <img class="watch-page__pip-standby-bg" src={posterUrl} alt="" aria-hidden="true" />
             {/if}
             <div class="watch-page__pip-standby-card">
@@ -5686,7 +5699,7 @@
 
         {#if player.loadState === 'loading' || player.switching}
           <div class="watch-page__poster-layer" aria-hidden="true">
-            {#if posterUrl}
+            {#if !tvMode && posterUrl}
               <img class="watch-page__poster-img" src={posterUrl} alt="" />
             {/if}
           </div>

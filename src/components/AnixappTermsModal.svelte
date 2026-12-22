@@ -58,7 +58,7 @@
   });
 
   function smartOverlay(_node: Element, params?: { duration?: number }): TransitionConfig {
-    const duration = reduceMotion ? 0 : (params?.duration ?? 260);
+    const duration = import.meta.env.VITE_TV_MODE === '1' || reduceMotion ? 0 : (params?.duration ?? 260);
     return {
       duration,
       easing: SMART_EASE,
@@ -70,7 +70,7 @@
     _node: Element,
     params?: { duration?: number; y?: number; scale?: number; opacity?: number },
   ): TransitionConfig {
-    const duration = reduceMotion ? 0 : (params?.duration ?? 380);
+    const duration = import.meta.env.VITE_TV_MODE === '1' || reduceMotion ? 0 : (params?.duration ?? 380);
     const y = params?.y ?? 22;
     const fromScale = params?.scale ?? 0.94;
     return {
@@ -88,7 +88,7 @@
     _node: Element,
     params?: { duration?: number },
   ): TransitionConfig {
-    const duration = reduceMotion ? 0 : (params?.duration ?? 200);
+    const duration = import.meta.env.VITE_TV_MODE === '1' || reduceMotion ? 0 : (params?.duration ?? 200);
     return {
       duration,
       easing: (t) => t * t,
