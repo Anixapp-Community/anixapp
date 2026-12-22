@@ -172,7 +172,8 @@ export const segmentedGrid: Action<HTMLElement, SegmentedGridOptions | undefined
       mo = new MutationObserver(schedule);
       mo.observe(node, { childList: true });
     }
-    apply();
+    // Batch TV grid measurements with other mutations before the first paint.
+    if (import.meta.env.VITE_TV_MODE !== '1') apply();
     schedule();
   }
 

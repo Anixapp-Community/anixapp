@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { navigateSidebarTab, navigate } from '../stores/navigation';
   import { isSidebarTabActive } from '../stores/tab-navigation';
   import { applyAccountSessionChange, isAuthenticated, openLoginPrompt, requireAuth } from '../stores/auth';
@@ -23,7 +23,6 @@
   } from './shell-icons';
   import { iconCheck } from './icons';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
-  import { openSearch } from '../search-controller';
   import { focusMainContent, focusSidebar } from '../utils/spatial-nav';
 
   type SavedAccount = { id: number; login: string; active: boolean };
@@ -282,7 +281,7 @@
     window.addEventListener('anix:authChanged', syncProfile);
     return () => {
       if (tabPeekTimer) clearTimeout(tabPeekTimer);
-      if (sectionSwitchTimer) clearTimeout(sectionSwitchTimer);
+      if (sectionSwitchFrame) cancelAnimationFrame(sectionSwitchFrame);
       if (pendingPreviewTab?.timer) clearTimeout(pendingPreviewTab.timer);
       window.removeEventListener('anix:profileUpdated', syncProfile);
       window.removeEventListener('anix:authChanged', syncProfile);
@@ -319,30 +318,30 @@
     hoveredSectionId = null;
   }
 
-  let sectionSwitchTimer: ReturnType<typeof setTimeout> | null = null;
+  let sectionSwitchFrame: number | null = null;
 
   function goToSection(item: SidebarNavItemDef, e: MouseEvent) {
     e.preventDefault();
     onNavigate?.();
     if (item.href === '/bookmarks' && !requireAuth()) return;
-    if (sectionSwitchTimer) {
-      clearTimeout(sectionSwitchTimer);
-      sectionSwitchTimer = null;
+    if (sectionSwitchFrame) {
+      cancelAnimationFrame(sectionSwitchFrame);
+      sectionSwitchFrame = null;
     }
     hoveredSectionId = item.id;
     navigateSidebarTab(item.href);
     // Даём новой странице смонтироваться и опубликовать категории/фильтры в $titlebarPageDock
-    sectionSwitchTimer = setTimeout(() => {
-      sectionSwitchTimer = null;
+    sectionSwitchFrame = requestAnimationFrame(() => {
+      sectionSwitchFrame = null;
       if (hasSubColumn) {
         expanded = true;
         activeCol = 'sub';
-        requestAnimationFrame(() => focusSidebar(true));
+        void tick().then(() => { if (expanded && activeCol === 'sub') focusSidebar(true); });
       } else {
         closeSidebar();
         focusMainContent();
       }
-    }, 110);
+    });
   }
 
   function goToSearch(e: MouseEvent) {
@@ -351,7 +350,7 @@
     closeSidebar();
     (window as unknown as { __anixOpenSearchDock?: boolean }).__anixOpenSearchDock = true;
     navigate('/search');
-    window.setTimeout(() => openSearch(), 60);
+    // The navigation listener focuses the search field once the page mounts.
   }
 
   function selectDockTab(tab: TitleBarPageDockTab, e: MouseEvent) {
@@ -360,7 +359,7 @@
     if (isShowingLiveDock) {
       dock?.onSelectTab?.(tab.id);
       closeSidebar();
-      window.setTimeout(() => focusMainContent(), 90);
+      requestAnimationFrame(() => focusMainContent());
       return;
     }
     const targetSecId = displayedSectionId;
@@ -377,7 +376,7 @@
     };
     navigateSidebarTab(targetItem.href);
     closeSidebar();
-    window.setTimeout(() => focusMainContent(), 90);
+    requestAnimationFrame(() => focusMainContent());
   }
 
   function runDockAction(action: TitleBarPageDockAction, e: MouseEvent) {

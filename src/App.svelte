@@ -79,13 +79,9 @@
   import CollectionCommentsPage from './views/CollectionComments.svelte';
   import Search from './views/Search.svelte';
   import { isSearchTab, type SearchTab } from './search-controller';
-  import Uikit from './views/Uikit.svelte';
-  import UikitV2 from './views/UikitV2.svelte';
   import AnnouncementChat from './views/AnnouncementChat/page.svelte';
   import AdminLoginPage from './views/Admin/LoginPage.svelte';
-  import AdminPanelPage from './views/Admin/PanelPage.svelte';
   import Downloads from './views/Downloads.svelte';
-  import WebPlayerShell from './components/WebPlayerShell.svelte';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
   import SupportModal from './components/SupportModal.svelte';
@@ -897,6 +893,18 @@
   });
 </script>
 
+{#snippet deferredView(load: () => Promise<{ default: import('svelte').Component }>)}
+  {#await load()}
+    <div class="app-auth-boot" aria-busy="true">Загрузка…</div>
+  {:then view}
+    <view.default />
+  {:catch}
+    <div class="app-auth-boot">
+      <button type="button" onclick={() => window.location.reload()}>Не удалось открыть страницу. Повторить</button>
+    </div>
+  {/await}
+{/snippet}
+
 {#snippet appRoutes()}
     {#if announcementChatMatch}
       {#key announcementChatMatch[1]}
@@ -957,7 +965,7 @@
         <Collection id={collectionRouteId} />
       {/key}
     {:else if path === '/admin/panel'}
-      <AdminPanelPage />
+      {@render deferredView(() => import('./views/Admin/PanelPage.svelte'))}
     {:else if path === '/admin'}
       <AdminLoginPage />
     {:else if path === '/overview'}
@@ -997,9 +1005,9 @@
     {:else if path === '/downloads'}
       <Downloads />
     {:else if path === '/uikit'}
-      <Uikit />
+      {@render deferredView(() => import('./views/Uikit.svelte'))}
     {:else if path === '/uikit-v2'}
-      <UikitV2 />
+      {@render deferredView(() => import('./views/UikitV2.svelte'))}
     {:else}
       <Home />
     {/if}
@@ -1027,7 +1035,7 @@
   {/if}
 
 {:else if isWatchRoute}
-  <WebPlayerShell />
+  {@render deferredView(() => import('./components/WebPlayerShell.svelte'))}
 
 {:else}
   <Layout currentPath={path} onConnectionRetry={checkAndShow}>

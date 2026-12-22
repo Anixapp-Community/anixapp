@@ -294,7 +294,24 @@ function isPlayerOverlayVisible(): boolean {
 }
 
 /** Находит верхний активный оверлей (модалку / дровер / меню), если открыт. */
+const overlaySelector = OVERLAY_SELECTORS.join(', ');
+let overlayNodes: NodeListOf<HTMLElement> | null = null;
+
 function getActiveOverlayScope(): HTMLElement | null {
+  if (isTvMode()) {
+    // One traversal instead of one per overlay type. Keep priority and reverse DOM order.
+    // Cache membership, never geometry or visibility. The observer below
+    // invalidates this snapshot when the DOM or a matching attribute changes.
+    const nodes = overlayNodes ??= document.querySelectorAll<HTMLElement>(overlaySelector);
+    if (!nodes.length) return null;
+    if (nodes.length === 1) return isElementVisible(nodes[0]) ? nodes[0] : null;
+    for (const selector of OVERLAY_SELECTORS) {
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        if (nodes[i].matches(selector) && isElementVisible(nodes[i])) return nodes[i];
+      }
+    }
+    return null;
+  }
   for (const sel of OVERLAY_SELECTORS) {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(sel));
     for (let i = nodes.length - 1; i >= 0; i--) {
@@ -336,6 +353,13 @@ function shouldSkipCandidate(el: HTMLElement): boolean {
   }
 
   return false;
+}
+
+function firstCandidate(scope: ParentNode): HTMLElement | null {
+  for (const el of scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
+    if (!shouldSkipCandidate(el) && isElementVisible(el)) return el;
+  }
+  return null;
 }
 
 function collectCandidates(scope: ParentNode = document): HTMLElement[] {
@@ -571,6 +595,15 @@ function resolveFocusContext(el: HTMLElement | null, overlay = getActiveOverlayS
   return 'content';
 }
 
+let hintsFrame = 0;
+
+// The remote must move focus immediately. Coalesce controller hint measurements
+// until the next paint instead of forcing a second layout for each key repeat.
+function updateFocusHints(el: HTMLElement, overlay: HTMLElement | null) {
+  activeOverlayInfo.set(inspectOverlayInfo(overlay));
+  refreshPageCapabilities(el, overlay);
+}
+
 function markFocused(el: HTMLElement): void {
   if (lastFocusedEl && lastFocusedEl !== el) {
     lastFocusedEl.removeAttribute('data-nav-focused');
@@ -578,7 +611,6 @@ function markFocused(el: HTMLElement): void {
   lastFocusedEl = el;
   el.setAttribute('data-nav-focused', 'true');
   const overlay = getActiveOverlayScope();
-  activeOverlayInfo.set(inspectOverlayInfo(overlay));
   focusContext.set(resolveFocusContext(el, overlay));
   const label = extractElementLabel(el);
   focusedEntityLabel.set(label);
@@ -591,7 +623,15 @@ function markFocused(el: HTMLElement): void {
   if (!isInSidebar(el) && !isInTitlebar(el) && !overlay) {
     lastContentFocused = el;
   }
-  refreshPageCapabilities(el, overlay);
+  if (isTvMode()) {
+    if (hintsFrame) cancelAnimationFrame(hintsFrame);
+    hintsFrame = requestAnimationFrame(() => {
+      hintsFrame = 0;
+      if (el.isConnected && lastFocusedEl === el && (!overlay || overlay.isConnected)) updateFocusHints(el, overlay);
+    });
+  } else {
+    updateFocusHints(el, overlay);
+  }
 }
 
 export function focusElement(
@@ -727,7 +767,7 @@ export function focusSidebar(preferSub = false): boolean {
       if (activeSub && isElementVisible(activeSub)) {
         return focusElement(activeSub, { block: 'nearest' });
       }
-      const firstSub = collectCandidates(sub)[0] ?? null;
+      const firstSub = firstCandidate(sub);
       if (firstSub) return focusElement(firstSub, { block: 'nearest' });
     }
   }
@@ -739,7 +779,7 @@ export function focusSidebar(preferSub = false): boolean {
   if (activeItem && isElementVisible(activeItem)) {
     return focusElement(activeItem, { block: 'nearest' });
   }
-  const first = collectCandidates(primaryScope)[0] ?? null;
+  const first = firstCandidate(primaryScope);
   return focusElement(first, { block: 'nearest' });
 }
 
@@ -750,7 +790,7 @@ export function focusTitlebar(): boolean {
   if (activeTab && isElementVisible(activeTab)) {
     return focusElement(activeTab, { block: 'nearest' });
   }
-  const first = collectCandidates(bar)[0] ?? null;
+  const first = firstCandidate(bar);
   return focusElement(first, { block: 'nearest' });
 }
 
@@ -839,7 +879,7 @@ function pickInitialOverlayTarget(overlay: HTMLElement): HTMLElement | null {
     );
     if (preferred && isElementVisible(preferred)) return preferred;
   }
-  return collectCandidates(overlay)[0] ?? null;
+  return firstCandidate(overlay);
 }
 
 export function focusMainContent(): boolean {
@@ -869,14 +909,20 @@ export function focusMainContent(): boolean {
         return focusElement(priorityBtn, { block: 'nearest' });
       }
     }
-    const candidates = collectCandidates(main);
+    const candidates = isTvMode() ? main.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) : collectCandidates(main);
     const topThreshold = isTvMode() && !document.querySelector('.layout--tv-topbar') ? 0 : 44;
     // Предпочитаем первый элемент, который реально виден в области просмотра (начиная с самого верхнего ряда)
-    const inView = candidates.find((el) => {
+    let chosen: HTMLElement | null = null;
+    for (const el of candidates) {
+      if (isTvMode() && shouldSkipCandidate(el)) continue;
       const r = el.getBoundingClientRect();
-      return r.top >= topThreshold - 4 && r.top < window.innerHeight - 20;
-    });
-    const chosen = inView ?? candidates[0] ?? null;
+      if (isTvMode() && !isElementVisible(el, r)) continue;
+      chosen ??= el;
+      if (r.top >= topThreshold - 4 && r.top < window.innerHeight - 20) {
+        chosen = el;
+        break;
+      }
+    }
     if (chosen) {
       pendingContentFocus = false;
       const atTop = main.scrollTop <= 24;
@@ -969,6 +1015,29 @@ function redirectToStartIfEnteringRow(
     }
   }
   return target;
+}
+
+// Release grids have consecutive, equally aligned cards. Only use this shortcut
+// for a matching neighbour. Ragged rows and boundaries use normal spatial scoring.
+function gridNeighbour(current: HTMLElement, dir: NavDirection): HTMLElement | null {
+  const card = '.uiv2-anime-card[role="button"], .uiv2-collection[role="button"]';
+  if (!current.parentElement?.matches('.release-cards-grid-root, .collections-hub__grid, .uiv2-anime-grid, .uiv2-collections-grid')
+      || !current.matches(card)) return null;
+  const from = current.getBoundingClientRect();
+  const vertical = dir === 'down' || dir === 'up';
+  const forward = dir === 'down' || dir === 'right';
+  let el: Element | null = current;
+  for (let i = 0; i < (vertical ? 24 : 1); i++) {
+    el = forward ? el.nextElementSibling : el.previousElementSibling;
+    if (!(el instanceof HTMLElement) || !el.matches(card)) break;
+    // Layout offsets ignore the transform applied to the focused card.
+    if (vertical && Math.abs(el.offsetLeft - current.offsetLeft) > 2) continue;
+    if (!vertical && Math.abs(el.offsetTop - current.offsetTop) > 2) break;
+    const rect = el.getBoundingClientRect();
+    if (scoreCandidate(from, rect, dir, true) == null || !isElementVisible(el, rect)) break;
+    return el;
+  }
+  return null;
 }
 
 export function moveFocus(dir: NavDirection): boolean {
@@ -1093,7 +1162,8 @@ export function moveFocus(dir: NavDirection): boolean {
 
   // Delay expensive visibility checks until a target can actually win.
   const tv = isTvMode();
-  const candidates = tv ? effectiveScope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  const neighbour = tv && !overlay ? gridNeighbour(current, dir) : null;
+  const candidates = neighbour ? [neighbour] : tv ? effectiveScope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
     : collectCandidates(effectiveScope);
 
   // В одноколоночных списках меню/шторок двигаемся строго последовательно по пунктам без перепрыгивания
@@ -1223,7 +1293,9 @@ export function moveFocus(dir: NavDirection): boolean {
     const hasSub = isTvMode() && Boolean(dock && ((dock.tabs && dock.tabs.length > 0) || (dock.actions && dock.actions.length > 0)));
     focusSidebar(false);
     if (hasSub) {
-      window.setTimeout(() => focusSidebar(true), 35);
+      requestAnimationFrame(() => {
+        if (document.activeElement?.closest('.tv-sidebar__primary')) focusSidebar(true);
+      });
     }
     return true;
   }
@@ -1288,7 +1360,8 @@ export function switchActiveTabs(delta: -1 | 1): boolean {
         if (get(navActive)) {
           lastContentFocused = null;
           pendingContentFocus = true;
-          window.setTimeout(() => focusMainContent(), 90);
+          if (isTvMode()) requestAnimationFrame(() => focusMainContent());
+          else window.setTimeout(() => focusMainContent(), 90);
         }
         return true;
       }
@@ -1334,7 +1407,8 @@ export function switchActiveTabs(delta: -1 | 1): boolean {
         focusElement(target, { block: 'nearest' });
       } else if (!overlay && get(navActive)) {
         lastContentFocused = null;
-        window.setTimeout(() => focusMainContent(), 90);
+        if (isTvMode()) requestAnimationFrame(() => focusMainContent());
+        else window.setTimeout(() => focusMainContent(), 90);
       }
       return true;
     }
@@ -1522,7 +1596,7 @@ export function initSpatialNavigation(): () => void {
       setInputMode('remote');
       (window as unknown as { __anixOpenSearchDock?: boolean }).__anixOpenSearchDock = true;
       navigate('/search');
-      window.setTimeout(() => openSearch(), 60);
+      if (!isTvMode()) window.setTimeout(() => openSearch(), 60);
       return;
     }
 
@@ -1640,7 +1714,8 @@ export function initSpatialNavigation(): () => void {
     const detail = String((e as CustomEvent).detail ?? '');
     if (detail.startsWith('/search')) {
       pendingContentFocus = false;
-      window.setTimeout(() => openSearch(), 70);
+      if (isTvMode()) requestAnimationFrame(() => openSearch());
+      else window.setTimeout(() => openSearch(), 70);
       return;
     }
     // Если переход вызван из открытого ТВ-меню — не забираем фокус у меню
@@ -1658,9 +1733,13 @@ export function initSpatialNavigation(): () => void {
     }
     lastContentFocused = null;
     pendingContentFocus = true;
-    window.setTimeout(() => {
-      if (!getActiveOverlayScope()) focusMainContent();
-    }, 90);
+    if (isTvMode()) {
+      if (!overlayCheckRaf) overlayCheckRaf = requestAnimationFrame(syncOverlayFocus);
+    } else {
+      window.setTimeout(() => {
+        if (!getActiveOverlayScope()) focusMainContent();
+      }, 90);
+    }
   };
 
   const onFocusIn = (e: FocusEvent) => {
@@ -1746,7 +1825,7 @@ export function initSpatialNavigation(): () => void {
     } else if (overlay) {
       const cur = document.activeElement as HTMLElement | null;
       if (!cur || !overlay.contains(cur) || !isElementVisible(cur)) {
-        const first = collectCandidates(overlay)[0] ?? null;
+        const first = firstCandidate(overlay);
         if (first) focusElement(first, { block: 'nearest' });
       }
     }
@@ -1757,6 +1836,9 @@ export function initSpatialNavigation(): () => void {
     if (!isTvMode() && !get(navActive)) return;
     if (isTvMode() && records.every(record =>
       record.type === 'attributes' && record.target instanceof HTMLImageElement)) return;
+    if (isTvMode() && records.every(record =>
+      record.target instanceof Element && record.target.closest('.controller-bar'))) return;
+    overlayNodes = null;
     // Hidden player controls change as media progresses. They never need focus.
     if (isTvMode() && lastOverlayEl?.matches('.watch-page--chrome-hidden') &&
       records.every(record => record.target instanceof Element &&
@@ -1772,7 +1854,7 @@ export function initSpatialNavigation(): () => void {
       syncOverlayFocus();
     }, 120);
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden'] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden', 'role', 'inert'] });
 
   const unsubDock = titlebarPageDock.subscribe(() => {
     if (!isTvMode() && !get(navActive)) return;
@@ -1844,10 +1926,13 @@ export function initSpatialNavigation(): () => void {
 
   return () => {
     unsubDock();
+    if (hintsFrame) cancelAnimationFrame(hintsFrame);
+    hintsFrame = 0;
     if (initFocusTimer !== null) window.clearTimeout(initFocusTimer);
     if (overlaySettleTimer !== null) window.clearTimeout(overlaySettleTimer);
     if (overlayCheckRaf) cancelAnimationFrame(overlayCheckRaf);
     observer.disconnect();
+    overlayNodes = null;
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('pointermove', onPointerMove);

@@ -6,7 +6,7 @@
   import type { SkipMarkKind, TimelineSausage } from '../_skipMarks';
   import { sausagePlayedPct, sausageRangeFill } from '../_skipMarks';
   import { fmtTime, isDashUrl, isHlsUrl } from '../_utils';
-  import { buildHlsConfig } from '../core/hls-media-context';
+  import { buildHlsConfig } from '../core/hls-config';
 
   const SKIP_ROW_OUT_MS = 540;
 

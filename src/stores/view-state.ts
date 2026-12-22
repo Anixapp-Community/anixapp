@@ -215,12 +215,17 @@ function hasCachedScrollForPath(path: string): boolean {
   return false;
 }
 
+let resetGeneration = 0;
+
 /** Сбросить scroll на новом маршруте, если экран не восстанавливает позицию сам */
 export function resetScrollAfterRouteChange(): void {
+  const generation = ++resetGeneration;
   const destPath = getPath();
   void (async () => {
     await tick();
+    if (generation !== resetGeneration) return;
     await new Promise((r) => requestAnimationFrame(r));
+    if (generation !== resetGeneration || destPath !== getPath()) return;
     if (scrollRestorePending) {
       logViewState('reset-skip', destPath, { reason: 'restore-pending' });
       return;

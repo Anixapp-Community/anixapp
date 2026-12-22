@@ -244,6 +244,10 @@
     clearCommentsCloseTimer();
     if (commentsVisible && commentsActive) return;
     commentsVisible = true;
+    if (tvMode) {
+      commentsActive = true;
+      return;
+    }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         commentsActive = true;
@@ -268,7 +272,7 @@
     // иначе эффект `$commentsPanelOpen` тут же откроет её снова.
     if (get(commentsPanelOpen)) commentsPanelOpen.set(false);
     clearCommentsCloseTimer();
-    if (immediate) {
+    if (immediate || tvMode) {
       commentsVisible = false;
       return;
     }
@@ -279,6 +283,10 @@
     if (scheduleVisible && scheduleActive) return;
     clearScheduleCloseTimer();
     scheduleVisible = true;
+    if (tvMode) {
+      scheduleActive = true;
+      return;
+    }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         scheduleActive = true;

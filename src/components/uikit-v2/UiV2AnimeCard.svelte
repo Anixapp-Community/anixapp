@@ -274,7 +274,8 @@
       ? []
       : (menuItems ?? [...(prependMenuItems ?? []), ...defaultMenuItems]),
   );
-  const hasMenu = $derived(resolvedMenu.length > 0);
+  // Default actions are always available. Build their icons and submenus on demand.
+  const hasMenu = $derived(showMenu && (menuItems == null || menuItems.length > 0));
 
   function episodesLabel(value: number | string | null | undefined): string | null {
     if (value == null || value === '') return null;
@@ -1528,7 +1529,7 @@
   </div>
 {/if}
 
-{#if hiddenGenreMenuItems.length}
+{#if (moreGenresOpen || !deferPoster) && hiddenGenreMenuItems.length}
   <UiV2PopupMenu
     open={moreGenresOpen}
     x={moreGenresX}
@@ -1542,7 +1543,7 @@
   />
 {/if}
 
-{#if hasMenu}
+{#if hasMenu && (menuOpen || import.meta.env.VITE_TV_MODE !== '1')}
   <UiV2PopupMenu
     open={menuOpen}
     x={menuX}

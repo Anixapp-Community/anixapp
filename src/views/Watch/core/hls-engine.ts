@@ -1,7 +1,7 @@
 import Hls from 'hls.js';
 import { parseMasterM3u8Variants } from '../../../../electron/lib/hls-variants.mjs';
 import { isDashUrl, isHlsUrl } from '../_utils';
-import { buildHlsConfig } from './hls-media-context';
+import { buildHlsConfig } from './hls-config';
 
 type VideoWithHls = HTMLVideoElement & {
   _dashCleanup?: () => void;

@@ -114,7 +114,8 @@
   });
 
   const resolvedMenu = $derived(!showMenu ? [] : (menuItems ?? defaultMenuItems));
-  const hasMenu = $derived(resolvedMenu.length > 0);
+  // Default actions are always available. Build their icons and submenus on demand.
+  const hasMenu = $derived(showMenu && (menuItems == null || menuItems.length > 0));
   const displayImageUrl = $derived(
     data.image ? toPosterDisplayUrl(data.image, 'collectionCover') : '',
   );
@@ -541,7 +542,7 @@
   {/if}
 </article>
 
-{#if hasMenu}
+{#if hasMenu && (menuOpen || import.meta.env.VITE_TV_MODE !== '1')}
   <UiV2PopupMenu
     open={menuOpen}
     x={menuX}

@@ -2,7 +2,7 @@
   const pendingPosters = new WeakMap<Element, () => void>();
   let posterObserver: IntersectionObserver | undefined;
 
-  function observePoster(node: HTMLImageElement, enter: () => void) {
+  function observePoster(node: HTMLElement, enter: () => void) {
     posterObserver ??= new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
@@ -62,6 +62,18 @@
     adaptive = false,
     noMirror = false,
   }: Props = $props();
+
+  // TV WebViews may fetch lazy images several screens ahead. Only prepare
+  // mirror URLs, retry listeners and the image once its card is near the screen.
+  let deferred = $state(isTvMode() && typeof IntersectionObserver !== 'undefined'
+    && untrack(() => loading === 'lazy' && (thumb === 'cardVertical' || thumb === 'cardHorizontal')));
+
+  function waitForCard(node: HTMLElement) {
+    return { destroy: observePoster(node, () => {
+      inView = true;
+      deferred = false;
+    }) };
+  }
 
   let loaded = $state(false);
   let failed = $state(false);
@@ -125,6 +137,7 @@
   }
 
   $effect(() => {
+    if (deferred) return;
     const sourceKey = (src ?? '').trim();
     const next = normalizedSrc;
     untrack(() => {
@@ -340,6 +353,7 @@
   }
 
   $effect(() => {
+    if (deferred) return;
     const onOnline = () => kick();
     const onVisible = () => {
       if (document.visibilityState === 'visible') kick();
@@ -361,10 +375,12 @@
   });
 </script>
 
-{#if !loaded && !showFallback}
+{#if deferred}
+  <span class="poster-image__preloader {className}" aria-hidden="true" use:waitForCard></span>
+{:else if !loaded && !showFallback}
   <span class="poster-image__preloader {className}" aria-hidden="true"></span>
 {/if}
-{#if showImage}
+{#if !deferred && showImage}
   <img
     class={className}
     class:poster-image--loading={!loaded}
@@ -380,6 +396,6 @@
     style:display={failed && !loaded ? 'none' : null}
   />
 {/if}
-{#if showFallback}
+{#if !deferred && showFallback}
   <span class="poster-image__fallback {className}" aria-hidden="true"></span>
 {/if}
