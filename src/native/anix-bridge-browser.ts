@@ -377,7 +377,20 @@ export function createBrowserAnixBridge() {
 
   type OAuthProvider = 'vk' | 'google' | 'telegram' | 'yandex';
   /** Сервис подтвердил личность, но аккаунта Anixart нет — ждём никнейм/email (как pendingOAuthSignup в electron). */
-  let pendingOAuthSignup: { provider: OAuthProvider; token: string; email: string | null } | null = null;
+  let pendingOAuthSignup: {
+    provider: OAuthProvider;
+    token: string;
+    email: string | null;
+    login?: string | null;
+    hash?: string | null;
+  } | null = null;
+
+  function pendingOAuthTokenField(pending: { provider: OAuthProvider; token: string }): Record<string, string> {
+    if (pending.provider === 'vk') return { vkAccessToken: pending.token };
+    if (pending.provider === 'google') return { googleIdToken: pending.token };
+    if (pending.provider === 'telegram') return { telegramIdToken: pending.token };
+    return { yandexAccessToken: pending.token };
+  }
 
   /** Токен сервиса получает веб-слой (src/native/anix-oauth.ts) — здесь только вход в Anixart по нему. */
   async function loginWithOAuthToken(provider: OAuthProvider, rawToken: unknown) {
@@ -431,7 +444,17 @@ export function createBrowserAnixBridge() {
     }
     const suggestedLogins = Array.isArray(res?.suggested_logins) ? res.suggested_logins : null;
     if (res?.hash) {
-      return { success: false, code: res.code, needsVerify: true, hash: res.hash, codeTimestampExpires: res.codeTimestampExpires, suggestedLogins };
+      pendingOAuthSignup = { ...pending, login, email, hash: res.hash };
+      return {
+        success: false,
+        code: res.code,
+        needsVerify: true,
+        hash: res.hash,
+        codeTimestampExpires: res.codeTimestampExpires,
+        codeLength: res.code_length ?? null,
+        codeTimeLeft: res.code_time_left ?? null,
+        suggestedLogins,
+      };
     }
     return { success: false, code: res?.code, suggestedLogins };
   }
@@ -468,7 +491,10 @@ export function createBrowserAnixBridge() {
       const { baseUrl } = c.loadConfig();
       const client = c.createClient({ baseUrl, token: undefined });
       if (typeof client.endpoints.auth.qrCreate !== 'function') return { success: false, code: -2 };
-      const res = await client.endpoints.auth.qrCreate({ device: 'AnixApp · Web' });
+      const isTv = typeof document !== 'undefined' && document.documentElement.classList.contains('tv-app');
+      const isCap = typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
+      const device = isTv ? 'AnixApp · Android TV' : isCap ? 'AnixApp · Android' : 'AnixApp · Web';
+      const res = await client.endpoints.auth.qrCreate({ device });
       if (res?.code !== DefaultResult.Ok || !res?.key || !res?.secret) {
         qrLoginSession = null;
         return { success: false, code: res?.code };
@@ -525,30 +551,184 @@ export function createBrowserAnixBridge() {
       const email = String((payload as any)?.email || '').trim();
       const password = String((payload as any)?.password || '');
       if (!login || !email || !password) return { success: false, error: 'fields_required' };
-      const client = c.createClient({ token: undefined });
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
       const res = await client.endpoints.auth.signUp({ login, email, password });
-      return { success: res?.code === DefaultResult.Ok, hash: res?.hash, code: res?.code };
+      const code = res?.code;
+      const suggestedLogins = Array.isArray(res?.suggested_logins) ? res.suggested_logins : null;
+      if (code === DefaultResult.Ok && res?.hash) {
+        return {
+          success: true,
+          needsVerify: true,
+          hash: res.hash,
+          codeTimestampExpires: res.codeTimestampExpires,
+          codeLength: res.code_length ?? null,
+          codeTimeLeft: res.code_time_left ?? null,
+        };
+      }
+      if (res?.hash) {
+        return {
+          success: false,
+          needsVerify: true,
+          code,
+          hash: res.hash,
+          codeTimestampExpires: res.codeTimestampExpires,
+          codeLength: res.code_length ?? null,
+          codeTimeLeft: res.code_time_left ?? null,
+          suggestedLogins,
+        };
+      }
+      return { success: false, code, suggestedLogins };
     },
     'anix:signUpVerify': async (c, [payload]) => {
-      const client = c.createClient({ token: undefined });
-      return client.endpoints.auth.signUpVerify(payload);
+      const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, any>;
+      const login = String(p.login || pendingOAuthSignup?.login || '').trim();
+      const email = String(p.email || pendingOAuthSignup?.email || '').trim();
+      const password = String(p.password || '');
+      const hash = String(p.hash || pendingOAuthSignup?.hash || '');
+      const code = Number(p.code);
+      const isOAuthVerify = !password && !!pendingOAuthSignup;
+      if (!login || !email || (!password && !isOAuthVerify) || !hash || !Number.isFinite(code)) {
+        return { success: false, error: 'fields_required' };
+      }
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const verifyBody: Record<string, any> = {
+        login,
+        email,
+        password: password || '',
+        hash,
+        code,
+        ...(isOAuthVerify && pendingOAuthSignup ? pendingOAuthTokenField(pendingOAuthSignup) : {}),
+      };
+      const res = await client.endpoints.auth.verify(verifyBody);
+      const resultCode = res?.code;
+      if (resultCode === DefaultResult.Ok) {
+        if (res?.profileToken?.token) {
+          pendingOAuthSignup = null;
+          applyLoginSuccess(res.profile, res.profileToken.token);
+          return { success: true };
+        }
+        if (isOAuthVerify && pendingOAuthSignup) {
+          const { provider, token } = pendingOAuthSignup;
+          pendingOAuthSignup = null;
+          return loginWithOAuthToken(provider, token);
+        }
+        const loginRes = await client.endpoints.auth.signIn({ login, password });
+        if (loginRes?.code === DefaultResult.Ok && loginRes?.profileToken?.token) {
+          applyLoginSuccess(loginRes.profile, loginRes.profileToken.token);
+          return { success: true };
+        }
+        return { success: true, needsLogin: true };
+      }
+      return { success: false, code: resultCode, attemptsLeft: res?.attempts_left ?? null };
     },
     'anix:signUpResend': async (c, [payload]) => {
-      const client = c.createClient({ token: undefined });
-      return client.endpoints.auth.signUpResend(payload);
+      const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, any>;
+      const login = String(p.login || pendingOAuthSignup?.login || '').trim();
+      const email = String(p.email || pendingOAuthSignup?.email || '').trim();
+      const password = String(p.password || '');
+      const hash = String(p.hash || pendingOAuthSignup?.hash || '');
+      if (!hash) return { success: false, error: 'hash_required' };
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const resendBody: Record<string, any> = {
+        login,
+        email,
+        ...(password ? { password } : {}),
+        ...(pendingOAuthSignup && !password ? pendingOAuthTokenField(pendingOAuthSignup) : {}),
+        hash,
+      };
+      const res = await client.endpoints.auth.resend(resendBody);
+      const code = res?.code;
+      if (code === DefaultResult.Ok || res?.hash) {
+        if (pendingOAuthSignup && res?.hash) pendingOAuthSignup.hash = res.hash;
+        return {
+          success: true,
+          hash: res?.hash || hash,
+          codeTimestampExpires: res?.codeTimestampExpires,
+          codeTimeLeft: res?.code_time_left ?? null,
+        };
+      }
+      return { success: false, code };
     },
-    'anix:checkLogin': async (c, [loginValue]) => c.getClient().endpoints.auth.checkLogin(loginValue),
+    'anix:checkLogin': async (c, [loginValue]) => {
+      const login = String(loginValue || '').trim();
+      if (!login) return { available: false, code: 2 };
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const res = await client.endpoints.auth.checkLogin({ login });
+      return {
+        available: !!res?.available,
+        code: res?.code,
+        suggestedLogins: Array.isArray(res?.suggested_logins) ? res.suggested_logins : null,
+      };
+    },
     'anix:restore': async (c, [dataValue]) => {
-      const client = c.createClient({ token: undefined });
-      return client.endpoints.auth.restore(dataValue);
+      const data = String(dataValue || '').trim();
+      if (!data) return { success: false, error: 'data_required' };
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const res = await client.endpoints.auth.restore({ data });
+      const code = res?.code;
+      if ((code === DefaultResult.Ok || res?.hash) && res?.hash) {
+        return {
+          success: true,
+          needsVerify: true,
+          hash: res.hash,
+          codeTimestampExpires: res.codeTimestampExpires,
+          codeLength: res.code_length ?? null,
+          codeTimeLeft: res.code_time_left ?? null,
+        };
+      }
+      return { success: false, code };
     },
     'anix:restoreVerify': async (c, [payload]) => {
-      const client = c.createClient({ token: undefined });
-      return client.endpoints.auth.restoreVerify(payload);
+      const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, any>;
+      const data = String(p.data || '').trim();
+      const password = String(p.password || '');
+      const hash = String(p.hash || '');
+      const code = Number(p.code);
+      if (!data || !password || !hash || !Number.isFinite(code)) {
+        return { success: false, error: 'fields_required' };
+      }
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const res = await client.endpoints.auth.restoreVerify({ data, password, hash, code });
+      const resultCode = res?.code;
+      if (resultCode === DefaultResult.Ok && res?.profileToken?.token) {
+        applyLoginSuccess(res.profile, res.profileToken.token);
+        return { success: true };
+      }
+      if (resultCode === DefaultResult.Ok) {
+        const loginRes = await client.endpoints.auth.signIn({ login: data, password });
+        if (loginRes?.code === DefaultResult.Ok && loginRes?.profileToken?.token) {
+          applyLoginSuccess(loginRes.profile, loginRes.profileToken.token);
+          return { success: true };
+        }
+        return { success: true, needsLogin: true };
+      }
+      return { success: false, code: resultCode, attemptsLeft: res?.attempts_left ?? null };
     },
     'anix:restoreResend': async (c, [payload]) => {
-      const client = c.createClient({ token: undefined });
-      return client.endpoints.auth.restoreResend(payload);
+      const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, any>;
+      const data = String(p.data || '').trim();
+      const password = String(p.password || '');
+      const hash = String(p.hash || '');
+      if (!data || !password || !hash) return { success: false, error: 'fields_required' };
+      const { baseUrl } = c.loadConfig();
+      const client = c.createClient({ baseUrl, token: undefined });
+      const res = await client.endpoints.auth.restoreResend({ data, password, hash });
+      const code = res?.code;
+      if (code === DefaultResult.Ok || res?.hash) {
+        return {
+          success: true,
+          hash: res?.hash || hash,
+          codeTimestampExpires: res?.codeTimestampExpires,
+          codeTimeLeft: res?.code_time_left ?? null,
+        };
+      }
+      return { success: false, code };
     },
     // Без нативного окна входа (TV) сервисы недоступны; на телефоне anix-api-web шлёт anix:loginOAuthToken
     'anix:loginVk': async () => ({ success: false, error: 'oauth_electron_only' }),
@@ -575,14 +755,46 @@ export function createBrowserAnixBridge() {
       const code = res?.code ?? -1;
       return code === DefaultResult.Ok ? { success: true, code } : { success: false, code };
     }),
-    'anix:unbindOAuthService': h(async (c, provider) => c.getClient().endpoints.auth.unbindOAuth?.(provider)),
+    'anix:unbindOAuthService': h(async (c, provider) => {
+      const p = String(provider || '').toLowerCase();
+      const pref = c.getClient().endpoints.profilePreference;
+      const res = p === 'vk'
+        ? await pref.vkUnbind()
+        : p === 'google'
+          ? await pref.googleUnbind()
+          : p === 'telegram'
+            ? await pref.telegramUnbind()
+            : p === 'yandex'
+              ? await pref.yandexUnbind()
+              : null;
+      if (!res) return { success: false, error: 'unknown_provider' };
+      const code = res?.code ?? -1;
+      return code === DefaultResult.Ok ? { success: true, code } : { success: false, code };
+    }),
     'anix:oauthCompleteSignUp': async (_c, [payload]) => completeOAuthSignUp(payload),
     'anix:oauthClearPending': async () => {
       pendingOAuthSignup = null;
       return { ok: true };
     },
-    'anix:oauthSubmitUrl': async () => ({ success: false, error: 'oauth_electron_only' }),
-    'anix:oauthCancel': async () => ({ ok: true }),
+    'anix:oauthSubmitUrl': async (_c, [urlOrPayload]) => {
+      const oauth = await import('./anix-oauth');
+      const isObj = urlOrPayload && typeof urlOrPayload === 'object';
+      const url = isObj ? String((urlOrPayload as any).url || '').trim() : String(urlOrPayload || '').trim();
+      const provider = (isObj ? (urlOrPayload as any).provider : null) as OAuthProvider | null;
+      if (!url) return { success: false, error: 'empty' };
+      try {
+        const res = await oauth.completeWebOAuthFromUrl(url, provider ?? undefined);
+        return loginWithOAuthToken(res.provider, res.token);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { success: false, error: msg };
+      }
+    },
+    'anix:oauthCancel': async () => {
+      const oauth = await import('./anix-oauth');
+      oauth.cancelWebOAuth();
+      return { ok: true };
+    },
     'anix:logout': async () => {
       // То же, что «удалить из списка» для активного аккаунта
       const activeId = toPositiveInt(loadConfig().profileId);

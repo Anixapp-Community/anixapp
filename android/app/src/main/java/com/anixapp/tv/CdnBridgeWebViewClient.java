@@ -64,9 +64,9 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
     /** Дисковый кеш: сколько живёт файл и сколько места занимает. */
     private static final long DISK_TTL_MS = 14L * 24 * 60 * 60 * 1000;
     private static final long DISK_MAX_BYTES = 160L * 1024 * 1024;
-    private static final int JPEG_QUALITY = 85;
-    /** Потолок подсказки размера: выше — уже не имеет смысла для TV-карточек. */
-    private static final int MAX_HINT_PX = 1280;
+    private static final int JPEG_QUALITY = 78;
+    /** Потолок подсказки размера: выше 720px не имеет смысла для TV-карточек (экономит GPU-текстуры). */
+    private static final int MAX_HINT_PX = 720;
     private static final String RESPONSE_CACHE_CONTROL = "public, max-age=604800";
     private static final String[] DISK_EXTS = { "jpg", "png", "webp", "gif", "avif" };
 

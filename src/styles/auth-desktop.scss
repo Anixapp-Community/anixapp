@@ -1,199 +1,852 @@
 @use 'variables' as *;
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// Вход на ПК: тот же вид, что на планшете (mobile-auth.scss) — приглушённая стена постеров и карточка.
-// Окно может быть низким, поэтому страница прокручивается, а постеры и шапка окна стоят на месте.
+// Полноэкранная страница авторизации (UIKit v2, без бордеров)
+// 3 режима: Desktop (split showcase + form), Mobile (чистый экран без шума), TV (как Anixart TV)
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-html:not(.tv-mode, .mobile-mode) {
-  .view-auth {
-    height: 100vh;
-    min-height: 0;
-    overflow: hidden auto;
+$auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-    .titlebar--auth {
-      position: fixed;
-    }
+.auth-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100vh - var(--update-bar-h, 0px));
+  height: calc(100dvh - var(--update-bar-h, 0px));
+  min-height: 0;
+  overflow: hidden;
+  background: $color-bg;
+  color: $color-text;
+  --uikit-v2-surface: #{$color-surface};
+  --uikit-v2-text: #{$color-text};
+  --uikit-v2-muted: #{$color-text-muted};
+  --uikit-v2-accent: #{$color-accent};
+}
+
+// ── Topbar (Electron drag + window controls, прозрачная) ─────────────────────────────────────
+
+.auth-page__topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 1.25rem;
+  pointer-events: none;
+
+  &--electron {
+    -webkit-app-region: drag;
   }
 
-  .view-auth__body {
-    flex: 1 0 auto;
-    min-height: auto;
-    padding: 4rem 1.5rem 1rem;
-    overflow: visible;
+  button,
+  a,
+  .titlebar__controls,
+  .connection-banner {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
   }
+}
 
-  .view-auth__covers {
-    position: fixed;
-    opacity: 1;
+.auth-page__topbar-left,
+.auth-page__topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
 
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      background: color-mix(in srgb, #{$color-bg} 72%, transparent);
-    }
-  }
+.auth-page__brand-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: $color-text;
+  letter-spacing: -0.01em;
+}
+
+.auth-page__brand-mini-img {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+// ── Desktop Split Layout ─────────────────────────────────────────────────────────────────────
+
+.auth-page__split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.auth-page__showcase {
+  position: relative;
+  flex: 1 1 48%;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 3.5rem 3rem 3rem;
+  background: color-mix(in srgb, #{$color-surface} 35%, #{$color-bg});
+}
+
+.auth-page__covers {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.72;
+  pointer-events: none;
 
   .auth-cover-stage__fade {
     display: none;
   }
+}
 
-  .view-auth__panel {
-    max-width: 26rem;
+.auth-page__showcase-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, color-mix(in srgb, #{$color-bg} 28%, transparent) 0%, color-mix(in srgb, #{$color-bg} 62%, transparent) 72%, #{$color-bg} 100%),
+    linear-gradient(to top, color-mix(in srgb, #{$color-bg} 94%, transparent) 0%, color-mix(in srgb, #{$color-bg} 55%, transparent) 44%, color-mix(in srgb, #{$color-bg} 35%, transparent) 100%);
+}
+
+.auth-page__showcase-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.auth-page__hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.auth-page__hero-logo {
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 1.05rem;
+  object-fit: cover;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+}
+
+.auth-page__hero-name {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: $color-text;
+}
+
+.auth-page__hero-ver {
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: $color-text-muted;
+}
+
+.auth-page__hero-tagline {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, #{$color-text} 82%, transparent);
+}
+
+@keyframes auth-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
 
-  .auth--v2 {
-    --uikit-v2-surface: #{color-mix(in srgb, #{$color-surface} 58%, #{$color-bg})};
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
-    max-width: none;
-    padding: 2.125rem 2rem 2rem;
-    border-radius: 1.5rem;
-    background: color-mix(in srgb, #{$color-surface} 58%, #{$color-bg});
-    border: 1px solid color-mix(in srgb, #{$color-text} 10%, transparent);
-    box-shadow:
-      0 24px 64px rgba(0, 0, 0, 0.52),
-      inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
+.auth-panel-stage {
+  animation: auth-panel-enter 0.26s $auth-ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-panel-stage {
+    animation: none;
+  }
+}
+
+.auth-page__form-col {
+  flex: 1 1 52%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: $color-bg;
+}
+
+.auth-page__form-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4rem 2.5rem 1.5rem;
+}
+
+.auth-page__form-inner {
+  width: 100%;
+  max-width: 24.5rem;
+  margin: auto;
+  padding: 0.5rem 0 1.25rem;
+}
+
+.auth-page__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 1.1rem;
+  padding: 0.48rem 0.9rem 0.48rem 0.65rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: $color-surface;
+  color: $color-text;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s $auth-ease;
+
+  &:hover {
+    background: $color-surface-hover;
   }
 
-  .auth__logo {
-    display: block;
-    width: 3.5rem;
-    height: 3.5rem;
-    margin-bottom: 0.75rem;
-    border-radius: 1rem;
-    object-fit: cover;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.auth-page__title {
+  margin: 0 0 0.35rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: $color-text;
+}
+
+.auth-page__subtitle {
+  margin: 0 0 1.65rem;
+  font-size: 0.9375rem;
+  line-height: 1.48;
+  color: $color-text-muted;
+}
+
+// ── Поля ввода и кнопки (единый стиль без бордеров) ──────────────────────────────────────────
+
+.auth-page {
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
   }
 
-  .auth__title {
-    margin-bottom: 0.25rem;
-    font-size: 1.75rem;
-    letter-spacing: 0;
-    text-align: left;
+  .uiv2-outlined-wrap {
+    margin: 0;
   }
 
-  .auth__subtitle {
-    margin-bottom: 1.5rem;
-    font-size: 0.9375rem;
-    line-height: 1.4;
-    text-align: left;
+  .uiv2-outlined-field {
+    border: none !important;
+    border-radius: 0.75rem;
+    background: $color-surface;
+    box-shadow: none;
+    transition: background 0.16s ease, box-shadow 0.16s ease;
+
+    &:hover:not(.uiv2-outlined-field--disabled) {
+      background: color-mix(in srgb, #{$color-surface-hover} 75%, #{$color-surface});
+    }
+
+    &--focused {
+      background: $color-surface-hover;
+      box-shadow: 0 0 0 2px color-mix(in srgb, #{$color-accent} 65%, transparent);
+    }
+
+    &--error {
+      box-shadow: 0 0 0 2px color-mix(in srgb, #{$color-error} 68%, transparent);
+    }
   }
 
-  .auth-form .uiv2-outlined-field {
-    margin-bottom: 1rem;
+  .uiv2-outlined-field__input {
+    min-height: 3.4rem;
+    padding-top: 1.15rem;
+    padding-bottom: 0.45rem;
+    font-size: 0.95rem;
   }
 
-  .auth-form .uiv2-outlined-field__input {
-    min-height: 3.5rem;
+  .uiv2-outlined-field__label {
+    background: transparent !important;
+    padding: 0;
+  }
+
+  .uiv2-outlined-field--floated .uiv2-outlined-field__label {
+    top: 0.42rem;
+    transform: translateY(0) scale(0.76);
+    background: transparent !important;
   }
 
   .auth-form__forgot {
-    margin: -0.5rem 0 0.75rem;
+    display: flex;
+    justify-content: flex-end;
+    margin: -0.25rem 0 0.15rem;
   }
 
-  .auth-link {
+  .auth-form__error,
+  .auth-form__info {
+    margin: 0;
+    padding: 0.72rem 0.95rem;
+    border-radius: 0.9rem;
     font-size: 0.875rem;
+    line-height: 1.4;
   }
 
-  .auth-form__submit,
-  .auth-form__guest-wrap .uiv2-btn {
-    min-height: 3.25rem;
-    border-radius: 999px;
-    font-size: 1rem;
+  .auth-form__error {
+    background: color-mix(in srgb, #{$color-error} 14%, transparent);
+    color: $color-error;
   }
 
-  .auth-form__guest-wrap {
-    margin-top: 0.75rem;
-
-    .uiv2-btn--chrome {
-      background: $color-surface;
-
-      &:hover:not(:disabled) {
-        background: $color-surface-hover;
-      }
-    }
+  .auth-form__info {
+    background: color-mix(in srgb, #{$color-accent} 14%, transparent);
+    color: $color-text;
   }
 
   .auth-switch {
-    margin-top: 1rem;
+    margin: 0.45rem 0 0;
+    text-align: center;
     font-size: 0.875rem;
+    color: $color-text-muted;
   }
 
-  .auth-oauth {
-    margin-top: 1.5rem;
+  .auth-link {
+    font-size: inherit;
+    font-weight: 600;
+    color: $color-accent;
+
+    &:hover:not(:disabled) {
+      color: $color-accent-hover;
+    }
+  }
+}
+
+.auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 3.15rem;
+  padding: 0.72rem 1.25rem;
+  border: none;
+  border-radius: 0.75rem;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s $auth-ease, opacity 0.16s ease;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
-  .auth-oauth__divider {
-    margin-bottom: 0.75rem;
-    font-size: 0.8125rem;
-    letter-spacing: 0;
-    text-transform: none;
+  &:active:not(:disabled) {
+    transform: scale(0.985);
   }
 
-  .auth-oauth__icons {
-    gap: 0.5rem;
+  &--primary {
+    background: $color-accent;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      background: $color-accent-hover;
+    }
   }
 
-  .auth-oauth__icon-btn {
-    flex: 1 1 0;
-    width: auto;
-    height: 3.5rem;
-    border-radius: 1rem;
+  &--subtle {
     background: $color-surface;
+    color: $color-text;
 
     &:hover:not(:disabled) {
       background: $color-surface-hover;
-      transform: none;
-      filter: none;
-    }
-
-    &:active:not(:disabled) {
-      background: color-mix(in srgb, #{$color-surface-hover} 82%, #{$color-text} 8%);
-    }
-
-    &--busy {
-      transform: none;
     }
   }
 
-  .auth-oauth__icon-face {
-    width: 2rem;
-    height: 2rem;
+  &--guest {
+    margin-top: 0.35rem;
+  }
+}
+
+// ── OAuth social pills (PC & Mobile) ─────────────────────────────────────────────────────────
+
+.auth-oauth {
+  margin-top: 0.5rem;
+}
+
+.auth-oauth__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  color: $color-text-muted;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, #{$color-text} 10%, transparent);
+  }
+}
+
+.auth-oauth__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr));
+  gap: 0.55rem;
+}
+
+.auth-oauth__pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 3.15rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: $color-surface;
+  color: $color-text;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s $auth-ease, opacity 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: $color-surface-hover;
   }
 
-  .auth-oauth__spinner {
-    inset: 0;
-    border-radius: 1rem;
+  &:active:not(:disabled) {
+    transform: scale(0.96);
   }
 
-  // Абзац под карточкой: поверх неё он наезжал бы на форму в низком окне
-  .auth-legal--screen {
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.auth-oauth__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: -0.25rem;
+}
+
+.auth-oauth__chip {
+  padding: 0.36rem 0.78rem;
+  border: none;
+  border-radius: 0.6rem;
+  background: $color-surface;
+  color: $color-text;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: $color-surface-hover;
+  }
+}
+
+// ── QR Login Panel ───────────────────────────────────────────────────────────────────────────
+
+.auth-qr {
+  align-items: center;
+  text-align: center;
+  gap: 1.05rem;
+}
+
+.auth-qr__frame {
+  width: 13.5rem;
+  height: 13.5rem;
+  padding: 0.85rem;
+  border-radius: 1rem;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.2s ease;
+
+  :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  &--dim {
+    opacity: 0.35;
+  }
+}
+
+.auth-qr__ph {
+  width: 100%;
+  height: 100%;
+  border-radius: 0.65rem;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.auth-qr__pin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-qr__pin-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: $color-text-muted;
+}
+
+.auth-qr__pin-digits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.auth-qr__pin-digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.85rem;
+  height: 3.25rem;
+  border-radius: 0.75rem;
+  background: $color-surface;
+  color: $color-text;
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.auth-qr__hint {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: $color-text-muted;
+}
+
+// ── Legal Footer ─────────────────────────────────────────────────────────────────────────────
+
+.auth-page__legal {
+  flex: none;
+  padding: 0.75rem 1.25rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+
+.auth-page__legal-text {
+  margin: 0 auto;
+  max-width: 44rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: $color-text-muted;
+}
+
+.auth-page__legal-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: color-mix(in srgb, #{$color-text} 78%, transparent);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+
+  &:hover {
+    color: $color-text;
+  }
+}
+
+// ── Compact Desktop / Tablet (< 960px hides showcase) ────────────────────────────────────────
+
+@media (max-width: 960px) {
+  .auth-page__showcase {
+    display: none;
+  }
+
+  .auth-page__form-col {
+    flex: 1 1 100%;
+  }
+}
+
+// ── Android Mobile / Phone Layout ────────────────────────────────────────────────────────────
+
+.auth-page--mobile {
+  .auth-page__topbar {
+    padding: calc(0.6rem + env(safe-area-inset-top, 0px)) 1rem 0.5rem;
+  }
+
+  .auth-page__form-scroll {
+    padding: calc(3.75rem + env(safe-area-inset-top, 0px)) 1.25rem 0.75rem;
+  }
+
+  .auth-page__form-inner {
+    max-width: 24rem;
+    padding-top: 0.25rem;
+  }
+
+  .auth-page__mobile-head {
+    margin-bottom: 0.9rem;
+  }
+
+  .auth-page__mobile-logo {
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 0.95rem;
+    object-fit: cover;
+  }
+
+  .auth-page__title {
+    font-size: 1.55rem;
+  }
+
+  .auth-page__subtitle {
+    margin-bottom: 1.35rem;
+    font-size: 0.9rem;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// ANDROID TV / TV WEB (ультра-простой экран, вдохновлён официальным Anixart TV, без blur)
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+.auth-page--tv {
+  justify-content: space-between;
+  padding: 2.5rem 4rem 1.75rem;
+  background: $color-bg;
+
+  .auth-page__legal {
+    padding: 0.5rem 1rem 0;
+  }
+
+  .auth-page__legal-text {
+    font-size: 0.85rem;
+  }
+}
+
+.auth-tv__stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(25rem, 32rem);
+  align-items: center;
+  justify-content: center;
+  gap: 4.5rem;
+  width: 100%;
+  max-width: 66rem;
+  margin: 0 auto;
+}
+
+.auth-tv__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.15rem;
+  text-align: center;
+}
+
+.auth-tv__logo {
+  width: 9.25rem;
+  height: 9.25rem;
+  border-radius: 2.2rem;
+  object-fit: cover;
+}
+
+.auth-tv__wordmark {
+  font-size: 2.65rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: $color-text;
+}
+
+.auth-tv__back {
+  margin-top: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.72rem 1.3rem;
+  border: none;
+  border-radius: 0.8rem;
+  background: $color-surface;
+  color: $color-text;
+  font-size: 0.98rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: $color-surface-hover;
+    box-shadow: 0 0 0 3px $color-text;
+  }
+}
+
+.auth-tv__content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-tv__heading {
+  margin: 0 0 1.25rem;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: $color-text;
+}
+
+.auth-tv__sub {
+  margin: -0.75rem 0 1.35rem;
+  font-size: 0.96rem;
+  line-height: 1.45;
+  color: $color-text-muted;
+}
+
+.auth-tv__hub {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.auth-tv__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.auth-tv__pill {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 3.6rem;
+  padding: 0 1.3rem;
+  border: none;
+  border-radius: 0.85rem;
+  background: $color-surface;
+  color: $color-text;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, transform 0.14s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: $color-surface-hover;
+    box-shadow: 0 0 0 3px $color-text;
+    transform: scale(1.02);
+  }
+
+  &--wide {
+    justify-content: center;
     position: relative;
-    flex: none;
-    padding: 0.5rem 1.25rem 1rem;
-    background: none;
-  }
 
-  .auth-legal__text {
-    max-width: 38rem;
-    color: $color-text;
-    font-size: 0.75rem;
-    line-height: 1.4;
-    text-shadow: none;
-  }
-
-  .auth-legal__link {
-    color: $color-text;
-    font-size: inherit;
-    font-weight: 500;
-    text-shadow: none;
-    text-decoration-color: color-mix(in srgb, #{$color-text} 40%, transparent);
-
-    &:hover:not(:disabled) {
-      color: $color-text;
-      text-decoration-color: $color-text;
+    .auth-tv__pill-ico {
+      position: absolute;
+      left: 1.35rem;
     }
+  }
+
+  &--skip {
+    background: color-mix(in srgb, #{$color-surface} 62%, transparent);
+    color: color-mix(in srgb, #{$color-text} 88%, transparent);
+    margin-top: 0.25rem;
+  }
+}
+
+.auth-tv__pill-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.auth-tv__pill-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.auth-tv__reg-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin: 0.35rem 0 0.15rem;
+  font-size: 1rem;
+}
+
+.auth-tv__reg-muted {
+  color: $color-text-muted;
+}
+
+.auth-tv__reg-btn {
+  padding: 0.38rem 0.85rem;
+  border: none;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: $color-text;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: $color-surface-hover;
+    box-shadow: 0 0 0 3px $color-text;
+  }
+}
+
+.auth-tv__subpanel {
+  max-width: 28rem;
+
+  .uiv2-outlined-field--focused {
+    box-shadow: 0 0 0 3px $color-text;
+  }
+
+  .auth-btn:focus-visible,
+  .auth-link:focus-visible,
+  .auth-oauth__chip:focus-visible {
+    box-shadow: 0 0 0 3px $color-text;
+  }
+
+  .auth-qr__frame {
+    width: 15.5rem;
+    height: 15.5rem;
+  }
+
+  .auth-qr__pin-digit {
+    width: 3.25rem;
+    height: 3.65rem;
+    font-size: 1.65rem;
   }
 }

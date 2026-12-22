@@ -153,11 +153,23 @@ function isPlayerScreen(): boolean {
   return r.width > 10 && r.height > 10;
 }
 
+const NON_GAMEPAD_ID_RE =
+  /remote|tv\b|hdmi|cec|\bir\b|keyboard|mouse|touch|audio|headset|voice|mic\b|airmouse|mi\s*rc|xiaomi\s*rc|sber|yandex|google\s*tv|android\s*tv|fire\s*tv|consumer\s*control|virtual/i;
+
+/** Отсеивает ТВ-пульты, CEC/HID-устройства и клавиатуры, которые Android TV / ОС иногда отдают в Gamepad API. */
+function isLikelyRealGamepad(gp: Gamepad): boolean {
+  const id = (gp.id || '').trim();
+  if (NON_GAMEPAD_ID_RE.test(id)) return false;
+  if (gp.mapping !== 'standard' && (gp.buttons?.length ?? 0) < 10) return false;
+  if ((gp.buttons?.length ?? 0) < 6) return false;
+  return true;
+}
+
 function isPlayerControlsVisible(): boolean {
   const el = document.querySelector<HTMLElement>('.watch-page');
   if (!el) return false;
   if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
-  return !el.classList.contains('watch-page--idle');
+  return !el.classList.contains('watch-page--chrome-hidden');
 }
 
 function readDirection(s: MappedButtons): NavDirection | null {
@@ -197,22 +209,27 @@ export function initGamepadInput(opts: { silentToast?: boolean } = {}): () => vo
 
   function handleDirection(dir: NavDirection, family: GamepadFamily) {
     setModeForFamily(family);
-    if (isPlayerScreen() && !isPlayerControlsVisible()) {
-      if (dir === 'left') {
-        dispatchControllerAction('seekBack', 'gamepad');
-        return;
-      }
-      if (dir === 'right') {
-        dispatchControllerAction('seekForward', 'gamepad');
-        return;
-      }
-      if (dir === 'up') {
-        dispatchControllerAction('volumeUp', 'gamepad');
-        return;
-      }
-      if (dir === 'down') {
-        dispatchControllerAction('volumeDown', 'gamepad');
-        return;
+    if (isPlayerScreen()) {
+      if (!isPlayerControlsVisible()) {
+        if (dir === 'left') {
+          dispatchControllerAction('seekBack', 'gamepad');
+          return;
+        }
+        if (dir === 'right') {
+          dispatchControllerAction('seekForward', 'gamepad');
+          return;
+        }
+        if (dir === 'up' || dir === 'down') {
+          dispatchControllerAction('showControls', 'gamepad');
+          return;
+        }
+      } else {
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.classList.contains('watch-page__progress-wrap') && (dir === 'left' || dir === 'right')) {
+          dispatchControllerAction(dir === 'left' ? 'seekBack' : 'seekForward', 'gamepad');
+          return;
+        }
+        dispatchControllerAction('keepControls', 'gamepad');
       }
     }
     moveFocus(dir);
@@ -304,7 +321,7 @@ export function initGamepadInput(opts: { silentToast?: boolean } = {}): () => vo
 
     for (let i = 0; i < pads.length; i++) {
       const gp = pads[i];
-      if (!gp || !gp.connected) continue;
+      if (!gp || !gp.connected || !isLikelyRealGamepad(gp)) continue;
       activeIndices.add(gp.index);
       const family = detectGamepadFamily(gp.id);
       if (!firstConnected) firstConnected = { family, id: gp.id };
@@ -354,7 +371,7 @@ export function initGamepadInput(opts: { silentToast?: boolean } = {}): () => vo
 
     for (let i = 0; i < pads.length; i++) {
       const gp = pads[i];
-      if (!gp || !gp.connected) continue;
+      if (!gp || !gp.connected || !isLikelyRealGamepad(gp)) continue;
       anyActive = true;
 
       const info = knownConnected.get(gp.index) ?? { family: detectGamepadFamily(gp.id), id: gp.id };

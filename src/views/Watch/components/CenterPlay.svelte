@@ -1,19 +1,24 @@
 <script lang="ts">
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
-  import { iconPlay, iconSkipBack, iconSkipForward } from '../../../components/icons';
+  import { iconPlay, iconPause, iconSkipBack, iconSkipForward } from '../../../components/icons';
+  import { isTvMode } from '../../../platform/tv';
 
   interface Props {
     paused: boolean;
+    overlayVisible?: boolean;
     onplay: () => void;
+    ontogglePlay?: () => void;
     onprev?: () => void;
     onnext?: () => void;
   }
 
-  let { paused, onplay, onprev, onnext }: Props = $props();
+  let { paused, overlayVisible = true, onplay, ontogglePlay, onprev, onnext }: Props = $props();
+  const tvMode = isTvMode();
+  const showCenter = $derived(tvMode ? (paused || overlayVisible) : paused);
 </script>
 
-<div class="watch-page__center-play" class:watch-page__center-play--hidden={!paused}>
+<div class="watch-page__center-play" class:watch-page__center-play--hidden={!showCenter}>
   <div class="watch-page__adjacent">
     {#if onprev}
       <UiV2Tooltip text="Предыдущая серия" placement="top">
@@ -21,14 +26,14 @@
       </UiV2Tooltip>
     {/if}
   </div>
-  <UiV2Tooltip text="Воспроизвести" placement="top" showDelay={80}>
+  <UiV2Tooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
     <UiV2RoundButton
       size="lg"
-      label="Воспроизвести"
+      label={paused ? 'Воспроизвести' : 'Пауза'}
       class="watch-page__center-play-btn"
-      onclick={onplay}
+      onclick={() => (paused ? onplay() : (ontogglePlay ?? onplay)())}
     >
-      {@html iconPlay(36)}
+      {@html paused ? iconPlay(36) : iconPause(36)}
     </UiV2RoundButton>
   </UiV2Tooltip>
   <div class="watch-page__adjacent">

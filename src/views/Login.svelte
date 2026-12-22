@@ -4,16 +4,25 @@
   import OAuthBrandIcon from '../components/OAuthBrandIcon.svelte';
   import AuthCoverGrid from '../components/AuthCoverGrid.svelte';
   import type { AuthCodeResult, OAuthSignInResult } from '../types/api';
-  import { iconDownload, iconQrCode } from '../components/icons';
-  import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
-  import type { AppUpdateProgress } from '../types/electron';
+  import {
+    iconArrowLeft,
+    iconExternalLink,
+    iconMail,
+    iconQrCode,
+    iconRefreshCw,
+  } from '../components/icons';
   import ConnectionBanner from '../components/ConnectionBanner.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
   import AnixappTermsModal, { isAnixappAboutHidden } from '../components/AnixappTermsModal.svelte';
   import { isTvMode } from '../platform/tv';
-  import { isMobileMode } from '../platform/mobile';
   import { anixartQrLoginSvg } from '../utils/anixart-qr-login';
   import { formatAnixError } from '../native/anix-errors';
+  import {
+    isNativeOAuthAvailable,
+    startWebOAuth,
+    cancelWebOAuth,
+    type OAuthProvider,
+  } from '../native/anix-oauth';
 
   const ANIXART_TERMS_URL = 'https://anixart-app.com/terms';
   const ANIXART_PRIVACY_URL = 'https://anixart-app.com/privacy';
@@ -38,50 +47,60 @@
 
   interface Props {
     onSuccess: () => void;
-    /** Закрыть оверлей без входа (гость) */
+    /** Вернуться без входа (гость) */
     onDismiss?: () => void;
-    /** Показать «Продолжить без входа» */
+    /** Показать «Продолжить без входа» / «Пропустить» */
     allowGuest?: boolean;
-    /** Компактный оверлей поверх приложения */
+    /** Оставлено для обратной совместимости (всегда полная страница) */
     overlay?: boolean;
     onConnectionRetry?: () => void | Promise<void>;
   }
 
-  let { onSuccess, onDismiss, allowGuest = false, overlay = false, onConnectionRetry }: Props = $props();
+  let { onSuccess, onDismiss, allowGuest = false, onConnectionRetry }: Props = $props();
 
   const tv = isTvMode();
-  const mobile = isMobileMode();
+  const isElectron = typeof window !== 'undefined' && !!window.electron;
+  const isCapacitorNative =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+  const hasNativeOAuth = isElectron || isNativeOAuthAvailable();
+  const hasWindowApi = typeof window !== 'undefined' && !!window.electron?.window;
+  const hasApi = typeof window !== 'undefined' && !!window.anixApi;
+  const canQrLogin = typeof window !== 'undefined' && !!window.anixApi?.auth?.qrLoginStart;
 
-  type OAuthProvider = 'vk' | 'google' | 'telegram' | 'yandex';
+  let isCompactMobile = $state(
+    !tv &&
+      (isCapacitorNative ||
+        (typeof window !== 'undefined' && window.innerWidth <= 768)),
+  );
+
   type AuthPanel =
+    | 'tvHub'
     | 'signin'
     | 'register'
     | 'registerVerify'
     | 'forgot'
     | 'forgotVerify'
     | 'oauthSignup'
+    | 'oauthWeb'
     | 'qr';
 
-  const OAUTH_PROVIDERS: { id: OAuthProvider; label: string }[] = [
-    { id: 'vk', label: 'Войти через VK' },
-    { id: 'google', label: 'Войти через Google' },
-    { id: 'telegram', label: 'Войти через Telegram' },
-    { id: 'yandex', label: 'Войти через Яндекс' },
+  const OAUTH_PROVIDERS: { id: OAuthProvider; label: string; short: string }[] = [
+    { id: 'yandex', label: 'Яндекс', short: 'Яндекс' },
+    { id: 'vk', label: 'ВКонтакте', short: 'VK' },
+    { id: 'telegram', label: 'Telegram', short: 'Telegram' },
+    { id: 'google', label: 'Google', short: 'Google' },
   ];
 
-  const FADE_MS = 180;
-  const SIZE_MS = 320;
-  const MORPH_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  const EXIT_MS = 280;
+  const providerLabel: Record<OAuthProvider, string> = {
+    vk: 'ВКонтакте',
+    google: 'Google',
+    telegram: 'Telegram',
+    yandex: 'Яндекс',
+  };
 
-  let panel = $state<AuthPanel>('signin');
+  let panel = $state<AuthPanel>(tv ? 'tvHub' : 'signin');
   let panelKey = $state(0);
-  let panelVisible = $state(true);
-  let panelBusy = $state(false);
-  let exiting = $state(false);
-
-  let morphEl = $state<HTMLDivElement | null>(null);
-  let morphInnerEl = $state<HTMLDivElement | null>(null);
 
   let login = $state('');
   let password = $state('');
@@ -96,7 +115,10 @@
   let regPassword2 = $state('');
   let regCode = $state('');
   let regHash = $state('');
+  let isOAuthVerify = $state(false);
   let suggestedLogins = $state<string[]>([]);
+  let loginCheckStatus = $state<'idle' | 'checking' | 'ok' | 'taken' | 'invalid'>('idle');
+  let loginCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
   let restoreData = $state('');
   let restorePassword = $state('');
@@ -108,11 +130,14 @@
   let signupLogin = $state('');
   let signupEmail = $state('');
 
-  let lanUrl = $state('');
-  let lanError = $state('');
-  /** Вход по QR через сервер (tv.anixapp.com/?ref=…), а не через локальный LAN-сервер. */
-  let pairMode = $state(false);
-  let qrSvg = $state('');
+  // Веб-OAuth (браузер без Electron/Capacitor)
+  let webOAuthProvider = $state<OAuthProvider>('yandex');
+  let webOAuthUrlInput = $state('');
+  let webOAuthAuthUrl = $state('');
+
+  // Таймер повторной отправки кода
+  let resendCooldown = $state(0);
+  let resendTimer: ReturnType<typeof setInterval> | null = null;
 
   /** Вход по QR через Anixart 11+ (телефон с Anixart подтверждает PIN-кодом). */
   type QrLoginState = 'loading' | 'waiting' | 'scanned' | 'expired' | 'declined' | 'error';
@@ -122,41 +147,118 @@
   let qrLoginState = $state<QrLoginState>('loading');
   let qrLoginSvg = $state('');
   let qrLoginPin = $state('');
+  let qrProviderNote = $state('');
   let qrLoginSeq = 0;
   let qrLoginTimer: ReturnType<typeof setTimeout> | null = null;
-  const canQrLogin = typeof window !== 'undefined' && !!window.anixApi?.auth?.qrLoginStart;
 
-  const hasApi = typeof window !== 'undefined' && !!window.anixApi;
+  let tvPrimaryBtn = $state<HTMLButtonElement | null>(null);
+  let tvSubpanelEl = $state<HTMLDivElement | null>(null);
+  let tvBackBtn = $state<HTMLButtonElement | null>(null);
+  let lastTvHubFocusEl: HTMLElement | null = null;
 
-  const providerLabel: Record<OAuthProvider, string> = {
-    vk: 'VK',
-    google: 'Google',
-    telegram: 'Telegram',
-    yandex: 'Яндекс',
-  };
+  const appLogoSrc =
+    typeof window !== 'undefined' && window.location.protocol === 'file:'
+      ? new URL('logo/512x512.png', document.baseURI).href
+      : '/logo/512x512.png';
 
-  function prefersReducedMotion(): boolean {
-    return typeof window !== 'undefined'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let appVersion = $state('');
+  let isMaximized = $state(false);
+
+  const busy = $derived(isSubmitting || !!oauthBusy);
+
+  function startResendCooldown(seconds?: number | null) {
+    if (resendTimer) clearInterval(resendTimer);
+    resendTimer = null;
+    const sec = Math.max(0, Math.min(300, Math.round(Number(seconds) || 60)));
+    resendCooldown = sec;
+    if (sec <= 0) return;
+    resendTimer = setInterval(() => {
+      resendCooldown = Math.max(0, resendCooldown - 1);
+      if (resendCooldown <= 0 && resendTimer) {
+        clearInterval(resendTimer);
+        resendTimer = null;
+      }
+    }, 1000);
   }
 
-  function wait(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  function stopResendCooldown() {
+    if (resendTimer) clearInterval(resendTimer);
+    resendTimer = null;
+    resendCooldown = 0;
   }
 
-  async function playExitThen(done: () => void) {
-    if (exiting) return;
-    if (!overlay || prefersReducedMotion()) {
-      done();
+  function scheduleLoginCheck(value: string) {
+    if (loginCheckTimer) clearTimeout(loginCheckTimer);
+    const trimmed = value.trim();
+    if (trimmed.length < 3 || !window.anixApi?.auth?.checkLogin) {
+      loginCheckStatus = 'idle';
       return;
     }
-    exiting = true;
-    await wait(EXIT_MS);
-    done();
+    loginCheckStatus = 'checking';
+    loginCheckTimer = setTimeout(async () => {
+      try {
+        const res = await window.anixApi?.auth?.checkLogin?.(trimmed);
+        // Проверяем, что поле не успело измениться
+        const cur = panel === 'oauthSignup' ? signupLogin.trim() : regLogin.trim();
+        if (cur !== trimmed) return;
+        if (res?.available) {
+          loginCheckStatus = 'ok';
+          suggestedLogins = [];
+        } else if (res?.code === 2) {
+          loginCheckStatus = 'invalid';
+        } else {
+          loginCheckStatus = 'taken';
+          if (res?.suggestedLogins?.length) suggestedLogins = res.suggestedLogins;
+        }
+      } catch {
+        loginCheckStatus = 'idle';
+      }
+    }, 450);
   }
 
-  function finishSuccess() {
-    void playExitThen(() => onSuccess());
+  function focusTvPanel(targetPanel: AuthPanel) {
+    if (!tv) return;
+    void tick().then(() => {
+      requestAnimationFrame(() => {
+        if (targetPanel === 'tvHub') {
+          if (lastTvHubFocusEl && lastTvHubFocusEl.isConnected) {
+            lastTvHubFocusEl.focus();
+            return;
+          }
+          tvPrimaryBtn?.focus();
+          return;
+        }
+        const firstControl = tvSubpanelEl?.querySelector<HTMLElement>(
+          '.uiv2-outlined-field__ime-hit, button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"])',
+        );
+        if (firstControl) {
+          firstControl.focus();
+        } else {
+          tvBackBtn?.focus();
+        }
+      });
+    });
+  }
+
+  function goPanel(next: AuthPanel, opts?: { info?: string; keepQrNote?: boolean }) {
+    if (tv && panel === 'tvHub' && next !== 'tvHub') {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('.auth-tv__hub')) {
+        lastTvHubFocusEl = active;
+      }
+    }
+    if (panel === 'qr' && next !== 'qr') stopQrLogin();
+    if (panel === 'oauthWeb' && next !== 'oauthWeb') {
+      cancelWebOAuth();
+      webOAuthUrlInput = '';
+    }
+    if (!opts?.keepQrNote && next !== 'qr') qrProviderNote = '';
+    panel = next;
+    panelKey += 1;
+    errorText = '';
+    infoText = opts?.info ?? '';
+    loginCheckStatus = 'idle';
+    focusTvPanel(next);
   }
 
   function stopQrLogin(cancel = true) {
@@ -168,7 +270,10 @@
 
   async function startQrLogin() {
     const api = window.anixApi?.auth;
-    if (!api?.qrLoginStart) return;
+    if (!api?.qrLoginStart) {
+      qrLoginState = 'error';
+      return;
+    }
     stopQrLogin(false);
     const seq = qrLoginSeq;
     qrLoginState = 'loading';
@@ -202,7 +307,7 @@
       if (seq !== qrLoginSeq) return;
       if (res?.success) {
         stopQrLogin(false);
-        finishSuccess();
+        onSuccess();
         return;
       }
       if (res?.code === QR_CODE_EXPIRED) {
@@ -225,80 +330,34 @@
     if (seq === qrLoginSeq) scheduleQrPoll(seq, intervalSec);
   }
 
-  function openQrLogin() {
-    void goPanel('qr');
+  function openQrLogin(note = '') {
+    qrProviderNote = note;
+    goPanel('qr', { keepQrNote: true });
     void startQrLogin();
   }
 
-  function closeQrLogin() {
-    stopQrLogin();
-    void goPanel('signin');
-  }
-
-  function finishDismiss() {
-    if (!onDismiss) return;
-    void playExitThen(() => onDismiss());
-  }
-
-  async function goPanel(next: AuthPanel, opts?: { info?: string }) {
-    if (next === panel || panelBusy) return;
-    const nextInfo = opts?.info ?? '';
-    const shell = morphEl;
-    const inner = morphInnerEl;
-
-    if (prefersReducedMotion() || !shell || !inner) {
-      panel = next;
-      panelKey += 1;
-      errorText = '';
-      infoText = nextInfo;
-      panelVisible = true;
-      return;
-    }
-
-    panelBusy = true;
-
-    // Lock current height without animating from "auto"
-    const fromH = shell.offsetHeight;
-    shell.style.transition = 'none';
-    shell.style.height = `${fromH}px`;
-    void shell.offsetHeight;
-
-    panelVisible = false;
-    await wait(FADE_MS);
-
-    panel = next;
-    panelKey += 1;
-    errorText = '';
-    infoText = nextInfo;
-    await tick();
-
-    // Natural height of new content (not clipped by overflow)
-    const toH = Math.ceil(inner.scrollHeight);
-
-    // Animate height + fade in together
-    shell.style.transition = `height ${SIZE_MS}ms ${MORPH_EASE}`;
-    void shell.offsetHeight;
-    shell.style.height = `${toH}px`;
-    panelVisible = true;
-    await wait(SIZE_MS);
-
-    shell.style.transition = 'none';
-    shell.style.height = 'auto';
-    void shell.offsetHeight;
-    shell.style.transition = '';
-    panelBusy = false;
+  function backToRoot() {
+    stopResendCooldown();
+    goPanel(tv ? 'tvHub' : 'signin');
   }
 
   function mapOAuthError(result: OAuthSignInResult | null | undefined, provider: OAuthProvider): string {
     if (!result) return `Ошибка входа через ${providerLabel[provider]}.`;
     if (result.cancelled) return '';
     if (result.error === 'oauth_electron_only' || result.error === 'oauth_unavailable') {
-      return 'Вход через сервисы недоступен в этой сборке — обновите приложение.';
+      return `Вход через ${providerLabel[provider]} недоступен напрямую — попробуйте QR-код или почту.`;
     }
     if (result.error === 'timeout') return 'Время ожидания авторизации истекло.';
+    if (result.error === 'empty') return 'Вставьте ссылку из адресной строки после входа.';
+    if (result.error === 'vk_no_code' || result.error === 'telegram_no_code') {
+      return 'В ссылке не найден код авторизации. Скопируйте полную ссылку после подтверждения.';
+    }
+    if (result.error === 'yandex_no_token' || result.error === 'google_no_token' || result.error === 'vk_no_token') {
+      return 'В ссылке не найден токен. Убедитесь, что скопировали адрес целиком (вместе с частью после #).';
+    }
     if (result.error) return `Ошибка: ${result.error}`;
     const code = result.code;
-    if (code === 2) return `${providerLabel[provider]} отклонил вход. Попробуйте ещё раз или выберите другой сервис.`;
+    if (code === 2) return `${providerLabel[provider]} отклонил вход. Попробуйте ещё раз или выберите другой способ.`;
     if (code === -1) return `Ошибка входа через ${providerLabel[provider]} (нет ответа API).`;
     if (code != null) return `Ошибка входа через ${providerLabel[provider]} (код ${code}).`;
     return `Ошибка входа через ${providerLabel[provider]}.`;
@@ -308,47 +367,48 @@
     if (error === 'fields_required') return 'Заполните все поля.';
     if (error) return `Ошибка: ${error}`;
     const map: Record<number, string> = {
-      2: 'Некорректный никнейм.',
+      2: 'Некорректный никнейм (от 3 до 20 символов, латиница/цифры/_).',
       3: 'Некорректный email.',
-      4: 'Некорректный пароль.',
+      4: 'Некорректный пароль (от 6 до 32 символов).',
       5: 'Никнейм уже занят.',
       6: 'Email уже занят.',
-      7: 'Код уже отправлен.',
-      8: 'Не удалось отправить код.',
-      9: 'Email-сервис недоступен.',
-      10: 'Слишком много регистраций.',
+      7: 'Код уже отправлен. Проверьте почту.',
+      8: 'Не удалось отправить код на почту.',
+      9: 'Этот почтовый сервис не поддерживается.',
+      10: 'Слишком много регистраций. Попробуйте позже.',
     };
     if (code != null && map[code]) return map[code];
     if (code != null) return `Ошибка регистрации (код ${code}).`;
     return 'Не удалось зарегистрироваться.';
   }
 
-  function mapVerifyError(code?: number, error?: string): string {
+  function mapVerifyError(code?: number, error?: string, attemptsLeft?: number | null): string {
     if (error === 'fields_required') return 'Заполните все поля.';
     if (error) return `Ошибка: ${error}`;
+    const suffix = typeof attemptsLeft === 'number' && attemptsLeft >= 0 ? ` Осталось попыток: ${attemptsLeft}.` : '';
     const map: Record<number, string> = {
       2: 'Некорректный никнейм.',
       3: 'Некорректный email.',
       4: 'Некорректный пароль.',
       5: 'Никнейм уже занят.',
       6: 'Email уже занят.',
-      7: 'Код уже отправлен.',
-      8: 'Не удалось отправить код.',
-      9: 'Некорректный hash.',
-      10: 'Email-сервис недоступен.',
-      11: 'Слишком много регистраций.',
+      7: 'Неверный код подтверждения.',
+      8: 'Код истёк. Запросите новый.',
+      9: 'Сессия подтверждения устарела. Попробуйте снова.',
+      10: 'Этот почтовый сервис не поддерживается.',
+      11: 'Слишком много попыток.',
     };
-    if (code != null && map[code]) return map[code];
-    if (code != null) return `Ошибка подтверждения (код ${code}).`;
+    if (code != null && map[code]) return map[code] + suffix;
+    if (code != null) return `Ошибка подтверждения (код ${code}).${suffix}`;
     return 'Не удалось подтвердить код.';
   }
 
   function mapRestoreError(code?: number, error?: string): string {
-    if (error === 'data_required' || error === 'fields_required') return 'Никнейм или Email не указан';
+    if (error === 'data_required' || error === 'fields_required') return 'Укажите никнейм или email.';
     if (error) return `Ошибка: ${error}`;
     const map: Record<number, string> = {
-      2: 'Профиль с указанным именем или Email не найден',
-      3: 'Код уже отправлен.',
+      2: 'Профиль с таким никнеймом или email не найден.',
+      3: 'Код уже отправлен. Проверьте почту.',
       4: 'Не удалось отправить код.',
     };
     if (code != null && map[code]) return map[code];
@@ -356,25 +416,40 @@
     return 'Не удалось начать восстановление.';
   }
 
-  function mapRestoreVerifyError(code?: number, error?: string): string {
+  function mapRestoreVerifyError(code?: number, error?: string, attemptsLeft?: number | null): string {
     if (error === 'fields_required') return 'Заполните все поля.';
     if (error) return `Ошибка: ${error}`;
+    const suffix = typeof attemptsLeft === 'number' && attemptsLeft >= 0 ? ` Осталось попыток: ${attemptsLeft}.` : '';
     const map: Record<number, string> = {
       2: 'Аккаунт не найден.',
-      3: 'Некорректный пароль.',
-      4: 'Неверный код.',
-      5: 'Код истёк.',
-      6: 'Некорректный hash.',
+      3: 'Некорректный новый пароль.',
+      4: 'Неверный код из письма.',
+      5: 'Код истёк. Запросите новый.',
+      6: 'Сессия восстановления устарела. Начните заново.',
     };
-    if (code != null && map[code]) return map[code];
-    if (code != null) return `Ошибка подтверждения (код ${code}).`;
+    if (code != null && map[code]) return map[code] + suffix;
+    if (code != null) return `Ошибка подтверждения (код ${code}).${suffix}`;
     return 'Не удалось сменить пароль.';
   }
 
-  function mapOAuthSignupError(code?: number, error?: string): string {
+  function mapOAuthSignupError(provider: OAuthProvider | null, code?: number, error?: string): string {
     if (error === 'login_email_required') return 'Укажите никнейм и email.';
-    if (error === 'no_pending_oauth') return 'Сессия OAuth истекла. Войдите через сервис ещё раз.';
+    if (error === 'no_pending_oauth') return 'Сессия входа истекла. Войдите через сервис ещё раз.';
     if (error) return `Ошибка: ${error}`;
+    if (provider === 'google') {
+      const gMap: Record<number, string> = {
+        2: 'Некорректный запрос.',
+        4: 'Некорректный никнейм.',
+        5: 'Некорректный email.',
+        6: 'Никнейм уже занят.',
+        7: 'Email уже занят.',
+        8: 'Email отличается от аккаунта Google — нужно подтверждение кодом.',
+        9: 'Код подтверждения уже отправлен на новый email.',
+        10: 'Этот почтовый сервис не поддерживается.',
+        11: 'Слишком много регистраций.',
+      };
+      if (code != null && gMap[code]) return gMap[code];
+    }
     const map: Record<number, string> = {
       2: 'Некорректный запрос.',
       4: 'Некорректный никнейм.',
@@ -382,7 +457,7 @@
       6: 'Никнейм уже занят.',
       7: 'Email уже занят.',
       8: 'Код уже отправлен.',
-      9: 'Email-сервис недоступен.',
+      9: 'Этот почтовый сервис не поддерживается.',
       10: 'Слишком много регистраций.',
     };
     if (code != null && map[code]) return map[code];
@@ -402,12 +477,12 @@
     try {
       const result = await window.anixApi.auth.signIn(user.trim(), pass);
       if (result?.success) {
-        finishSuccess();
+        onSuccess();
         return;
       }
       const code = result?.code ?? -1;
       if (code === 401 || code === 2 || code === 3) errorText = 'Неверная почта/никнейм или пароль.';
-      else if (code === 402) errorText = 'Аккаунт заблокирован.';
+      else if (code === 402) errorText = 'Аккаунт временно заблокирован.';
       else if (code === 403) errorText = 'Аккаунт заблокирован навсегда.';
       else errorText = `Ошибка входа (код ${code}).`;
     } catch (err) {
@@ -422,11 +497,48 @@
     await doSignIn(login, password);
   }
 
+  function handleOAuthResult(result: OAuthSignInResult | null | undefined, provider: OAuthProvider) {
+    if (result?.success) {
+      onSuccess();
+      return;
+    }
+    if (result?.cancelled) return;
+    if (result?.needsSignup) {
+      signupProvider = provider;
+      signupEmail = result.email?.trim() || '';
+      signupLogin = result.suggestedLogins?.[0] || '';
+      suggestedLogins = result.suggestedLogins || [];
+      goPanel('oauthSignup');
+      return;
+    }
+    errorText = mapOAuthError(result, provider);
+  }
+
   async function handleOAuth(provider: OAuthProvider) {
     if (!window.anixApi || oauthBusy || isSubmitting) return;
     errorText = '';
-    oauthBusy = provider;
 
+    // ТВ без нативного OAuth-плагина → предлагаем вход по QR с телефона (мгновенно и удобно с пульта)
+    if (tv && !hasNativeOAuth) {
+      openQrLogin(`Для входа через ${providerLabel[provider]} на ТВ отсканируйте QR-код с телефона, где выполнен вход в Anixart.`);
+      return;
+    }
+
+    // Веб-браузер без Electron/Capacitor → открываем официальное окно провайдера + панель вставки ссылки
+    if (!hasNativeOAuth) {
+      try {
+        webOAuthProvider = provider;
+        webOAuthUrlInput = '';
+        const { authUrl } = await startWebOAuth(provider);
+        webOAuthAuthUrl = authUrl;
+        goPanel('oauthWeb');
+      } catch (err) {
+        errorText = formatAnixError(err);
+      }
+      return;
+    }
+
+    oauthBusy = provider;
     try {
       const api = window.anixApi.auth;
       const result =
@@ -437,27 +549,34 @@
             : provider === 'telegram'
               ? await api.signInWithTelegram()
               : await api.signInWithYandex();
-
-      if (result?.success) {
-        finishSuccess();
-        return;
-      }
-      if (result?.cancelled) return;
-
-      if (result?.needsSignup) {
-        signupProvider = provider;
-        signupEmail = result.email?.trim() || '';
-        signupLogin = result.suggestedLogins?.[0] || '';
-        suggestedLogins = result.suggestedLogins || [];
-        goPanel('oauthSignup');
-        return;
-      }
-
-      errorText = mapOAuthError(result, provider);
+      handleOAuthResult(result, provider);
     } catch (err) {
       errorText = formatAnixError(err);
     } finally {
       oauthBusy = null;
+    }
+  }
+
+  async function handleWebOAuthSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    if (!window.anixApi || isSubmitting) return;
+    const raw = webOAuthUrlInput.trim();
+    if (!raw) {
+      errorText = 'Вставьте ссылку из адресной строки после входа.';
+      return;
+    }
+    errorText = '';
+    isSubmitting = true;
+    try {
+      const result = await window.anixApi.auth.submitOAuthUrl({
+        provider: webOAuthProvider,
+        url: raw,
+      });
+      handleOAuthResult(result, webOAuthProvider);
+    } catch (err) {
+      errorText = formatAnixError(err);
+    } finally {
+      isSubmitting = false;
     }
   }
 
@@ -477,19 +596,25 @@
         email: signupEmail.trim(),
       });
       if (result?.success) {
-        finishSuccess();
+        onSuccess();
         return;
       }
-      if (result?.needsVerify) {
-        errorText =
-          'Аккаунт создан, но нужно подтверждение email из приложения Anixart. Попробуйте войти через сервис после подтверждения.';
+      if (result?.needsVerify && result.hash) {
+        regLogin = signupLogin.trim();
+        regEmail = signupEmail.trim();
+        regPassword = '';
+        regHash = result.hash;
+        regCode = '';
+        isOAuthVerify = true;
+        startResendCooldown(result.codeTimeLeft ?? 60);
+        goPanel('registerVerify', { info: `Код подтверждения отправлен на ${signupEmail.trim()}` });
         return;
       }
       if (result?.suggestedLogins?.length) {
         suggestedLogins = result.suggestedLogins;
         if (!signupLogin.trim()) signupLogin = result.suggestedLogins[0];
       }
-      errorText = mapOAuthSignupError(result?.code, result?.error);
+      errorText = mapOAuthSignupError(signupProvider, result?.code, result?.error);
     } catch (err) {
       errorText = formatAnixError(err);
     } finally {
@@ -502,7 +627,8 @@
     signupLogin = '';
     signupEmail = '';
     suggestedLogins = [];
-    goPanel('signin');
+    isOAuthVerify = false;
+    backToRoot();
     try {
       await window.anixApi?.auth.clearOAuthPending();
     } catch {
@@ -522,7 +648,11 @@
       return;
     }
     if (regPassword.length < 6) {
-      errorText = 'Пароль слишком короткий.';
+      errorText = 'Пароль должен быть не короче 6 символов.';
+      return;
+    }
+    if (regPassword.length > 32) {
+      errorText = 'Пароль не должен превышать 32 символа.';
       return;
     }
 
@@ -537,7 +667,10 @@
       if (result?.suggestedLogins?.length) suggestedLogins = result.suggestedLogins;
       if (result?.hash) {
         regHash = result.hash;
-        goPanel('registerVerify', { info: 'Код отправлен на email. Введите его ниже.' });
+        regCode = '';
+        isOAuthVerify = false;
+        startResendCooldown(result.codeTimeLeft ?? 60);
+        goPanel('registerVerify', { info: `Код отправлен на ${regEmail.trim()}` });
         return;
       }
       errorText = mapRegisterError(result?.code, result?.error);
@@ -563,21 +696,23 @@
       const result = await window.anixApi.auth.signUpVerify({
         login: regLogin.trim(),
         email: regEmail.trim(),
-        password: regPassword,
+        password: isOAuthVerify ? '' : regPassword,
         hash: regHash,
         code,
       });
       if (result?.success) {
-          if (result.needsLogin) {
-            login = regLogin.trim();
-            password = regPassword;
-            goPanel('signin', { info: 'Аккаунт подтверждён. Войдите с новым паролем.' });
-            return;
-          }
-        finishSuccess();
+        stopResendCooldown();
+        isOAuthVerify = false;
+        if (result.needsLogin) {
+          login = regLogin.trim();
+          password = regPassword;
+          goPanel('signin', { info: 'Аккаунт подтверждён. Войдите с паролем.' });
+          return;
+        }
+        onSuccess();
         return;
       }
-      errorText = mapVerifyError(result?.code, result?.error);
+      errorText = mapVerifyError(result?.code, result?.error, result?.attemptsLeft);
     } catch (err) {
       errorText = formatAnixError(err);
     } finally {
@@ -586,18 +721,19 @@
   }
 
   async function handleRegisterResend() {
-    if (!window.anixApi || !regHash || isSubmitting) return;
+    if (!window.anixApi || !regHash || isSubmitting || resendCooldown > 0) return;
     isSubmitting = true;
     errorText = '';
     try {
       const result = await window.anixApi.auth.signUpResend({
         login: regLogin.trim(),
         email: regEmail.trim(),
-        password: regPassword,
+        password: isOAuthVerify ? '' : regPassword,
         hash: regHash,
       });
       if (result?.success) {
         if (result.hash) regHash = result.hash;
+        startResendCooldown(result.codeTimeLeft ?? 60);
         infoText = 'Код отправлен повторно.';
         return;
       }
@@ -613,7 +749,7 @@
     e.preventDefault();
     if (!window.anixApi) return;
     if (!restoreData.trim()) {
-      errorText = 'Никнейм или Email не указан';
+      errorText = 'Укажите никнейм или email.';
       return;
     }
     if (!restorePassword) {
@@ -621,15 +757,15 @@
       return;
     }
     if (restorePassword !== restorePassword2) {
-      errorText = 'Пароль не совпадает';
+      errorText = 'Пароли не совпадают.';
       return;
     }
     if (restorePassword.length < 6) {
-      errorText = 'Пароль слишком короткий.';
+      errorText = 'Пароль должен быть не короче 6 символов.';
       return;
     }
     if (restorePassword.length > 32) {
-      errorText = 'Пароль слишком длинный.';
+      errorText = 'Пароль не должен превышать 32 символа.';
       return;
     }
 
@@ -639,6 +775,8 @@
       const result = await window.anixApi.auth.restore(restoreData.trim());
       if (result?.hash) {
         restoreHash = result.hash;
+        restoreCode = '';
+        startResendCooldown(result.codeTimeLeft ?? 60);
         goPanel('forgotVerify', {
           info: restoreData.includes('@')
             ? `Код отправлен на ${restoreData.trim()}`
@@ -673,16 +811,17 @@
         code,
       });
       if (result?.success) {
+        stopResendCooldown();
         if (result.needsLogin) {
           login = restoreData.trim();
           password = restorePassword;
           goPanel('signin', { info: 'Пароль изменён. Войдите с новым паролем.' });
           return;
         }
-        finishSuccess();
+        onSuccess();
         return;
       }
-      errorText = mapRestoreVerifyError(result?.code, result?.error);
+      errorText = mapRestoreVerifyError(result?.code, result?.error, result?.attemptsLeft);
     } catch (err) {
       errorText = formatAnixError(err);
     } finally {
@@ -691,7 +830,7 @@
   }
 
   async function handleForgotResend() {
-    if (!window.anixApi || !restoreHash || isSubmitting) return;
+    if (!window.anixApi || !restoreHash || isSubmitting || resendCooldown > 0) return;
     if (!restorePassword) {
       errorText = 'Сессия восстановления повреждена. Начните заново.';
       return;
@@ -706,7 +845,8 @@
       });
       if (result?.success) {
         if (result.hash) restoreHash = result.hash;
-        infoText = 'Код успешно отправлен повторно.';
+        startResendCooldown(result.codeTimeLeft ?? 60);
+        infoText = 'Код отправлен повторно.';
         return;
       }
       errorText = mapRestoreError(result?.code, result?.error);
@@ -733,6 +873,7 @@
     regPassword2 = '';
     regCode = '';
     regHash = '';
+    isOAuthVerify = false;
     suggestedLogins = [];
     goPanel('register');
   }
@@ -742,62 +883,69 @@
     goPanel('signin');
   }
 
-  const isAuthMain = $derived(panel === 'signin' || panel === 'register');
-  const isRegister = $derived(panel === 'register');
-
-  const subtitle = $derived.by(() => {
-    if (panel === 'oauthSignup' && signupProvider) {
-      return `Завершите регистрацию через ${providerLabel[signupProvider]}`;
-    }
-    if (panel === 'register') return 'Создайте аккаунт Anixart по почте или через сервис.';
-    if (panel === 'registerVerify') return 'Подтвердите email кодом из письма';
+  const panelTitle = $derived.by(() => {
+    if (panel === 'tvHub') return 'Войти с помощью';
+    if (panel === 'register') return 'Регистрация';
+    if (panel === 'registerVerify') return 'Подтверждение почты';
     if (panel === 'forgot') return 'Восстановление пароля';
-    if (panel === 'forgotVerify') return 'Введите код подтверждения из письма';
-    if (panel === 'qr') return 'Отсканируйте QR камерой телефона с Anixart.';
-    if (tv) return 'Войдите с телефона по QR или локальной ссылке — либо логином и паролем.';
-    return 'Нужно войти по почте или никнейму Anixart.';
+    if (panel === 'forgotVerify') return 'Код подтверждения';
+    if (panel === 'oauthSignup') return 'Завершение регистрации';
+    if (panel === 'oauthWeb') return `Вход через ${providerLabel[webOAuthProvider]}`;
+    if (panel === 'qr') return 'Вход по QR-коду';
+    return 'Вход в аккаунт';
   });
 
-  const busy = $derived(isSubmitting || !!oauthBusy);
-  const hasWindowApi = typeof window !== 'undefined' && !!window.electron?.window;
-  const appLogoSrc = typeof window !== 'undefined' && window.location.protocol === 'file:'
-    ? new URL('logo/512x512.png', document.baseURI).href
-    : '/logo/512x512.png';
-  let appVersion = $state('');
-  let isMaximized = $state(false);
-  let updateInfo: UpdateInfo | null = $state(null);
-  let updateDownloading = $state(false);
-  let updatePct = $state(0);
-  let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
-  let installType: string | null = $state(null);
+  const panelSubtitle = $derived.by(() => {
+    if (panel === 'oauthSignup' && signupProvider) {
+      return `Выберите никнейм и почту для профиля Anixart (${providerLabel[signupProvider]}).`;
+    }
+    if (panel === 'oauthWeb') {
+      return `Войдите в открывшемся окне ${providerLabel[webOAuthProvider]}, затем скопируйте итоговую ссылку из адресной строки и вставьте ниже.`;
+    }
+    if (panel === 'register') return 'Создайте аккаунт Anixart по почте или через сервис.';
+    if (panel === 'registerVerify') return 'Введите код из письма, чтобы активировать аккаунт.';
+    if (panel === 'forgot') return 'Укажите почту или никнейм и задайте новый пароль.';
+    if (panel === 'forgotVerify') return 'Введите код подтверждения из письма.';
+    if (panel === 'qr') return qrProviderNote || 'Отсканируйте код камерой телефона, на котором выполнен вход в Anixart.';
+    return 'Войдите по почте, никнейму или через подключённые сервисы.';
+  });
 
-  function installLabel(): string {
-    if (installType === 'appimage') return 'Установить и перезапустить';
-    if (installType === 'pacman') return 'Установить (Arch)';
-    if (installType === 'flatpak') return 'Обновить (Flatpak)';
-    return 'Установить';
-  }
-
-  function installTooltip(): string {
-    if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
-    if (installType === 'pacman') return 'Откроется окно pkexec (ввод пароля root)';
-    if (installType === 'flatpak') return 'Запустится flatpak update';
-    return 'Откроется установщик пакета';
-  }
-
-  function handleStartUpdate() {
-    if (updateState === 'ready') {
-      window.electron?.installUpdate?.();
+  function stepBack() {
+    if (panel === 'forgotVerify') {
+      stopResendCooldown();
+      goPanel('forgot');
       return;
     }
-    if (updateDownloading || !updateInfo) return;
-    updateDownloading = true;
-    updateState = 'downloading';
-    updatePct = 0;
-    window.electron?.startUpdateDownload?.().catch(() => {
-      updateDownloading = false;
-      updateState = 'error';
-    });
+    if (panel === 'forgot') {
+      goPanel('signin');
+      return;
+    }
+    if (panel === 'registerVerify') {
+      stopResendCooldown();
+      goPanel(isOAuthVerify ? 'oauthSignup' : 'register');
+      return;
+    }
+    if (tv && panel !== 'tvHub') {
+      backToRoot();
+      return;
+    }
+    if (!tv && panel !== 'signin') {
+      backToRoot();
+      return;
+    }
+    if (tv && panel === 'tvHub' && allowGuest && onDismiss) {
+      onDismiss();
+    }
+  }
+
+  function onGlobalKeydown(e: KeyboardEvent) {
+    if (anixappTermsOpen) return;
+    if (e.key !== 'Escape' && e.key !== 'GoBack' && e.key !== 'BrowserBack') return;
+    const tag = (document.activeElement as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    e.stopPropagation();
+    stepBack();
   }
 
   onMount(() => {
@@ -805,19 +953,11 @@
       try {
         const versions = await window.electron?.getVersions?.();
         const v = versions?.app || (await window.electron?.getAppVersion?.());
-        if (v) {
-          appVersion = String(v).replace(/^v/i, '');
-          const info = await checkForUpdate(String(v)).catch(() => null);
-          if (info) updateInfo = info;
-        }
+        if (v) appVersion = String(v).replace(/^v/i, '');
       } catch {
         // ignore
       }
     })();
-
-    window.electron?.getLinuxInstallType?.().then((t) => {
-      if (t) installType = t;
-    }).catch(() => {});
 
     window.electron?.window?.isMaximized?.().then((v) => {
       isMaximized = v === true;
@@ -826,650 +966,768 @@
       isMaximized = v;
     });
 
+    const mql = !tv && typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)') : null;
+    const onMq = () => {
+      isCompactMobile = !tv && (isCapacitorNative || Boolean(mql?.matches));
+    };
+    mql?.addEventListener?.('change', onMq);
+
+    if (tv) {
+      void tick().then(() => tvPrimaryBtn?.focus());
+    }
+
     let aboutTimer: ReturnType<typeof setTimeout> | null = null;
-    // При открытии авторизации — сначала «О проекте» (если не скрыто)
     if (!tv && !isAnixappAboutHidden()) {
       aboutTimer = setTimeout(() => {
         openAnixappLegal({ step: 'about', offerDontShow: true });
       }, 420);
     }
 
-    const onProgress = (ev: Event) => {
-      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
-      if (data.installType && !installType) installType = data.installType;
-      if (data.state === 'downloading') {
-        updatePct = data.total > 0 ? Math.round((data.received / data.total) * 100) : data.percent || 0;
-        updateState = 'downloading';
-      } else if (data.state === 'ready') {
-        updateState = 'ready';
-        updatePct = 100;
-      } else if (data.state === 'error') {
-        updateState = 'error';
-        updateDownloading = false;
-      } else if (data.state === 'installing') {
-        updateState = 'installing';
-      } else if (data.state === 'install-error') {
-        updateState = 'ready';
-        updateDownloading = false;
-      }
-    };
-    window.addEventListener('app-update-progress', onProgress);
     return () => {
-      window.removeEventListener('app-update-progress', onProgress);
       stopMaximizedChanges?.();
+      mql?.removeEventListener?.('change', onMq);
       if (aboutTimer) clearTimeout(aboutTimer);
+      if (loginCheckTimer) clearTimeout(loginCheckTimer);
+      stopResendCooldown();
       if (qrLoginTimer) stopQrLogin();
     };
   });
 </script>
 
-<div class="view view-auth view-auth--v2" class:view-auth--overlay={overlay} class:view-auth--fullscreen={!overlay} class:view-auth--exiting={exiting} class:view-auth--tv={tv}>
-  <div class="titlebar titlebar--auth" role="banner">
-    <div class="titlebar__left">
-      <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="bottom">
-        <span class="titlebar__brand-logo" aria-label={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}>
-          <img src={appLogoSrc} alt="" class="titlebar__logo-img" />
-        </span>
-      </UiV2Tooltip>
-    </div>
+<svelte:window onkeydown={onGlobalKeydown} />
 
-    <div class="titlebar__space" aria-hidden="true"></div>
+{#snippet authSubPanels()}
+  {#if !hasApi}
+    <p class="auth-form__error">API недоступно. Запустите клиент или проверьте подключение.</p>
+  {:else}
+    {#key panelKey}
+      <div class="auth-panel">
+        {#if panel === 'signin'}
+          <form class="auth-form" onsubmit={handleSignIn}>
+            <UiV2OutlinedField
+              label="Почта или никнейм"
+              bind:value={login}
+              autocomplete="username"
+              inputmode="email"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            <UiV2OutlinedField
+              label="Пароль"
+              type="password"
+              bind:value={password}
+              autocomplete="current-password"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              revealable
+            />
 
-    <div class="titlebar__right">
-      <div class="titlebar__menu">
-        <ConnectionBanner onRetry={onConnectionRetry} />
-        {#if updateInfo}
-          {#if updateState === 'downloading'}
+            <div class="auth-form__forgot">
+              <button type="button" class="auth-link" disabled={busy} onclick={openForgot}>
+                Забыли пароль?
+              </button>
+            </div>
+
+            {#if infoText}
+              <p class="auth-form__info" role="status">{infoText}</p>
+            {/if}
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+
             <button
-              type="button"
-              class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-              aria-label="Загрузка обновления {updatePct}%"
+              type="submit"
+              class="auth-btn auth-btn--primary"
+              disabled={busy}
             >
-              <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
-              {@html iconDownload(14)}
-              <span class="titlebar__update-label">{updatePct}%</span>
+              {isSubmitting ? 'Вход…' : 'Войти'}
             </button>
-          {:else if updateState === 'installing'}
-            <UiV2Tooltip text="Введите пароль в диалоге авторизации">
-              <button
-                type="button"
-                class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-                aria-label="Установка обновления…"
-              >
-                <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
-                {@html iconDownload(14)}
-                <span class="titlebar__update-label">Установка…</span>
-              </button>
-            </UiV2Tooltip>
-          {:else if updateState === 'ready'}
-            <UiV2Tooltip text={installTooltip()}>
-              <button
-                type="button"
-                class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading titlebar__menu-item--update-ready"
-                aria-label={installLabel()}
-                onclick={handleStartUpdate}
-              >
-                <span class="titlebar__update-fill" style="width:100%"></span>
-                {@html iconDownload(14)}
-                <span class="titlebar__update-label">{installLabel()}</span>
-              </button>
-            </UiV2Tooltip>
-          {:else}
-            <UiV2Tooltip
-              text={updateState === 'error'
-                ? 'Ошибка загрузки. Нажмите для повтора'
-                : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
-            >
-              <button
-                type="button"
-                class="titlebar__menu-item titlebar__menu-item--update"
-                aria-label="Доступно обновление"
-                onclick={handleStartUpdate}
-              >
-                <span class="titlebar__update-icon">{@html iconDownload(18)}</span>
-                <span class="titlebar__update-dot" aria-hidden="true"></span>
-              </button>
-            </UiV2Tooltip>
-          {/if}
-        {/if}
-      </div>
 
-      {#if hasWindowApi && !mobile}
-        <div class="titlebar__controls">
-          <UiV2Tooltip text="Свернуть">
-            <button
-              type="button"
-              class="titlebar__btn titlebar__btn--min"
-              aria-label="Свернуть"
-              onclick={() => window.electron?.window?.minimize?.()}
-            ></button>
-          </UiV2Tooltip>
-          <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
-            <button
-              type="button"
-              class="titlebar__btn titlebar__btn--max"
-              class:titlebar__btn--max-restore={isMaximized}
-              aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
-              onclick={() => window.electron?.window?.maximize?.()}
-            ></button>
-          </UiV2Tooltip>
-          <UiV2Tooltip text="Закрыть">
-            <button
-              type="button"
-              class="titlebar__btn titlebar__btn--close"
-              aria-label="Закрыть"
-              onclick={() => window.electron?.window?.close?.()}
-            ></button>
-          </UiV2Tooltip>
-        </div>
-      {/if}
-    </div>
-  </div>
+            {#if !tv}
+              <div class="auth-oauth" aria-label="Войти через сервисы">
+                <p class="auth-oauth__divider"><span>или войти через</span></p>
+                <div class="auth-oauth__row" role="group" aria-label="Сервисы входа">
+                  {#each OAUTH_PROVIDERS as provider (provider.id)}
+                    <button
+                      type="button"
+                      class="auth-oauth__pill"
+                      class:auth-oauth__pill--busy={oauthBusy === provider.id}
+                      disabled={busy}
+                      aria-label="Войти через {provider.label}"
+                      title="Войти через {provider.label}"
+                      onclick={() => void handleOAuth(provider.id)}
+                    >
+                      <OAuthBrandIcon provider={provider.id} size={22} />
+                      {#if oauthBusy === provider.id}
+                        <span class="auth-oauth__spinner" aria-hidden="true"></span>
+                      {/if}
+                    </button>
+                  {/each}
+                  {#if canQrLogin}
+                    <button
+                      type="button"
+                      class="auth-oauth__pill auth-oauth__pill--qr"
+                      disabled={busy}
+                      aria-label="Войти по QR-коду с телефона"
+                      title="Войти по QR-коду с телефона"
+                      onclick={() => openQrLogin()}
+                    >
+                      {@html iconQrCode(20)}
+                    </button>
+                  {/if}
+                </div>
+              </div>
 
-  <div class="view-auth__body">
-    {#if !tv}
-      <div class="view-auth__covers">
-        <AuthCoverGrid />
-      </div>
-    {/if}
+              <p class="auth-switch">
+                Нет аккаунта?
+                <button type="button" class="auth-link" disabled={busy} onclick={openRegister}>
+                  Регистрация
+                </button>
+              </p>
 
-    <div class="view-auth__panel">
-    <div class="auth auth--v2" class:auth--tv={tv} class:auth--tv-pair={tv && panel === 'signin'} role={overlay ? 'dialog' : undefined} aria-modal={overlay || undefined} aria-label="Вход">
-      {#if tv && panel === 'signin'}
-        <div class="tv-auth-pair">
-          <div class="tv-auth-pair__qr" aria-hidden="true">
-            {#if qrSvg}
-              {@html qrSvg}
-            {:else}
-              <div class="tv-auth-pair__qr-ph"></div>
+              {#if allowGuest && onDismiss}
+                <button
+                  type="button"
+                  class="auth-btn auth-btn--subtle auth-btn--guest"
+                  disabled={busy}
+                  onclick={onDismiss}
+                >
+                  Продолжить без входа
+                </button>
+              {/if}
             {/if}
-          </div>
-          <div class="tv-auth-pair__meta">
-            <p class="tv-auth-pair__kicker">{pairMode ? 'Вход по QR с телефона' : 'Телефон в той же Wi‑Fi сети'}</p>
-            <p class="tv-auth-pair__url">{lanUrl || (pairMode ? 'Создаю ссылку для телефона…' : 'Поднимаю локальную ссылку…')}</p>
-            {#if lanError && !lanUrl}
-              <p class="tv-auth-pair__warn">Вход по QR недоступен — используйте логин и пароль на ТВ.</p>
+          </form>
+
+        {:else if panel === 'register'}
+          <form class="auth-form" onsubmit={handleRegister}>
+            <UiV2OutlinedField
+              label="Никнейм"
+              bind:value={regLogin}
+              autocomplete="username"
+              maxlength={20}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              hint={loginCheckStatus === 'ok'
+                ? 'Никнейм свободен'
+                : loginCheckStatus === 'taken'
+                  ? 'Никнейм уже занят'
+                  : loginCheckStatus === 'invalid'
+                    ? 'Некорректный никнейм'
+                    : ''}
+              hintTone={loginCheckStatus === 'ok' ? 'ok' : loginCheckStatus === 'taken' || loginCheckStatus === 'invalid' ? 'error' : 'default'}
+              error={loginCheckStatus === 'taken' || loginCheckStatus === 'invalid'}
+              oninput={() => scheduleLoginCheck(regLogin)}
+            />
+            {#if suggestedLogins.length}
+              <div class="auth-oauth__suggestions" role="list">
+                {#each suggestedLogins as suggestion}
+                  <button
+                    type="button"
+                    class="auth-oauth__chip"
+                    disabled={busy}
+                    onclick={() => { regLogin = suggestion; scheduleLoginCheck(suggestion); }}
+                  >
+                    {suggestion}
+                  </button>
+                {/each}
+              </div>
             {/if}
-            <p class="tv-auth-pair__hint">
-              {pairMode
-                ? 'Отсканируйте QR телефоном и войдите — телевизор получит сессию сам.'
-                : 'Отсканируйте QR или откройте ссылку в браузере телефона.'}
+            <UiV2OutlinedField
+              label="Почта"
+              type="email"
+              bind:value={regEmail}
+              autocomplete="email"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            <UiV2OutlinedField
+              label="Пароль"
+              type="password"
+              bind:value={regPassword}
+              autocomplete="new-password"
+              maxlength={32}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              revealable
+            />
+            <UiV2OutlinedField
+              label="Повторите пароль"
+              type="password"
+              bind:value={regPassword2}
+              autocomplete="new-password"
+              maxlength={32}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              revealable
+            />
+
+            {#if infoText}
+              <p class="auth-form__info" role="status">{infoText}</p>
+            {/if}
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Регистрация…' : 'Создать аккаунт'}
+            </button>
+
+            {#if !tv}
+              <div class="auth-oauth" aria-label="Регистрация через сервисы">
+                <p class="auth-oauth__divider"><span>или через сервис</span></p>
+                <div class="auth-oauth__row" role="group" aria-label="Сервисы регистрации">
+                  {#each OAUTH_PROVIDERS as provider (provider.id)}
+                    <button
+                      type="button"
+                      class="auth-oauth__pill"
+                      class:auth-oauth__pill--busy={oauthBusy === provider.id}
+                      disabled={busy}
+                      aria-label="Регистрация через {provider.label}"
+                      title="Регистрация через {provider.label}"
+                      onclick={() => void handleOAuth(provider.id)}
+                    >
+                      <OAuthBrandIcon provider={provider.id} size={22} />
+                      {#if oauthBusy === provider.id}
+                        <span class="auth-oauth__spinner" aria-hidden="true"></span>
+                      {/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+
+            <p class="auth-switch">
+              Уже есть аккаунт?
+              <button type="button" class="auth-link" disabled={busy} onclick={openSignIn}>
+                Войти
+              </button>
             </p>
-          </div>
-        </div>
-      {/if}
+          </form>
 
-      <div class="auth__stack">
-      {#if !tv}
-        <img class="auth__logo" src={appLogoSrc} alt="" />
-      {/if}
-      <h1 class="auth__title">AnixApp</h1>
+        {:else if panel === 'registerVerify'}
+          <form class="auth-form" onsubmit={handleRegisterVerify}>
+            {#if infoText}
+              <p class="auth-form__info" role="status">{infoText}</p>
+            {/if}
+            <UiV2OutlinedField
+              label="Код из письма"
+              bind:value={regCode}
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Проверка…' : 'Подтвердить'}
+            </button>
+            <button
+              type="button"
+              class="auth-btn auth-btn--subtle"
+              disabled={busy || resendCooldown > 0}
+              onclick={() => void handleRegisterResend()}
+            >
+              {resendCooldown > 0 ? `Отправить код ещё раз (${resendCooldown} с)` : 'Отправить код ещё раз'}
+            </button>
+            <p class="auth-switch">
+              <button
+                type="button"
+                class="auth-link"
+                disabled={busy}
+                onclick={() => goPanel(isOAuthVerify ? 'oauthSignup' : 'register')}
+              >
+                Назад
+              </button>
+            </p>
+          </form>
 
-      <div class="auth__morph" bind:this={morphEl}>
-        <div
-          class="auth__morph-inner"
-          class:auth__morph-inner--hidden={!panelVisible}
-          bind:this={morphInnerEl}
-        >
-          <p class="auth__subtitle">{subtitle}</p>
+        {:else if panel === 'forgot'}
+          <form class="auth-form" onsubmit={handleForgot}>
+            <UiV2OutlinedField
+              label="Email или никнейм"
+              bind:value={restoreData}
+              autocomplete="username"
+              inputmode="email"
+              maxlength={255}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            <UiV2OutlinedField
+              label="Новый пароль"
+              type="password"
+              bind:value={restorePassword}
+              autocomplete="new-password"
+              maxlength={32}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              revealable
+            />
+            <UiV2OutlinedField
+              label="Повторите пароль"
+              type="password"
+              bind:value={restorePassword2}
+              autocomplete="new-password"
+              maxlength={32}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              revealable
+            />
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Отправка…' : 'Продолжить'}
+            </button>
+            <p class="auth-switch">
+              Вспомнили пароль?
+              <button type="button" class="auth-link" disabled={busy} onclick={() => goPanel('signin')}>
+                Войти
+              </button>
+            </p>
+          </form>
 
-          {#if !hasApi}
-            <p class="auth-form__error">API недоступно. Запустите <code>npm run electron:dev</code>.</p>
-          {:else}
-            {#key panelKey}
-              <div class="auth-panel">
-                {#if isAuthMain}
-              <form
-                class="auth-form"
-                onsubmit={(e) => {
-                  if (isRegister) void handleRegister(e);
-                  else void handleSignIn(e);
+        {:else if panel === 'forgotVerify'}
+          <form class="auth-form" onsubmit={handleForgotVerify}>
+            {#if infoText}
+              <p class="auth-form__info" role="status">{infoText}</p>
+            {/if}
+            <UiV2OutlinedField
+              label="Код из письма"
+              bind:value={restoreCode}
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Проверка…' : 'Сменить пароль'}
+            </button>
+            <button
+              type="button"
+              class="auth-btn auth-btn--subtle"
+              disabled={busy || resendCooldown > 0}
+              onclick={() => void handleForgotResend()}
+            >
+              {resendCooldown > 0 ? `Отправить код ещё раз (${resendCooldown} с)` : 'Отправить код ещё раз'}
+            </button>
+            <p class="auth-switch">
+              <button type="button" class="auth-link" disabled={busy} onclick={() => goPanel('forgot')}>
+                Назад
+              </button>
+            </p>
+          </form>
+
+        {:else if panel === 'oauthSignup'}
+          <form class="auth-form" onsubmit={handleOAuthSignUp}>
+            <UiV2OutlinedField
+              label="Никнейм"
+              bind:value={signupLogin}
+              autocomplete="username"
+              maxlength={20}
+              required
+              disabled={busy}
+              tvImeLock={tv}
+              hint={loginCheckStatus === 'ok'
+                ? 'Никнейм свободен'
+                : loginCheckStatus === 'taken'
+                  ? 'Никнейм уже занят'
+                  : loginCheckStatus === 'invalid'
+                    ? 'Некорректный никнейм'
+                    : ''}
+              hintTone={loginCheckStatus === 'ok' ? 'ok' : loginCheckStatus === 'taken' || loginCheckStatus === 'invalid' ? 'error' : 'default'}
+              error={loginCheckStatus === 'taken' || loginCheckStatus === 'invalid'}
+              oninput={() => scheduleLoginCheck(signupLogin)}
+            />
+            {#if suggestedLogins.length}
+              <div class="auth-oauth__suggestions" role="list">
+                {#each suggestedLogins as suggestion}
+                  <button
+                    type="button"
+                    class="auth-oauth__chip"
+                    disabled={busy}
+                    onclick={() => { signupLogin = suggestion; scheduleLoginCheck(suggestion); }}
+                  >
+                    {suggestion}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+            <UiV2OutlinedField
+              label="Почта"
+              type="email"
+              bind:value={signupEmail}
+              autocomplete="email"
+              required
+              disabled={busy}
+              tvImeLock={tv}
+            />
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
+            {/if}
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Регистрация…' : 'Создать аккаунт'}
+            </button>
+            <button
+              type="button"
+              class="auth-btn auth-btn--subtle"
+              disabled={busy}
+              onclick={() => void cancelOAuthSignup()}
+            >
+              Отмена
+            </button>
+          </form>
+
+        {:else if panel === 'oauthWeb'}
+          <form class="auth-form" onsubmit={handleWebOAuthSubmit}>
+            <div class="auth-web-oauth__steps">
+              <button
+                type="button"
+                class="auth-btn auth-btn--subtle auth-web-oauth__reopen"
+                onclick={() => {
+                  if (webOAuthAuthUrl) window.open(webOAuthAuthUrl, 'anixapp-oauth', 'width=520,height=680,noopener');
                 }}
               >
-                {#if isRegister}
-                  <UiV2OutlinedField
-                    label="Никнейм"
-                    bind:value={regLogin}
-                    autocomplete="username"
-                    maxlength={20}
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                  />
-                  {#if suggestedLogins.length}
-                    <div class="auth-oauth__suggestions" role="list">
-                      {#each suggestedLogins as suggestion}
-                        <button
-                          type="button"
-                          class="auth-oauth__chip"
-                          disabled={busy}
-                          onclick={() => { regLogin = suggestion; }}
-                        >
-                          {suggestion}
-                        </button>
-                      {/each}
-                    </div>
-                  {/if}
-                  <UiV2OutlinedField
-                    label="Почта"
-                    type="email"
-                    bind:value={regEmail}
-                    autocomplete="email"
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                  />
-                  <UiV2OutlinedField
-                    label="Пароль"
-                    type="password"
-                    bind:value={regPassword}
-                    autocomplete="new-password"
-                    maxlength={32}
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                    revealable
-                  />
-                  <UiV2OutlinedField
-                    label="Повторите пароль"
-                    type="password"
-                    bind:value={regPassword2}
-                    autocomplete="new-password"
-                    maxlength={32}
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                    revealable
-                  />
-                {:else}
-                  <UiV2OutlinedField
-                    label="Почта или никнейм"
-                    bind:value={login}
-                    autocomplete="username"
-                    inputmode="email"
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                  />
-                  <UiV2OutlinedField
-                    label="Пароль"
-                    type="password"
-                    bind:value={password}
-                    autocomplete="current-password"
-                    required
-                    disabled={busy}
-                    tvImeLock={tv}
-                    revealable
-                  />
-                  <div class="auth-form__forgot">
-                    <button
-                      type="button"
-                      class="auth-link"
-                      disabled={busy}
-                      onclick={openForgot}
-                    >
-                      Забыли пароль?
-                    </button>
-                  </div>
-                {/if}
-
-                {#if infoText}
-                  <p class="auth-form__info" role="status">{infoText}</p>
-                {/if}
-                {#if errorText}
-                  <p class="auth-form__error" role="alert">{errorText}</p>
-                {/if}
-
-                <button
-                  type="submit"
-                  class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                  disabled={busy}
-                >
-                  <span class="uiv2-btn__label">
-                    {#if isRegister}
-                      {isSubmitting ? 'Регистрация…' : 'Создать аккаунт'}
-                    {:else}
-                      {isSubmitting ? 'Вход…' : 'Войти'}
-                    {/if}
-                  </span>
-                </button>
-
-                {#if !tv}
-                <div
-                  class="auth-oauth"
-                  aria-label={isRegister ? 'Регистрация через сервисы' : 'Вход через сервисы'}
-                >
-                  <p class="auth-oauth__divider">
-                    <span>{isRegister ? 'Способы регистрации' : 'Способы входа'}</span>
-                  </p>
-                  <div class="auth-oauth__icons" role="group" aria-label="Сервисы">
-                    {#each OAUTH_PROVIDERS as provider, i (provider.id)}
-                      <button
-                        type="button"
-                        class="auth-oauth__icon-btn auth-oauth__icon-btn--{provider.id}"
-                        class:auth-oauth__icon-btn--busy={oauthBusy === provider.id}
-                        class:auth-oauth__icon-btn--dimmed={oauthBusy && oauthBusy !== provider.id}
-                        style="--oauth-i: {i}"
-                        disabled={busy}
-                        aria-label="{isRegister ? 'Регистрация' : 'Войти'} через {providerLabel[provider.id]}"
-                        title="{isRegister ? 'Регистрация' : 'Войти'} через {providerLabel[provider.id]}"
-                        onclick={() => handleOAuth(provider.id)}
-                      >
-                        <span class="auth-oauth__icon-face">
-                          <OAuthBrandIcon provider={provider.id} size={28} />
-                        </span>
-                        {#if oauthBusy === provider.id}
-                          <span class="auth-oauth__spinner" aria-hidden="true"></span>
-                        {/if}
-                      </button>
-                    {/each}
-                    {#if !isRegister && canQrLogin}
-                      <button
-                        type="button"
-                        class="auth-oauth__icon-btn auth-oauth__icon-btn--qr"
-                        class:auth-oauth__icon-btn--dimmed={!!oauthBusy}
-                        style="--oauth-i: {OAUTH_PROVIDERS.length}"
-                        disabled={busy}
-                        aria-label="Войти по QR-коду с телефона"
-                        title="Войти по QR-коду с телефона"
-                        onclick={openQrLogin}
-                      >
-                        <span class="auth-oauth__icon-face">{@html iconQrCode(22)}</span>
-                      </button>
-                    {/if}
-                  </div>
-                </div>
-                {/if}
-
-                <p class="auth-switch">
-                  {#if isRegister}
-                    Уже есть аккаунт?
-                    <button type="button" class="auth-link" disabled={busy} onclick={openSignIn}>
-                      Войти
-                    </button>
-                  {:else}
-                    Нет аккаунта?
-                    <button type="button" class="auth-link" disabled={busy} onclick={openRegister}>
-                      Регистрация
-                    </button>
-                  {/if}
-                </p>
-
-                {#if !isRegister && allowGuest && onDismiss}
-                  <div class="auth-form__guest-wrap">
-                    <button
-                      type="button"
-                      class="uiv2-btn uiv2-btn--lg uiv2-btn--chrome uiv2-btn--block"
-                      disabled={busy}
-                      onclick={() => finishDismiss()}
-                    >
-                      <span class="uiv2-btn__label">Продолжить без входа</span>
-                    </button>
-                  </div>
-                {/if}
-              </form>
-
-            {:else if panel === 'registerVerify'}
-              <form class="auth-form" onsubmit={handleRegisterVerify}>
-                {#if infoText}
-                  <p class="auth-form__info" role="status">{infoText}</p>
-                {/if}
-                <UiV2OutlinedField
-                  label="Код из письма"
-                  bind:value={regCode}
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                />
-                {#if errorText}
-                  <p class="auth-form__error" role="alert">{errorText}</p>
-                {/if}
-                <button
-                  type="submit"
-                  class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                  disabled={busy}
-                >
-                  <span class="uiv2-btn__label">{isSubmitting ? 'Проверка…' : 'Подтвердить'}</span>
-                </button>
-                <div class="auth-form__guest-wrap">
-                  <button
-                    type="button"
-                    class="uiv2-btn uiv2-btn--lg uiv2-btn--chrome uiv2-btn--block"
-                    disabled={busy}
-                    onclick={() => handleRegisterResend()}
-                  >
-                    <span class="uiv2-btn__label">Отправить код ещё раз</span>
-                  </button>
-                </div>
-                <p class="auth-switch">
-                  <button type="button" class="auth-link" disabled={busy} onclick={() => goPanel('register')}>
-                    Назад
-                  </button>
-                </p>
-              </form>
-
-            {:else if panel === 'qr'}
-              <div class="auth-form auth-qr">
-                <div class="auth-qr__code" class:auth-qr__code--dim={qrLoginState !== 'waiting' && qrLoginState !== 'scanned'}>
-                  {#if qrLoginSvg}
-                    {@html qrLoginSvg}
-                  {:else}
-                    <div class="auth-qr__ph" aria-hidden="true"></div>
-                  {/if}
-                </div>
-                {#if qrLoginState === 'loading'}
-                  <p class="auth-form__info" role="status">Создаю QR-код…</p>
-                {:else if qrLoginState === 'waiting'}
-                  <p class="auth-qr__hint">Откройте камеру на телефоне, где выполнен вход в Anixart, и наведите на QR.</p>
-                {:else if qrLoginState === 'scanned'}
-                  <p class="auth-form__info" role="status">
-                    Отсканировано. Подтвердите вход на телефоне{qrLoginPin ? ' кодом' : ''}.
-                  </p>
-                {:else if qrLoginState === 'expired'}
-                  <p class="auth-form__error" role="alert">QR-код устарел.</p>
-                {:else if qrLoginState === 'declined'}
-                  <p class="auth-form__error" role="alert">Вход отклонён на телефоне.</p>
-                {:else}
-                  <p class="auth-form__error" role="alert">Не удалось создать QR-код.</p>
-                {/if}
-                {#if qrLoginPin && (qrLoginState === 'waiting' || qrLoginState === 'scanned')}
-                  <p class="auth-qr__pin" aria-label="PIN-код">{qrLoginPin}</p>
-                {/if}
-                {#if qrLoginState === 'expired' || qrLoginState === 'declined' || qrLoginState === 'error'}
-                  <button
-                    type="button"
-                    class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                    onclick={() => void startQrLogin()}
-                  >
-                    <span class="uiv2-btn__label">Новый QR-код</span>
-                  </button>
-                {/if}
-                <p class="auth-switch">
-                  <button type="button" class="auth-link" onclick={closeQrLogin}>
-                    Войти по паролю
-                  </button>
-                </p>
-              </div>
-
-            {:else if panel === 'forgot'}
-              <form class="auth-form" onsubmit={handleForgot}>
-                <UiV2OutlinedField
-                  label="Email или никнейм"
-                  bind:value={restoreData}
-                  autocomplete="username"
-                  inputmode="email"
-                  maxlength={255}
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                />
-                <UiV2OutlinedField
-                  label="Новый пароль"
-                  type="password"
-                  bind:value={restorePassword}
-                  autocomplete="new-password"
-                  maxlength={32}
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                  revealable
-                />
-                <UiV2OutlinedField
-                  label="Повторите пароль"
-                  type="password"
-                  bind:value={restorePassword2}
-                  autocomplete="new-password"
-                  maxlength={32}
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                  revealable
-                />
-                {#if errorText}
-                  <p class="auth-form__error" role="alert">{errorText}</p>
-                {/if}
-                <button
-                  type="submit"
-                  class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                  disabled={busy}
-                >
-                  <span class="uiv2-btn__label">{isSubmitting ? 'Отправка…' : 'Продолжить'}</span>
-                </button>
-                <p class="auth-switch">
-                  Вспомнили пароль?
-                  <button type="button" class="auth-link" disabled={busy} onclick={() => goPanel('signin')}>
-                    Войти
-                  </button>
-                </p>
-              </form>
-
-            {:else if panel === 'forgotVerify'}
-              <form class="auth-form" onsubmit={handleForgotVerify}>
-                {#if infoText}
-                  <p class="auth-form__info" role="status">{infoText}</p>
-                {/if}
-                <UiV2OutlinedField
-                  label="Код из письма"
-                  bind:value={restoreCode}
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                />
-                {#if errorText}
-                  <p class="auth-form__error" role="alert">{errorText}</p>
-                {/if}
-                <button
-                  type="submit"
-                  class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                  disabled={busy}
-                >
-                  <span class="uiv2-btn__label">{isSubmitting ? 'Проверка…' : 'Подтвердить'}</span>
-                </button>
-                <div class="auth-form__guest-wrap">
-                  <button
-                    type="button"
-                    class="uiv2-btn uiv2-btn--lg uiv2-btn--chrome uiv2-btn--block"
-                    disabled={busy}
-                    onclick={() => handleForgotResend()}
-                  >
-                    <span class="uiv2-btn__label">Отправить код ещё раз</span>
-                  </button>
-                </div>
-                <p class="auth-switch">
-                  <button type="button" class="auth-link" disabled={busy} onclick={() => goPanel('forgot')}>
-                    Назад
-                  </button>
-                </p>
-              </form>
-
-            {:else if panel === 'oauthSignup'}
-              <form class="auth-form" onsubmit={handleOAuthSignUp}>
-                <UiV2OutlinedField
-                  label="Никнейм"
-                  bind:value={signupLogin}
-                  autocomplete="username"
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                />
-                {#if suggestedLogins.length}
-                  <div class="auth-oauth__suggestions" role="list">
-                    {#each suggestedLogins as suggestion}
-                      <button
-                        type="button"
-                        class="auth-oauth__chip"
-                        disabled={busy}
-                        onclick={() => { signupLogin = suggestion; }}
-                      >
-                        {suggestion}
-                      </button>
-                    {/each}
-                  </div>
-                {/if}
-                <UiV2OutlinedField
-                  label="Почта"
-                  type="email"
-                  bind:value={signupEmail}
-                  autocomplete="email"
-                  required
-                  disabled={busy}
-                  tvImeLock={tv}
-                />
-                {#if errorText}
-                  <p class="auth-form__error" role="alert">{errorText}</p>
-                {/if}
-                <button
-                  type="submit"
-                  class="uiv2-btn uiv2-btn--lg uiv2-btn--primary uiv2-btn--block auth-form__submit"
-                  disabled={busy}
-                >
-                  <span class="uiv2-btn__label">{isSubmitting ? 'Регистрация…' : 'Создать аккаунт'}</span>
-                </button>
-                <div class="auth-form__guest-wrap">
-                  <button
-                    type="button"
-                    class="uiv2-btn uiv2-btn--lg uiv2-btn--chrome uiv2-btn--block"
-                    disabled={busy}
-                    onclick={() => cancelOAuthSignup()}
-                  >
-                    <span class="uiv2-btn__label">Назад</span>
-                  </button>
-                </div>
-              </form>
+                {@html iconExternalLink(16)}
+                <span>Открыть окно {providerLabel[webOAuthProvider]} ещё раз</span>
+              </button>
+            </div>
+            <UiV2OutlinedField
+              label="Ссылка после авторизации"
+              type="url"
+              bind:value={webOAuthUrlInput}
+              required
+              disabled={busy}
+            />
+            {#if errorText}
+              <p class="auth-form__error" role="alert">{errorText}</p>
             {/if}
-              </div>
-            {/key}
-          {/if}
-        </div>
-      </div>
-      </div>
-    </div>
-    </div>
-  </div>
+            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
+              {isSubmitting ? 'Проверка…' : 'Продолжить'}
+            </button>
+            {#if canQrLogin}
+              <button
+                type="button"
+                class="auth-btn auth-btn--subtle"
+                disabled={busy}
+                onclick={() => openQrLogin()}
+              >
+                {@html iconQrCode(18)}
+                <span>Или войти по QR-коду</span>
+              </button>
+            {/if}
+            <p class="auth-switch">
+              <button type="button" class="auth-link" disabled={busy} onclick={backToRoot}>
+                Вернуться ко входу
+              </button>
+            </p>
+          </form>
 
-  <footer class="auth-legal auth-legal--screen">
-    <p class="auth-legal__text">
+        {:else if panel === 'qr'}
+          <div class="auth-form auth-qr" class:auth-qr--tv={tv}>
+            <div class="auth-qr__frame" class:auth-qr__frame--dim={qrLoginState !== 'waiting' && qrLoginState !== 'scanned'}>
+              {#if qrLoginSvg}
+                {@html qrLoginSvg}
+              {:else}
+                <div class="auth-qr__ph" aria-hidden="true"></div>
+              {/if}
+            </div>
+
+            {#if qrLoginPin && (qrLoginState === 'waiting' || qrLoginState === 'scanned')}
+              <div class="auth-qr__pin-wrap" aria-label="PIN-код подтверждения {qrLoginPin}">
+                <span class="auth-qr__pin-label">PIN-код</span>
+                <div class="auth-qr__pin-digits" aria-hidden="true">
+                  {#each String(qrLoginPin).split('') as ch}
+                    <span class="auth-qr__pin-digit">{ch}</span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+
+            {#if qrLoginState === 'loading'}
+              <p class="auth-form__info" role="status">Создаю QR-код…</p>
+            {:else if qrLoginState === 'waiting'}
+              <p class="auth-qr__hint">Откройте Anixart на телефоне и отсканируйте код для входа.</p>
+            {:else if qrLoginState === 'scanned'}
+              <p class="auth-form__info" role="status">
+                Код отсканирован. Подтвердите вход на телефоне{qrLoginPin ? ` (PIN: ${qrLoginPin})` : ''}.
+              </p>
+            {:else if qrLoginState === 'expired'}
+              <p class="auth-form__error" role="alert">Срок действия QR-кода истёк.</p>
+            {:else if qrLoginState === 'declined'}
+              <p class="auth-form__error" role="alert">Вход отклонён на телефоне.</p>
+            {:else}
+              <p class="auth-form__error" role="alert">Не удалось создать QR-код. Проверьте соединение.</p>
+            {/if}
+
+            {#if qrLoginState === 'expired' || qrLoginState === 'declined' || qrLoginState === 'error'}
+              <button
+                type="button"
+                class="auth-btn auth-btn--primary"
+                onclick={() => void startQrLogin()}
+              >
+                {@html iconRefreshCw(18)}
+                <span>Новый QR-код</span>
+              </button>
+            {/if}
+
+            {#if !tv}
+              <p class="auth-switch">
+                <button type="button" class="auth-link" onclick={backToRoot}>
+                  Войти по почте или паролю
+                </button>
+              </p>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet legalFooter()}
+  <footer class="auth-page__legal">
+    <p class="auth-page__legal-text">
       Регистрируясь или продолжая пользоваться приложением, вы принимаете условия
-      <button type="button" class="auth-link auth-legal__link" onclick={() => openLegalUrl(ANIXART_TERMS_URL)}>
+      <button type="button" class="auth-page__legal-link" onclick={() => openLegalUrl(ANIXART_TERMS_URL)}>
         Пользовательского соглашения Anixart
       </button>
       и подтверждаете, что ознакомлены с
-      <button type="button" class="auth-link auth-legal__link" onclick={() => openLegalUrl(ANIXART_PRIVACY_URL)}>
+      <button type="button" class="auth-page__legal-link" onclick={() => openLegalUrl(ANIXART_PRIVACY_URL)}>
         Политикой конфиденциальности Anixart
       </button>.
-    </p>
-    <p class="auth-legal__text">
-      Используя клиент AnixApp, вы также принимаете
-      <button type="button" class="auth-link auth-legal__link" onclick={() => openAnixappLegal({ step: 'terms', offerDontShow: false })}>
-        условия использования AnixApp
-      </button>.
+      <button
+        type="button"
+        class="auth-page__legal-link"
+        onclick={() => openAnixappLegal({ step: 'terms', offerDontShow: false })}
+      >
+        Условия AnixApp
+      </button>
     </p>
   </footer>
-</div>
+{/snippet}
+
+{#if tv}
+  <!-- ══════════════════ ANDROID TV / TV WEB ══════════════════ -->
+  <div class="auth-page auth-page--tv" role="main" aria-label="Авторизация">
+    <div class="auth-tv__stage">
+      <div class="auth-tv__brand">
+        <img class="auth-tv__logo" src={appLogoSrc} alt="" />
+        <div class="auth-tv__wordmark">AnixApp</div>
+        {#if panel !== 'tvHub'}
+          <button
+            bind:this={tvBackBtn}
+            type="button"
+            class="auth-tv__back"
+            onclick={stepBack}
+          >
+            {@html iconArrowLeft(20)}
+            <span>Назад</span>
+          </button>
+        {/if}
+      </div>
+
+      <div class="auth-tv__content">
+        {#key panelKey}
+          <div class="auth-panel-stage">
+            <h1 class="auth-tv__heading">{panelTitle}</h1>
+            {#if panel !== 'tvHub'}
+              <p class="auth-tv__sub">{panelSubtitle}</p>
+            {/if}
+
+            {#if panel === 'tvHub'}
+              <div class="auth-tv__hub">
+                {#if canQrLogin}
+                  <button
+                    bind:this={tvPrimaryBtn}
+                    type="button"
+                    class="auth-tv__pill auth-tv__pill--wide"
+                    onclick={() => openQrLogin()}
+                  >
+                    <span class="auth-tv__pill-ico">{@html iconQrCode(22)}</span>
+                    <span class="auth-tv__pill-text">QR-код с телефона</span>
+                  </button>
+                {/if}
+
+                <div class="auth-tv__grid">
+                  {#each OAUTH_PROVIDERS as provider (provider.id)}
+                    <button
+                      type="button"
+                      class="auth-tv__pill"
+                      disabled={busy}
+                      onclick={() => void handleOAuth(provider.id)}
+                    >
+                      <span class="auth-tv__pill-ico">
+                        <OAuthBrandIcon provider={provider.id} size={24} />
+                      </span>
+                      <span class="auth-tv__pill-text">{provider.label}</span>
+                    </button>
+                  {/each}
+                </div>
+
+                <button
+                  type="button"
+                  class="auth-tv__pill auth-tv__pill--wide"
+                  onclick={() => goPanel('signin')}
+                >
+                  <span class="auth-tv__pill-ico">{@html iconMail(21)}</span>
+                  <span class="auth-tv__pill-text">Почта или никнейм</span>
+                </button>
+
+                <div class="auth-tv__reg-row">
+                  <span class="auth-tv__reg-muted">Нет профиля?</span>
+                  <button type="button" class="auth-tv__reg-btn" onclick={openRegister}>
+                    Регистрация
+                  </button>
+                </div>
+
+                {#if allowGuest && onDismiss}
+                  <button
+                    type="button"
+                    class="auth-tv__pill auth-tv__pill--wide auth-tv__pill--skip"
+                    onclick={onDismiss}
+                  >
+                    <span class="auth-tv__pill-text">Пропустить</span>
+                  </button>
+                {/if}
+              </div>
+            {:else}
+              <div class="auth-tv__subpanel" bind:this={tvSubpanelEl}>
+                {@render authSubPanels()}
+              </div>
+            {/if}
+          </div>
+        {/key}
+      </div>
+    </div>
+
+    {@render legalFooter()}
+  </div>
+
+{:else}
+  <!-- ══════════════════ PC DESKTOP / WEB / ANDROID MOBILE ══════════════════ -->
+  <div
+    class="auth-page"
+    class:auth-page--desktop={!isCompactMobile}
+    class:auth-page--mobile={isCompactMobile}
+    role="main"
+    aria-label="Авторизация"
+  >
+    <header class="auth-page__topbar" class:auth-page__topbar--electron={hasWindowApi}>
+      <div class="auth-page__topbar-left">
+        {#if isCompactMobile || panel !== 'signin'}
+          <span class="auth-page__brand-mini">
+            <img src={appLogoSrc} alt="" class="auth-page__brand-mini-img" />
+            <span>AnixApp</span>
+          </span>
+        {/if}
+      </div>
+
+      <div class="auth-page__topbar-right">
+        <ConnectionBanner onRetry={onConnectionRetry} />
+        {#if hasWindowApi && !isCompactMobile}
+          <div class="titlebar__controls">
+            <UiV2Tooltip text="Свернуть">
+              <button
+                type="button"
+                class="titlebar__btn titlebar__btn--min"
+                aria-label="Свернуть"
+                onclick={() => window.electron?.window?.minimize?.()}
+              ></button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+              <button
+                type="button"
+                class="titlebar__btn titlebar__btn--max"
+                class:titlebar__btn--max-restore={isMaximized}
+                aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
+                onclick={() => window.electron?.window?.maximize?.()}
+              ></button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text="Закрыть">
+              <button
+                type="button"
+                class="titlebar__btn titlebar__btn--close"
+                aria-label="Закрыть"
+                onclick={() => window.electron?.window?.close?.()}
+              ></button>
+            </UiV2Tooltip>
+          </div>
+        {/if}
+      </div>
+    </header>
+
+    <div class="auth-page__split">
+      {#if !isCompactMobile}
+        <aside class="auth-page__showcase" aria-hidden="true">
+          <div class="auth-page__covers">
+            <AuthCoverGrid />
+          </div>
+          <div class="auth-page__showcase-scrim"></div>
+          <div class="auth-page__showcase-inner">
+            <div class="auth-page__hero-brand">
+              <img class="auth-page__hero-logo" src={appLogoSrc} alt="" />
+              <div>
+                <div class="auth-page__hero-name">AnixApp</div>
+                {#if appVersion}
+                  <div class="auth-page__hero-ver">v{appVersion}</div>
+                {/if}
+              </div>
+            </div>
+            <p class="auth-page__hero-tagline">
+              Аниме, закладки, расписание и совместный просмотр в современном клиенте.
+            </p>
+          </div>
+        </aside>
+      {/if}
+
+      <section class="auth-page__form-col">
+        <div class="auth-page__form-scroll">
+          <div class="auth-page__form-inner">
+            {#if isCompactMobile && panel === 'signin'}
+              <div class="auth-page__mobile-head">
+                <img class="auth-page__mobile-logo" src={appLogoSrc} alt="" />
+              </div>
+            {/if}
+
+            {#key panelKey}
+              <div class="auth-panel-stage">
+                {#if panel !== 'signin'}
+                  <button type="button" class="auth-page__back-btn" onclick={stepBack}>
+                    {@html iconArrowLeft(18)}
+                    <span>Назад</span>
+                  </button>
+                {/if}
+
+                <h1 class="auth-page__title">{panelTitle}</h1>
+                <p class="auth-page__subtitle">{panelSubtitle}</p>
+
+                {@render authSubPanels()}
+              </div>
+            {/key}
+          </div>
+
+          {@render legalFooter()}
+        </div>
+      </section>
+    </div>
+  </div>
+{/if}
 
 {#if anixappTermsOpen}
   {#key `${anixappLegalStart}:${anixappLegalOfferDontShow}`}

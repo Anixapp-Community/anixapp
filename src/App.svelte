@@ -101,6 +101,8 @@
   import BanAlertDialog from './components/BanAlertDialog.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import DevPagesPanel from './components/DevPagesPanel.svelte';
+  import UpdateBottomBar from './components/UpdateBottomBar.svelte';
+  import ControllerHintsBar from './components/ControllerHintsBar.svelte';
 
   initTheme();
 
@@ -1011,14 +1013,15 @@
     <p class="app-auth-boot__label">Загрузка…</p>
   </div>
 
-{:else if $appScreen === 'login'}
-  <!-- Нет anixApi (браузер без моста) -->
+{:else if $appScreen === 'login' || $loginPromptOpen}
   <Login
     onSuccess={() => { void onLoginSuccess(); appScreen.set('main'); }}
     allowGuest
-    onDismiss={() => appScreen.set('main')}
+    onDismiss={$loginPromptOpen ? dismissLoginPrompt : () => appScreen.set('main')}
     onConnectionRetry={checkAndShow}
   />
+  <UpdateBottomBar />
+  <ControllerHintsBar />
   {#if $settingsModalOpen}
     <SettingsModal onClose={() => settingsModalOpen.set(false)} standalone flushTop />
   {/if}
@@ -1048,15 +1051,6 @@
     source={$bulletinWebModal.source}
     onClose={closeBulletinWeb}
   />
-  {#if $loginPromptOpen}
-    <Login
-      overlay
-      allowGuest
-      onSuccess={() => void onLoginSuccess()}
-      onDismiss={dismissLoginPrompt}
-      onConnectionRetry={checkAndShow}
-    />
-  {/if}
 {/if}
 
 <Toast />

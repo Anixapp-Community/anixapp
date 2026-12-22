@@ -10,6 +10,7 @@
   import PosterImage from './PosterImage.svelte';
   import { iconPlay, iconX } from './icons';
   import { isAuthenticated } from '../stores/auth';
+  import { isTvMode } from '../platform/tv';
   import { navigate } from '../stores/navigation';
   import { isPlayerWindowOpen, openWatchModal } from '../stores/modals';
   import { mapHistoryRawToReleaseCard } from '../utils/historyCard';
@@ -23,6 +24,7 @@
   const DISMISS_KEY = 'anix:continueWatchingDismissed';
   const LIVE_REFRESH_MS = 15_000;
 
+  const tvMode = isTvMode();
   let item = $state<ReleaseCardData | null>(null);
   let opening = $state(false);
   /** Брошенная на середине серия этого релиза. */
@@ -163,59 +165,109 @@
 </script>
 
 {#if item}
-  <UiV2Card label="Продолжить просмотр" class="home-continue">
-    <div class="home-continue__row">
-      <button
-        type="button"
-        class="home-continue__poster"
-        aria-label={title}
-        onclick={() => navigate(`/release/${item!.id}`)}
-      >
-        {#if poster}
-          <PosterImage src={poster} thumb="pin" alt={title} loading="eager" />
-        {:else}
-          <span class="poster-image__fallback" aria-hidden="true"></span>
-        {/if}
-      </button>
-      <div class="home-continue__meta">
-        <span class="home-continue__kicker">Продолжить просмотр</span>
-        <button type="button" class="home-continue__title" onclick={() => navigate(`/release/${item!.id}`)}>
-          {title}
-        </button>
-        {#if subtitle}
-          <span class="home-continue__sub">{subtitle}</span>
-        {/if}
-        {#if progress}
-          <span class="home-continue__track">
-            <span class="home-continue__bar" aria-hidden="true">
-              <span style:width="{(progress.position_sec / progress.duration_sec) * 100}%"></span>
+  {#if tvMode}
+    <button
+      type="button"
+      class="home-continue home-continue--tv"
+      disabled={opening}
+      aria-label={`Продолжить просмотр: ${title}`}
+      onclick={() => void watch()}
+    >
+      <div class="home-continue__row">
+        <div class="home-continue__poster" aria-hidden="true">
+          {#if poster}
+            <PosterImage src={poster} thumb="pin" alt={title} loading="eager" />
+          {:else}
+            <span class="poster-image__fallback" aria-hidden="true"></span>
+          {/if}
+        </div>
+        <div class="home-continue__meta">
+          <span class="home-continue__kicker">{opening ? 'Открываю…' : 'Продолжить просмотр'}</span>
+          <span class="home-continue__title">{title}</span>
+          {#if subtitle}
+            <span class="home-continue__sub">{subtitle}</span>
+          {/if}
+          {#if progress}
+            <span class="home-continue__track">
+              <span class="home-continue__bar" aria-hidden="true">
+                <span style:width="{(progress.position_sec / progress.duration_sec) * 100}%"></span>
+              </span>
+              <span class="home-continue__time">{timecode}</span>
             </span>
-            <span class="home-continue__time">{timecode}</span>
-          </span>
-        {/if}
+          {/if}
+        </div>
       </div>
-      <div class="home-continue__actions">
+    </button>
+  {:else}
+    <UiV2Card label="Продолжить просмотр" class="home-continue">
+      <div class="home-continue__row">
         <button
           type="button"
-          class="uiv2-btn uiv2-btn--md uiv2-btn--primary"
-          disabled={opening}
-          onclick={() => void watch()}
-          aria-label="Смотреть"
+          class="home-continue__poster"
+          aria-label={title}
+          onclick={() => navigate(`/release/${item!.id}`)}
         >
-          <span class="home-continue__play-icon" aria-hidden="true">{@html iconPlay(20)}</span>
-          <span class="uiv2-btn__label">{opening ? 'Открываю…' : 'Смотреть'}</span>
+          {#if poster}
+            <PosterImage src={poster} thumb="pin" alt={title} loading="eager" />
+          {:else}
+            <span class="poster-image__fallback" aria-hidden="true"></span>
+          {/if}
         </button>
-        <button type="button" class="home-continue__dismiss" aria-label="Скрыть" onclick={dismiss}>
-          {@html iconX(16)}
-        </button>
+        <div class="home-continue__meta">
+          <span class="home-continue__kicker">Продолжить просмотр</span>
+          <button type="button" class="home-continue__title" onclick={() => navigate(`/release/${item!.id}`)}>
+            {title}
+          </button>
+          {#if subtitle}
+            <span class="home-continue__sub">{subtitle}</span>
+          {/if}
+          {#if progress}
+            <span class="home-continue__track">
+              <span class="home-continue__bar" aria-hidden="true">
+                <span style:width="{(progress.position_sec / progress.duration_sec) * 100}%"></span>
+              </span>
+              <span class="home-continue__time">{timecode}</span>
+            </span>
+          {/if}
+        </div>
+        <div class="home-continue__actions">
+          <button
+            type="button"
+            class="uiv2-btn uiv2-btn--md uiv2-btn--primary"
+            disabled={opening}
+            onclick={() => void watch()}
+            aria-label="Смотреть"
+          >
+            <span class="home-continue__play-icon" aria-hidden="true">{@html iconPlay(20)}</span>
+            <span class="uiv2-btn__label">{opening ? 'Открываю…' : 'Смотреть'}</span>
+          </button>
+          <button type="button" class="home-continue__dismiss" aria-label="Скрыть" onclick={dismiss}>
+            {@html iconX(16)}
+          </button>
+        </div>
       </div>
-    </div>
-  </UiV2Card>
+    </UiV2Card>
+  {/if}
 {/if}
 
 <style lang="scss">
   :global(.home-continue) {
     margin: 0 0 1rem;
+  }
+
+  .home-continue--tv {
+    display: block;
+    width: 100%;
+    padding: 0.85rem 1rem;
+    margin: 0 0 1rem;
+    border: 0;
+    border-radius: 16px;
+    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.16s ease, filter 0.16s ease;
   }
 
   .home-continue__row {

@@ -527,6 +527,12 @@
     };
   }
 
+  function getUpdateBarInset(z: number): number {
+    if (typeof document === 'undefined') return 0;
+    const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--update-bar-h')) || 0;
+    return raw / z;
+  }
+
   async function place() {
     await tick();
     const el = panelEl;
@@ -537,7 +543,7 @@
     const w = el.offsetWidth || el.getBoundingClientRect().width / z;
     const h = el.offsetHeight || el.getBoundingClientRect().height / z;
     const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z;
+    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     if ((dropdown || placement === 'anchor') && anchor) {
       const r = scaledRect(anchor, z);
@@ -607,7 +613,7 @@
     const w = sub.offsetWidth || sub.getBoundingClientRect().width / z || 200;
     const h = sub.offsetHeight || sub.getBoundingClientRect().height / z || 120;
     const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z;
+    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     const edgeLeft = panelRect?.left ?? ar.left;
     const edgeRight = panelRect?.right ?? ar.right;
@@ -664,7 +670,7 @@
     const w = nest.offsetWidth || nest.getBoundingClientRect().width / z || 280;
     const h = nest.offsetHeight || nest.getBoundingClientRect().height / z || 200;
     const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z;
+    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     const edgeLeft = parentRect.left;
     const edgeRight = parentRect.right;

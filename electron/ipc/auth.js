@@ -14,8 +14,17 @@ const {
   cancelPending,
 } = require('../lib/oauth-login');
 
-/** @type {{ provider: string, token: string, email?: string | null, suggestedLogins?: string[] | null } | null} */
+/** @type {{ provider: string, token: string, email?: string | null, login?: string | null, hash?: string | null, suggestedLogins?: string[] | null } | null} */
 let pendingOAuthSignup = null;
+
+function pendingOAuthTokenField(pending) {
+  if (!pending?.provider || !pending?.token) return {};
+  if (pending.provider === 'vk') return { vkAccessToken: pending.token };
+  if (pending.provider === 'google') return { googleIdToken: pending.token };
+  if (pending.provider === 'telegram') return { telegramIdToken: pending.token };
+  if (pending.provider === 'yandex') return { yandexAccessToken: pending.token };
+  return {};
+}
 
 /** Текущая QR-сессия входа (Anixart 11+). secret не уходит в renderer. */
 /** @type {{ key: string, secret: string } | null} */
@@ -274,12 +283,15 @@ function register(deps) {
     }
 
     if (res?.hash) {
+      pendingOAuthSignup = { ...pending, login: loginValue, email: emailValue, hash: res.hash };
       return {
         success: false,
         code,
         needsVerify: true,
         hash: res.hash,
         codeTimestampExpires: res.codeTimestampExpires,
+        codeLength: res.code_length ?? null,
+        codeTimeLeft: res.code_time_left ?? null,
         suggestedLogins: Array.isArray(res.suggested_logins) ? res.suggested_logins : null,
       };
     }
@@ -424,6 +436,8 @@ loggedHandle('anix:signUp', async (_, payload) => {
       needsVerify: true,
       hash: res.hash,
       codeTimestampExpires: res.codeTimestampExpires,
+      codeLength: res.code_length ?? null,
+      codeTimeLeft: res.code_time_left ?? null,
     };
   }
   if (res?.hash) {
@@ -433,6 +447,8 @@ loggedHandle('anix:signUp', async (_, payload) => {
       code,
       hash: res.hash,
       codeTimestampExpires: res.codeTimestampExpires,
+      codeLength: res.code_length ?? null,
+      codeTimeLeft: res.code_time_left ?? null,
       suggestedLogins: Array.isArray(res.suggested_logins) ? res.suggested_logins : null,
     };
   }
@@ -444,20 +460,46 @@ loggedHandle('anix:signUp', async (_, payload) => {
 });
 
 loggedHandle('anix:signUpVerify', async (_, payload) => {
-  const login = String(payload?.login || '').trim();
-  const email = String(payload?.email || '').trim();
+  const login = String(payload?.login || pendingOAuthSignup?.login || '').trim();
+  const email = String(payload?.email || pendingOAuthSignup?.email || '').trim();
   const password = String(payload?.password || '');
-  const hash = String(payload?.hash || '');
+  const hash = String(payload?.hash || pendingOAuthSignup?.hash || '');
   const code = Number(payload?.code);
-  if (!login || !email || !password || !hash || !Number.isFinite(code)) {
+  const isOAuthVerify = !password && !!pendingOAuthSignup;
+  if (!login || !email || (!password && !isOAuthVerify) || !hash || !Number.isFinite(code)) {
     return { success: false, error: 'fields_required' };
   }
   const { baseUrl } = config.loadConfig();
   const client = createAnixClient({ baseUrl });
-  const res = await client.endpoints.auth.verify({ login, email, password, hash, code });
+  const verifyBody = {
+    login,
+    email,
+    password: password || '',
+    hash,
+    code,
+    ...(isOAuthVerify ? pendingOAuthTokenField(pendingOAuthSignup) : {}),
+  };
+  const res = await client.endpoints.auth.verify(verifyBody);
   const resultCode = res?.code;
-  logger.info('auth', 'signUp verify', { code: resultCode, login });
+  logger.info('auth', 'signUp verify', { code: resultCode, login, oauth: isOAuthVerify });
   if (resultCode === DefaultResult.Ok) {
+    if (res?.profileToken?.token) {
+      pendingOAuthSignup = null;
+      applyLoginSuccess(res.profile, res.profileToken, baseUrl);
+      return { success: true };
+    }
+    if (isOAuthVerify && pendingOAuthSignup) {
+      const { provider, token } = pendingOAuthSignup;
+      pendingOAuthSignup = null;
+      if (provider === 'vk') return finishVkLogin(token);
+      if (provider === 'google') {
+        return finishOAuthLogin('google', token, (c) => c.endpoints.auth.signInWithGoogle({ googleIdToken: token }));
+      }
+      if (provider === 'telegram') {
+        return finishOAuthLogin('telegram', token, (c) => c.endpoints.auth.signInWithTelegram({ telegramIdToken: token }));
+      }
+      return finishOAuthLogin('yandex', token, (c) => c.endpoints.auth.signInWithYandex({ yandexAccessToken: token }));
+    }
     const loginRes = await client.endpoints.auth.signIn({ login, password });
     if (loginRes?.code === DefaultResult.Ok && loginRes?.profileToken?.token) {
       applyLoginSuccess(loginRes.profile, loginRes.profileToken, baseUrl);
@@ -465,25 +507,34 @@ loggedHandle('anix:signUpVerify', async (_, payload) => {
     }
     return { success: true, needsLogin: true };
   }
-  return { success: false, code: resultCode };
+  return { success: false, code: resultCode, attemptsLeft: res?.attempts_left ?? null };
 });
 
 loggedHandle('anix:signUpResend', async (_, payload) => {
-  const login = String(payload?.login || '').trim();
-  const email = String(payload?.email || '').trim();
+  const login = String(payload?.login || pendingOAuthSignup?.login || '').trim();
+  const email = String(payload?.email || pendingOAuthSignup?.email || '').trim();
   const password = String(payload?.password || '');
-  const hash = String(payload?.hash || '');
+  const hash = String(payload?.hash || pendingOAuthSignup?.hash || '');
   if (!hash) return { success: false, error: 'hash_required' };
   const { baseUrl } = config.loadConfig();
   const client = createAnixClient({ baseUrl });
-  const res = await client.endpoints.auth.resend({ login, email, password, hash });
+  const resendBody = {
+    login,
+    email,
+    ...(password ? { password } : {}),
+    ...(!password && pendingOAuthSignup ? pendingOAuthTokenField(pendingOAuthSignup) : {}),
+    hash,
+  };
+  const res = await client.endpoints.auth.resend(resendBody);
   const code = res?.code;
   logger.info('auth', 'signUp resend', { code });
   if (code === DefaultResult.Ok || res?.hash) {
+    if (pendingOAuthSignup && res?.hash) pendingOAuthSignup.hash = res.hash;
     return {
       success: true,
       hash: res?.hash || hash,
       codeTimestampExpires: res?.codeTimestampExpires,
+      codeTimeLeft: res?.code_time_left ?? null,
     };
   }
   return { success: false, code };
@@ -516,6 +567,8 @@ loggedHandle('anix:restore', async (_, dataValue) => {
       needsVerify: true,
       hash: res.hash,
       codeTimestampExpires: res.codeTimestampExpires,
+      codeLength: res.code_length ?? null,
+      codeTimeLeft: res.code_time_left ?? null,
     };
   }
   return { success: false, code };
@@ -549,7 +602,7 @@ loggedHandle('anix:restoreVerify', async (_, payload) => {
     }
     return { success: true, needsLogin: true };
   }
-  return { success: false, code: resultCode };
+  return { success: false, code: resultCode, attemptsLeft: res?.attempts_left ?? null };
 });
 
 loggedHandle('anix:restoreResend', async (_, payload) => {

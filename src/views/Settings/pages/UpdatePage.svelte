@@ -9,11 +9,13 @@
     getUpdateChannel,
     setUpdateChannel,
     listChannelReleases,
+    hasBetaBuildForPlatform,
     isBetaChannelSupported,
     type AppReleaseInfo,
     type UpdateChannel,
     type UpdateInfo,
   } from '../../../services/update-checker';
+  import { showToast } from '../../../stores/toast';
   import type { AppUpdateProgress } from '../../../types/electron';
   import { KeygenXmPlayer, BOSS_TRACK } from './update-keygen-synth';
   import UpdateBossArena, { type BossFightResult } from './UpdateBossArena.svelte';
@@ -576,7 +578,7 @@
       return {
         title: 'Проверяем обновления',
         subtitle: channel === 'beta'
-          ? 'Сверяем beta-сборки на AnixBack…'
+          ? 'Сверяем beta-сборки на anixapp.com…'
           : 'Сверяем релизы GitHub anixapp…',
         tone: 'checking' as const,
       };
@@ -732,11 +734,20 @@
     loading = true;
     listError = '';
     try {
-      releases = await listChannelReleases(channel, currentVersion || undefined, { force });
+      let rows = await listChannelReleases(channel, currentVersion || undefined, { force });
+      if (channel === 'beta' && !hasBetaBuildForPlatform(rows)) {
+        channel = 'stable';
+        setUpdateChannel('stable');
+        showToast('Бета-сборок пока нет — переключено на Stable', 'info');
+        const [stableRows] = await Promise.all([
+          listChannelReleases('stable', currentVersion || undefined, { force }),
+          refreshLatest(force),
+        ]);
+        rows = stableRows;
+      }
+      releases = rows;
       if (!releases.length) {
-        listError = channel === 'beta'
-          ? 'Бета-сборок пока нет'
-          : 'Не удалось загрузить стабильные версии с GitHub';
+        listError = 'Не удалось загрузить стабильные версии с GitHub';
       }
       const prefer = releases.find((r) => r.isCurrent && r.hasAsset)
         || releases.find((r) => r.isCurrent)

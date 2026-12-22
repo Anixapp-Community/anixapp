@@ -41,6 +41,7 @@
   import MobileArcNav from '../components/MobileArcNav.svelte';
   import TvSidebar from '../components/TvSidebar.svelte';
   import ControllerHintsBar from '../components/ControllerHintsBar.svelte';
+  import UpdateBottomBar from '../components/UpdateBottomBar.svelte';
   import { isTvMode } from '../platform/tv';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
@@ -955,6 +956,7 @@
     </main>
   </div>
 
+  <UpdateBottomBar />
   <ControllerHintsBar />
 
   {#if scheduleActive || notificationsActive || (profileActive && panelUserId) || settingsActive}

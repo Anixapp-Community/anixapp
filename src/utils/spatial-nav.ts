@@ -48,7 +48,9 @@ export type ControllerActionName =
   | 'back'
   | 'menu'
   | 'search'
-  | 'confirm';
+  | 'confirm'
+  | 'showControls'
+  | 'keepControls';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -70,6 +72,7 @@ const OVERLAY_SELECTORS = [
   '.uiv2-menu-sheet__panel',
   '.uiv2-title-info-panel',
   '.uiv2-popup-menu',
+  '.watch-popover',
   '.uiv2-lightbox',
   '[role="alertdialog"]',
   '[role="dialog"]',
@@ -77,11 +80,14 @@ const OVERLAY_SELECTORS = [
   '.confirm-dialog',
   '.modal-dialog',
   '.schedule-panel-wrap--open .schedule-panel-shell',
+  '.watch-page',
+  '.auth-page',
 ];
 
 let lastContentFocused: HTMLElement | null = null;
 let lastFocusedEl: HTMLElement | null = null;
 let lastOverlayEl: HTMLElement | null = null;
+const lastFocusedInOverlay = new WeakMap<HTMLElement, HTMLElement>();
 let lastCardTitleForSheet = '';
 let sheetFocusHistory: string[] = [];
 let lastSheetHeaderTitle = '';
@@ -276,8 +282,7 @@ function isPlayerOverlayVisible(): boolean {
   const watchEl = document.querySelector('.watch-page');
   if (!watchEl) return false;
   if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
-  return watchEl.classList.contains('watch-page--controls-visible')
-    || !watchEl.classList.contains('watch-page--idle');
+  return !watchEl.classList.contains('watch-page--chrome-hidden');
 }
 
 /** Находит верхний активный оверлей (модалку / дровер / меню), если открыт. */
@@ -368,6 +373,9 @@ function getActivePageTabLabel(scope: ParentNode = document): string {
 
 function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | null {
   if (!overlay) return null;
+  if (overlay.classList.contains('watch-page')) {
+    return { title: 'Плеер', hasTabs: false, isSheet: false, inSubmenu: false };
+  }
   const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
   const inSubmenu = isSheet && Boolean(overlay.querySelector('.uiv2-menu-sheet__back'));
   const titleEl = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title, .uiv2-popup-menu__header-title');
@@ -570,6 +578,9 @@ function markFocused(el: HTMLElement): void {
   focusedEntityLabel.set(label);
   if (isCardElement(el) && label) {
     lastCardTitleForSheet = label;
+  }
+  if (overlay && overlay.contains(el)) {
+    lastFocusedInOverlay.set(overlay, el);
   }
   if (!isInSidebar(el) && !isInTitlebar(el) && !overlay) {
     lastContentFocused = el;
@@ -1076,16 +1087,17 @@ export function moveFocus(dir: NavDirection): boolean {
   const inProfilePanel = Boolean(
     overlay && (overlay.classList.contains('profile-panel') || overlay.closest('.profile-panel') || current.closest('.profile-panel')),
   );
-  // При движении Влево/Вправо в контенте и в панели профиля требуем вертикальное пересечение (та же строка),
+  const inWatchPage = Boolean(overlay && overlay.classList.contains('watch-page'));
+  // При движении Влево/Вправо в контенте, в панели профиля и в плеере требуем вертикальное пересечение (та же строка),
   // чтобы с крайнего элемента не перепрыгивало по диагонали на другой ряд.
-  const requireRowOverlap = (!overlay || inProfilePanel) && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
+  const requireRowOverlap = (!overlay || inProfilePanel || inWatchPage) && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
 
-  // На странице релиза и в панели профиля для Вверх/Вниз используем порядово-слоевую навигацию (band-first):
+  // На странице релиза, в панели профиля и в видеоплеере для Вверх/Вниз используем порядово-слоевую навигацию (band-first):
   // сначала находим ближайший вертикальный ряд, чтобы никогда не перепрыгивать смещённые по X блоки
-  // («Ваша оценка» / звёзды, «308 друзей», «⋯», вкладки профиля, «Показать все», ссылки метаданных и т. д.),
+  // («Ваша оценка» / звёзды, «308 друзей», «⋯», вкладки профиля, «Показать все», кнопки плеера и т. д.),
   // а внутри этого ряда выбираем ближайший по горизонтали элемент.
   const inReleasePage = !overlay && Boolean(current.closest('.view-release'));
-  if ((inReleasePage || (inProfilePanel && !isSheetMenu)) && (dir === 'down' || dir === 'up')) {
+  if ((inReleasePage || (inProfilePanel && !isSheetMenu) || inWatchPage) && (dir === 'down' || dir === 'up')) {
     const fx = fromRect.left + fromRect.width / 2;
     const fromInHeadTop = Boolean(current.closest('.release-page__head-top'));
     const bandCandidates: Array<{ el: HTMLElement; rect: DOMRect; edgeGap: number }> = [];
@@ -1504,8 +1516,25 @@ export function initSpatialNavigation(): () => void {
         return;
       }
 
-      if (isPlayerActive() && !isPlayerOverlayVisible()) {
-        return;
+      if (isPlayerActive()) {
+        // На ПК (не ТВ) не трогаем стрелки клавиатуры в плеере — там работают собственные горячие клавиши (перемотка/громкость).
+        if (!isTvMode()) return;
+        if (!isPlayerOverlayVisible()) {
+          if (dir === 'up' || dir === 'down') {
+            e.preventDefault();
+            setInputMode('remote');
+            dispatchControllerAction('showControls', 'remote');
+          }
+          return;
+        }
+        const curEl = getCurrentFocused();
+        if (curEl?.classList.contains('watch-page__progress-wrap') && (dir === 'left' || dir === 'right')) {
+          e.preventDefault();
+          setInputMode('remote');
+          dispatchControllerAction(dir === 'left' ? 'seekBack' : 'seekForward', 'remote');
+          return;
+        }
+        dispatchControllerAction('keepControls', 'remote');
       }
 
       const active = document.activeElement;
@@ -1515,14 +1544,13 @@ export function initSpatialNavigation(): () => void {
       }
 
       e.preventDefault();
-      if (!get(inputMode).startsWith('gamepad-')) {
-        setInputMode('remote');
-      }
+      setInputMode('remote');
       moveFocus(dir);
       return;
     }
 
     if ((key === 'Select' || code === 'NumpadEnter' || (key === 'Enter' && isTvMode())) && !typing) {
+      setInputMode('remote');
       if (isPlayerActive() && !isPlayerOverlayVisible()) {
         e.preventDefault();
         dispatchControllerAction('playPause', 'remote');
@@ -1598,10 +1626,10 @@ export function initSpatialNavigation(): () => void {
     overlayCheckRaf = 0;
     if (!isTvMode() && !get(navActive)) return;
     const overlay = getActiveOverlayScope();
-    const info = inspectOverlayInfo(overlay);
-    activeOverlayInfo.set(info);
-    refreshPageCapabilities();
     if (overlay !== lastOverlayEl) {
+      const info = inspectOverlayInfo(overlay);
+      activeOverlayInfo.set(info);
+      refreshPageCapabilities();
       const prev = lastOverlayEl;
       lastOverlayEl = overlay;
       if (!overlay || !info?.isSheet) {
@@ -1612,9 +1640,22 @@ export function initSpatialNavigation(): () => void {
       if (overlay) {
         const cur = getCurrentFocused();
         if (!cur || !overlay.contains(cur)) {
-          const candidates = collectCandidates(overlay);
-          const firstItem = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
-          if (firstItem) focusElement(firstItem, { block: 'nearest' });
+          const saved = lastFocusedInOverlay.get(overlay) ?? null;
+          if (saved && overlay.contains(saved) && isElementVisible(saved) && !shouldSkipCandidate(saved)) {
+            focusElement(saved, { block: 'nearest' });
+          } else {
+            const watchPlay = overlay.classList.contains('watch-page')
+              ? (overlay.querySelector<HTMLElement>('.watch-page__center-play-btn')
+                ?? overlay.querySelector<HTMLElement>('.watch-page__play-btn'))
+              : null;
+            if (watchPlay && isElementVisible(watchPlay)) {
+              focusElement(watchPlay, { block: 'nearest' });
+            } else {
+              const candidates = collectCandidates(overlay);
+              const firstItem = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
+              if (firstItem) focusElement(firstItem, { block: 'nearest' });
+            }
+          }
         }
       } else if (prev) {
         focusMainContent();
@@ -1628,8 +1669,11 @@ export function initSpatialNavigation(): () => void {
       return;
     }
 
+    if (!overlay) return;
+
+    const info = inspectOverlayInfo(overlay);
     // Если внутри шторки сменился уровень (вошли в подменю или вернулись назад)
-    if (overlay && info?.isSheet) {
+    if (info?.isSheet) {
       const titleNow = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title')?.textContent?.trim() || '';
       const inSubNow = info.inSubmenu;
       const levelChanged = inSubNow !== lastSheetInSubmenu || titleNow !== lastSheetHeaderTitle;
@@ -1662,6 +1706,16 @@ export function initSpatialNavigation(): () => void {
   let overlaySettleTimer: number | null = null;
   const observer = new MutationObserver(() => {
     if (!isTvMode() && !get(navActive)) return;
+    // На ТВ не дёргаем syncOverlayFocus на каждый кадр DOM-мутаций (загрузка картинок, тики плеера) —
+    // достаточно одного дебаунса 90мс.
+    if (isTvMode()) {
+      if (overlaySettleTimer !== null) return;
+      overlaySettleTimer = window.setTimeout(() => {
+        overlaySettleTimer = null;
+        syncOverlayFocus();
+      }, 90);
+      return;
+    }
     if (!overlayCheckRaf) {
       overlayCheckRaf = requestAnimationFrame(syncOverlayFocus);
     }

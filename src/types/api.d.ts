@@ -17,6 +17,8 @@ export type OAuthSignUpResult = {
   needsVerify?: boolean;
   hash?: string;
   codeTimestampExpires?: number;
+  codeLength?: number | null;
+  codeTimeLeft?: number | null;
   suggestedLogins?: string[] | null;
 };
 
@@ -35,6 +37,9 @@ export type AuthCodeResult = {
   needsLogin?: boolean;
   hash?: string;
   codeTimestampExpires?: number;
+  codeLength?: number | null;
+  codeTimeLeft?: number | null;
+  attemptsLeft?: number | null;
   suggestedLogins?: string[] | null;
   available?: boolean;
 };
@@ -264,14 +269,14 @@ export interface AnixApi {
     signUpVerify: (payload: {
       login: string;
       email: string;
-      password: string;
+      password?: string;
       hash: string;
       code: number;
     }) => Promise<AuthCodeResult>;
     signUpResend: (payload: {
       login: string;
       email: string;
-      password: string;
+      password?: string;
       hash: string;
     }) => Promise<AuthCodeResult>;
     checkLogin: (login: string) => Promise<AuthCodeResult>;
@@ -289,7 +294,9 @@ export interface AnixApi {
     }) => Promise<AuthCodeResult>;
     completeOAuthSignUp: (payload: { login: string; email: string }) => Promise<OAuthSignUpResult>;
     clearOAuthPending: () => Promise<{ ok: boolean }>;
-    submitOAuthUrl: (url: string) => Promise<{ success: boolean; code?: number; error?: string }>;
+    submitOAuthUrl: (
+      url: string | { provider: 'vk' | 'google' | 'telegram' | 'yandex'; url: string },
+    ) => Promise<OAuthSignInResult>;
     cancelOAuth: () => Promise<{ ok: boolean }>;
     bindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;
     unbindOAuthService: (provider: 'vk' | 'google' | 'telegram' | 'yandex') => Promise<OAuthBindResult>;

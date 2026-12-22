@@ -104,15 +104,9 @@ export function setInputMode(mode: InputMode): void {
 export function setConnectedGamepad(family: GamepadFamily | null, name = ''): void {
   connectedGamepadFamily.set(family);
   connectedGamepadName.set(name);
-  if (family) {
-    setInputMode(
-      family === 'playstation'
-        ? 'gamepad-playstation'
-        : family === 'xbox'
-          ? 'gamepad-xbox'
-          : 'gamepad-generic',
-    );
-  } else if (get(inputMode).startsWith('gamepad-')) {
+  // Не переключаем режим ввода при пассивном подключении (на ТВ это часто перебивало пульт на Xbox);
+  // переход в `gamepad-*` происходит только при реальном нажатии кнопок/стиков геймпада.
+  if (!family && get(inputMode).startsWith('gamepad-')) {
     setInputMode(isTvMode() ? 'remote' : 'pointer');
   }
 }

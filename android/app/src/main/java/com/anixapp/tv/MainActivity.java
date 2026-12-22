@@ -34,7 +34,13 @@ public class MainActivity extends BridgeActivity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setNeedInitialFocus(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setOffscreenPreRaster(true);
+        // Отключаем offscreen pre-raster: на ТВ с 1.5-2 ГБ ОЗУ пре-растеризация карточек вне экрана
+        // быстро забивает GPU-тайлы и вызывает фризы при скролле.
+        settings.setOffscreenPreRaster(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setGeolocationEnabled(false);
         lanBridge = new AnixTvLanBridge(this, webView);
         webView.addJavascriptInterface(lanBridge, "AnixTvLan");
         webView.addJavascriptInterface(new AnixDeviceBridge(this), "AnixDevice");

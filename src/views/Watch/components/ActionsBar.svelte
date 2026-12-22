@@ -21,6 +21,7 @@
   } from '../../../components/icons';
   import { requestPlayerMuteToggle } from '../core/player-mute';
   import { formatSeekSeconds } from '../../../utils/player-hotkeys';
+  import { isTvMode } from '../../../platform/tv';
 
   interface Props {
     paused: boolean;
@@ -78,6 +79,8 @@
     onchangeRate, onchangeAspect, onchangeSurround, onchangeEq, onchangeEqLevel, onresetEq, onchangeQuality,
     onseekBack, onseekForward, onseekRewind,
   }: Props = $props();
+
+  const tvMode = isTvMode();
 
   // Не ставим 0 при mute: скачок value у range в Electron иногда шлёт input и сразу unmute.
   const sliderValue = $derived(volume);
@@ -156,32 +159,34 @@
       </UiV2RoundButton>
     </UiV2Tooltip>
 
-    <div class="watch-page__vol-wrap" use:stopPlayerToggle>
-      <UiV2Tooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
-        <button
-          type="button"
-          class="watch-page__vol-btn"
-          aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-          aria-pressed={muted}
-          onpointerdown={onMutePointerDown}
-        >
-          {@html volumeIcon}
-        </button>
-      </UiV2Tooltip>
-      <div class="watch-page__vol-slider-wrap">
-        <input
-          type="range"
-          class="watch-page__vol-slider"
-          style={`--vol-pct:${muted ? 0 : sliderValue}%`}
-          min="0"
-          max="100"
-          value={sliderValue}
-          aria-label="Громкость"
-          onpointerdown={(e) => e.stopPropagation()}
-          oninput={onvolumechange}
-        />
+    {#if !tvMode}
+      <div class="watch-page__vol-wrap" use:stopPlayerToggle>
+        <UiV2Tooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
+          <button
+            type="button"
+            class="watch-page__vol-btn"
+            aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+            aria-pressed={muted}
+            onpointerdown={onMutePointerDown}
+          >
+            {@html volumeIcon}
+          </button>
+        </UiV2Tooltip>
+        <div class="watch-page__vol-slider-wrap">
+          <input
+            type="range"
+            class="watch-page__vol-slider"
+            style={`--vol-pct:${muted ? 0 : sliderValue}%`}
+            min="0"
+            max="100"
+            value={sliderValue}
+            aria-label="Громкость"
+            onpointerdown={(e) => e.stopPropagation()}
+            oninput={onvolumechange}
+          />
+        </div>
       </div>
-    </div>
+    {/if}
 
     {#if useVideo}
       <UiV2Tooltip text={`Назад на ${seekSeconds} с`} placement="top" showDelay={80}>
@@ -227,7 +232,7 @@
   </span>
 
   <div class="watch-page__btns-right">
-    {#if onpip}
+    {#if onpip && !tvMode}
       <UiV2Tooltip
         text={pipActive ? 'Вернуть обычное окно' : 'Картинка в картинке'}
         placement="top"
@@ -263,19 +268,21 @@
       </UiV2RoundButton>
     </div>
 
-    <UiV2Tooltip
-      text={isFullscreen ? 'Выйти из полного экрана (F)' : 'Полный экран (F)'}
-      placement="top"
-      showDelay={80}
-    >
-      <UiV2RoundButton
-        size="md"
-        label={isFullscreen ? 'Выйти из полного экрана' : 'Полный экран'}
-        onclick={(e) => { e.stopPropagation(); onfullscreen(); }}
+    {#if !tvMode}
+      <UiV2Tooltip
+        text={isFullscreen ? 'Выйти из полного экрана (F)' : 'Полный экран (F)'}
+        placement="top"
+        showDelay={80}
       >
-        {@html isFullscreen ? iconMinimize2(18) : iconMaximize2(18)}
-      </UiV2RoundButton>
-    </UiV2Tooltip>
+        <UiV2RoundButton
+          size="md"
+          label={isFullscreen ? 'Выйти из полного экрана' : 'Полный экран'}
+          onclick={(e) => { e.stopPropagation(); onfullscreen(); }}
+        >
+          {@html isFullscreen ? iconMinimize2(18) : iconMaximize2(18)}
+        </UiV2RoundButton>
+      </UiV2Tooltip>
+    {/if}
   </div>
 </div>
 

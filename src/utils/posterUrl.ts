@@ -178,9 +178,9 @@ export const POSTER_THUMB_PRESETS = {
   /** Крупный постер на странице релиза */
   releaseHero: { w: 400, h: 600 },
   /** Горизонтальный ряд на TV (~10rem карточка) */
-  tvRow: { w: 400, h: 600 },
+  tvRow: { w: 260, h: 390 },
   /** Крупный постер в TV spotlight на главной */
-  tvSpotlight: { w: 560, h: 840 },
+  tvSpotlight: { w: 420, h: 630 },
   /** Обложка коллекции (~карточка 16:10) */
   collectionCover: { w: 420, h: 262 },
   /** «Просмотрено недавно» в профиле (~34–44 CSS px) */
@@ -209,9 +209,9 @@ export function toPosterDisplayUrl(
   const { w, h } = POSTER_THUMB_PRESETS[preset];
   const dpr = displayDpr();
   if (isTvBuild()) {
-    // TV: размерные подсказки читает нативный CdnBridge на Android TV
-    // (веб-TV их просто игнорирует вместе с CDN).
-    return withSizeHint(toCdnProxyUrl(raw), w * dpr, h * dpr);
+    // TV: 1x логический размер под 1280×720 — нативный CdnBridge режет картинку в 4× меньше по пикселям,
+    // что резко ускоряет декодирование и экономит GPU-память на Android TV.
+    return withSizeHint(toCdnProxyUrl(raw), w, h);
   }
   return toCdnThumbnailUrl(raw, Math.round(w * dpr), Math.round(h * dpr));
 }

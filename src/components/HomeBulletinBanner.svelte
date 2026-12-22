@@ -561,7 +561,7 @@
         {/if}
       </div>
 
-      {#if buttons.length > 0}
+      {#if buttons.length > 0 && !tvMode}
         <div class="home-bulletin__buttons">
           {#each buttons as btn, idx (idx)}
             {@const bStyle = computeButtonStyle(btn, idx)}

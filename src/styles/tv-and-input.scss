@@ -53,55 +53,31 @@ html.tv-app {
     border-radius: 8px;
   }
 
-  // Баннер «Итоги года» на Главной в TV-режиме: выделяется вся карточка целиком (без кнопки закрыть)
+  // Баннер «Итоги года», «Доступна версия» и «Продолжить просмотр» на Главной в TV-режиме:
+  // без внутренних кнопок — выделяется вся плашка целиком, по OK выполняется действие
   .home-bulletin:is(:focus, [data-nav-focused="true"]) {
     outline: none !important;
     background-color: var(--bulletin-bg) !important;
-    filter: brightness(1.12);
+    filter: brightness(1.14);
     box-shadow:
       0 0 0 2.5px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 85%, #fff),
       0 10px 28px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 28%, transparent) !important;
-
-    .home-bulletin__btn {
-      filter: brightness(1.08);
-      transform: scale(1.03);
-    }
   }
 
-  // Баннер «Продолжить просмотр» и «Доступна версия» на Главной в TV-режиме
-  .home-continue {
-    .uiv2-btn--primary:is(:focus, [data-nav-focused="true"]) {
-      background-color: var(--color-accent, #{$color-accent}) !important;
-      color: #fff !important;
-      filter: brightness(1.16);
-      box-shadow: none !important;
-    }
-
-    .home-continue__dismiss:is(:focus, [data-nav-focused="true"]) {
-      border-radius: 999px;
-      background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
-      color: #fff !important;
-    }
-
-    .home-continue__title:is(:focus, [data-nav-focused="true"]) {
-      border-radius: 6px;
-      padding: 1px 6px;
-      margin: -1px -6px;
-      background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
-      color: #fff !important;
-      text-decoration: none !important;
-    }
-
-    .home-continue__poster:is(:focus, [data-nav-focused="true"]) {
-      box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;
-    }
+  .home-update-banner--tv:is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    background-color: color-mix(in srgb, var(--color-accent, #{$color-accent}) 24%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.07))) !important;
+    box-shadow:
+      0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff),
+      0 10px 28px color-mix(in srgb, var(--color-accent, #{$color-accent}) 26%, transparent) !important;
   }
 
-  .home-update-banner__btn:is(:focus, [data-nav-focused="true"]) {
-    background-color: var(--color-accent, #{$color-accent}) !important;
-    color: #fff !important;
-    filter: brightness(1.18);
-    box-shadow: none !important;
+  .home-continue--tv:is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    background-color: color-mix(in srgb, $color-text 13%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.06))) !important;
+    box-shadow:
+      0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff),
+      0 10px 28px rgba(0, 0, 0, 0.28) !important;
   }
 
   // Карточки аниме и коллекций: чистый плоский подъём тона поверхности без бордеров
@@ -318,6 +294,48 @@ html.tv-app {
     }
 
     // Комментарии используют общую симметричную подложку ::before выше (без переопределения фона на самом .uiv2-comment)
+  }
+
+  // ── Единый плоский безрамочный TV-фокус в видеоплеере (Watch) ──
+  .watch-page {
+    :is(button, [role="button"]):is(:focus, [data-nav-focused="true"]) {
+      outline: none !important;
+      box-shadow: none !important;
+      background-color: rgba(255, 255, 255, 0.22) !important;
+      color: #fff !important;
+      transform: none !important;
+      z-index: 5;
+    }
+
+    // Акцентные кнопки (Play/Pause и «Следующая серия / Пропустить») сохраняют акцентный цвет без белых рамок
+    :is(
+      .watch-page__play-btn,
+      .watch-page__center-play-btn,
+      .watch-page__skip-go
+    ):is(:focus, [data-nav-focused="true"]) {
+      background-color: var(--color-accent, #{$color-accent}) !important;
+      color: #fff !important;
+      filter: brightness(1.18);
+      box-shadow: 0 6px 22px color-mix(in srgb, var(--color-accent, #{$color-accent}) 48%, transparent) !important;
+      transform: scale(1.06) !important;
+    }
+
+    .watch-page__skip-watch:is(:focus, [data-nav-focused="true"]) {
+      background-color: rgba(255, 255, 255, 0.24) !important;
+      color: #fff !important;
+      box-shadow: none !important;
+    }
+
+    .watch-page__progress-wrap:is(:focus, [data-nav-focused="true"]) {
+      background-color: rgba(255, 255, 255, 0.14) !important;
+      border-radius: 999px;
+      box-shadow: none !important;
+
+      .watch-page__playhead {
+        transform: translate(-50%, -50%) scale(1.45) !important;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent, #{$color-accent}) 45%, transparent) !important;
+      }
+    }
   }
 
   // Кнопки верхнего дока релиза — плоская капсула без рамок
@@ -1040,6 +1058,82 @@ html.tv-app {
   .schedule-panel-shell button[aria-label="Закрыть"],
   .profile-panel__close {
     display: none !important;
+  }
+
+  // ── TV Hardware Performance Profile (Android TV / слабые Mali/Adreno GPU) ──
+  // 1. Полностью отключаем backdrop-filter (главный убийца FPS в Android WebView)
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  // Компенсируем отключённый blur плотными читаемыми подложками
+  .titlebar__dynamic-island,
+  .titlebar__nav,
+  .uiv2-popup-menu,
+  .uiv2-menu-sheet__panel,
+  .uiv2-tooltip,
+  .watch-popover,
+  .schedule-panel-shell {
+    background-color: color-mix(in srgb, $color-surface 96%, $color-bg) !important;
+  }
+
+  .tv-sidebar {
+    background: $color-bg !important;
+  }
+
+  // 2. Убираем полноэкранный Gaussian blur на фоне релиза (оставляем лёгкий CIE Lab градиент .release-poster-backdrop__glow)
+  .release-poster-backdrop__img,
+  .release-poster-backdrop__shot {
+    display: none !important;
+  }
+
+  .layout__custom-bg-img {
+    filter: none !important;
+  }
+
+  // 3. Отключаем бесконечную пульсацию прелоадера на десятках карточек одновременно и will-change спам
+  .poster-image__preloader {
+    animation: none !important;
+    opacity: 0.2 !important;
+  }
+
+  .uiv2-anime-card,
+  .uiv2-collection,
+  .release-card,
+  .collection-card {
+    will-change: auto !important;
+    box-shadow: none !important;
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: 165px 275px;
+    transition: background-color 0.1s ease !important;
+  }
+
+  // Упрощаем тяжёлые многослойные тени на карточках и попапах
+  .release-page__poster,
+  .release-page__play-card,
+  .home-bulletin,
+  .home-continue--tv,
+  .home-update-banner--tv {
+    will-change: auto !important;
+    box-shadow: none !important;
+  }
+
+  // В TV-фокусе используем быструю плоскую подсветку без размытых теней
+  .home-bulletin:is(:focus, [data-nav-focused="true"]),
+  .home-update-banner--tv:is(:focus, [data-nav-focused="true"]),
+  .home-continue--tv:is(:focus, [data-nav-focused="true"]) {
+    filter: none !important;
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;
+  }
+
+  .uiv2-comment {
+    contain: layout style;
+    content-visibility: auto;
+    contain-intrinsic-size: 100% 96px;
   }
 }
 

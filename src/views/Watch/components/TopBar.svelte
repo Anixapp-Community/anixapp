@@ -13,6 +13,7 @@
   import DubbingPopover from './DubbingPopover.svelte';
   import SourcesPopover from './SourcesPopover.svelte';
   import { episodeHistoryLabel } from '../../../utils/episode-display';
+  import { isTvMode } from '../../../platform/tv';
 
   interface Props {
     releaseId: number;
@@ -67,6 +68,7 @@
   let sourceX = $state(0);
   let sourceY = $state(0);
 
+  const tvMode = isTvMode();
   const isElectronWindow = $derived(typeof window !== 'undefined' && !!(window as any).electron && !onback);
   let winPinned = $state(false);
   let winFullscreen = $state(false);
@@ -181,7 +183,7 @@
   {/if}
   <div class="watch-page__top-main">
     <div class="watch-page__title-row">
-      {#if onback}
+      {#if onback && !tvMode}
         <UiV2RoundButton
           size="sm"
           label="Назад"

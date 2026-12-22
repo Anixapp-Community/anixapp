@@ -6,6 +6,7 @@
     checkForBetaUpdate,
     checkForUpdate,
     getUpdateChannel,
+    setUpdateChannel,
     isNewerVersion,
     type UpdateInfo,
   } from '../services/update-checker';
@@ -102,8 +103,8 @@
         const platform = isTvMode() ? 'android-tv' : 'android-mobile';
         const res = await fetch(`${ANIXAPP_BETA_LATEST_API}?channel=prerelease&platform=${platform}`, {
           signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res?.ok) {
           const rel = (await res.json()) as {
             version?: string;
             assets?: Array<{ filename?: string; platform?: string; download_url?: string }>;
@@ -111,16 +112,20 @@
           const latestVersion = String(rel.version ?? '').replace(/^v/i, '').trim();
           const asset = (rel.assets ?? []).find((a) => a.platform === platform)
             ?? (rel.assets ?? []).find((a) => /\.apk$/i.test(a.filename ?? ''));
-          if (latestVersion && asset?.download_url && asset.filename && isNewerVersion(latestVersion, currentVersion)) {
-            nativeAsset = {
-              version: latestVersion,
-              downloadUrl: asset.download_url,
-              fileName: asset.filename,
-              pageUrl: asset.download_url,
-            };
+          if (latestVersion && asset?.download_url && asset.filename) {
+            if (isNewerVersion(latestVersion, currentVersion)) {
+              nativeAsset = {
+                version: latestVersion,
+                downloadUrl: asset.download_url,
+                fileName: asset.filename,
+                pageUrl: asset.download_url,
+              };
+            }
+            return;
           }
         }
-        return;
+        // Бета-сборок под эту платформу нет — автоматически переключаем канал на Stable и проверяем GitHub.
+        setUpdateChannel('stable');
       }
 
       const res = await fetch(GITHUB_LATEST_API, {
@@ -279,6 +284,8 @@
     offProgress?.();
   });
 
+  const tvMode = isTvMode();
+
   const actionLabel = $derived.by(() => {
     if (effectivePhase === 'downloading') return `${effectivePct}%`;
     if (effectivePhase === 'installing') return 'Установка…';
@@ -297,31 +304,56 @@
 </script>
 
 {#if visible}
-  <section class="home-update-banner" aria-label="Доступно обновление">
-    <div class="home-update-banner__icon" aria-hidden="true">
-      {@html shellIconDownload(20)}
-      <span class="home-update-banner__dot"></span>
-    </div>
-
-    <div class="home-update-banner__copy">
-      <div class="home-update-banner__title">Доступна версия {effectiveVersion}</div>
-      <div class="home-update-banner__sub">{subtitle}</div>
-      {#if effectivePhase === 'downloading'}
-        <div class="home-update-banner__bar" aria-hidden="true">
-          <span style:width="{effectivePct}%"></span>
-        </div>
-      {/if}
-    </div>
-
+  {#if tvMode}
     <button
       type="button"
-      class="home-update-banner__btn"
+      class="home-update-banner home-update-banner--tv"
+      aria-label={`Доступна версия ${effectiveVersion}. ${subtitle}`}
       disabled={effectivePhase === 'downloading' || effectivePhase === 'installing'}
       onclick={() => void handleAction()}
     >
-      {actionLabel}
+      <div class="home-update-banner__icon" aria-hidden="true">
+        {@html shellIconDownload(20)}
+        <span class="home-update-banner__dot"></span>
+      </div>
+
+      <div class="home-update-banner__copy">
+        <div class="home-update-banner__title">Доступна версия {effectiveVersion}</div>
+        <div class="home-update-banner__sub">{subtitle}</div>
+        {#if effectivePhase === 'downloading'}
+          <div class="home-update-banner__bar" aria-hidden="true">
+            <span style:width="{effectivePct}%"></span>
+          </div>
+        {/if}
+      </div>
     </button>
-  </section>
+  {:else}
+    <section class="home-update-banner" aria-label="Доступно обновление">
+      <div class="home-update-banner__icon" aria-hidden="true">
+        {@html shellIconDownload(20)}
+        <span class="home-update-banner__dot"></span>
+      </div>
+
+      <div class="home-update-banner__copy">
+        <div class="home-update-banner__title">Доступна версия {effectiveVersion}</div>
+        <div class="home-update-banner__sub">{subtitle}</div>
+        {#if effectivePhase === 'downloading'}
+          <div class="home-update-banner__bar" aria-hidden="true">
+            <span style:width="{effectivePct}%"></span>
+          </div>
+        {/if}
+      </div>
+
+      <button
+        type="button"
+        class="home-update-banner__btn"
+        disabled={effectivePhase === 'downloading' || effectivePhase === 'installing'}
+        onclick={() => void handleAction()}
+      >
+        {actionLabel}
+      </button>
+    </section>
+  {/if}
 {/if}
 
 <style lang="scss">
@@ -335,6 +367,15 @@
     margin: 0 0 0.85rem;
     border-radius: 14px;
     background: color-mix(in srgb, var(--color-accent, #{$color-accent}) 12%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.05)));
+
+    &--tv {
+      width: 100%;
+      border: 0;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
   }
 
   .home-update-banner__icon {

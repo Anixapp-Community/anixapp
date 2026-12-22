@@ -9,6 +9,7 @@
 import { BUILT_IN_THEMES, getActiveThemeId, getThemeById, type ThemeVars } from '../services/themes';
 import { getThemePaletteColor, setThemePaletteColor } from '../prefs';
 import { isMobileMode } from '../platform/mobile';
+import { isTvMode } from '../platform/tv';
 import {
   labToRgb,
   parseCssColorToRgb,
@@ -217,7 +218,8 @@ function animateToColorMap(target: AnimatedColorMap, durationMs: number, onDone?
   if (typeof window === 'undefined') return;
 
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reduced || durationMs <= 0) {
+  // На ТВ применяем цвета сразу за 1 кадр: 60fps-анимация 8 root CSS-переменных вызывает 36 полных перерасчётов стилей DOM.
+  if (reduced || isTvMode() || durationMs <= 0) {
     applyColorMapImmediate(target);
     onDone?.();
     return;

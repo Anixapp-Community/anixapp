@@ -399,6 +399,7 @@
 
   let lumRaf = 0;
   function scheduleLuminanceUpdate() {
+    if (isTvMode()) return;
     if (lumRaf) return;
     lumRaf = requestAnimationFrame(() => {
       lumRaf = 0;
@@ -452,13 +453,20 @@
   });
 
   onMount(() => {
-    scheduleLuminanceUpdate();
+    const tv = isTvMode();
+    if (!tv) scheduleLuminanceUpdate();
     const t1 = window.setTimeout(() => {
       measureIslandWidth();
-      scheduleLuminanceUpdate();
+      if (!tv) scheduleLuminanceUpdate();
     }, 180);
-    const t2 = window.setTimeout(() => scheduleLuminanceUpdate(), 550);
+    const t2 = tv ? null : window.setTimeout(() => scheduleLuminanceUpdate(), 550);
     void document.fonts?.ready?.then(() => measureIslandWidth());
+
+    if (tv) {
+      return () => {
+        clearTimeout(t1);
+      };
+    }
 
     const onTrigger = () => scheduleLuminanceUpdate();
     window.addEventListener('scroll', onTrigger, { capture: true, passive: true });
@@ -481,7 +489,7 @@
 
     return () => {
       clearTimeout(t1);
-      clearTimeout(t2);
+      if (t2 != null) clearTimeout(t2);
       if (lumRaf) cancelAnimationFrame(lumRaf);
       window.removeEventListener('scroll', onTrigger, { capture: true });
       window.removeEventListener('resize', onTrigger);

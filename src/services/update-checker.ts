@@ -32,6 +32,9 @@ export function setUpdateChannel(ch: UpdateChannel): void {
   } catch {
     /* ignore */
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('anix:updateChannelChanged', { detail: { channel: ch } }));
+  }
 }
 
 export type ClientPlatform = 'win' | 'linux' | 'mac' | 'android-tv' | 'android-mobile';
@@ -171,9 +174,18 @@ function pickAssetForPlatform(assets: MoePanelAsset[], platform: ClientPlatform)
   return assets.find((a) => a.platform === 'any') ?? null;
 }
 
-/** Проверка свежего бета-обновления на https://anixapp.com. */
+/** Есть ли среди бета-релизов хотя бы одна сборка под текущую ОС. */
+export function hasBetaBuildForPlatform(releases: AppReleaseInfo[]): boolean {
+  return releases.some((r) => r.hasAsset && Boolean(r.downloadUrl));
+}
+
+/** Проверка свежего бета-обновления на https://anixapp.com; если бета-сборок нет — автопереключение на Stable. */
 export async function checkForBetaUpdate(currentVersion: string): Promise<UpdateInfo | null> {
   const list = await listBetaReleases(currentVersion);
+  if (!hasBetaBuildForPlatform(list)) {
+    setUpdateChannel('stable');
+    return checkForUpdate(currentVersion);
+  }
   const best = list.find((r) => r.hasAsset && (r.isNewer || !currentVersion));
   if (!best || !best.downloadUrl) return null;
   return {

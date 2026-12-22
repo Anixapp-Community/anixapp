@@ -80,7 +80,7 @@ function buildWebAnixApi(): AnixApi {
       restoreResend: (payload) => invoke('anix:restoreResend', payload),
       completeOAuthSignUp: (payload) => invoke('anix:oauthCompleteSignUp', payload),
       clearOAuthPending: () => invoke('anix:oauthClearPending'),
-      submitOAuthUrl: (url: string) => invoke('anix:oauthSubmitUrl', url),
+      submitOAuthUrl: (urlOrPayload) => invoke('anix:oauthSubmitUrl', urlOrPayload),
       cancelOAuth: () => invoke('anix:oauthCancel'),
       bindOAuthService: (provider) => oauthBind(provider),
       unbindOAuthService: (provider: string) => invoke('anix:unbindOAuthService', provider),

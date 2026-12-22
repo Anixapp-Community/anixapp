@@ -225,6 +225,185 @@ export async function getYandexAccessToken(): Promise<string> {
 
 export type OAuthProvider = 'vk' | 'google' | 'telegram' | 'yandex';
 
+type PendingWebOAuth = {
+  provider: OAuthProvider;
+  codeVerifier?: string;
+  state?: string;
+  redirectUri?: string;
+};
+
+let pendingWebOAuth: PendingWebOAuth | null = null;
+
+export function cancelWebOAuth(): void {
+  pendingWebOAuth = null;
+}
+
+/**
+ * Веб-версия без Electron/Capacitor: строит URL провайдера и открывает окно авторизации.
+ * Пользователь авторизуется и вставляет итоговую ссылку из адресной строки.
+ */
+export async function startWebOAuth(provider: OAuthProvider): Promise<{ authUrl: string }> {
+  let authUrl = '';
+  if (provider === 'yandex') {
+    authUrl = 'https://oauth.yandex.ru/authorize?' + new URLSearchParams({
+      response_type: 'token',
+      client_id: YANDEX_CLIENT_ID,
+      redirect_uri: YANDEX_REDIRECT,
+      force_confirm: 'yes',
+    }).toString();
+    pendingWebOAuth = { provider };
+  } else if (provider === 'google') {
+    authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID,
+      redirect_uri: FIREBASE_AUTH_HANDLER,
+      response_type: 'id_token',
+      scope: 'openid email profile',
+      nonce: base64Url(randomBytes(16)),
+      prompt: 'select_account',
+    }).toString();
+    pendingWebOAuth = { provider };
+  } else if (provider === 'vk') {
+    const codeVerifier = base64Url(randomBytes(96));
+    const codeChallenge = base64Url(await sha256(codeVerifier));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const state = Array.from(randomBytes(32), (b) => alphabet[b % alphabet.length]).join('');
+    const statsInfo = base64Json({ flow_source: 'from_custom_auth', session_id: crypto.randomUUID() });
+    const redirectUri = `${VK_REDIRECT_BASE}?oauth2_params=${base64Json({ scope: 'email' })}`;
+    authUrl = 'https://id.vk.ru/authorize?' + new URLSearchParams({
+      client_id: VK_CLIENT_ID,
+      response_type: 'code',
+      redirect_uri: redirectUri,
+      code_challenge_method: 's256',
+      code_challenge: codeChallenge,
+      state,
+      prompt: '',
+      stats_info: statsInfo,
+      sdk_type: 'vkid',
+      v: VK_ID_SDK_VERSION,
+      scope: 'email',
+    }).toString();
+    pendingWebOAuth = { provider, codeVerifier, state, redirectUri };
+  } else {
+    const codeVerifier = base64Url(randomBytes(32));
+    const challenge = base64Url(await sha256(codeVerifier));
+    authUrl = 'https://oauth.telegram.org/auth?' + new URLSearchParams({
+      client_id: TELEGRAM_CLIENT_ID,
+      response_type: 'code',
+      scope: 'openid profile',
+      redirect_uri: TELEGRAM_REDIRECT,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    }).toString();
+    pendingWebOAuth = { provider, codeVerifier, redirectUri: TELEGRAM_REDIRECT };
+  }
+  if (typeof window !== 'undefined') {
+    window.open(authUrl, 'anixapp-oauth', 'width=520,height=680,noopener');
+  }
+  return { authUrl };
+}
+
+/** Извлекает токен из вставленной ссылки redirect (или сырого токена) для веб-OAuth. */
+export async function completeWebOAuthFromUrl(
+  rawInput: string,
+  explicitProvider?: OAuthProvider,
+): Promise<{ provider: OAuthProvider; token: string }> {
+  const input = rawInput.trim();
+  if (!input) throw new Error('empty');
+  const pending = pendingWebOAuth;
+  const provider: OAuthProvider = explicitProvider || pending?.provider || (
+    input.includes('yandex') ? 'yandex'
+      : input.includes('firebaseapp') || input.includes('google') ? 'google'
+        : input.includes('tglogin') || input.includes('telegram') ? 'telegram'
+          : 'vk'
+  );
+
+  // Поддержка вставки чистого токена без URL
+  if (!input.includes('://') && !input.includes('=') && input.length > 20) {
+    pendingWebOAuth = null;
+    return { provider, token: input };
+  }
+
+  const params = parseParams(input);
+  if (params.error) throw oauthError(params, `${provider}_error`);
+
+  if (provider === 'yandex') {
+    const token = (params.access_token || '').trim();
+    if (!token) throw new Error('yandex_no_token');
+    pendingWebOAuth = null;
+    return { provider, token };
+  }
+
+  if (provider === 'google') {
+    const googleIdToken = (params.id_token || '').trim();
+    if (!googleIdToken) throw new Error('google_no_token');
+    const key = firebaseKey();
+    if (key) {
+      try {
+        const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${key}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            postBody: `id_token=${googleIdToken}&providerId=google.com`,
+            requestUri: 'http://localhost',
+            returnIdpCredential: true,
+            returnSecureToken: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.idToken) {
+          pendingWebOAuth = null;
+          return { provider, token: String(data.idToken) };
+        }
+      } catch { /* fallback to raw googleIdToken */ }
+    }
+    pendingWebOAuth = null;
+    return { provider, token: googleIdToken };
+  }
+
+  if (provider === 'vk') {
+    if (params.access_token && !params.code) {
+      pendingWebOAuth = null;
+      return { provider, token: params.access_token.trim() };
+    }
+    const code = (params.code || '').trim();
+    if (!code) throw new Error('vk_no_code');
+    if (!pending?.codeVerifier || !pending.redirectUri) throw new Error('vk_session_expired');
+    const data = await postForm('https://id.vk.ru/oauth2/auth', {
+      grant_type: 'authorization_code',
+      code,
+      code_verifier: pending.codeVerifier,
+      client_id: VK_CLIENT_ID,
+      device_id: (params.device_id || '').trim() || crypto.randomUUID(),
+      redirect_uri: pending.redirectUri,
+      state: (params.state || '').trim() || pending.state || '',
+    });
+    const token = String(data?.access_token ?? '').trim();
+    if (!token) throw new Error('vk_no_token');
+    pendingWebOAuth = null;
+    return { provider, token };
+  }
+
+  // telegram
+  if (params.id_token) {
+    pendingWebOAuth = null;
+    return { provider, token: params.id_token.trim() };
+  }
+  const code = (params.code || '').trim();
+  if (!code) throw new Error('telegram_no_code');
+  if (!pending?.codeVerifier) throw new Error('telegram_session_expired');
+  const data = await postForm('https://oauth.telegram.org/token', {
+    grant_type: 'authorization_code',
+    client_id: TELEGRAM_CLIENT_ID,
+    code,
+    redirect_uri: TELEGRAM_REDIRECT,
+    code_verifier: pending.codeVerifier,
+  });
+  const idToken = String(data?.id_token ?? '').trim();
+  if (!idToken) throw new Error('telegram_no_id_token');
+  pendingWebOAuth = null;
+  return { provider, token: idToken };
+}
+
 /** Токен сервиса для /auth/<provider> и profile/preference/<provider>/bind. */
 export async function getOAuthToken(provider: OAuthProvider): Promise<string> {
   const token = provider === 'vk'

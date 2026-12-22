@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { get } from 'svelte/store';
+  import { isTvMode } from '../../platform/tv';
+  import { navActive } from '../../stores/input-mode';
   import { isCustomSourceId } from '../../../electron/lib/custom-sources.mjs';
   import { isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from '../../services/anixapp-proxy';
   import { getWatchParams } from '../../router';
@@ -306,22 +309,29 @@
     return s === 0 ? `${sign}${m}:00` : `${sign}${m}:${String(s).padStart(2, '0')}`;
   }
 
-  function seekBySeconds(delta: number) {
+  function seekBySeconds(delta: number, opts?: { showOverlay?: boolean }) {
     if (!videoEl || !player.useVideo || isNaN(videoEl.duration)) return;
     closeResumeBySeek();
     const next = Math.min(Math.max(0, videoEl.currentTime + delta), videoEl.duration);
+    const keepOrShow = () => {
+      if (opts?.showOverlay === false) {
+        if (player.overlayVisible) showAndSchedule();
+      } else {
+        showAndSchedule();
+      }
+    };
     if (inLobbyRoom()) {
       player.currentTime = next;
       videoEl.currentTime = next;
       sendToLobby('seek', next);
       showOsd(formatSeekDelta(delta));
-      showAndSchedule();
+      keepOrShow();
       return;
     }
     videoEl.currentTime = next;
     sendToLobby('seek');
     showOsd(formatSeekDelta(delta));
-    showAndSchedule();
+    keepOrShow();
   }
 
   function isTypingTarget(t: EventTarget | null): boolean {
@@ -3749,9 +3759,64 @@
     showAndSchedule();
   }
 
+  function focusCenterPlayControl() {
+    const root = document.querySelector<HTMLElement>('.watch-page');
+    if (!root) return;
+    const candidates = [
+      root.querySelector<HTMLElement>('.watch-page__center-play-btn'),
+      root.querySelector<HTMLElement>('.watch-page__play-btn'),
+      root.querySelector<HTMLElement>('.watch-page__bottom-controls button'),
+      root.querySelector<HTMLElement>('.watch-page__top-bar button'),
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden') {
+        el.focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
+
+  function focusInitialPlayerControl() {
+    focusCenterPlayControl();
+  }
+
+  let prevTvPaused = false;
+  let prevTvOverlayVisible = true;
+  $effect(() => {
+    if (!isTvMode()) return;
+    const pausedNow = player.paused;
+    const overlayNow = player.overlayVisible;
+    const becamePaused = pausedNow && !prevTvPaused;
+    const wokeUp = overlayNow && !prevTvOverlayVisible;
+    const hidWhilePaused = !overlayNow && pausedNow;
+    prevTvPaused = pausedNow;
+    prevTvOverlayVisible = overlayNow;
+    if (popoverType != null) return;
+    if (becamePaused || wokeUp || hidWhilePaused) {
+      void tick().then(() => {
+        requestAnimationFrame(() => focusCenterPlayControl());
+      });
+    }
+  });
+
   function onKeyDown(e: KeyboardEvent) {
     if (isTypingTarget(e.target)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const isArrowKey =
+      e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+      || e.key === 'DPadUp' || e.key === 'DPadDown' || e.key === 'DPadLeft' || e.key === 'DPadRight';
+
+    // Только на ТВ-версии при открытом интерфейсе плеера стрелки отдаём spatial-nav для навигации по кнопкам;
+    // на ПК-версии клавиатурные горячие клавиши плеера (перемотка/громкость/пауза) работают как обычно.
+    if (isTvMode() && (player.overlayVisible || popoverType != null)) {
+      if (isArrowKey || e.key === 'Enter' || e.key === 'Select') {
+        showAndSchedule();
+      }
+      if (isArrowKey) return;
+    }
 
     // Esc: сначала закрыть меню; в фуллскрине — выйти.
     if (e.key === 'Escape' || e.code === 'Escape') {
@@ -3774,12 +3839,12 @@
     }
     if (e.code === hotkeys.seekBackCode) {
       e.preventDefault();
-      seekBySeconds(-hotkeys.seekSeconds);
+      seekBySeconds(-hotkeys.seekSeconds, { showOverlay: false });
       return;
     }
     if (e.code === hotkeys.seekForwardCode) {
       e.preventDefault();
-      seekBySeconds(hotkeys.seekSeconds);
+      seekBySeconds(hotkeys.seekSeconds, { showOverlay: false });
       return;
     }
     if (e.code === hotkeys.rewindCode) {
@@ -3814,9 +3879,28 @@
     const action = ce.detail?.action;
     if (!action) return;
 
+    if (action === 'showControls') {
+      showAndSchedule();
+      void tick().then(() => focusInitialPlayerControl());
+      ce.preventDefault();
+      return;
+    }
+
+    if (action === 'keepControls') {
+      if (player.overlayVisible || popoverType != null) showAndSchedule();
+      ce.preventDefault();
+      return;
+    }
+
     if (action === 'back') {
       if (popoverType != null) {
         popoverType = null;
+        showAndSchedule();
+        ce.preventDefault();
+        return;
+      }
+      if (isTvMode() && player.overlayVisible && !player.paused) {
+        player.overlayVisible = false;
         ce.preventDefault();
         return;
       }
@@ -3835,12 +3919,15 @@
     if (action === 'playPause') {
       togglePlay();
       showAndSchedule();
+      if (isTvMode()) {
+        void tick().then(() => focusInitialPlayerControl());
+      }
       ce.preventDefault();
     } else if (action === 'seekBack') {
-      seekBySeconds(-hotkeys.seekSeconds);
+      seekBySeconds(-hotkeys.seekSeconds, { showOverlay: false });
       ce.preventDefault();
     } else if (action === 'seekForward') {
-      seekBySeconds(hotkeys.seekSeconds);
+      seekBySeconds(hotkeys.seekSeconds, { showOverlay: false });
       ce.preventDefault();
     } else if (action === 'prevEp') {
       if (prevEpisodePosition != null) goToEpisode(prevEpisodePosition);

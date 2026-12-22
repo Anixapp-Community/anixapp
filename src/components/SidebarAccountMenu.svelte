@@ -750,68 +750,6 @@
       {/if}
     </button>
   </UiV2Tooltip>
-
-  {#if effectiveUpdateInfo}
-    {#if effectiveUpdateState === 'downloading'}
-      <UiV2Tooltip text="Загрузка обновления {effectiveUpdatePct}%" placement="right" class="sidebar__tooltip">
-        <button
-          type="button"
-          class="sidebar__link sidebar__link--update sidebar__link--update-downloading"
-          aria-label="Загрузка обновления {effectiveUpdatePct}%"
-        >
-          <span class="sidebar__update-fill" style="height:{effectiveUpdatePct}%"></span>
-          <span class="sidebar__update-pct">{effectiveUpdatePct}%</span>
-        </button>
-      </UiV2Tooltip>
-    {:else if effectiveUpdateState === 'installing'}
-      <UiV2Tooltip text="Установка обновления… Введите пароль в диалоге авторизации" placement="right" class="sidebar__tooltip">
-        <button
-          type="button"
-          class="sidebar__link sidebar__link--update sidebar__link--update-installing"
-          aria-label="Установка обновления…"
-        >
-          <span class="sidebar__update-fill sidebar__update-fill--pulse" style="height:100%"></span>
-          {@html shellIconDownload(22)}
-        </button>
-      </UiV2Tooltip>
-    {:else if effectiveUpdateState === 'ready'}
-      <UiV2Tooltip text={`${installLabel()} — ${installTooltip()}`} placement="right" class="sidebar__tooltip">
-        <button
-          type="button"
-          class="sidebar__link sidebar__link--update sidebar__link--update-ready"
-          aria-label={installLabel()}
-          onclick={(e) => {
-            handleStartUpdate();
-            (e.currentTarget as HTMLElement).blur();
-          }}
-        >
-          {@html shellIconDownload(22)}
-        </button>
-      </UiV2Tooltip>
-    {:else}
-      <UiV2Tooltip
-        text={effectiveUpdateState === 'error'
-          ? 'Ошибка загрузки. Нажмите для повтора'
-          : `Доступна версия ${effectiveUpdateInfo.version}. Нажмите для загрузки.`}
-        placement="right"
-        class="sidebar__tooltip"
-      >
-        <button
-          type="button"
-          class="sidebar__link sidebar__link--update"
-          id="titlebar-update"
-          aria-label="Доступно обновление"
-          onclick={(e) => {
-            handleStartUpdate();
-            (e.currentTarget as HTMLElement).blur();
-          }}
-        >
-          {@html shellIconDownload(22)}
-          <span class="sidebar__notif-dot" aria-hidden="true"></span>
-        </button>
-      </UiV2Tooltip>
-    {/if}
-  {/if}
 </div>
 
 {#snippet accountCardHeader()}

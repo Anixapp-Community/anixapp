@@ -769,7 +769,7 @@
   });
   const hideBulletinClose = $derived(tvMode || isCompactViewport || isMobileMode());
   const showHomeContinueWatching = $derived(tvMode || isCompactViewport || isMobileMode());
-  const showHomeUpdateBanner = $derived(tvMode || isCompactViewport || isAndroidUa || isMobileMode());
+  const showHomeUpdateBanner = $derived(tvMode);
 
   const peekTabs = $derived(tabNeighbors(homeTabs.map((t) => t.id), activeTab));
 

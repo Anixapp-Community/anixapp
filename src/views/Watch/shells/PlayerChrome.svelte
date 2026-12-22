@@ -176,7 +176,9 @@
 
   <CenterPlay
     paused={props.paused}
+    overlayVisible={props.overlayVisible}
     onplay={props.onplay}
+    ontogglePlay={props.ontogglePlay}
     onprev={props.hasPrevEp ? props.onprevEp : undefined}
     onnext={props.hasNextEp ? props.onnextEp : undefined}
   />
