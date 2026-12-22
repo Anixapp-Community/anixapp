@@ -23,8 +23,11 @@ concurrency:
 jobs:
   build-macos-beta:
     timeout-minutes: 45
-    # Собираем оба DMG (x64 и arm64) на одном macos-15-intel, чтобы не зависеть от перегруженной очереди macOS ARM64
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,22 +40,8 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
-      - name: Build macOS DMG (x64 + arm64)
-        run: |
-          set -euo pipefail
-          yarn build:vite
-          npm run build:icon
-          node scripts/inject-oauth-env.js
-
-          # Intel (x64) с нативным ffmpeg-static darwin-x64
-          rm -f node_modules/ffmpeg-static/ffmpeg
-          npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --x64 --publish=never
-
-          # Apple Silicon (arm64) с нативным ffmpeg-static darwin-arm64
-          rm -f node_modules/ffmpeg-static/ffmpeg
-          npm_config_arch=arm64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --arm64 --publish=never
+      - name: Build macOS DMG
+        run: yarn build:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY }}

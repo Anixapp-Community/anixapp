@@ -156,8 +156,12 @@ jobs:
   # ── macOS (.dmg, arm64 + x64) ───────────────────────────────
   build-macos:
     timeout-minutes: 45
-    # Оба DMG (x64 и arm64) собираются на одном macos-15-intel с подменой ffmpeg-static под целевую архитектуру
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        # Нативная сборка под каждую архитектуру: ffmpeg-static ставит бинарник только для хоста
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -171,20 +175,7 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
-      - name: Build macOS DMG (x64 + arm64)
-        run: |
-          set -euo pipefail
-          yarn build:vite
-          npm run build:icon
-          node scripts/inject-oauth-env.js
-
-          rm -f node_modules/ffmpeg-static/ffmpeg
-          npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --x64 --publish=never
-
-          rm -f node_modules/ffmpeg-static/ffmpeg
-          npm_config_arch=arm64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --arm64 --publish=never
+      - run: yarn build:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY }}
@@ -194,7 +185,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-artifacts
+          name: macos-${{ matrix.os }}-artifacts
           path: release/*.dmg
 
   # ── Create GitHub Release ───────────────────────────────────
