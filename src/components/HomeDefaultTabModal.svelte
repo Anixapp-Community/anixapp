@@ -22,7 +22,7 @@
     value,
     onSave,
     onClose,
-    title = 'Изменить вкладку по умолч.',
+    title = 'Вкладка по умолчанию',
     subtitle = 'Выбранная вкладка будет открываться при запуске приложения',
   }: Props = $props();
   let picked = $state(untrack(() => value));

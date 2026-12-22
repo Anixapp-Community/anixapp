@@ -1225,9 +1225,9 @@
   overflow-y: auto;
   padding: 0.4rem;
   border-radius: 16px;
-  background: var(--uiv2-popup-bg);
+  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 94%, #{$color-bg});
   box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
+  backdrop-filter: blur(28px) saturate(1.25);
   color: var(--uiv2-popup-fg);
   font-family: $font-sans;
   -webkit-app-region: no-drag;

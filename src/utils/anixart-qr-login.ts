@@ -4,9 +4,15 @@
  */
 import { renderSVG } from '../vendor/uqr.mjs';
 
-/** Deep link, который принимает Anixart (`DeepLinkUtils`: anixart://sign-in/qr?key=…). */
+/**
+ * App Link из Anixart 11.1 (`AndroidManifest.xml` + `DeepLinkUtils`):
+ * https://anixart-app.com/sign-in/qr?key=…
+ * Обычная камера телефона (Android/iOS) сразу распознаёт https-ссылку и открывает
+ * официальное приложение Anixart на экране подтверждения входа, а встроенный
+ * сканер AnixApp Mobile (`QrScanActivity.parseSignInKey`) также поддерживает этот формат.
+ */
 export function anixartQrLoginLink(key: string): string {
-  return `anixart://sign-in/qr?key=${encodeURIComponent(key)}`;
+  return `https://anixart-app.com/sign-in/qr?key=${encodeURIComponent(key)}`;
 }
 
 /** Обычный QR (тёмные модули на светлом фоне): так его надёжнее читает камера телефона. */

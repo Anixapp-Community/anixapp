@@ -507,7 +507,7 @@
         return [
           {
             id: 'default-tab',
-            label: 'Изменить вкладку по умолч.',
+            label: 'Вкладка по умолчанию',
             icon: shellNavIcon('home', false, 17),
             children: HOME_TAB_DEFS.map((tab) => ({
               id: `home-default-${tab.id}`,
