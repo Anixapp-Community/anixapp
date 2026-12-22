@@ -81,6 +81,10 @@
   }: Props = $props();
 
   const tvMode = isTvMode();
+  const isAndroidMobile = !tvMode && typeof window !== 'undefined' && (
+    Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) ||
+    /Android/i.test(navigator.userAgent || '')
+  );
 
   // Не ставим 0 при mute: скачок value у range в Electron иногда шлёт input и сразу unmute.
   const sliderValue = $derived(volume);
@@ -159,7 +163,7 @@
       </UiV2RoundButton>
     </UiV2Tooltip>
 
-    {#if !tvMode}
+    {#if !tvMode && !isAndroidMobile}
       <div class="watch-page__vol-wrap" use:stopPlayerToggle>
         <UiV2Tooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
           <button
@@ -268,7 +272,7 @@
       </UiV2RoundButton>
     </div>
 
-    {#if !tvMode}
+    {#if !tvMode && !isAndroidMobile}
       <UiV2Tooltip
         text={isFullscreen ? 'Выйти из полного экрана (F)' : 'Полный экран (F)'}
         placement="top"

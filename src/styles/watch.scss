@@ -3512,3 +3512,37 @@ $watch-float-panel-height: min(480px, 70vh);
 
   svg { filter: drop-shadow(0 0 4px $color-accent); }
 }
+
+// ── Android системный режим «Картинка в картинке» (PiP) ───────────────────────
+// В плавающем системном окне оставляем чистое видео без элементов управления.
+html.android-pip {
+  .watch-page__gui-overlay,
+  .watch-page__loading-top,
+  .watch-page__pip-standby,
+  .watch-page__osd,
+  .watch-page__gesture,
+  .watch-page__center-controls,
+  .watch-panel,
+  .watch-panel-backdrop,
+  .top-snowfall,
+  .update-bottom-bar {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .web-player-shell,
+  .watch-page,
+  .watch-page__stage {
+    background: #000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .watch-page__video,
+  .watch-page__upscale-canvas {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+  }
+}

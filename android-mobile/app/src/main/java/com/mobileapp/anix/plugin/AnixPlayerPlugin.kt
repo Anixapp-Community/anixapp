@@ -149,6 +149,33 @@ class AnixPlayerPlugin : Plugin() {
         }
     }
 
+    /** Включить/выключить авто-переход в системное окно «Картинка в картинке» при сворачивании приложения. */
+    @PluginMethod
+    fun setPipEligible(call: PluginCall) {
+        val eligible = call.getBoolean("eligible") ?: false
+        val w = call.getInt("width") ?: 16
+        val h = call.getInt("height") ?: 9
+        val main = activity as? com.mobileapp.anix.MainActivity
+        main?.setPipEligible(eligible, w, h)
+        call.resolve()
+    }
+
+    /** Перевести MainActivity в системное плавающее окно Android Picture-in-Picture (как YouTube). */
+    @PluginMethod
+    fun enterPip(call: PluginCall) {
+        val w = call.getInt("width") ?: 16
+        val h = call.getInt("height") ?: 9
+        val main = activity as? com.mobileapp.anix.MainActivity
+        if (main == null) {
+            call.resolve(JSObject().put("entered", false))
+            return
+        }
+        main.runOnUiThread {
+            val ok = main.enterNativePip(w, h)
+            call.resolve(JSObject().put("entered", ok))
+        }
+    }
+
     // --- Системные громкость и яркость для веб-плеера ---------------------------------------
 
     /**

@@ -1,8 +1,12 @@
 package com.mobileapp.anix;
 
+import android.app.PictureInPictureParams;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebView;
@@ -10,6 +14,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.media3.common.util.UnstableApi;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
@@ -24,6 +29,10 @@ import java.util.Locale;
 
 @UnstableApi
 public class MainActivity extends BridgeActivity {
+    private volatile boolean pipEligible = false;
+    private volatile int pipAspectW = 16;
+    private volatile int pipAspectH = 9;
+
     @Override
     protected void attachBaseContext(android.content.Context base) {
         WebGpuWebViewBootstrap.applyEarly(base);
@@ -102,5 +111,101 @@ public class MainActivity extends BridgeActivity {
             ),
             null
         );
+    }
+
+    private Rational clampedPipAspect(int w, int h) {
+        if (w <= 0 || h <= 0) return new Rational(16, 9);
+        float ratio = (float) w / (float) h;
+        // Android требует соотношение сторон в пределах [1/2.39, 2.39]
+        if (ratio < 0.45f || ratio > 2.35f) return new Rational(16, 9);
+        return new Rational(w, h);
+    }
+
+    public void setPipEligible(boolean eligible, int w, int h) {
+        this.pipEligible = eligible;
+        if (w > 0 && h > 0) {
+            this.pipAspectW = w;
+            this.pipAspectH = h;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runOnUiThread(() -> {
+                try {
+                    if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
+                    PictureInPictureParams params = new PictureInPictureParams.Builder()
+                        .setAspectRatio(clampedPipAspect(this.pipAspectW, this.pipAspectH))
+                        .setAutoEnterEnabled(eligible)
+                        .setSeamlessResizeEnabled(true)
+                        .build();
+                    setPictureInPictureParams(params);
+                } catch (Throwable ignored) {}
+            });
+        }
+    }
+
+    public boolean enterNativePip(int w, int h) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+        try {
+            if (w > 0 && h > 0) {
+                this.pipAspectW = w;
+                this.pipAspectH = h;
+            }
+            PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
+                .setAspectRatio(clampedPipAspect(this.pipAspectW, this.pipAspectH));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setAutoEnterEnabled(this.pipEligible);
+                builder.setSeamlessResizeEnabled(true);
+            }
+            return enterPictureInPictureMode(builder.build());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (pipEligible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode()) {
+            enterNativePip(pipAspectW, pipAspectH);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // В режиме PiP Activity получает onPause(), но видео в WebView должно продолжать играть
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode()) {
+            WebView web = getBridge() != null ? getBridge().getWebView() : null;
+            if (web != null) {
+                web.onResume();
+                web.resumeTimers();
+            }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        WebView web = getBridge() != null ? getBridge().getWebView() : null;
+        if (web != null) {
+            if (isInPictureInPictureMode) {
+                web.onResume();
+                web.resumeTimers();
+            }
+            web.evaluateJavascript(
+                "(function(a){document.documentElement.classList.toggle('android-pip',a);window.dispatchEvent(new CustomEvent('anix:androidPip',{detail:{active:a}}));})("
+                    + (isInPictureInPictureMode ? "true" : "false")
+                    + ");",
+                null
+            );
+        }
+        if (!isInPictureInPictureMode) {
+            ViewCompat.requestApplyInsets(getWindow().getDecorView());
+            if (pipEligible) {
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsetsCompat.Type.systemBars());
+            }
+        }
     }
 }

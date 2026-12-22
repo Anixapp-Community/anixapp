@@ -3,17 +3,39 @@
   import Watch from '../views/Watch.svelte';
   import { navigate } from '../stores/navigation';
 
-  /** Телефон (Capacitor): страница просмотра — всегда альбомная и без системных панелей. */
-  function setOrientation(mode: 'landscape' | 'portrait') {
-    const plugin = (window as unknown as { Capacitor?: { Plugins?: { AnixPlayer?: { setOrientation?: (o: { mode: string }) => Promise<unknown> } } } })
+  type AnixPlayerNative = {
+    setOrientation?: (o: { mode: string }) => Promise<unknown>;
+    setPipEligible?: (o: { eligible: boolean; width?: number; height?: number }) => Promise<unknown>;
+  };
+
+  function getAnixPlayerPlugin(): AnixPlayerNative | undefined {
+    return (window as unknown as { Capacitor?: { Plugins?: { AnixPlayer?: AnixPlayerNative } } })
       .Capacitor?.Plugins?.AnixPlayer;
-    void plugin?.setOrientation?.({ mode })?.catch?.(() => {});
+  }
+
+  /** Телефон (Android): страница просмотра — всегда альбомная (запрет вертикали) и без системных панелей. */
+  function setOrientation(mode: 'landscape' | 'portrait') {
+    const plugin = getAnixPlayerPlugin();
+    if (plugin?.setOrientation) {
+      void plugin.setOrientation({ mode }).catch(() => {});
+      return;
+    }
+    if (/Android/i.test(navigator.userAgent || '')) {
+      const ori = screen.orientation as (ScreenOrientation & { lock?: (m: string) => Promise<void>; unlock?: () => void }) | undefined;
+      if (mode === 'landscape') {
+        void ori?.lock?.('landscape')?.catch?.(() => {});
+      } else {
+        try { ori?.unlock?.(); } catch { /* noop */ }
+      }
+    }
   }
 
   onMount(() => {
-    if (!document.documentElement.classList.contains('mobile-native')) return;
     setOrientation('landscape');
-    return () => setOrientation('portrait');
+    return () => {
+      void getAnixPlayerPlugin()?.setPipEligible?.({ eligible: false })?.catch?.(() => {});
+      setOrientation('portrait');
+    };
   });
 
   /**

@@ -2946,10 +2946,66 @@
     if (opts?.osd) showOsd(pinned ? 'Поверх всех окон' : 'Окно откреплено');
   }
 
+  type AndroidPlayerBridge = {
+    enterPip?: (opts: { width?: number; height?: number }) => Promise<{ entered?: boolean }>;
+    setPipEligible?: (opts: { eligible: boolean; width?: number; height?: number }) => Promise<void>;
+  };
+
+  function getAndroidPlayerBridge(): AndroidPlayerBridge | undefined {
+    return (window as unknown as { Capacitor?: { Plugins?: { AnixPlayer?: AndroidPlayerBridge } } })
+      .Capacitor?.Plugins?.AnixPlayer;
+  }
+
+  $effect(() => {
+    const bridge = getAndroidPlayerBridge();
+    if (!bridge?.setPipEligible) return;
+    const eligible = player.useVideo && !player.paused;
+    const w = videoEl?.videoWidth || 16;
+    const h = videoEl?.videoHeight || 9;
+    void bridge.setPipEligible({ eligible, width: w, height: h }).catch(() => {});
+  });
+
+  $effect(() => {
+    const bridge = getAndroidPlayerBridge();
+    if (!bridge) return;
+    const onAndroidPip = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
+      pipActive = active;
+      if (active) {
+        popoverType = null;
+        player.overlayVisible = false;
+        if (videoEl && !player.paused && videoEl.paused) {
+          void videoEl.play().catch(() => {});
+        }
+      } else {
+        showAndSchedule();
+      }
+    };
+    window.addEventListener('anix:androidPip', onAndroidPip);
+    return () => {
+      window.removeEventListener('anix:androidPip', onAndroidPip);
+      void bridge.setPipEligible?.({ eligible: false }).catch(() => {});
+    };
+  });
+
   async function enterPip(opts?: { osd?: boolean }) {
     if (pipActive) return;
     if (!player.useVideo || !videoEl) {
       showOsd('PiP доступен только для видео-потока', { warn: true });
+      return;
+    }
+    const androidBridge = getAndroidPlayerBridge();
+    if (androidBridge?.enterPip) {
+      popoverType = null;
+      player.overlayVisible = false;
+      const res = await androidBridge.enterPip({
+        width: videoEl.videoWidth || 16,
+        height: videoEl.videoHeight || 9,
+      }).catch(() => ({ entered: false }));
+      if (!res?.entered) {
+        showAndSchedule();
+        showOsd('Картинка в картинке недоступна на этом устройстве', { warn: true });
+      }
       return;
     }
     pipWasUpscale = player.upscaleEnabled && player.upscaleType !== 'off';
