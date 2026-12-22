@@ -31,6 +31,7 @@
   import { openImageLightbox, openImageLightboxGallery, formatVoteCount } from '../_utils';
 import { requestOpenExternal } from '../../../utils/external-link';
   import { toPosterDisplayUrl } from '../../../utils/posterUrl';
+  import PosterImage from '../../../components/PosterImage.svelte';
   import AnimatedMediaOverlay from '../../../components/AnimatedMediaOverlay.svelte';
   import { isMobileMode } from '../../../platform/mobile';
   import { isTvMode } from '../../../platform/tv';
@@ -386,10 +387,10 @@ import { requestOpenExternal } from '../../../utils/external-link';
     }}
   >
     {#if displayPosterUrl}
-      <img src={displayPosterUrl} alt={title} />
+      <PosterImage src={posterUrl} thumb="releaseHero" alt={title} loading="eager" />
       <AnimatedMediaOverlay src={posterAnimation} />
     {:else}
-      <div class="release-page__poster-placeholder"></div>
+      <span class="poster-image__fallback release-page__poster-placeholder" aria-hidden="true"></span>
     {/if}
   </div>
 {/snippet}

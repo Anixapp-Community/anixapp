@@ -25,11 +25,7 @@
         aria-label="Смотреть скриншот"
         onclick={(e) => openImageLightboxGallery(urls, i, e.currentTarget as HTMLElement)}
       >
-        {#if isOwnMedia(fullUrl)}
-          <img src={fullUrl} alt="" loading="lazy" decoding="async" />
-        {:else}
-          <PosterImage src={fullUrl} alt="" />
-        {/if}
+        <PosterImage src={fullUrl} alt="" noMirror={isOwnMedia(fullUrl)} />
       </button>
     {/each}
   </div>

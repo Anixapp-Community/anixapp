@@ -2,6 +2,7 @@
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import { onMount, onDestroy } from 'svelte';
   import AnimatedMediaOverlay from '../components/AnimatedMediaOverlay.svelte';
+  import PosterImage from '../components/PosterImage.svelte';
   import UserAvatar from '../components/UserAvatar.svelte';
   import { CommentsSection } from '../components/comments';
   import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
@@ -440,19 +441,16 @@
   {:else}
     <div class="collection-page">
       <div class="collection-cover">
-        {#if collectionImage && !coverFailed}
-          <img
+        {#if collectionImage}
+          <PosterImage
             src={collectionImage}
+            thumb="collectionCover"
             alt=""
             loading="eager"
-            onerror={() => { coverFailed = true; }}
           />
           <AnimatedMediaOverlay src={collectionCoverAnimation} />
         {:else}
-          <div class="collection-cover__placeholder">
-            {@html iconImage(20)}
-            <span>Без обложки</span>
-          </div>
+          <span class="poster-image__fallback" aria-hidden="true"></span>
         {/if}
       </div>
 

@@ -26,6 +26,8 @@
     thumb?: PosterThumbPreset | null;
     /** Подбирать размер превью динамически по реальной ширине/высоте элемента (с шагом кэширования) */
     adaptive?: boolean;
+    /** Не подставлять mirror-* хост (для собственных медиафайлов anixmedia) */
+    noMirror?: boolean;
   }
 
   let {
@@ -35,6 +37,7 @@
     loading = 'lazy',
     thumb = null,
     adaptive = false,
+    noMirror = false,
   }: Props = $props();
 
   let loaded = $state(false);
@@ -87,7 +90,7 @@
   }
 
   const normalizedSrc = $derived(proxiedSrc(src ?? '', false));
-  const mirrorSrc = $derived(proxiedSrc(src ?? '', true));
+  const mirrorSrc = $derived(noMirror ? '' : proxiedSrc(src ?? '', true));
   const showImage = $derived(Boolean(normalizedSrc) && Boolean(imgSrc));
   const showFallback = $derived(!normalizedSrc || (failed && !loaded));
 
@@ -347,6 +350,7 @@
 {#if showImage}
   <img
     class={className}
+    class:poster-image--loading={!loaded}
     class:poster-image--loaded={loaded}
     src={imgSrc}
     {alt}

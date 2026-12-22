@@ -7,6 +7,7 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import UiV2Card from './uikit-v2/UiV2Card.svelte';
+  import PosterImage from './PosterImage.svelte';
   import { iconPlay, iconX } from './icons';
   import { isAuthenticated } from '../stores/auth';
   import { navigate } from '../stores/navigation';
@@ -167,10 +168,15 @@
       <button
         type="button"
         class="home-continue__poster"
-        style={poster ? `background-image:url('${poster}')` : undefined}
         aria-label={title}
         onclick={() => navigate(`/release/${item!.id}`)}
-      ></button>
+      >
+        {#if poster}
+          <PosterImage src={poster} thumb="pin" alt={title} loading="eager" />
+        {:else}
+          <span class="poster-image__fallback" aria-hidden="true"></span>
+        {/if}
+      </button>
       <div class="home-continue__meta">
         <span class="home-continue__kicker">Продолжить просмотр</span>
         <button type="button" class="home-continue__title" onclick={() => navigate(`/release/${item!.id}`)}>
@@ -219,14 +225,27 @@
   }
 
   .home-continue__poster {
+    position: relative;
+    overflow: hidden;
     flex: 0 0 auto;
     width: 3.25rem;
     aspect-ratio: 2 / 3;
     padding: 0;
     border: 0;
     border-radius: 8px;
-    background: var(--uiv2-hover-bg) center / cover no-repeat;
+    background: var(--uiv2-hover-bg);
     cursor: pointer;
+
+    :global(img),
+    :global(.poster-image__preloader),
+    :global(.poster-image__fallback) {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
   }
 
   .home-continue__meta {

@@ -3,6 +3,8 @@
  * тонирование в CIE Lab — порт алгоритма PosterColors + PosterBackdropDrawable
  * из официального приложения Anixart 11.
  */
+import { isAnixartCdnUrl, unwrapCdnUrl } from './posterUrl';
+import { buildAnixAppProxyImageUrl } from '../services/anixapp-proxy';
 
 export interface RgbColor {
   r: number;
@@ -275,22 +277,38 @@ function extractFromImageData(
   };
 }
 
-function loadImageForCanvas(url: string): Promise<HTMLImageElement | null> {
-  if (typeof window !== 'undefined') {
-    const isPlainBrowser = !(window as { electron?: unknown }).electron
-      && !(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
-    if (isPlainBrowser && /^https?:\/\/(?:[^/]+\.)?anixmirai\.com\//i.test(url)) {
-      return Promise.resolve(null);
-    }
-  }
+function tryLoadCorsImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = url;
+    img.src = src;
   });
+}
+
+async function loadImageForCanvas(url: string): Promise<HTMLImageElement | null> {
+  let targetUrl = url;
+  if (typeof window !== 'undefined') {
+    const isPlainBrowser = !(window as { electron?: unknown }).electron
+      && !(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    if (isPlainBrowser && !targetUrl.includes('/api/anixapp-proxy/image?')) {
+      const canonical = unwrapCdnUrl(targetUrl);
+      if (canonical && /^https?:\/\//i.test(canonical) && isAnixartCdnUrl(canonical)) {
+        targetUrl = buildAnixAppProxyImageUrl(canonical);
+      }
+    }
+  }
+  const first = await tryLoadCorsImage(targetUrl);
+  if (first && first.naturalWidth > 0) return first;
+  // Однократный повтор при кратковременном сбое прокси-узла на веб-версии
+  if (targetUrl.includes('/api/anixapp-proxy/image?')) {
+    await new Promise((r) => setTimeout(r, 600));
+    const sep = targetUrl.includes('?') ? '&' : '?';
+    return tryLoadCorsImage(`${targetUrl}${sep}_cb=${Date.now()}`);
+  }
+  return null;
 }
 
 function cacheSet(key: string, value: PosterThemeColors | null) {

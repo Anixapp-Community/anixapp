@@ -5,7 +5,7 @@
   import { scale } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
-  import { isTvMode } from '../../platform/tv';
+  import { getCssZoom, isTvMode } from '../../platform/tv';
   import { inputMode } from '../../stores/input-mode';
 
   export type UiV2TooltipStatus = 'good' | 'medium' | 'bad' | 'offline' | 'neutral';
@@ -129,25 +129,38 @@
   function layoutTip() {
     if (!triggerEl || !tipEl) return;
 
-    const anchor = triggerEl.getBoundingClientRect();
-    const tw = tipEl.offsetWidth || tipEl.getBoundingClientRect().width;
-    const th = tipEl.offsetHeight || tipEl.getBoundingClientRect().height;
+    const z = getCssZoom();
+    const rawAnchor = triggerEl.getBoundingClientRect();
+    const anchor = z === 1
+      ? rawAnchor
+      : {
+          left: rawAnchor.left / z,
+          right: rawAnchor.right / z,
+          top: rawAnchor.top / z,
+          bottom: rawAnchor.bottom / z,
+          width: rawAnchor.width / z,
+          height: rawAnchor.height / z,
+        };
+    const tw = tipEl.offsetWidth || tipEl.getBoundingClientRect().width / z;
+    const th = tipEl.offsetHeight || tipEl.getBoundingClientRect().height / z;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
     const anchorCenterX =
-      followCursor && cursorX != null ? cursorX : anchor.left + anchor.width / 2;
+      followCursor && cursorX != null ? cursorX / z : anchor.left + anchor.width / 2;
     const anchorCenterY = anchor.top + anchor.height / 2;
 
     if (placement === 'right' || placement === 'left') {
       side = placement;
       tipTop = Math.max(
         EDGE,
-        Math.min(anchorCenterY - th / 2, window.innerHeight - EDGE - th),
+        Math.min(anchorCenterY - th / 2, vh - EDGE - th),
       );
       const rightX = triggerEl.closest('.sidebar')
-        ? getSidebarPopoverX(triggerEl)
+        ? getSidebarPopoverX(triggerEl) / z
         : anchor.right + GAP;
       tipLeft =
         placement === 'right'
-          ? Math.min(rightX, window.innerWidth - EDGE - tw)
+          ? Math.min(rightX, vw - EDGE - tw)
           : Math.max(EDGE, anchor.left - GAP - tw);
       below = false;
       return;
@@ -161,16 +174,16 @@
       side = 'top';
     } else {
       const spaceAbove = anchor.top;
-      const spaceBelow = window.innerHeight - anchor.bottom;
+      const spaceBelow = vh - anchor.bottom;
       below = spaceBelow >= spaceAbove;
       side = below ? 'bottom' : 'top';
     }
 
     tipTop = below ? anchor.bottom + GAP : anchor.top - th - GAP;
     let left = anchorCenterX - tw / 2;
-    left = Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - tw));
+    left = Math.max(EDGE, Math.min(left, vw - EDGE - tw));
     tipLeft = left;
-    tipTop = Math.max(EDGE, Math.min(tipTop, window.innerHeight - EDGE - th));
+    tipTop = Math.max(EDGE, Math.min(tipTop, vh - EDGE - th));
   }
 
   async function updatePosition() {

@@ -31,7 +31,7 @@
   } from './icons';
   import UserAvatar from './UserAvatar.svelte';
   import { isMac, shortcutLabel } from '../utils/platform';
-  import { isTvMode } from '../platform/tv';
+  import { getCssZoom, isTvMode } from '../platform/tv';
   import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -318,6 +318,12 @@
   let zoneColors = $state<TitlebarZoneColors | null>(null);
 
   function measureChildrenNaturalWidth(container: HTMLElement): number {
+    const cssZoom = getCssZoom();
+    const elWidth = (el: HTMLElement): number => {
+      const ow = el.offsetWidth;
+      if (ow > 0) return ow;
+      return el.getBoundingClientRect().width / cssZoom;
+    };
     const cs = getComputedStyle(container);
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const gap = parseFloat(cs.columnGap || cs.gap) || 0;
@@ -339,10 +345,10 @@
         for (const item of items) {
           const ics = getComputedStyle(item);
           const imX = (parseFloat(ics.marginLeft) || 0) + (parseFloat(ics.marginRight) || 0);
-          total += imX + item.getBoundingClientRect().width;
+          total += imX + elWidth(item);
         }
       } else {
-        total += kid.getBoundingClientRect().width;
+        total += elWidth(kid);
       }
     }
     return Math.ceil(total);

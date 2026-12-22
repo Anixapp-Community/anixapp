@@ -8,7 +8,7 @@
   import { tick } from 'svelte';
   import { iconArrowLeft, iconCheck, iconChevronRight, iconSearch, iconX } from '../icons';
   import { isMobileMode } from '../../platform/mobile';
-  import { isTvMode } from '../../platform/tv';
+  import { getCssZoom, isTvMode } from '../../platform/tv';
   import { inputMode } from '../../stores/input-mode';
   import UiV2Tooltip from './UiV2Tooltip.svelte';
   import UiV2Skeleton from './UiV2Skeleton.svelte';
@@ -514,19 +514,33 @@
     }, POPUP_LEAVE_MS);
   }
 
+  function scaledRect(el: HTMLElement, z: number) {
+    const r = el.getBoundingClientRect();
+    if (z === 1) return r;
+    return {
+      left: r.left / z,
+      right: r.right / z,
+      top: r.top / z,
+      bottom: r.bottom / z,
+      width: r.width / z,
+      height: r.height / z,
+    };
+  }
+
   async function place() {
     await tick();
     const el = panelEl;
     if (!el) return;
+    const z = getCssZoom();
     const pad = 8;
     const gap = 8;
-    const w = el.offsetWidth || el.getBoundingClientRect().width;
-    const h = el.offsetHeight || el.getBoundingClientRect().height;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const w = el.offsetWidth || el.getBoundingClientRect().width / z;
+    const h = el.offsetHeight || el.getBoundingClientRect().height / z;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
 
     if ((dropdown || placement === 'anchor') && anchor) {
-      const r = anchor.getBoundingClientRect();
+      const r = scaledRect(anchor, z);
       openDown = vh - pad - r.bottom >= h + gap || vh - r.bottom >= r.top;
       openRight = vw - pad - r.left >= w;
       left = Math.max(pad, Math.min(openRight ? r.left : r.right - w, vw - pad - w));
@@ -536,10 +550,12 @@
       return;
     }
 
-    const spaceBelow = vh - pad - y;
-    const spaceAbove = y - pad;
-    const spaceRight = vw - pad - x;
-    const spaceLeft = x - pad;
+    const px = x / z;
+    const py = y / z;
+    const spaceBelow = vh - pad - py;
+    const spaceAbove = py - pad;
+    const spaceRight = vw - pad - px;
+    const spaceLeft = px - pad;
 
     const fitsBelow = spaceBelow >= h + gap;
     const fitsAbove = spaceAbove >= h + gap;
@@ -560,11 +576,11 @@
     openDown = down;
     openRight = right;
 
-    let nextTop = down ? y + gap : y - gap - h;
-    let nextLeft = right ? x : x - w;
+    let nextTop = down ? py + gap : py - gap - h;
+    let nextLeft = right ? px : px - w;
 
     if (placement === 'anchor' && !down) {
-      nextTop = y - gap - h;
+      nextTop = py - gap - h;
     }
 
     nextLeft = Math.max(pad, Math.min(nextLeft, vw - pad - w));
@@ -573,8 +589,8 @@
     left = nextLeft;
     top = nextTop;
 
-    const ox = ((x - nextLeft) / Math.max(1, w)) * 100;
-    const oy = ((y - nextTop) / Math.max(1, h)) * 100;
+    const ox = ((px - nextLeft) / Math.max(1, w)) * 100;
+    const oy = ((py - nextTop) / Math.max(1, h)) * 100;
     originX = `${Math.max(0, Math.min(100, ox))}%`;
     originY = `${Math.max(0, Math.min(100, oy))}%`;
   }
@@ -583,14 +599,15 @@
     await tick();
     const sub = subPanelEl;
     if (!sub) return;
+    const z = getCssZoom();
     const pad = 8;
     const gap = SUBMENU_GAP;
-    const ar = anchorEl.getBoundingClientRect();
-    const panelRect = panelEl?.getBoundingClientRect();
-    const w = sub.offsetWidth || sub.getBoundingClientRect().width || 200;
-    const h = sub.offsetHeight || sub.getBoundingClientRect().height || 120;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const ar = scaledRect(anchorEl, z);
+    const panelRect = panelEl ? scaledRect(panelEl, z) : undefined;
+    const w = sub.offsetWidth || sub.getBoundingClientRect().width / z || 200;
+    const h = sub.offsetHeight || sub.getBoundingClientRect().height / z || 120;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
 
     const edgeLeft = panelRect?.left ?? ar.left;
     const edgeRight = panelRect?.right ?? ar.right;
@@ -638,15 +655,16 @@
     const nest = nestedPanelEl;
     const parent = subPanelEl;
     if (!nest || !parent) return;
+    const z = getCssZoom();
     const pad = 8;
     const gap = SUBMENU_GAP;
-    const ar = anchorEl.getBoundingClientRect();
-    const parentRect = parent.getBoundingClientRect();
-    const mainRect = panelEl?.getBoundingClientRect();
-    const w = nest.offsetWidth || nest.getBoundingClientRect().width || 280;
-    const h = nest.offsetHeight || nest.getBoundingClientRect().height || 200;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const ar = scaledRect(anchorEl, z);
+    const parentRect = scaledRect(parent, z);
+    const mainRect = panelEl ? scaledRect(panelEl, z) : undefined;
+    const w = nest.offsetWidth || nest.getBoundingClientRect().width / z || 280;
+    const h = nest.offsetHeight || nest.getBoundingClientRect().height / z || 200;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
 
     const edgeLeft = parentRect.left;
     const edgeRight = parentRect.right;

@@ -58,6 +58,16 @@ export function getTvUiScale(): number {
 }
 
 /**
+ * Текущий CSS `zoom` на `<html>` (используется на веб-TV и Android TV WebView; в Electron = 1).
+ * Нужен для перевода координат `getBoundingClientRect()` / `window.innerWidth` в CSS-пиксели `style.width` / `position: fixed`.
+ */
+export function getCssZoom(): number {
+  if (typeof document === 'undefined') return 1;
+  const z = parseFloat(document.documentElement.style.zoom || '');
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
+/**
  * Инициализирует класс `tv-mode` на `<html>` и авто-масштабирование под 1280×720.
  * В Electron масштабом управляет `webContents.setZoomFactor` в main-window.js;
  * в Android TV WebView / браузере применяется CSS `zoom` на `documentElement`.
@@ -80,12 +90,9 @@ export function initTvViewportScaling(): () => void {
       root.style.setProperty('--tv-scale', String(Number(z.toFixed(4))));
       return;
     }
-    // В WebView / браузере читаем реальный размер viewport без учёта текущего CSS zoom.
-    const prevZoom = currentWebTvZoom || 1;
-    const rawW = (window.visualViewport?.width ?? window.innerWidth) * (root.style.zoom ? prevZoom : 1);
-    const rawH = (window.visualViewport?.height ?? window.innerHeight) * (root.style.zoom ? prevZoom : 1);
-    const baseW = window.innerWidth > 0 ? rawW : TV_DESIGN_WIDTH;
-    const baseH = window.innerHeight > 0 ? rawH : TV_DESIGN_HEIGHT;
+    // В WebView / браузере window.innerWidth / innerHeight — всегда реальный размер viewport без CSS zoom.
+    const baseW = window.innerWidth > 0 ? window.innerWidth : (window.visualViewport?.width ?? TV_DESIGN_WIDTH);
+    const baseH = window.innerHeight > 0 ? window.innerHeight : (window.visualViewport?.height ?? TV_DESIGN_HEIGHT);
     const scale = Math.max(0.35, Math.min(4, Math.min(baseW / TV_DESIGN_WIDTH, baseH / TV_DESIGN_HEIGHT)));
     currentWebTvZoom = Number(scale.toFixed(4));
     root.style.zoom = String(currentWebTvZoom);

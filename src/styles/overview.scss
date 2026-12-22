@@ -43,8 +43,13 @@
   }
 }
 
+img.poster-image--loading {
+  opacity: 0;
+}
+
 img.poster-image--loaded {
   opacity: 1;
+  transition: opacity 0.2s ease;
 }
 
 .view-overview {
