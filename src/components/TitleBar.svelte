@@ -1357,6 +1357,22 @@
             </UiV2Tooltip>
           {/if}
 
+          {#if releaseActions.canShuffle && releaseActions.onShuffle}
+            <UiV2Tooltip text="Следующий случайный релиз">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Следующий случайный релиз"
+                disabled={releaseActions.shuffleLoading}
+                onclick={releaseActions.onShuffle}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">
+                  {@html iconShuffle(16)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
           <div class="titlebar__release-more">
             <TitleInfoTrigger
               titleRu={releaseActions.titleRu}

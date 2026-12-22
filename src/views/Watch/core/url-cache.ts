@@ -74,3 +74,16 @@ export function invalidateEpisodeUrlCache(embedUrl?: string): void {
   }
   cache.delete(cacheKey(embedUrl, false, isSourceWebPlayer()));
 }
+
+/** Удалить просроченные записи (и ограничить размер кеша при долгом просмотре на ТВ). */
+export function pruneEpisodeUrlCache(maxEntries = 16): void {
+  const now = Date.now();
+  for (const [k, v] of cache) {
+    if (v.expires <= now) cache.delete(k);
+  }
+  while (cache.size > maxEntries) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}

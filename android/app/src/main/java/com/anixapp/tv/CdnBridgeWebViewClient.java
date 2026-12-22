@@ -80,6 +80,13 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
     private static File diskDir;
     private static final AtomicBoolean diskTrimStarted = new AtomicBoolean(false);
 
+    /** Сбросить только RAM-кеш картинок (дисковый кеш остаётся нетронутым). */
+    public static void clearMemoryCache() {
+        synchronized (CACHE) {
+            CACHE.clear();
+        }
+    }
+
     private static class Cached {
         final String mime;
         final byte[] body;

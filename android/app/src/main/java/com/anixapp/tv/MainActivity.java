@@ -39,7 +39,7 @@ public class MainActivity extends BridgeActivity {
         settings.setGeolocationEnabled(false);
         lanBridge = new AnixTvLanBridge(this, webView);
         webView.addJavascriptInterface(lanBridge, "AnixTvLan");
-        webView.addJavascriptInterface(new AnixDeviceBridge(this), "AnixDevice");
+        webView.addJavascriptInterface(new AnixDeviceBridge(this, webView), "AnixDevice");
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         webView.requestFocus();
@@ -83,6 +83,19 @@ public class MainActivity extends BridgeActivity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            CdnBridgeWebViewClient.clearMemoryCache();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                try {
+                    getBridge().getWebView().clearCache(false);
+                } catch (Throwable ignored) {}
+            }
+        }
     }
 
     @Override

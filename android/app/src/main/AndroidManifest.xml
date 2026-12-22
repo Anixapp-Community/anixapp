@@ -30,7 +30,8 @@
             android:label="@string/title_activity_main"
             android:launchMode="singleTask"
             android:name=".MainActivity"
-            android:theme="@style/AppTheme.NoActionBarLaunch">
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:windowSoftInputMode="adjustNothing|stateHidden">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

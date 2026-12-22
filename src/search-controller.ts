@@ -73,10 +73,21 @@ export function openSearch(query?: string): void {
 }
 
 export function focusSearch(): void {
-  const titlebar = document.getElementById(TITLEBAR_INPUT_ID) as HTMLInputElement | null;
-  if (titlebar) {
-    titlebar.focus();
-    titlebar.setSelectionRange(0, titlebar.value.length);
+  const input = (
+    document.getElementById(TITLEBAR_INPUT_ID)
+    ?? document.querySelector<HTMLInputElement>('.search-page input[type="search"], .search-page input[type="text"], input.search-input')
+  ) as HTMLInputElement | null;
+  if (input) {
+    input.readOnly = false;
+    delete input.dataset.tvBrowse;
+    input.dataset.tvEditing = 'true';
+    input.blur();
+    input.focus();
+    input.click();
+    try { input.setSelectionRange(0, input.value.length); } catch { /* ignore */ }
+    try {
+      (window as unknown as { AnixDevice?: { showKeyboard?: () => void } }).AnixDevice?.showKeyboard?.();
+    } catch { /* ignore */ }
   }
 }
 

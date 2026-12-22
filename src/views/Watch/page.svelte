@@ -14,6 +14,7 @@
   import { createClickOrDblclick } from './_clickGate';
   import { checkEpisodeAvailability } from './source-availability';
   import { setEmbedMediaContext } from './core/hls-media-context';
+  import { pruneEpisodeUrlCache } from './core/url-cache';
   import { normalizeSkipMarks, mergeSkipMarks, clampSkipMarksToDuration, skipMarkActive, endingIsAtEpisodeEnd, buildTimelineSausages, resolveVerifiedSkipMarks, type SkipMarkKind, type SkipMarks } from './_skipMarks';
   import { getSkipAutoPref, setSkipAutoPref } from './_skipPrefs';
   import { pathToLocalMediaUrl } from '../../utils/local-media-url';
@@ -330,10 +331,35 @@
     return s === 0 ? `${sign}${m}:00` : `${sign}${m}:${String(s).padStart(2, '0')}`;
   }
 
+  let seekAccumDelta = 0;
+  let seekAccumTarget: number | null = null;
+  let seekAccumResetTimer: ReturnType<typeof setTimeout> | null = null;
+  let seekCommitTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function formatSeekClock(sec: number): string {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+    const ss = String(r).padStart(2, '0');
+    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
   function seekBySeconds(delta: number, opts?: { showOverlay?: boolean }) {
-    if (!videoEl || !player.useVideo || isNaN(videoEl.duration)) return;
+    if (!videoEl || !player.useVideo || isNaN(videoEl.duration) || videoEl.duration <= 0) return;
     closeResumeBySeek();
-    const next = Math.min(Math.max(0, videoEl.currentTime + delta), videoEl.duration);
+    const dur = videoEl.duration;
+    const baseTime = seekAccumTarget !== null ? seekAccumTarget : (Number.isFinite(player.currentTime) ? player.currentTime : videoEl.currentTime);
+    const next = Math.min(Math.max(0, baseTime + delta), dur);
+    const isRepeat = seekAccumResetTimer !== null;
+
+    seekAccumTarget = next;
+    seekAccumDelta = isRepeat ? seekAccumDelta + delta : delta;
+
+    // Обновляем визуальное положение на таймлайне и счётчик времени мгновенно (даже на паузе и при зажатии на ТВ)
+    player.currentTime = next;
+
     const keepOrShow = () => {
       if (opts?.showOverlay === false) {
         if (player.overlayVisible) showAndSchedule();
@@ -341,18 +367,39 @@
         showAndSchedule();
       }
     };
-    if (inLobbyRoom()) {
-      player.currentTime = next;
-      videoEl.currentTime = next;
-      sendToLobby('seek', next);
-      showOsd(formatSeekDelta(delta));
-      keepOrShow();
-      return;
-    }
-    videoEl.currentTime = next;
-    sendToLobby('seek');
-    showOsd(formatSeekDelta(delta));
+
+    const osdText = `${formatSeekDelta(seekAccumDelta)} · ${formatSeekClock(next)}`;
+    showOsd(osdText);
     keepOrShow();
+
+    if (seekAccumResetTimer) clearTimeout(seekAccumResetTimer);
+    seekAccumResetTimer = setTimeout(() => {
+      seekAccumResetTimer = null;
+      seekAccumDelta = 0;
+      seekAccumTarget = null;
+    }, 850);
+
+    const commitSeek = (target: number) => {
+      if (!videoEl) return;
+      videoEl.currentTime = target;
+      if (inLobbyRoom()) sendToLobby('seek', target);
+      else sendToLobby('seek');
+    };
+
+    // Одиночное нажатие — сразу перематываем видео; при быстром удержании на ТВ — плавно двигаем таймлайн
+    // и применяем финальный seek без захлёбывания HLS-буфера.
+    if (seekCommitTimer) {
+      clearTimeout(seekCommitTimer);
+      seekCommitTimer = null;
+    }
+    if (tvMode && isRepeat) {
+      seekCommitTimer = setTimeout(() => {
+        seekCommitTimer = null;
+        if (seekAccumTarget !== null) commitSeek(seekAccumTarget);
+      }, 130);
+    } else {
+      commitSeek(next);
+    }
   }
 
   function isTypingTarget(t: EventTarget | null): boolean {
@@ -676,7 +723,7 @@
       dismissSkipUiOnly();
       try { videoEl?.pause(); } catch { /* ignore */ }
       player.switching = true;
-      goToEpisode(target);
+      goToEpisode(target, { initialPaused: false });
       return;
     }
     if (nextEpAltDub) {
@@ -686,7 +733,7 @@
       dismissSkipUiOnly();
       try { videoEl?.pause(); } catch { /* ignore */ }
       player.switching = true;
-      goToNextEpisodeInAltDub(nextEpAltDub);
+      goToNextEpisodeInAltDub(nextEpAltDub, false);
     }
   }
 
@@ -2162,8 +2209,38 @@
     }
   }
 
+  /** Автоматическая разгрузка памяти при смене серии и долгом просмотре (без перезагрузки страницы). */
+  function releasePlayerMemory(opts: { nativeTrim?: boolean } = {}) {
+    const now = Date.now();
+    for (const [k, v] of prefetchedEpisodes) {
+      if (v.expires <= now) prefetchedEpisodes.delete(k);
+    }
+    const maxPrefetch = tvMode ? 6 : 40;
+    while (prefetchedEpisodes.size > maxPrefetch) {
+      const oldest = prefetchedEpisodes.keys().next().value;
+      if (oldest === undefined) break;
+      prefetchedEpisodes.delete(oldest);
+    }
+    pruneEpisodeUrlCache(tvMode ? 6 : 24);
+    if (opts.nativeTrim && tvMode) {
+      try {
+        (window as unknown as { AnixDevice?: { trimMemory?: () => void } }).AnixDevice?.trimMemory?.();
+      } catch { /* ignore */ }
+    }
+  }
+
+  $effect(() => {
+    if (!tvMode) return;
+    // Каждые 90 сек во время долгого просмотра на ТВ мягко подчищаем кеши и RAM WebView без прерывания видео
+    const timer = setInterval(() => {
+      releasePlayerMemory({ nativeTrim: true });
+    }, 90_000);
+    return () => clearInterval(timer);
+  });
+
   function loadEpisode(rId: number, sId: number, ep: number, titleStr: string, srcName: string, dubId: string, seekTime?: number, initialPaused?: boolean): Promise<void> {
     localPlaybackPath = '';
+    releasePlayerMemory({ nativeTrim: true });
     const api = (window as any).anixApi?.release;
     if (!api?.getEpisode || positiveId(rId) == null || positiveId(sId) == null || episodeIndex(ep) == null) {
       return Promise.resolve();
@@ -2256,7 +2333,7 @@
     }
   }
 
-  function goToEpisode(ep: number) {
+  function goToEpisode(ep: number, opts?: { initialPaused?: boolean }) {
     popoverType = null;
     if (isLocalPlaybackMode) {
       const dl = localScopeEpisodes.find((d) => d.episodePosition === ep)
@@ -2272,6 +2349,9 @@
       return;
     }
     const inLobby = inLobbyRoom();
+    const startPaused = inLobby
+      ? true
+      : (opts?.initialPaused ?? Boolean(player.paused && !(videoEl?.ended)));
     if (inLobby) {
       lobbyCaptureStalePlaybackSnapshot();
       isApplyingSync = true;
@@ -2279,7 +2359,7 @@
     }
     watchState.ep = ep;
     if (inLobby) sendToLobby('changeEpisode', 0);
-    loadEpisode(parseInt(watchState.releaseId, 10), parseInt(watchState.sourceId, 10), ep, watchState.title, watchState.sourceName, watchState.dubberId, 0, true)
+    loadEpisode(parseInt(watchState.releaseId, 10), parseInt(watchState.sourceId, 10), ep, watchState.title, watchState.sourceName, watchState.dubberId, 0, startPaused)
       .then(() => {
         if (!inLobby) return;
         if (player.loadState === 'error') releaseLobbySyncAfterPlaybackError();
@@ -2291,7 +2371,14 @@
   }
 
   /** @param episodeOverride — если задан и отличается от текущей серии, воспроизведение с начала новой серии */
-  function switchDubbing(newSourceId: number, newSourceName: string, newDubberId: number, newDubberName: string, episodeOverride?: number) {
+  function switchDubbing(
+    newSourceId: number,
+    newSourceName: string,
+    newDubberId: number,
+    newDubberName: string,
+    episodeOverride?: number,
+    initialPausedOverride?: boolean,
+  ) {
     popoverType = null;
     localPlaybackPath = '';
     const inLobby = inLobbyRoom();
@@ -2301,7 +2388,13 @@
     const fromError = player.loadState === 'error';
     const liveTime = videoEl && !isNaN(videoEl.currentTime) ? videoEl.currentTime : undefined;
     const savedTime = switchingEpisode ? 0 : fromError ? (liveTime && liveTime > 0 ? liveTime : (player.currentTime || 0)) : liveTime;
-    const wasPaused = switchingEpisode || fromError ? true : !!(videoEl?.paused);
+    const wasPaused = inLobby
+      ? (switchingEpisode || fromError ? true : !!(videoEl?.paused))
+      : (initialPausedOverride !== undefined
+        ? initialPausedOverride
+        : fromError
+          ? false
+          : Boolean(player.paused && !(videoEl?.ended)));
     watchState.sourceId = String(newSourceId);
     watchState.sourceName = newSourceName;
     watchState.dubberId = String(newDubberId);
@@ -2323,8 +2416,8 @@
       });
   }
 
-  function goToNextEpisodeInAltDub(alt: NonNullable<typeof nextEpAltDub>) {
-    switchDubbing(alt.sourceId, alt.sourceName, alt.dubber.id, alt.dubber.name, alt.targetEp);
+  function goToNextEpisodeInAltDub(alt: NonNullable<typeof nextEpAltDub>, initialPausedOverride?: boolean) {
+    switchDubbing(alt.sourceId, alt.sourceName, alt.dubber.id, alt.dubber.name, alt.targetEp, initialPausedOverride);
   }
 
   // ── Popover openers ────────────────────────────────────────────────────────
@@ -4572,7 +4665,9 @@
     el.addEventListener('timeupdate', (e) => {
       const v = fromEvent(e);
       if (!v) return;
-      player.currentTime = v.currentTime;
+      if (seekCommitTimer === null) {
+        player.currentTime = v.currentTime;
+      }
       player.duration    = v.duration || 0;
       readVideoBuffer(v);
       resyncPresenceIfDrifted(v);
@@ -5793,7 +5888,7 @@
         {/if}
       {/if}
 
-      {#if hasNextEp && nextPreviewEp != null && !inLobby && (nextPreviewUrl || nextPreviewVisible)}
+      {#if !tvMode && hasNextEp && nextPreviewEp != null && !inLobby && (nextPreviewUrl || nextPreviewVisible)}
         <NextEpisodePreview
           url={nextPreviewUrl}
           visible={nextPreviewVisible}
@@ -5805,13 +5900,14 @@
           playAt={NEXT_PREVIEW_PLAY_AT}
           onready={() => { nextPreviewReady = true; }}
           onselect={() => {
+            const wasPaused = Boolean(player.paused && !(videoEl?.ended));
             nextPreviewDismissed = true;
             autoNextFired = true;
             autoNextFromEp = watchState.ep;
             dismissSkipUiOnly();
             try { videoEl?.pause(); } catch { /* ignore */ }
             player.switching = true;
-            if (nextEpisodePosition != null) goToEpisode(nextEpisodePosition);
+            if (nextEpisodePosition != null) goToEpisode(nextEpisodePosition, { initialPaused: wasPaused });
           }}
         />
       {/if}

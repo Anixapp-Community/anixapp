@@ -19,6 +19,9 @@ export interface TitleBarReleaseActions {
   onOpenNotify: () => void;
   onScrollToComments: () => void;
   onAddToCollection?: () => void;
+  canShuffle?: boolean;
+  shuffleLoading?: boolean;
+  onShuffle?: () => void;
 }
 
 export const titlebarReleaseActions = writable<TitleBarReleaseActions | null>(null);

@@ -570,10 +570,10 @@
   padding: 0.35rem;
   border: 0;
   border-radius: 13px;
-  background: var(--shell-dock-bg, var(--uiv2-popup-bg));
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  background: color-mix(in srgb, var(--uikit-v2-surface, var(--color-surface)) 94%, var(--color-bg));
+  box-shadow: var(--uiv2-popup-shadow, 0 14px 36px rgba(0, 0, 0, 0.36));
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
   overflow: visible;
   transform-origin: top center;
   transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1);

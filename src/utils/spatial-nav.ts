@@ -602,6 +602,14 @@ export function focusElement(
   if (!el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
     el.setAttribute('tabindex', '0');
   }
+  // При уходе фокуса с поля ввода на ТВ закрываем режим редактирования и прячем клавиатуру
+  const prevActive = document.activeElement;
+  if (isTvMode() && prevActive instanceof HTMLElement && prevActive !== el && prevActive.dataset.tvEditing === 'true') {
+    (prevActive as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
+    delete prevActive.dataset.tvEditing;
+    prevActive.dataset.tvBrowse = 'true';
+    hideTvKeyboard();
+  }
   // На ТВ не открываем клавиатуру при простом наведении на поле ввода — только после нажатия OK
   if (isTvMode() && isTypingElement(el) && el.dataset.tvEditing !== 'true') {
     (el as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
@@ -616,6 +624,18 @@ export function focusElement(
     smoothScrollIntoView(el, block);
   }
   return true;
+}
+
+function showTvKeyboard(): void {
+  try {
+    (window as unknown as { AnixDevice?: { showKeyboard?: () => void } }).AnixDevice?.showKeyboard?.();
+  } catch { /* ignore */ }
+}
+
+function hideTvKeyboard(): void {
+  try {
+    (window as unknown as { AnixDevice?: { hideKeyboard?: () => void } }).AnixDevice?.hideKeyboard?.();
+  } catch { /* ignore */ }
 }
 
 function getCurrentFocused(): HTMLElement | null {
@@ -1228,11 +1248,15 @@ export function activateFocused(): boolean {
     return ensureFocus();
   }
   if (isTypingElement(current)) {
-    if (isTvMode() && current.dataset.tvEditing !== 'true') {
+    if (isTvMode()) {
       (current as HTMLInputElement | HTMLTextAreaElement).readOnly = false;
       delete current.dataset.tvBrowse;
       current.dataset.tvEditing = 'true';
+      // Chromium WebView на Android TV не уведомляет IME, если focus() вызван на уже сфокусированном input
+      current.blur();
       current.focus();
+      current.click();
+      showTvKeyboard();
       return true;
     }
     current.focus();
@@ -1356,6 +1380,7 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
       (active as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
       delete active.dataset.tvEditing;
       active.dataset.tvBrowse = 'true';
+      hideTvKeyboard();
       return true;
     }
     active.blur();

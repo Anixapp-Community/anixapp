@@ -2,6 +2,7 @@
   import { on } from 'svelte/events';
   import { onDestroy, type Snippet } from 'svelte';
   import { titlebarReleaseActions } from '../../../stores/titlebar-release-actions';
+  import { randomReleaseId, shuffleRandomRelease } from '../../../stores/random-release';
   import Select from '../../../components/Select.svelte';
   import type { SelectOption } from '../../../components/select';
   import {
@@ -14,6 +15,7 @@
     iconBellRing,
     iconInfo,
     iconTriangleAlert,
+    iconShuffle,
   } from '../../../components/icons';
   import { downloadsAvailable } from '../../../native/anix-downloads';
   import {
@@ -320,6 +322,18 @@ import { requestOpenExternal } from '../../../utils/external-link';
   });
   /** Переносим кнопки действий релиза в верхнюю панель на ПК, планшете и ТВ; на мобилке показываем островком под кнопкой «Воспроизвести». */
   const useTopbarActions = $derived(isWide);
+  const canShuffle = $derived(releaseId != null && $randomReleaseId === releaseId);
+  let shuffleLoading = $state(false);
+
+  async function handleShuffle() {
+    if (shuffleLoading) return;
+    shuffleLoading = true;
+    try {
+      await shuffleRandomRelease();
+    } finally {
+      shuffleLoading = false;
+    }
+  }
 
   $effect(() => {
     if (!useTopbarActions) {
@@ -343,6 +357,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
       onOpenNotify: () => onOpenNotify?.(),
       onScrollToComments: scrollToComments,
       onAddToCollection,
+      canShuffle,
+      shuffleLoading,
+      onShuffle: handleShuffle,
     });
   });
 
@@ -491,6 +508,18 @@ import { requestOpenExternal } from '../../../utils/external-link';
     >
       <span class="release-page__actions-chip-icon">{@html iconMessageCircle(18)}</span>
     </button>
+
+    {#if canShuffle}
+      <button
+        type="button"
+        class="release-page__actions-chip release-page__actions-chip--shuffle"
+        aria-label="Следующий случайный релиз"
+        disabled={shuffleLoading}
+        onclick={handleShuffle}
+      >
+        <span class="release-page__actions-chip-icon" aria-hidden="true">{@html iconShuffle(18)}</span>
+      </button>
+    {/if}
 
     <TitleInfoTrigger
       titleRu={titleRu || title}
@@ -705,6 +734,23 @@ import { requestOpenExternal } from '../../../utils/external-link';
             </span>
           </span>
           <span class="release-page__mobile-dock-caption">Коллекция</span>
+        </button>
+      {/if}
+
+      {#if canShuffle}
+        <button
+          type="button"
+          class="release-page__mobile-dock-btn"
+          aria-label="Следующий случайный релиз"
+          disabled={shuffleLoading}
+          onclick={handleShuffle}
+        >
+          <span class="release-page__mobile-dock-top">
+            <span class="release-page__mobile-dock-icon" aria-hidden="true">
+              {@html iconShuffle(16)}
+            </span>
+          </span>
+          <span class="release-page__mobile-dock-caption">Случайный</span>
         </button>
       {/if}
 

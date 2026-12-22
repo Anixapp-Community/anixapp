@@ -57,9 +57,17 @@ export function detachHls(video: HTMLVideoElement): void {
   clearNetBackoffTimers(el);
   if (el._hls) {
     unbindHlsHandlers(el);
+    try { el._hls.stopLoad(); } catch { /* ignore */ }
+    try { el._hls.detachMedia(); } catch { /* ignore */ }
     try { el._hls.destroy(); } catch { /* ignore */ }
     el._hls = undefined;
   }
+  // Освобождаем MSE MediaSource и аппаратный MediaCodec-буфер на Android TV при смене серии
+  try {
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  } catch { /* ignore */ }
 }
 
 function clearNetBackoffTimers(el: VideoWithHls): void {

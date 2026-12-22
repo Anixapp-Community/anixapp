@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.util.DisplayMetrics;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebView;
 
 import org.json.JSONArray;
@@ -13,9 +14,57 @@ import org.json.JSONObject;
 
 public class AnixDeviceBridge {
     private final Context context;
+    private final WebView webView;
 
-    public AnixDeviceBridge(Context context) {
+    public AnixDeviceBridge(Context context, WebView webView) {
         this.context = context.getApplicationContext();
+        this.webView = webView;
+    }
+
+    @android.webkit.JavascriptInterface
+    public void showKeyboard() {
+        if (webView == null) return;
+        webView.post(() -> {
+            try {
+                webView.requestFocus();
+                InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.restartInput(webView);
+                    imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED);
+                    webView.postDelayed(() -> {
+                        try {
+                            imm.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT);
+                        } catch (Throwable ignored) {}
+                    }, 60L);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    @android.webkit.JavascriptInterface
+    public void hideKeyboard() {
+        if (webView == null) return;
+        webView.post(() -> {
+            try {
+                InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null && webView.getWindowToken() != null) {
+                    imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    /** Мягкая разгрузка RAM на Android TV (без перезагрузки страницы и без сброса дискового кеша/сессии). */
+    @android.webkit.JavascriptInterface
+    public void trimMemory() {
+        CdnBridgeWebViewClient.clearMemoryCache();
+        if (webView == null) return;
+        webView.post(() -> {
+            try {
+                // includeDiskFiles = false: освобождает только RAM-кеш декодированных ресурсов WebView
+                webView.clearCache(false);
+            } catch (Throwable ignored) {}
+        });
     }
 
     @android.webkit.JavascriptInterface
