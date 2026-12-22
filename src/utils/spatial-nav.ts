@@ -1088,16 +1088,14 @@ export function moveFocus(dir: NavDirection): boolean {
     overlay && (overlay.classList.contains('profile-panel') || overlay.closest('.profile-panel') || current.closest('.profile-panel')),
   );
   const inWatchPage = Boolean(overlay && overlay.classList.contains('watch-page'));
+  const inAuthPage = Boolean(overlay && overlay.classList.contains('auth-page'));
   // При движении Влево/Вправо в контенте, в панели профиля и в плеере требуем вертикальное пересечение (та же строка),
   // чтобы с крайнего элемента не перепрыгивало по диагонали на другой ряд.
   const requireRowOverlap = (!overlay || inProfilePanel || inWatchPage) && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
 
-  // На странице релиза, в панели профиля и в видеоплеере для Вверх/Вниз используем порядово-слоевую навигацию (band-first):
-  // сначала находим ближайший вертикальный ряд, чтобы никогда не перепрыгивать смещённые по X блоки
-  // («Ваша оценка» / звёзды, «308 друзей», «⋯», вкладки профиля, «Показать все», кнопки плеера и т. д.),
-  // а внутри этого ряда выбираем ближайший по горизонтали элемент.
+  // На странице релиза, в панели профиля, видеоплеере и на экране входа для Вверх/Вниз используем порядово-слоевую навигацию (band-first):
   const inReleasePage = !overlay && Boolean(current.closest('.view-release'));
-  if ((inReleasePage || (inProfilePanel && !isSheetMenu) || inWatchPage) && (dir === 'down' || dir === 'up')) {
+  if ((inReleasePage || (inProfilePanel && !isSheetMenu) || inWatchPage || inAuthPage) && (dir === 'down' || dir === 'up')) {
     const fx = fromRect.left + fromRect.width / 2;
     const fromInHeadTop = Boolean(current.closest('.release-page__head-top'));
     const bandCandidates: Array<{ el: HTMLElement; rect: DOMRect; edgeGap: number }> = [];
@@ -1500,10 +1498,10 @@ export function initSpatialNavigation(): () => void {
     }
 
     let dir: NavDirection | null = null;
-    if (key === 'ArrowUp' || key === 'DPadUp') dir = 'up';
-    else if (key === 'ArrowDown' || key === 'DPadDown') dir = 'down';
-    else if (key === 'ArrowLeft' || key === 'DPadLeft') dir = 'left';
-    else if (key === 'ArrowRight' || key === 'DPadRight') dir = 'right';
+    if (key === 'ArrowUp' || key === 'DPadUp' || keyCode === 19) dir = 'up';
+    else if (key === 'ArrowDown' || key === 'DPadDown' || keyCode === 20) dir = 'down';
+    else if (key === 'ArrowLeft' || key === 'DPadLeft' || keyCode === 21) dir = 'left';
+    else if (key === 'ArrowRight' || key === 'DPadRight' || keyCode === 22) dir = 'right';
 
     if (dir) {
       if (typing) {
@@ -1549,7 +1547,7 @@ export function initSpatialNavigation(): () => void {
       return;
     }
 
-    if ((key === 'Select' || code === 'NumpadEnter' || (key === 'Enter' && isTvMode())) && !typing) {
+    if ((key === 'Select' || key === 'DPadCenter' || keyCode === 23 || code === 'NumpadEnter' || (key === 'Enter' && isTvMode())) && !typing) {
       setInputMode('remote');
       if (isPlayerActive() && !isPlayerOverlayVisible()) {
         e.preventDefault();
@@ -1557,7 +1555,7 @@ export function initSpatialNavigation(): () => void {
         return;
       }
       const current = getCurrentFocused();
-      if (current && current.tagName !== 'A' && current.tagName !== 'BUTTON') {
+      if (current && (key === 'DPadCenter' || keyCode === 23 || (current.tagName !== 'A' && current.tagName !== 'BUTTON'))) {
         e.preventDefault();
         activateFocused();
       }

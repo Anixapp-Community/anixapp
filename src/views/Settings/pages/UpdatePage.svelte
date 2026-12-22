@@ -11,6 +11,7 @@
     listChannelReleases,
     hasBetaBuildForPlatform,
     isBetaChannelSupported,
+    platformDisplayLabel,
     type AppReleaseInfo,
     type UpdateChannel,
     type UpdateInfo,
@@ -542,7 +543,7 @@
       { value: 'stable', label: 'Stable', desc: 'Релизы GitHub anixapp' },
     ];
     if (betaAvailable) {
-      opts.push({ value: 'beta', label: 'Beta', desc: 'Бета-сборки с anixapp.com' });
+      opts.push({ value: 'beta', label: 'Beta', desc: `Сборки для ${platformDisplayLabel()} с anixapp.com` });
     }
     return opts;
   });
@@ -556,7 +557,7 @@
         desc: [
           unavailable ? `нет сборки для ${platform}` : null,
           r.isCurrent ? 'текущая' : r.isNewer ? 'новее' : r.isOlder ? 'старше' : null,
-          r.source === 'anixapp-beta' ? 'Beta' : r.source === 'anixback' ? 'AnixBack' : 'GitHub',
+          r.source === 'anixapp-beta' ? 'anixapp.com' : 'GitHub',
           formatDate(r.publishedAt),
         ].filter(Boolean).join(' · '),
         warning: unavailable

@@ -1,4 +1,4 @@
-import { getApiBase, getAnixbackOrigin } from './anixback-endpoint';
+import { getApiBase } from './anixback-endpoint';
 import { getAdminToken, FOUNDER_ID } from './admin-api';
 import { isTvMode } from '../platform/tv';
 import type { AppReleaseInfo } from '../types/electron';
@@ -47,7 +47,7 @@ export function detectClientPlatform(): ClientPlatform {
   return 'linux';
 }
 
-function platformDisplayLabel(p: ClientPlatform): string {
+export function platformDisplayLabel(p: ClientPlatform = detectClientPlatform()): string {
   if (p === 'win') return 'Windows';
   if (p === 'mac') return 'macOS';
   if (p === 'android-tv') return 'Android TV';
@@ -209,14 +209,13 @@ type BetaApiRow = {
   filePath?: string;
 };
 
-/** Beta: сборки с https://anixapp.com/api/beta/releases (+ legacy AnixBack на Windows). */
+/** Beta: сборки с https://anixapp.com/api/beta/releases под текущее устройство. */
 export async function listBetaReleases(currentVersion?: string): Promise<AppReleaseInfo[]> {
   const current = String(currentVersion ?? '').replace(/^v/i, '').trim();
   const clientPlatform = detectClientPlatform();
   const platformLabel = platformDisplayLabel(clientPlatform);
   const out: AppReleaseInfo[] = [];
 
-  // 1. Основной источник — https://anixapp.com/api/beta/releases
   try {
     const res = await fetch(`${ANIXAPP_BETA_RELEASES_API}?channel=prerelease&limit=10`, {
       signal: AbortSignal.timeout(8000),
@@ -252,53 +251,6 @@ export async function listBetaReleases(currentVersion?: string): Promise<AppRele
     }
   } catch {
     /* anixapp beta api offline */
-  }
-
-  // 2. Legacy AnixBack (только Windows .exe)
-  if (clientPlatform === 'win') {
-    const origin = getAnixbackOrigin().replace(/\/$/, '');
-    try {
-      const res = await fetch(`${getApiBase()}/app-updates/beta`, {
-        signal: AbortSignal.timeout(6000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { builds?: BetaApiRow[] };
-        for (const b of data.builds ?? []) {
-          const platform = String(b.platform ?? 'win').toLowerCase();
-          if (platform !== 'win' && platform !== 'windows' && platform !== 'any') continue;
-          const fileName = String(b.fileName ?? '');
-          if (fileName && !/\.exe$/i.test(fileName)) continue;
-          const version = String(b.version ?? '').replace(/^v/i, '');
-          if (!version || out.some((x) => x.version === version)) continue;
-          const downloadUrl = b.downloadPath
-            ? `${origin}${b.downloadPath.startsWith('/') ? '' : '/'}${b.downloadPath}`
-            : b.filePath
-              ? `${origin}${b.filePath.startsWith('/') ? '' : '/'}${b.filePath}`
-              : null;
-          out.push({
-            id: b.id,
-            version,
-            tag: `beta-${b.id}`,
-            name: b.notes || `Beta ${version}`,
-            publishedAt: b.publishedAt ?? null,
-            prerelease: true,
-            draft: false,
-            url: downloadUrl || origin,
-            hasAsset: !!downloadUrl,
-            platformLabel,
-            isCurrent: version === current,
-            isNewer: current ? isNewer(version, current) : false,
-            isOlder: current ? isNewer(current, version) : false,
-            channel: 'beta',
-            source: 'anixback',
-            downloadUrl,
-            fileName: fileName || undefined,
-          });
-        }
-      }
-    } catch {
-      /* anixback offline */
-    }
   }
 
   return out.sort((a, b) => String(b.publishedAt ?? '').localeCompare(String(a.publishedAt ?? '')));

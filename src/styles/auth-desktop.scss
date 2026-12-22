@@ -11,9 +11,9 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   width: 100%;
-  height: calc(100vh - var(--update-bar-h, 0px));
-  height: calc(100dvh - var(--update-bar-h, 0px));
+  height: 100%;
   min-height: 0;
   overflow: hidden;
   background: $color-bg;
@@ -398,6 +398,14 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-top: 0.5rem;
 }
 
+.auth-oauth__web-note {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+  color: $color-text-muted;
+}
+
 .auth-oauth__divider {
   display: flex;
   align-items: center;
@@ -639,29 +647,34 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .auth-page--tv {
   justify-content: space-between;
-  padding: 2.5rem 4rem 1.75rem;
+  gap: 1.25rem;
+  padding: 2rem 4rem 1.25rem;
   background: $color-bg;
 
   .auth-page__legal {
-    padding: 0.5rem 1rem 0;
+    flex: none;
+    padding: 0.35rem 1rem 0;
   }
 
   .auth-page__legal-text {
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+    line-height: 1.4;
   }
 }
 
 .auth-tv__stage {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) minmax(25rem, 32rem);
   align-items: center;
   justify-content: center;
-  gap: 4.5rem;
+  gap: 4rem;
   width: 100%;
   max-width: 66rem;
   margin: 0 auto;
+  padding: 0.5rem 0.25rem;
 }
 
 .auth-tv__brand {
@@ -715,16 +728,16 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .auth-tv__heading {
-  margin: 0 0 1.25rem;
-  font-size: 2rem;
+  margin: 0 0 1rem;
+  font-size: 1.9rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: $color-text;
 }
 
 .auth-tv__sub {
-  margin: -0.75rem 0 1.35rem;
-  font-size: 0.96rem;
+  margin: -0.55rem 0 1.15rem;
+  font-size: 0.94rem;
   line-height: 1.45;
   color: $color-text-muted;
 }
@@ -732,21 +745,21 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-tv__hub {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.65rem;
 }
 
 .auth-tv__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
+  gap: 0.65rem;
 }
 
 .auth-tv__pill {
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  min-height: 3.6rem;
-  padding: 0 1.3rem;
+  min-height: 3.35rem;
+  padding: 0 1.25rem;
   border: none;
   border-radius: 0.85rem;
   background: $color-surface;

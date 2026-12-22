@@ -15,6 +15,8 @@
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
   import AnixappTermsModal, { isAnixappAboutHidden } from '../components/AnixappTermsModal.svelte';
   import { isTvMode } from '../platform/tv';
+  import { setInputMode } from '../stores/input-mode';
+  import { focusElement } from '../utils/spatial-nav';
   import { anixartQrLoginSvg } from '../utils/anixart-qr-login';
   import { formatAnixError } from '../native/anix-errors';
   import {
@@ -222,19 +224,19 @@
       requestAnimationFrame(() => {
         if (targetPanel === 'tvHub') {
           if (lastTvHubFocusEl && lastTvHubFocusEl.isConnected) {
-            lastTvHubFocusEl.focus();
+            focusElement(lastTvHubFocusEl, { block: 'nearest' });
             return;
           }
-          tvPrimaryBtn?.focus();
+          if (tvPrimaryBtn) focusElement(tvPrimaryBtn, { block: 'nearest' });
           return;
         }
         const firstControl = tvSubpanelEl?.querySelector<HTMLElement>(
           '.uiv2-outlined-field__ime-hit, button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"])',
         );
         if (firstControl) {
-          firstControl.focus();
-        } else {
-          tvBackBtn?.focus();
+          focusElement(firstControl, { block: 'nearest' });
+        } else if (tvBackBtn) {
+          focusElement(tvBackBtn, { block: 'nearest' });
         }
       });
     });
@@ -524,17 +526,10 @@
       return;
     }
 
-    // Веб-браузер без Electron/Capacitor → открываем официальное окно провайдера + панель вставки ссылки
+    // Веб-браузер без Electron/Capacitor → нативный OAuth Anixart привязан к редиректам мобильного приложения,
+    // поэтому вместо сломанных всплывающих окон сразу открываем рабочий вход по QR-коду.
     if (!hasNativeOAuth) {
-      try {
-        webOAuthProvider = provider;
-        webOAuthUrlInput = '';
-        const { authUrl } = await startWebOAuth(provider);
-        webOAuthAuthUrl = authUrl;
-        goPanel('oauthWeb');
-      } catch (err) {
-        errorText = formatAnixError(err);
-      }
+      openQrLogin(`В браузере вход через ${providerLabel[provider]} напрямую ограничен политикой Anixart. Отсканируйте QR-код с телефона, где выполнен вход в Anixart.`);
       return;
     }
 
@@ -973,7 +968,8 @@
     mql?.addEventListener?.('change', onMq);
 
     if (tv) {
-      void tick().then(() => tvPrimaryBtn?.focus());
+      setInputMode('remote');
+      focusTvPanel('tvHub');
     }
 
     let aboutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1046,39 +1042,57 @@
             </button>
 
             {#if !tv}
-              <div class="auth-oauth" aria-label="Войти через сервисы">
-                <p class="auth-oauth__divider"><span>или войти через</span></p>
-                <div class="auth-oauth__row" role="group" aria-label="Сервисы входа">
-                  {#each OAUTH_PROVIDERS as provider (provider.id)}
-                    <button
-                      type="button"
-                      class="auth-oauth__pill"
-                      class:auth-oauth__pill--busy={oauthBusy === provider.id}
-                      disabled={busy}
-                      aria-label="Войти через {provider.label}"
-                      title="Войти через {provider.label}"
-                      onclick={() => void handleOAuth(provider.id)}
-                    >
-                      <OAuthBrandIcon provider={provider.id} size={22} />
-                      {#if oauthBusy === provider.id}
-                        <span class="auth-oauth__spinner" aria-hidden="true"></span>
-                      {/if}
-                    </button>
-                  {/each}
-                  {#if canQrLogin}
-                    <button
-                      type="button"
-                      class="auth-oauth__pill auth-oauth__pill--qr"
-                      disabled={busy}
-                      aria-label="Войти по QR-коду с телефона"
-                      title="Войти по QR-коду с телефона"
-                      onclick={() => openQrLogin()}
-                    >
-                      {@html iconQrCode(20)}
-                    </button>
-                  {/if}
+              {#if hasNativeOAuth}
+                <div class="auth-oauth" aria-label="Войти через сервисы">
+                  <p class="auth-oauth__divider"><span>или войти через</span></p>
+                  <div class="auth-oauth__row" role="group" aria-label="Сервисы входа">
+                    {#each OAUTH_PROVIDERS as provider (provider.id)}
+                      <button
+                        type="button"
+                        class="auth-oauth__pill"
+                        class:auth-oauth__pill--busy={oauthBusy === provider.id}
+                        disabled={busy}
+                        aria-label="Войти через {provider.label}"
+                        title="Войти через {provider.label}"
+                        onclick={() => void handleOAuth(provider.id)}
+                      >
+                        <OAuthBrandIcon provider={provider.id} size={22} />
+                        {#if oauthBusy === provider.id}
+                          <span class="auth-oauth__spinner" aria-hidden="true"></span>
+                        {/if}
+                      </button>
+                    {/each}
+                    {#if canQrLogin}
+                      <button
+                        type="button"
+                        class="auth-oauth__pill auth-oauth__pill--qr"
+                        disabled={busy}
+                        aria-label="Войти по QR-коду с телефона"
+                        title="Войти по QR-коду с телефона"
+                        onclick={() => openQrLogin()}
+                      >
+                        {@html iconQrCode(20)}
+                      </button>
+                    {/if}
+                  </div>
                 </div>
-              </div>
+              {:else if canQrLogin}
+                <div class="auth-oauth" aria-label="Быстрый вход по QR-коду">
+                  <p class="auth-oauth__divider"><span>или быстро с телефона</span></p>
+                  <button
+                    type="button"
+                    class="auth-btn auth-btn--subtle"
+                    disabled={busy}
+                    onclick={() => openQrLogin()}
+                  >
+                    {@html iconQrCode(19)}
+                    <span>Войти по QR-коду</span>
+                  </button>
+                  <p class="auth-oauth__web-note">
+                    Вход через VK, Google, Telegram и Яндекс в браузере доступен по QR-коду с телефона или в приложении AnixApp.
+                  </p>
+                </div>
+              {/if}
 
               <p class="auth-switch">
                 Нет аккаунта?
@@ -1178,7 +1192,7 @@
               {isSubmitting ? 'Регистрация…' : 'Создать аккаунт'}
             </button>
 
-            {#if !tv}
+            {#if !tv && hasNativeOAuth}
               <div class="auth-oauth" aria-label="Регистрация через сервисы">
                 <p class="auth-oauth__divider"><span>или через сервис</span></p>
                 <div class="auth-oauth__row" role="group" aria-label="Сервисы регистрации">

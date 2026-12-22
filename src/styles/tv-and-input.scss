@@ -1130,6 +1130,43 @@ html.tv-app {
     box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;
   }
 
+  // Экран входа на ТВ: чёткая подсветка всех кнопок и полей (перекрывает глобальный box-shadow: none !important)
+  .auth-page--tv {
+    .auth-tv__pill:is(:focus, [data-nav-focused="true"]),
+    .auth-tv__back:is(:focus, [data-nav-focused="true"]),
+    .auth-tv__reg-btn:is(:focus, [data-nav-focused="true"]),
+    .auth-btn:is(:focus, [data-nav-focused="true"]),
+    .auth-oauth__chip:is(:focus, [data-nav-focused="true"]) {
+      background-color: $color-surface-hover !important;
+      box-shadow: 0 0 0 3px $color-text !important;
+      transform: scale(1.02);
+    }
+
+    .auth-btn--primary:is(:focus, [data-nav-focused="true"]) {
+      background-color: $color-accent-hover !important;
+      box-shadow: 0 0 0 3px $color-text !important;
+    }
+
+    .auth-link:is(:focus, [data-nav-focused="true"]),
+    .auth-page__legal-link:is(:focus, [data-nav-focused="true"]) {
+      background-color: color-mix(in srgb, $color-text 14%, transparent) !important;
+      box-shadow: 0 0 0 2px $color-text !important;
+      border-radius: 0.45rem;
+      padding: 0.15rem 0.45rem;
+    }
+
+    .uiv2-outlined-field--focused,
+    .uiv2-outlined-field:has(.uiv2-outlined-field__ime-hit:is(:focus, [data-nav-focused="true"])) {
+      background-color: $color-surface-hover !important;
+      box-shadow: 0 0 0 3px $color-text !important;
+    }
+
+    .uiv2-outlined-field__ime-hit:is(:focus, [data-nav-focused="true"]) {
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
+  }
+
   .uiv2-comment {
     contain: layout style;
     content-visibility: auto;
