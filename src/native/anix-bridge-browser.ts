@@ -209,6 +209,127 @@ async function uploadImageRequest(
 export function createBrowserAnixBridge() {
   let anixart: any = null;
 
+  const SSO_AUTH_COOKIE = 'anix_sso_auth';
+  const SSO_SITE_COOKIE = 'anix_site_sess';
+  const SSO_LOGOUT_COOKIE = 'anix_sso_logout';
+  const SSO_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+  const SSO_TS_KEY = 'anix_sso_saved_at';
+
+  function ssoCookieDomain(): string | null {
+    if (typeof window === 'undefined') return null;
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'anixapp.com' || host.endsWith('.anixapp.com')) return '.anixapp.com';
+    return null;
+  }
+
+  function readSsoCookieRaw(name: string): string | null {
+    if (typeof document === 'undefined') return null;
+    const prefix = `${name}=`;
+    const parts = document.cookie ? document.cookie.split('; ') : [];
+    for (const part of parts) {
+      if (part.startsWith(prefix)) {
+        try {
+          return decodeURIComponent(part.slice(prefix.length));
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  function writeSsoCookieRaw(name: string, value: string, maxAge = SSO_COOKIE_MAX_AGE) {
+    if (typeof document === 'undefined') return;
+    const domain = ssoCookieDomain();
+    if (!domain) return;
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${name}=${encodeURIComponent(value)}; Domain=${domain}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+  }
+
+  function deleteSsoCookie(name: string) {
+    if (typeof document === 'undefined') return;
+    const domain = ssoCookieDomain();
+    if (!domain) return;
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${name}=; Domain=${domain}; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  }
+
+  function readSharedSsoAuth(): { token: string; id: number; login: string | null; avatar: string | null; ts: number } | null {
+    const raw = readSsoCookieRaw(SSO_AUTH_COOKIE);
+    if (!raw) return null;
+    try {
+      const p = JSON.parse(raw) as Record<string, unknown>;
+      const id = toPositiveInt(p?.id);
+      const token = typeof p?.token === 'string' ? p.token.trim() : '';
+      if (!token || id == null) return null;
+      return {
+        token,
+        id,
+        login: typeof p.login === 'string' ? p.login : null,
+        avatar: typeof p.avatar === 'string' ? p.avatar : null,
+        ts: Number(p.ts) || 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function readSharedLogoutTs(): number {
+    const raw = readSsoCookieRaw(SSO_LOGOUT_COOKIE);
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function syncSsoFromCookieOnce() {
+    if (!ssoCookieDomain()) return;
+    const raw = readJson<Partial<NativeConfig>>(CONFIG_KEY, {});
+    const localTs = Number(localStorage.getItem(SSO_TS_KEY) || '0') || 0;
+    const sso = readSharedSsoAuth();
+    const logoutTs = readSharedLogoutTs();
+
+    // Если на другом поддомене (anixapp.com / app / tv) вышли из аккаунта — сбрасываем локальную сессию
+    if (!sso && raw.token && logoutTs > localTs) {
+      const cleared = { ...raw, token: null, profileId: null, profileLogin: null, profileAvatar: null, profileRaw: null };
+      try {
+        localStorage.setItem(CONFIG_KEY, JSON.stringify(cleared));
+        localStorage.setItem(SSO_TS_KEY, String(logoutTs));
+      } catch { /* ignore */ }
+      return;
+    }
+
+    // Если в общем cookie есть свежая сессия с другого поддомена — подхватываем её
+    if (sso && (!raw.token || (sso.ts > localTs && sso.token !== raw.token))) {
+      const merged: Partial<NativeConfig> = {
+        ...raw,
+        token: sso.token,
+        profileId: sso.id,
+        profileLogin: sso.login ?? raw.profileLogin ?? null,
+        profileAvatar: sso.avatar ?? raw.profileAvatar ?? null,
+        profileRaw: raw.profileId === sso.id ? (raw.profileRaw ?? null) : null,
+      };
+      try {
+        localStorage.setItem(CONFIG_KEY, JSON.stringify(merged));
+        localStorage.setItem(SSO_TS_KEY, String(sso.ts || Date.now()));
+      } catch { /* ignore */ }
+      return;
+    }
+
+    // Миграция: уже вошедший пользователь на app/tv.anixapp.com получает общий SSO-cookie
+    if (!sso && !logoutTs && raw.token && toPositiveInt(raw.profileId) != null) {
+      const ts = Date.now();
+      writeSsoCookieRaw(SSO_AUTH_COOKIE, JSON.stringify({
+        token: raw.token,
+        id: toPositiveInt(raw.profileId),
+        login: raw.profileLogin ?? null,
+        avatar: raw.profileAvatar ?? null,
+        ts,
+      }));
+      try { localStorage.setItem(SSO_TS_KEY, String(ts)); } catch { /* ignore */ }
+    }
+  }
+
+  syncSsoFromCookieOnce();
+
   function loadConfig(): NativeConfig {
     const raw = readJson<Partial<NativeConfig>>(CONFIG_KEY, {});
     // API Anixart всегда идёт напрямую (без публичных прокси-узлов ради безопасности токенов).
@@ -227,6 +348,26 @@ export function createBrowserAnixBridge() {
   function saveConfig(partial: Partial<NativeConfig>) {
     const next = { ...loadConfig(), ...partial };
     localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
+    if (ssoCookieDomain()) {
+      if ('token' in partial && !partial.token) {
+        const ts = Date.now();
+        deleteSsoCookie(SSO_AUTH_COOKIE);
+        deleteSsoCookie(SSO_SITE_COOKIE);
+        writeSsoCookieRaw(SSO_LOGOUT_COOKIE, String(ts));
+        try { localStorage.setItem(SSO_TS_KEY, String(ts)); } catch { /* ignore */ }
+      } else if (next.token && toPositiveInt(next.profileId) != null) {
+        const ts = Date.now();
+        writeSsoCookieRaw(SSO_AUTH_COOKIE, JSON.stringify({
+          token: next.token,
+          id: toPositiveInt(next.profileId),
+          login: next.profileLogin ?? null,
+          avatar: next.profileAvatar ?? null,
+          ts,
+        }));
+        deleteSsoCookie(SSO_LOGOUT_COOKIE);
+        try { localStorage.setItem(SSO_TS_KEY, String(ts)); } catch { /* ignore */ }
+      }
+    }
     if ('token' in partial || 'baseUrl' in partial) anixart = null;
   }
 
