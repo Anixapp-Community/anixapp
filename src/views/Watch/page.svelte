@@ -3502,10 +3502,14 @@
 
   /** Engine levels switch in place. Separate URLs need fresh watchdogs and seek restoration. */
   async function changeQuality(quality: string, opts?: { fromAdaptive?: boolean; osd?: boolean }) {
+    if (tvMode && !opts?.fromAdaptive && quality === player.currentQuality) {
+      qualityManualLock = quality !== 'auto';
+      return;
+    }
     if (streamQuality) {
       if (quality !== player.currentQuality && streamQuality.select(quality)) {
         player.currentQuality = quality;
-        qualityManualLock = quality !== 'auto';
+        if (!opts?.fromAdaptive) qualityManualLock = quality !== 'auto';
       }
       return;
     }
@@ -4532,6 +4536,7 @@
   }
 
   function readVideoBuffer(v: HTMLVideoElement) {
+    if (tvMode && !player.overlayVisible) return;
     const ranges: { start: number; end: number }[] = [];
     for (let i = 0; i < v.buffered.length; i++) {
       ranges.push({ start: v.buffered.start(i), end: v.buffered.end(i) });
@@ -5417,6 +5422,11 @@
     };
   });
 
+  const hideTvTimeline = $derived(tvMode && !player.overlayVisible && !inLobby);
+  $effect(() => {
+    if (tvMode && player.overlayVisible && videoEl) readVideoBuffer(videoEl);
+  });
+
   const chromeProps = $derived({
     releaseId: Number(watchState.releaseId),
     overlayVisible: player.overlayVisible,
@@ -5432,9 +5442,9 @@
     nextEpAltDub: isLocalPlaybackMode ? null : nextEpAltDub,
     currentDubLabel,
     paused: player.paused,
-    currentTime: player.currentTimeDisplay,
+    currentTime: hideTvTimeline ? '' : player.currentTimeDisplay,
     totalTime: player.totalTimeDisplay,
-    progressPct: player.progressPct,
+    progressPct: hideTvTimeline ? 0 : player.progressPct,
     bufferedPct: player.bufferedPct,
     bufferedRanges: player.bufferedRangePcts,
     duration: player.duration,

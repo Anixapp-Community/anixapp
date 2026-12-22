@@ -1724,6 +1724,11 @@ export function initSpatialNavigation(): () => void {
     if (!isTvMode() && !get(navActive)) return;
     if (isTvMode() && records.every(record =>
       record.type === 'attributes' && record.target instanceof HTMLImageElement)) return;
+    // Hidden player controls change as media progresses. They never need focus.
+    if (isTvMode() && lastOverlayEl?.matches('.watch-page--chrome-hidden') &&
+      records.every(record => record.target instanceof Element &&
+        record.target.closest('.watch-page__gui-overlay') && record.type === 'attributes'
+        && record.target.getAttribute('role') !== 'dialog')) return;
     if (!overlayCheckRaf) {
       overlayCheckRaf = requestAnimationFrame(syncOverlayFocus);
     }
