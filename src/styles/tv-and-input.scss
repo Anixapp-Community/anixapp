@@ -1291,13 +1291,36 @@ html.tv-app {
     filter 0.07s ease,
     background-color 0.07s ease;
 
-  // Круглые основные кнопки геймпада (A B X Y / ✕ ○ □ △)
+  // Круглые основные кнопки геймпада (A B X Y / ✕ ○ □ △) и пульта (OK, Назад, стрелки)
   &--round {
-    width: 20px;
-    min-width: 20px;
-    height: 20px;
+    width: 21px;
+    min-width: 21px;
+    height: 21px;
     padding: 0;
     border-radius: 50%;
+    font-size: 9px;
+  }
+
+  // Крестовина пульта (4-сторонняя навигация)
+  &--dpad {
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, $color-text 15%, transparent);
+  }
+
+  &-svg {
+    width: 12px;
+    height: 12px;
+    display: block;
+    flex-shrink: 0;
+
+    &--dpad {
+      width: 16px;
+      height: 16px;
+    }
   }
 
   // Левый бампер (LB / L1)

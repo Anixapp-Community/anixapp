@@ -9,6 +9,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private AnixTvLanBridge lanBridge;
+    private long lastDpadEventMs = 0L;
+    private int lastDpadKeyCode = -1;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -51,12 +53,26 @@ public class MainActivity extends BridgeActivity {
         else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) jsKey = "ArrowDown";
         else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) jsKey = "ArrowLeft";
         else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) jsKey = "ArrowRight";
-        else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) jsKey = "Select";
+        else if (
+            keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+            || keyCode == KeyEvent.KEYCODE_ENTER
+            || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        ) jsKey = "Select";
 
         if (jsKey != null && getBridge() != null) {
             WebView webView = getBridge().getWebView();
             if (webView != null) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    // Защита от дребезга Bluetooth-пультов (Mi TV Box и др.) и повтора OK
+                    if ("Select".equals(jsKey) && event.getRepeatCount() > 0) {
+                        return true;
+                    }
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (keyCode == lastDpadKeyCode && (now - lastDpadEventMs) < 55L) {
+                        return true;
+                    }
+                    lastDpadKeyCode = keyCode;
+                    lastDpadEventMs = now;
                     // Activity dispatch already runs on the WebView UI thread.
                     webView.evaluateJavascript(
                         "window.__anixTvKey&&window.__anixTvKey('" + jsKey + "')",

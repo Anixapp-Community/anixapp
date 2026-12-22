@@ -28,10 +28,12 @@
     | 'accent'
     | 'neutral';
 
-  type KeyShape = 'round' | 'lb' | 'rb' | 'lt' | 'rt' | 'menu' | 'pill';
+  type KeyShape = 'round' | 'lb' | 'rb' | 'lt' | 'rt' | 'menu' | 'pill' | 'dpad';
+  type KeyIcon = 'dpad' | 'back' | 'menu' | 'up' | 'down' | 'left' | 'right';
 
   interface KeyCap {
     text: string;
+    icon?: KeyIcon;
     tone: KeyTone;
     shape: KeyShape;
     ids: ControllerKeyId[];
@@ -136,19 +138,26 @@
       ? { text: '✕', tone: 'ps-cross', shape: 'round', ids: ['confirm'] }
       : isGp
         ? { text: 'A', tone: 'xb-a', shape: 'round', ids: ['confirm'] }
-        : { text: 'OK', tone: 'accent', shape: 'pill', ids: ['confirm'] };
+        : { text: 'OK', tone: 'accent', shape: 'round', ids: ['confirm'] };
 
     const backCap: KeyCap = isPs
       ? { text: '○', tone: 'ps-circle', shape: 'round', ids: ['back'] }
       : isGp
         ? { text: 'B', tone: 'xb-b', shape: 'round', ids: ['back'] }
-        : { text: '←', tone: 'neutral', shape: 'pill', ids: ['back'] };
+        : { text: 'back', icon: 'back', tone: 'neutral', shape: 'round', ids: ['back'] };
 
     const optionsCap: KeyCap = isPs
       ? { text: '□', tone: 'ps-square', shape: 'round', ids: ['options'] }
       : isGp
         ? { text: 'X', tone: 'xb-x', shape: 'round', ids: ['options'] }
-        : { text: 'Меню', tone: 'neutral', shape: 'pill', ids: ['options'] };
+        : { text: 'menu', icon: 'menu', tone: 'neutral', shape: 'round', ids: ['options'] };
+
+    const dpadGroup: HintGroup = {
+      keys: [
+        { text: 'dpad', icon: 'dpad', tone: 'neutral', shape: 'dpad', ids: ['up', 'down', 'left', 'right'] },
+      ],
+      label: 'Навигация',
+    };
 
     const searchCap: KeyCap = isPs
       ? { text: '△', tone: 'ps-triangle', shape: 'round', ids: ['search'] }
@@ -202,16 +211,16 @@
 
     const upDownGroup = (label: string): HintGroup => ({
       keys: [
-        { text: '▲', tone: 'neutral', shape: 'pill', ids: ['up'] },
-        { text: '▼', tone: 'neutral', shape: 'pill', ids: ['down'] },
+        { text: 'up', icon: 'up', tone: 'neutral', shape: 'round', ids: ['up'] },
+        { text: 'down', icon: 'down', tone: 'neutral', shape: 'round', ids: ['down'] },
       ],
       label,
     });
 
     const leftRightGroup = (label: string): HintGroup => ({
       keys: [
-        { text: '◀', tone: 'accent', shape: 'pill', ids: ['left'] },
-        { text: '▶', tone: 'accent', shape: 'pill', ids: ['right'] },
+        { text: 'left', icon: 'left', tone: 'accent', shape: 'round', ids: ['left'] },
+        { text: 'right', icon: 'right', tone: 'accent', shape: 'round', ids: ['right'] },
       ],
       label,
     });
@@ -235,8 +244,8 @@
 
     if (ctx === 'input') {
       return [
-        { keys: [{ text: 'Enter', tone: 'accent', shape: 'pill', ids: ['confirm'] }], label: 'Искать' },
-        { keys: [{ text: '▼', tone: 'neutral', shape: 'pill', ids: ['down'] }], label: 'К результатам' },
+        { keys: [okCap], label: 'Искать' },
+        { keys: [{ text: 'down', icon: 'down', tone: 'neutral', shape: 'round', ids: ['down'] }], label: 'К результатам' },
         { keys: [backCap], label: 'Скрыть ввод' },
       ];
     }
@@ -244,9 +253,10 @@
     // Левые / правые панели (Профиль, Уведомления, Настройки, Расписание, Комментарии)
     if (ov || ctx === 'drawer') {
       return [
+        ...(!isGp ? [dpadGroup] : []),
         { keys: [okCap], label: 'Выбрать' },
         ...(caps.optionsLabel ? [{ keys: [optionsCap], label: caps.optionsLabel }] : []),
-        ...(caps.hasTabs ? [tabsGroup] : []),
+        ...(isGp && caps.hasTabs ? [tabsGroup] : []),
         ...(isGp && caps.canScroll ? [scrollGroup] : []),
         { keys: [backCap], label: 'Закрыть' },
       ];
@@ -254,8 +264,9 @@
 
     if (ctx === 'sidebar') {
       return [
+        upDownGroup('Выбор'),
         { keys: [okCap], label: 'Перейти' },
-        { keys: [{ text: '▶', tone: 'neutral', shape: 'pill', ids: ['right'] }], label: 'К контенту' },
+        { keys: [{ text: 'right', icon: 'right', tone: 'neutral', shape: 'round', ids: ['right'] }], label: 'К контенту' },
         { keys: [backCap], label: 'Закрыть' },
       ];
     }
@@ -263,15 +274,16 @@
     if (ctx === 'titlebar') {
       return [
         { keys: [okCap], label: 'Выбрать' },
-        { keys: [{ text: '▼', tone: 'neutral', shape: 'pill', ids: ['down'] }], label: 'К контенту' },
+        { keys: [{ text: 'down', icon: 'down', tone: 'neutral', shape: 'round', ids: ['down'] }], label: 'К контенту' },
         { keys: [backCap], label: 'Назад' },
-        ...(caps.hasTabs ? [tabsGroup] : []),
+        ...(isGp && caps.hasTabs ? [tabsGroup] : []),
         ...(isGp && caps.canScroll ? [scrollGroup] : []),
       ];
     }
 
     // Обычная страница (карточка или элемент контента): показываем только реально доступные действия
     const list: HintGroup[] = [
+      ...(!isGp ? [dpadGroup] : []),
       { keys: [okCap], label: ctx === 'card' ? 'Открыть' : 'Выбрать' },
       { keys: [backCap], label: 'Назад' },
     ];
@@ -286,8 +298,7 @@
       if (caps.canScroll) list.push(scrollGroup);
       list.push({ keys: [menuCap], label: 'Меню' });
     } else {
-      if (caps.hasTabs) list.push(tabsGroup);
-      list.push({ keys: [{ text: '◀', tone: 'neutral', shape: 'pill', ids: ['left'] }], label: 'Меню' });
+      list.push({ keys: [{ text: 'left', icon: 'left', tone: 'neutral', shape: 'round', ids: ['left'] }], label: 'Меню' });
     }
 
     return list;
@@ -326,7 +337,43 @@
               <kbd
                 class="controller-bar__key controller-bar__key--{cap.tone} controller-bar__key--{cap.shape}"
                 class:controller-bar__key--pressed={isCapPressed(cap)}
-              >{cap.text}</kbd>
+              >
+                {#if cap.icon === 'dpad'}
+                  <svg class="controller-bar__key-svg controller-bar__key-svg--dpad" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M10 2.5 12.2 5.2H7.8L10 2.5Z" fill="currentColor" />
+                    <path d="M10 17.5 12.2 14.8H7.8L10 17.5Z" fill="currentColor" />
+                    <path d="M2.5 10 5.2 7.8v4.4L2.5 10Z" fill="currentColor" />
+                    <path d="M17.5 10 14.8 7.8v4.4L17.5 10Z" fill="currentColor" />
+                    <circle cx="10" cy="10" r="2.1" fill="currentColor" opacity="0.5" />
+                  </svg>
+                {:else if cap.icon === 'back'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M6.8 4.2 3 8l3.8 3.8M3.4 8h6.2a3.2 3.2 0 1 1 0 6.4H7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {:else if cap.icon === 'menu'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3 4.5h10M3 8h10M3 11.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                {:else if cap.icon === 'up'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M4.2 10 8 6.2 11.8 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {:else if cap.icon === 'down'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M4.2 6.2 8 10 11.8 6.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {:else if cap.icon === 'left'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M10 4.2 6.2 8 10 11.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {:else if cap.icon === 'right'}
+                  <svg class="controller-bar__key-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M6.2 4.2 10 8 6.2 11.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {:else}
+                  {cap.text}
+                {/if}
+              </kbd>
             {/each}
           </span>
           <span class="controller-bar__label">{group.label}</span>
