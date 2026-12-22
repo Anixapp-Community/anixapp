@@ -249,11 +249,11 @@ function isRangeInput(el: Element | null): el is HTMLInputElement {
   return el instanceof HTMLInputElement && el.type === 'range';
 }
 
-function isElementVisible(el: HTMLElement): boolean {
+function isElementVisible(el: HTMLElement, measured?: DOMRect): boolean {
   if (!el.isConnected) return false;
   if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
   if (el.closest('[inert], [aria-hidden="true"], .schedule-panel-backdrop')) return false;
-  const rect = el.getBoundingClientRect();
+  const rect = measured ?? el.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return false;
   const style = window.getComputedStyle(el);
   if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return false;
@@ -400,7 +400,7 @@ function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | nu
 function hasVisibleTabList(scope: ParentNode): boolean {
   const lists = Array.from(scope.querySelectorAll<HTMLElement>(
     '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
-  )).filter(isElementVisible);
+  )).filter(el => isElementVisible(el));
   for (const list of lists) {
     const tabs = Array.from(list.querySelectorAll<HTMLElement>(
       '.uiv2-island-tabs__item, .titlebar__page-tab-item, [role="tab"], button:not([disabled]), a[href]',
@@ -539,8 +539,7 @@ function resolveOptionsAction(
   return null;
 }
 
-function refreshPageCapabilities(focusedEl: HTMLElement | null = getCurrentFocused()): void {
-  const overlay = getActiveOverlayScope();
+function refreshPageCapabilities(focusedEl: HTMLElement | null = getCurrentFocused(), overlay = getActiveOverlayScope()): void {
   const opt = resolveOptionsAction(focusedEl, overlay);
   const next: PageCapabilities = {
     optionsLabel: opt?.label ?? '',
@@ -557,8 +556,7 @@ function refreshPageCapabilities(focusedEl: HTMLElement | null = getCurrentFocus
   }
 }
 
-function resolveFocusContext(el: HTMLElement | null): FocusContext {
-  const overlay = getActiveOverlayScope();
+function resolveFocusContext(el: HTMLElement | null, overlay = getActiveOverlayScope()): FocusContext {
   if (!el) return overlay ? (overlay.classList.contains('uiv2-menu-sheet__panel') ? 'sheet' : 'drawer') : 'content';
   if (isRangeInput(el)) return 'slider';
   if (isTypingElement(el)) return 'input';
@@ -581,7 +579,7 @@ function markFocused(el: HTMLElement): void {
   el.setAttribute('data-nav-focused', 'true');
   const overlay = getActiveOverlayScope();
   activeOverlayInfo.set(inspectOverlayInfo(overlay));
-  focusContext.set(resolveFocusContext(el));
+  focusContext.set(resolveFocusContext(el, overlay));
   const label = extractElementLabel(el);
   focusedEntityLabel.set(label);
   if (isCardElement(el) && label) {
@@ -593,7 +591,7 @@ function markFocused(el: HTMLElement): void {
   if (!isInSidebar(el) && !isInTitlebar(el) && !overlay) {
     lastContentFocused = el;
   }
-  refreshPageCapabilities(el);
+  refreshPageCapabilities(el, overlay);
 }
 
 export function focusElement(
@@ -609,8 +607,10 @@ export function focusElement(
     (el as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
     el.dataset.tvBrowse = 'true';
   }
+  // focusin runs synchronously. Keep the fallback for an already focused element.
+  const alreadyFocused = document.activeElement === el;
   el.focus({ preventScroll: true });
-  markFocused(el);
+  if (alreadyFocused || lastFocusedEl !== el) markFocused(el);
   if (opts.scroll !== false) {
     const block: ScrollLogicalPosition = opts.block ?? (isInSidebar(el) || isInTitlebar(el) ? 'nearest' : 'center');
     smoothScrollIntoView(el, block);
@@ -1071,18 +1071,23 @@ export function moveFocus(dir: NavDirection): boolean {
     }
   }
 
-  const candidates = collectCandidates(effectiveScope);
+  // Delay expensive visibility checks until a target can actually win.
+  const tv = isTvMode();
+  const candidates = tv ? effectiveScope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    : collectCandidates(effectiveScope);
 
   // В одноколоночных списках меню/шторок двигаемся строго последовательно по пунктам без перепрыгивания
   const isSheetMenu = Boolean(
     overlay && (overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')),
   );
   if (isSheetMenu && (dir === 'down' || dir === 'up')) {
-    const idx = candidates.indexOf(current);
-    if (idx >= 0) {
-      const nextIdx = dir === 'down' ? idx + 1 : idx - 1;
-      if (nextIdx >= 0 && nextIdx < candidates.length) {
-        return focusElement(candidates[nextIdx], { block: 'nearest' });
+    const idx = Array.prototype.indexOf.call(candidates, current);
+    if (idx >= 0 && (!tv || !shouldSkipCandidate(current))) {
+      const step = dir === 'down' ? 1 : -1;
+      for (let i = idx + step; i >= 0 && i < candidates.length; i += step) {
+        const next = candidates[i];
+        if (tv && (shouldSkipCandidate(next) || !isElementVisible(next))) continue;
+        return focusElement(next, { block: 'nearest' });
       }
       return false;
     }
@@ -1110,6 +1115,7 @@ export function moveFocus(dir: NavDirection): boolean {
 
     for (const el of candidates) {
       if (el === current || isInSidebar(el) || isInTitlebar(el)) continue;
+      if (tv && (shouldSkipCandidate(el) || !isElementVisible(el))) continue;
       // При вертикальной навигации внутри левой колонки шапки (теги, мета, описание, «Смотреть»)
       // не даём высокому постеру справа перехватывать фокус и перепрыгивать через строки метаданных.
       if (fromInHeadTop && el.closest('.release-page__head-aside-play')) continue;
@@ -1145,13 +1151,17 @@ export function moveFocus(dir: NavDirection): boolean {
       }
     }
   } else {
+    const excludeSidebar = !overlay && !isInSidebar(current) && (dir === 'up' || dir === 'down');
     for (const el of candidates) {
       if (el === current) continue;
-      if (!overlay && !isInSidebar(current) && isInSidebar(el) && (dir === 'up' || dir === 'down')) {
-        continue;
-      }
-      const score = scoreCandidate(fromRect, el.getBoundingClientRect(), dir, requireRowOverlap);
+      // Avoid forcing layout of nested buttons in content-visibility:auto cards.
+      if (tv && el.parentElement?.closest('.uiv2-anime-card[role="button"], .uiv2-collection[role="button"], .collection-card[role="button"]')
+        && !el.closest('.uiv2-popup-menu')) continue;
+      const rect = el.getBoundingClientRect();
+      const score = scoreCandidate(fromRect, rect, dir, requireRowOverlap);
       if (score !== null && score < bestScore) {
+        if (excludeSidebar && isInSidebar(el)) continue;
+        if (tv && (shouldSkipCandidate(el) || !isElementVisible(el, rect))) continue;
         bestScore = score;
         best = el;
       }
@@ -1267,10 +1277,10 @@ export function switchActiveTabs(delta: -1 | 1): boolean {
   // исключая боковые карусели баннеров (.overview-spotlight__rail).
   const primaryLists = Array.from(scope.querySelectorAll<HTMLElement>(
     '.titlebar__page-tabs, .uiv2-island-tabs__track',
-  )).filter(isElementVisible);
+  )).filter(el => isElementVisible(el));
   const fallbackLists = Array.from(scope.querySelectorAll<HTMLElement>(
     '[role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
-  )).filter(isElementVisible);
+  )).filter(el => isElementVisible(el));
   const tabLists = [...primaryLists, ...fallbackLists];
 
   for (const list of tabLists) {
@@ -1635,7 +1645,7 @@ export function initSpatialNavigation(): () => void {
     if (overlay !== lastOverlayEl) {
       const info = inspectOverlayInfo(overlay);
       activeOverlayInfo.set(info);
-      refreshPageCapabilities();
+      refreshPageCapabilities(getCurrentFocused(), overlay);
       const prev = lastOverlayEl;
       lastOverlayEl = overlay;
       if (!overlay || !info?.isSheet) {
@@ -1710,21 +1720,14 @@ export function initSpatialNavigation(): () => void {
   };
 
   let overlaySettleTimer: number | null = null;
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
     if (!isTvMode() && !get(navActive)) return;
-    // На ТВ не дёргаем syncOverlayFocus на каждый кадр DOM-мутаций (загрузка картинок, тики плеера) —
-    // достаточно одного дебаунса 90мс.
-    if (isTvMode()) {
-      if (overlaySettleTimer !== null) return;
-      overlaySettleTimer = window.setTimeout(() => {
-        overlaySettleTimer = null;
-        syncOverlayFocus();
-      }, 90);
-      return;
-    }
+    if (isTvMode() && records.every(record =>
+      record.type === 'attributes' && record.target instanceof HTMLImageElement)) return;
     if (!overlayCheckRaf) {
       overlayCheckRaf = requestAnimationFrame(syncOverlayFocus);
     }
+    if (isTvMode()) return;
     if (overlaySettleTimer !== null) window.clearTimeout(overlaySettleTimer);
     overlaySettleTimer = window.setTimeout(() => {
       overlaySettleTimer = null;

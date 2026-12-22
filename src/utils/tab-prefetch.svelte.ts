@@ -23,6 +23,13 @@ export function createTabPrefetch<T>(load: (id: string) => Promise<T>) {
     get(id: string): T | undefined {
       return data[id];
     },
+    takeFresh(id: string): T | undefined {
+      if (Date.now() - (loadedAt.get(id) ?? 0) >= STALE_MS) return undefined;
+      const value = data[id];
+      loadedAt.delete(id);
+      delete data[id];
+      return value;
+    },
     ensure(id: string) {
       const fresh = Date.now() - (loadedAt.get(id) ?? 0) < STALE_MS;
       if (fresh || inflight.has(id)) return;

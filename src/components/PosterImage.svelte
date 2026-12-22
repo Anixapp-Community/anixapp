@@ -1,4 +1,27 @@
+<script module lang="ts">
+  const pendingPosters = new WeakMap<Element, () => void>();
+  let posterObserver: IntersectionObserver | undefined;
+
+  function observePoster(node: HTMLImageElement, enter: () => void) {
+    posterObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const callback = pendingPosters.get(entry.target);
+        posterObserver?.unobserve(entry.target);
+        pendingPosters.delete(entry.target);
+        callback?.();
+      }
+    }, { rootMargin: '400px 0px' });
+    pendingPosters.set(node, enter);
+    posterObserver.observe(node);
+    return () => {
+      if (pendingPosters.delete(node)) posterObserver?.unobserve(node);
+    };
+  }
+</script>
+
 <script lang="ts">
+  import { isTvMode } from '../platform/tv';
   import { untrack } from 'svelte';
   import {
     toCdnProxyUrl,
@@ -256,7 +279,8 @@
   function watchInView(node: HTMLImageElement) {
     const cleanups: Array<() => void> = [];
 
-    if (adaptive && typeof ResizeObserver !== 'undefined') {
+    // TV uses fixed thumbnail presets. Avoid a second URL and a layout read per card.
+    if (adaptive && !(isTvMode() && thumb) && typeof ResizeObserver !== 'undefined') {
       let debounceTimer: ReturnType<typeof setTimeout> | null = null;
       const updateFromRect = (w: number, h: number, immediate: boolean) => {
         const next = computeAdaptiveSize(w, h);
@@ -295,17 +319,10 @@
     if (inView || typeof IntersectionObserver === 'undefined') {
       inView = true;
     } else {
-      const io = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          io.disconnect();
-          inView = true;
-          if (!loaded && loadTimer == null && retryTimer == null) armLoadTimer();
-        },
-        { rootMargin: '400px 0px' },
-      );
-      io.observe(node);
-      cleanups.push(() => io.disconnect());
+      cleanups.push(observePoster(node, () => {
+        inView = true;
+        if (!loaded && loadTimer == null && retryTimer == null) armLoadTimer();
+      }));
     }
 
     return {

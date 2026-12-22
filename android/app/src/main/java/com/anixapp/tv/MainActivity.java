@@ -57,11 +57,11 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             if (webView != null) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    final String keyArg = jsKey;
-                    webView.post(() -> webView.evaluateJavascript(
-                        "window.__anixTvKey&&window.__anixTvKey('" + keyArg + "')",
+                    // Activity dispatch already runs on the WebView UI thread.
+                    webView.evaluateJavascript(
+                        "window.__anixTvKey&&window.__anixTvKey('" + jsKey + "')",
                         null
-                    ));
+                    );
                 }
                 return true;
             }

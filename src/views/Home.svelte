@@ -677,6 +677,13 @@
     return getHomeTabFilterArgs(tab);
   }
 
+  // A slow request for the previous tab must not block or overwrite the new one.
+  let listGeneration = 0;
+  function invalidateListRequest() {
+    listGeneration++;
+    isLoading = false;
+  }
+
   async function loadPage() {
     if (!window.anixApi || isLoading || !hasMore) return;
     if (activeTab === 'my' && !customTabConfigured) {
@@ -685,6 +692,7 @@
     }
 
     isLoading = true;
+    const generation = listGeneration;
     const nextPage = page;
     if (nextPage === 0 && loadState !== 'error') loadState = 'loading';
 
@@ -692,7 +700,7 @@
       const requestedTab = activeTab;
       const data = await window.anixApi.release.filter(nextPage, toIpcArgs(getFilterArgs(activeTab)), true) as any;
       // Пока шёл запрос, перелистнули на другую вкладку
-      if (requestedTab !== activeTab) return;
+      if (generation !== listGeneration || requestedTab !== activeTab) return;
       const content = (data?.content ?? []) as Record<string, unknown>[];
       if (!content.length) {
         hasMore = false;
@@ -704,12 +712,13 @@
       loadState = 'ready';
       requestAnimationFrame(checkIfNeedsMore);
     } catch (err) {
+      if (generation !== listGeneration) return;
       if (nextPage === 0) {
         errorMsg = headlineFromLoadError(err);
         loadState = 'error';
       }
     } finally {
-      isLoading = false;
+      if (generation === listGeneration) isLoading = false;
     }
   }
 
@@ -741,6 +750,7 @@
   }
 
   function resetList() {
+    invalidateListRequest();
     page = 0;
     hasMore = true;
     items = [];
@@ -774,7 +784,17 @@
   const peekTabs = $derived(tabNeighbors(homeTabs.map((t) => t.id), activeTab));
 
   $effect(() => {
-    if (!isMobileMode() || loadState === 'loading') return;
+    if (loadState === 'loading') return;
+    if (tvMode) {
+      // Only warm one public tab after navigation settles. Never prefetch user filters.
+      const id = peekTabs.next;
+      if (!id || id === 'my' || loadState !== 'ready') return;
+      const timer = window.setTimeout(() => {
+        if (!getViewState<HomeViewState>(HOME_VIEW_KEY(id as HomeTabId))?.data?.items.length) tabPrefetch.ensure(id);
+      }, 700);
+      return () => window.clearTimeout(timer);
+    }
+    if (!isMobileMode()) return;
     const { prev, next } = peekTabs;
     untrack(() => {
       if (prev) tabPrefetch.ensure(prev);
@@ -798,6 +818,7 @@
     if (tabId === activeTab) return;
     if (tabId === 'my' && !requireAuth()) return;
     saveViewStateWithScroll(HOME_VIEW_KEY(activeTab), homeSnapshot());
+    invalidateListRequest();
     activeTab = tabId;
     // Другая вкладка всегда открывается с начала страницы
     resetScrollTop();
@@ -820,6 +841,15 @@
       return;
     }
 
+    const warm = tvMode && tabId !== 'my' ? tabPrefetch.takeFresh(tabId) : undefined;
+    if (warm?.length) {
+      items = warm;
+      page = 1;
+      hasMore = true;
+      loadState = 'ready';
+      requestAnimationFrame(checkIfNeedsMore);
+      return;
+    }
     resetList();
     if (tabId === 'my' && !customTabConfigured) {
       loadState = 'unconfigured';

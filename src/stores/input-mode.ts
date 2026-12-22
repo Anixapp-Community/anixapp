@@ -88,7 +88,7 @@ export const navActive = derived(inputMode, ($mode) => isTvMode() || $mode !== '
 export function syncInputModeDom(mode: InputMode = get(inputMode)): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.dataset.inputMode = mode;
+  if (root.dataset.inputMode !== mode) root.dataset.inputMode = mode;
   root.classList.toggle('input-nav-active', isTvMode() || mode !== 'pointer');
 }
 
