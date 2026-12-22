@@ -453,26 +453,28 @@
             </button>
           {/each}
 
-          <button
-            type="button"
-            class="theme-palette-swatch theme-palette-swatch--custom"
-            class:theme-palette-swatch--active={isCustomPaletteColor || pickerOpen}
-            style={isCustomPaletteColor ? `--swatch: ${paletteColor}` : undefined}
-            aria-expanded={pickerOpen}
-            aria-label="Свой цвет"
-            title="Свой цвет"
-            onclick={() => { pickerOpen = !pickerOpen; }}
-          >
-            {#if isCustomPaletteColor}
-              <svg class="theme-palette-swatch__check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            {:else}
-              <svg class="theme-palette-swatch__plus" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-              </svg>
-            {/if}
-          </button>
+          {#if !isTvMode()}
+            <button
+              type="button"
+              class="theme-palette-swatch theme-palette-swatch--custom"
+              class:theme-palette-swatch--active={isCustomPaletteColor || pickerOpen}
+              style={isCustomPaletteColor ? `--swatch: ${paletteColor}` : undefined}
+              aria-expanded={pickerOpen}
+              aria-label="Свой цвет"
+              title="Свой цвет"
+              onclick={() => { pickerOpen = !pickerOpen; }}
+            >
+              {#if isCustomPaletteColor}
+                <svg class="theme-palette-swatch__check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              {:else}
+                <svg class="theme-palette-swatch__plus" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              {/if}
+            </button>
+          {/if}
         </div>
 
         {#if pickerOpen}
@@ -491,20 +493,19 @@
     </section>
     {/if}
 
+    {#if !isTvMode()}
     <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">{isTvMode() ? 'Фон' : 'Фон и боковая панель'}</h3>
-      {#if !isTvMode()}
-        <div class="uiv2-settings__group">
-          <UiV2SettingsToggle
-            label="Прозрачная боковая панель"
-            description="Убрать фон и границу левой панели на всех страницах, как на странице релиза"
-            checked={transparentSidebar}
-            onChange={(checked) => {
-              transparentSidebar = setTransparentSidebar(checked);
-            }}
-          />
-        </div>
-      {/if}
+      <h3 class="uiv2-settings__title">Фон и боковая панель</h3>
+      <div class="uiv2-settings__group">
+        <UiV2SettingsToggle
+          label="Прозрачная боковая панель"
+          description="Убрать фон и границу левой панели на всех страницах, как на странице релиза"
+          checked={transparentSidebar}
+          onChange={(checked) => {
+            transparentSidebar = setTransparentSidebar(checked);
+          }}
+        />
+      </div>
 
       <div
         class="custom-bg-card"
@@ -742,6 +743,7 @@
         {/if}
       </div>
     </section>
+    {/if}
   {/if}
 
   <section class="uiv2-settings__block">

@@ -22,9 +22,23 @@
   const id = $props.id();
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 <label
   class="uiv2-setting-control settings-toggle {className}"
   class:settings-toggle--disabled={disabled}
+  role="switch"
+  aria-checked={checked}
+  aria-disabled={disabled || undefined}
+  aria-labelledby="{id}-label"
+  aria-describedby={description ? `${id}-description` : undefined}
+  tabindex={disabled ? -1 : 0}
+  onkeydown={(event) => {
+    if (disabled) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onChange(!checked);
+    }
+  }}
 >
   <span class="uiv2-setting-control__label">
     <span id="{id}-label">{label}</span>
@@ -39,11 +53,10 @@
   {/if}
   <input
     type="checkbox"
-    role="switch"
+    tabindex="-1"
+    aria-hidden="true"
     {checked}
     {disabled}
-    aria-labelledby="{id}-label"
-    aria-describedby={description ? `${id}-description` : undefined}
     onchange={(event) => onChange(event.currentTarget.checked)}
   />
   <span class="settings-toggle__status" aria-hidden="true">{checked ? 'Вкл.' : 'Выкл.'}</span>
@@ -113,6 +126,14 @@
     color: color-mix(in srgb, var(--uikit-v2-accent) 60%, #fff);
   }
 
+  .settings-toggle:focus-visible,
+  .settings-toggle[data-tv-focus='true'] {
+    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 75%, #fff);
+    outline-offset: -2px;
+  }
+
+  .settings-toggle:focus-visible .settings-toggle__status,
+  .settings-toggle[data-tv-focus='true'] .settings-toggle__status,
   input:focus-visible + .settings-toggle__status {
     outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 60%, transparent);
     outline-offset: 2px;

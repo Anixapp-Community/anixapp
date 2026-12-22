@@ -60,6 +60,8 @@ const FOCUSABLE_SELECTOR = [
   'select:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
   '[role="button"]:not([aria-disabled="true"])',
+  '[role="switch"]:not([aria-disabled="true"])',
+  '[role="radio"]:not([aria-disabled="true"])',
   '[role="tab"]:not([aria-disabled="true"])',
   '[role="menuitem"]:not([aria-disabled="true"])',
   '[role="option"]:not([aria-disabled="true"])',
@@ -69,6 +71,7 @@ const FOCUSABLE_SELECTOR = [
 
 /** Селекторы верхних слоёв (шторки, попапы, модалки, дроверы) в порядке приоритета. */
 const OVERLAY_SELECTORS = [
+  '.uiv2-select__panel',
   '.uiv2-menu-sheet__panel',
   '.uiv2-title-info-panel',
   '.uiv2-popup-menu',

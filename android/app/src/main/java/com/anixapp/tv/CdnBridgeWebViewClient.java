@@ -117,7 +117,19 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         Uri uri = request.getUrl();
-        if (uri == null || !"GET".equalsIgnoreCase(request.getMethod())) {
+        if (uri == null) {
+            return super.shouldInterceptRequest(view, request);
+        }
+        String method = request.getMethod();
+        if ("OPTIONS".equalsIgnoreCase(method) && isVideoHost(uri.getHost())) {
+            Map<String, String> cors = new HashMap<>();
+            cors.put("Access-Control-Allow-Origin", "*");
+            cors.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+            cors.put("Access-Control-Allow-Headers", "*");
+            cors.put("Access-Control-Max-Age", "86400");
+            return new WebResourceResponse("text/plain", "UTF-8", 204, "No Content", cors, new ByteArrayInputStream(new byte[0]));
+        }
+        if (!"GET".equalsIgnoreCase(method)) {
             return super.shouldInterceptRequest(view, request);
         }
         if (isVideoHost(uri.getHost()) && looksLikeMedia(uri)) {
@@ -188,8 +200,11 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
         try {
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(20000);
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(25000);
+            if (conn instanceof HttpsURLConnection) {
+                ((HttpsURLConnection) conn).setSSLSocketFactory(cdnSslFactory());
+            }
             conn.setRequestProperty("Referer", refererForVideo(request.getUrl().getHost()));
             conn.setRequestProperty("User-Agent", UA);
             conn.setRequestProperty("Accept", "*/*");
@@ -205,6 +220,11 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
             int cut = mime.indexOf(';');
             if (cut > 0) mime = mime.substring(0, cut).trim();
             Map<String, String> headers = new HashMap<>();
+            // Обязательные CORS-заголовки: без них Chromium WebView блокирует XHR/fetch от hls.js!
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+            headers.put("Access-Control-Allow-Headers", "*");
+            headers.put("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
             String cr = conn.getHeaderField("Content-Range");
             if (cr != null) headers.put("Content-Range", cr);
             String ar = conn.getHeaderField("Accept-Ranges");
@@ -220,7 +240,8 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
                 }
             };
             String reason = code == 206 ? "Partial Content" : "OK";
-            return new WebResourceResponse(mime, "UTF-8", code, reason, headers, stream);
+            boolean isTextPlaylist = mime.contains("mpegurl") || mime.contains("xml") || mime.startsWith("text/");
+            return new WebResourceResponse(mime, isTextPlaylist ? "UTF-8" : null, code, reason, headers, stream);
         } catch (Exception ignored) {
             if (conn != null) conn.disconnect();
             return null;
@@ -324,6 +345,7 @@ public class CdnBridgeWebViewClient extends BridgeWebViewClient {
 
     private static WebResourceResponse imageResponse(String mime, byte[] body) {
         Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Cache-Control", RESPONSE_CACHE_CONTROL);
         headers.put("Content-Length", String.valueOf(body.length));
         return new WebResourceResponse(mime, null, 200, "OK", headers, new ByteArrayInputStream(body));
