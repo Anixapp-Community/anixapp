@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AnixUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() == null) return;
 

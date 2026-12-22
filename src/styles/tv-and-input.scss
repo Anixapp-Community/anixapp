@@ -346,6 +346,12 @@ html.tv-app {
   }
 
   // ── Единый плоский безрамочный фокус в панели профиля на ТВ ──
+  // Keep history and scroll positions, skip layout of hidden profile slides.
+  &.tv-app .profile-panel__slide[inert],
+  &.tv-app .profile-panel__inner-slide[inert] {
+    content-visibility: hidden;
+  }
+
   .profile-panel {
     // Баннер обложки: внутренний скруглённый акцентный контур
     .profile-panel__banner--clickable {

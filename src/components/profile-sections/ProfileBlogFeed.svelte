@@ -102,8 +102,26 @@
     }
   }
 
+  let started = $state(false);
   $effect(() => {
-    void load(0);
+    if (started) return;
+    const start = () => {
+      if (started) return;
+      started = true;
+      void load(0);
+    };
+    if (import.meta.env.VITE_TV_MODE !== '1' || typeof IntersectionObserver === 'undefined'
+        || ($profilePanelScrollToPosts && $profilePanelScrollToPosts === (profileUserId ?? channel.blog_profile_id))) {
+      start();
+      return;
+    }
+    const root = sectionEl;
+    if (!root) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) start();
+    }, { rootMargin: '350px 0px' });
+    observer.observe(root);
+    return () => observer.disconnect();
   });
 
   $effect(() => {
@@ -169,7 +187,7 @@
     </div>
   {/if}
 
-  {#if loading}
+  {#if loading && started}
     <UiV2FeedPostSkeleton count={articles.length ? 1 : 2} />
   {/if}
   {#if hasMore}<div bind:this={sentinel} class="profile-feed__sentinel" aria-hidden="true"></div>{/if}
@@ -195,6 +213,7 @@
     gap: 0.75rem;
     min-width: 0;
     margin-top: 0.75rem;
+    min-height: 1px;
   }
 
   .profile-feed__sentinel {

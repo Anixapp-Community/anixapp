@@ -96,6 +96,7 @@
   }
 
   function animateInlineList(node: HTMLElement, { closing = false } = {}) {
+    if (import.meta.env.VITE_TV_MODE === '1') return { duration: 0 };
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const layout = slide(node, {
       duration: reducedMotion ? 0 : closing ? 150 : 260,
@@ -198,7 +199,7 @@
     value = opt.value;
     onChange?.(opt.value);
     closePanel();
-    if (isRow) triggerEl?.focus({ preventScroll: true });
+    if (isRow || import.meta.env.VITE_TV_MODE === '1') triggerEl?.focus({ preventScroll: true });
   }
 
   function onOverlayClick(e: MouseEvent) {

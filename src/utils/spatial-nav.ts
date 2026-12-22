@@ -1131,22 +1131,21 @@ export function moveFocus(dir: NavDirection): boolean {
   if ((inReleasePage || (inProfilePanel && !isSheetMenu) || inWatchPage || inAuthPage) && (dir === 'down' || dir === 'up')) {
     const fx = fromRect.left + fromRect.width / 2;
     const fromInHeadTop = Boolean(current.closest('.release-page__head-top'));
+    let nearestGap = Infinity;
     const bandCandidates: Array<{ el: HTMLElement; rect: DOMRect; edgeGap: number }> = [];
 
     for (const el of candidates) {
       if (el === current || isInSidebar(el) || isInTitlebar(el)) continue;
-      if (tv && (shouldSkipCandidate(el) || !isElementVisible(el))) continue;
+      if (tv && el.closest('[inert]')) continue;
       // При вертикальной навигации внутри левой колонки шапки (теги, мета, описание, «Смотреть»)
       // не даём высокому постеру справа перехватывать фокус и перепрыгивать через строки метаданных.
       if (fromInHeadTop && el.closest('.release-page__head-aside-play')) continue;
       const r = el.getBoundingClientRect();
-      if (dir === 'down') {
-        if (r.top < fromRect.bottom - 4) continue;
-        bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, r.top - fromRect.bottom) });
-      } else {
-        if (r.bottom > fromRect.top + 4) continue;
-        bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, fromRect.top - r.bottom) });
-      }
+      const gap = dir === 'down' ? r.top - fromRect.bottom : fromRect.top - r.bottom;
+      if (gap < -4 || gap > nearestGap + 14) continue;
+      if (tv && (shouldSkipCandidate(el) || !isElementVisible(el, r))) continue;
+      nearestGap = Math.min(nearestGap, Math.max(0, gap));
+      bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, gap) });
     }
 
     if (bandCandidates.length > 0) {
@@ -1389,6 +1388,14 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
   }
 
   const overlay = getActiveOverlayScope();
+  if (isTvMode() && overlay?.matches('.uiv2-select__panel')) {
+    const trigger = document.getElementById(overlay.getAttribute('aria-labelledby') || '');
+    if (trigger instanceof HTMLButtonElement) {
+      trigger.click();
+      trigger.focus({ preventScroll: true });
+      return true;
+    }
+  }
   if (overlay) {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     return true;
@@ -1699,6 +1706,7 @@ export function initSpatialNavigation(): () => void {
           }
         }
       } else if (prev) {
+        if (isTvMode() && prev.matches('.uiv2-select__panel') && document.activeElement?.matches('.uiv2-select__trigger')) return;
         focusMainContent();
       }
       return;

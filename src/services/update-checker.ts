@@ -357,6 +357,7 @@ export function hasBetaBuildForPlatform(releases: AppReleaseInfo[]): boolean {
 export async function checkForBetaUpdate(currentVersion: string): Promise<UpdateInfo | null> {
   const list = await listBetaReleases(currentVersion);
   if (!hasBetaBuildForPlatform(list)) {
+    if (isTvMode()) return null;
     setUpdateChannel('stable');
     return checkForUpdate(currentVersion);
   }

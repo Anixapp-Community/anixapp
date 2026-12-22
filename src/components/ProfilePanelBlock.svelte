@@ -90,7 +90,7 @@
 
   let loadState = $state<'loading' | 'error' | 'ready'>('loading');
   let errorMsg = $state('');
-  let profile = $state<Record<string, unknown> | null>(null);
+  let profile = $state.raw<Record<string, unknown> | null>(null);
   let isMyProfile = $state(false);
   let selfProfileId = $state(0);
   let panelView = $state<ProfilePanelInnerView>('overview');
@@ -459,9 +459,12 @@
     }
     loadState = 'loading';
     try {
+      const cachedId = import.meta.env.VITE_TV_MODE === '1'
+        ? (window as { __anixProfile?: { id?: number } }).__anixProfile?.id
+        : undefined;
       const [info, self] = await Promise.all([
         window.anixApi.profile.info(id) as Promise<Record<string, unknown>>,
-        window.anixApi.profile.self().catch(() => null) as Promise<Record<string, unknown> | null>,
+        cachedId ? { profile: { id: cachedId } } : window.anixApi.profile.self().catch(() => null) as Promise<Record<string, unknown> | null>,
       ]);
       const resolved = resolveJacksonRefs(info);
       const p = resolved.profile as Record<string, unknown> | undefined;

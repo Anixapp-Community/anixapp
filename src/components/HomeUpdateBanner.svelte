@@ -2,12 +2,11 @@
   import { onDestroy, onMount } from 'svelte';
   import { shellIconDownload } from './shell-icons';
   import {
-    ANIXAPP_BETA_LATEST_API,
+    getInstalledAppVersion,
+    listChannelReleases,
     checkForBetaUpdate,
     checkForUpdate,
     getUpdateChannel,
-    setUpdateChannel,
-    isNewerVersion,
     type UpdateInfo,
   } from '../services/update-checker';
   import {
@@ -24,13 +23,10 @@
   } from '../stores/admin-helper';
   import { showToast } from '../stores/toast';
 
-  const GITHUB_LATEST_API = 'https://api.github.com/repos/Anixapp-Community/anixapp/releases/latest';
-
   type NativeReleaseAsset = {
     version: string;
     downloadUrl: string;
     fileName: string;
-    pageUrl: string;
   };
 
   let electronUpdateInfo = $state<UpdateInfo | null>(null);
@@ -54,104 +50,18 @@
   const effectivePct = $derived(isTestActive ? $testUpdateState.percent : pct);
   const visible = $derived(Boolean(effectiveVersion));
 
-  function isNewer(a: string, b: string): boolean {
-    const parse = (v: string) =>
-      String(v).replace(/^v/i, '').split(/[.+-]/).map((n) => parseInt(n, 10) || 0);
-    const x = parse(a);
-    const y = parse(b);
-    for (let i = 0; i < Math.max(x.length, y.length); i++) {
-      const l = x[i] ?? 0;
-      const r = y[i] ?? 0;
-      if (l > r) return true;
-      if (l < r) return false;
-    }
-    return false;
-  }
-
-  function pickAndroidApk(
-    assets: Array<{ name?: string; browser_download_url?: string }>,
-  ): { url: string; fileName: string } | null {
-    const apks = assets.filter(
-      (a) => typeof a.name === 'string' && /\.apk$/i.test(a.name) && typeof a.browser_download_url === 'string',
-    );
-    if (!apks.length) return null;
-    const tv = isTvMode();
-    const preferred = apks.find((a) =>
-      tv ? /tv/i.test(a.name!) : /mobile/i.test(a.name!) && !/tv/i.test(a.name!),
-    );
-    const fallback = apks.find((a) => (tv ? true : !/tv/i.test(a.name!))) ?? apks[0];
-    const chosen = preferred ?? fallback;
-    return chosen?.browser_download_url && chosen.name
-      ? { url: chosen.browser_download_url, fileName: chosen.name }
-      : null;
-  }
-
   async function checkNativeAndroidUpdate() {
-    const plugin = (
-      window as unknown as {
-        Capacitor?: { Plugins?: { AnixUpdater?: { info: () => Promise<{ versionName?: string }> } } };
-      }
-    ).Capacitor?.Plugins?.AnixUpdater;
-    if (!plugin) return;
-
-    try {
-      const info = await plugin.info();
-      const currentVersion = String(info?.versionName ?? '').trim();
-      if (!currentVersion) return;
-
-      if (getUpdateChannel() === 'beta') {
-        const platform = isTvMode() ? 'android-tv' : 'android-mobile';
-        const res = await fetch(`${ANIXAPP_BETA_LATEST_API}?channel=prerelease&platform=${platform}`, {
-          signal: AbortSignal.timeout(8000),
-        }).catch(() => null);
-        if (res?.ok) {
-          const rel = (await res.json()) as {
-            version?: string;
-            assets?: Array<{ filename?: string; platform?: string; download_url?: string }>;
-          };
-          const latestVersion = String(rel.version ?? '').replace(/^v/i, '').trim();
-          const asset = (rel.assets ?? []).find((a) => a.platform === platform)
-            ?? (rel.assets ?? []).find((a) => /\.apk$/i.test(a.filename ?? ''));
-          if (latestVersion && asset?.download_url && asset.filename) {
-            if (isNewerVersion(latestVersion, currentVersion)) {
-              nativeAsset = {
-                version: latestVersion,
-                downloadUrl: asset.download_url,
-                fileName: asset.filename,
-                pageUrl: asset.download_url,
-              };
-            }
-            return;
-          }
-        }
-        // Бета-сборок под эту платформу нет — автоматически переключаем канал на Stable и проверяем GitHub.
-        setUpdateChannel('stable');
-      }
-
-      const res = await fetch(GITHUB_LATEST_API, {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return;
-      const rel = (await res.json()) as {
-        tag_name?: string;
-        html_url?: string;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
-      };
-      const latestVersion = String(rel.tag_name ?? '').replace(/^v/i, '').trim();
-      if (!latestVersion || !isNewer(latestVersion, currentVersion)) return;
-
-      const apk = pickAndroidApk(Array.isArray(rel.assets) ? rel.assets : []);
-      if (!apk) return;
-      nativeAsset = {
-        version: latestVersion,
-        downloadUrl: apk.url,
-        fileName: apk.fileName,
-        pageUrl: rel.html_url || apk.url,
-      };
-    } catch {
-      // offline or rate-limited
-    }
+    const channel = getUpdateChannel();
+    const version = await getInstalledAppVersion();
+    if (!version) return;
+    const releases = await listChannelReleases(channel, version);
+    if (channel !== getUpdateChannel()) return;
+    const next = releases.find(r => r.hasAsset && r.isNewer && r.downloadUrl);
+    nativeAsset = next?.downloadUrl ? {
+      version: next.version,
+      downloadUrl: next.downloadUrl,
+      fileName: next.fileName || 'AnixApp-TV.apk',
+    } : null;
   }
 
   async function checkElectronUpdate() {
@@ -200,7 +110,7 @@
           phase = 'ready';
         } catch {
           phase = 'error';
-          showToast('Не удалось запустить установщик обновления', 'error');
+          showToast('Не удалось запустить установщик обновления', 'err');
         }
         return;
       }
@@ -220,7 +130,7 @@
         phase = 'ready';
       } catch {
         phase = 'error';
-        showToast('Ошибка загрузки обновления', 'error');
+        showToast('Ошибка загрузки обновления', 'err');
       }
       return;
     }

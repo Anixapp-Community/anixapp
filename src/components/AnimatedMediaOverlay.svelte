@@ -63,7 +63,7 @@
   });
 
   const videoSrc = $derived.by(() => {
-    if (!raw || reducedMotion) return '';
+    if (import.meta.env.VITE_TV_MODE === '1' || !raw || reducedMotion) return '';
     if (attempt === 0) return proxied || raw;
     if (attempt === 1 && proxied && proxied !== raw && /^https?:\/\//.test(raw)) return raw;
     return '';

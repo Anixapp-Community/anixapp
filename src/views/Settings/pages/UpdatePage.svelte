@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { scale, fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
@@ -40,6 +40,7 @@
   };
 
   let currentVersion = $state('');
+  const tv = import.meta.env.VITE_TV_MODE === '1';
   let channel = $state<UpdateChannel>(getUpdateChannel());
   let releases = $state<AppReleaseInfo[]>([]);
   let selectedKey = $state<string | null>(null);
@@ -533,6 +534,7 @@
     'M68.1225 35.5084C72.1899 35.5894 76.5035 38.7608 76.5035 43.99V88.0528L76.5002 88.3247C76.4329 91.1272 75.3246 93.7496 73.6198 95.7202C71.8547 97.7602 69.0703 99.5 65.6073 99.5H59.4963V43.99C59.4964 38.7607 63.8102 35.5894 67.8775 35.5084L68 35.506L68.1225 35.5084ZM92.5149 39.077C97.2901 32.3982 108 35.6625 108 43.99V88.0528L107.996 88.3469C107.84 94.503 102.778 99.5 96.5023 99.5H78.8332V43.8806L84.5549 43.5178C87.6244 43.3231 90.504 41.8895 92.5149 39.077ZM28 43.99C28.0001 35.6625 38.71 32.3982 43.4852 39.077C45.4958 41.8895 48.3754 43.3231 51.4449 43.5178L57.1665 43.8806V99.4844H39.5004C33.1525 99.4844 28.0001 94.3699 28 88.0528V43.99ZM100.925 43.9839C100.925 42.5823 99.1596 42.0099 98.3233 43.0852L98.2842 43.1379C95.1772 47.4842 90.677 49.903 85.9091 50.4435V92.473H96.5031C98.936 92.473 100.925 90.496 100.925 88.0511V43.9839ZM37.7171 43.1379C36.8981 41.9923 35.0757 42.5601 35.0757 43.9839V88.0511L35.0773 88.1653C35.1382 90.5529 37.1024 92.4579 39.5012 92.4579H50.0921V50.4435C45.4034 49.912 40.9734 47.5641 37.8729 43.3528L37.7171 43.1379ZM68.0004 42.5268C67.2425 42.5511 66.572 43.1113 66.572 43.9839V92.3115C67.1918 92.1028 67.7714 91.6982 68.2541 91.1403C68.9814 90.2994 69.4292 89.1729 69.4293 88.0511V43.9839C69.4292 43.1111 68.7586 42.5509 68.0004 42.5268Z';
 
 
+  let actionsEl = $state<HTMLDivElement | null>(null);
   let downloadedApkPath = $state<string | null>(null);
   const hasElectron = $derived(typeof window !== 'undefined' && !!window.electron?.checkForUpdate);
   const isAndroidNative = $derived(isNativeAndroidApp());
@@ -582,7 +584,7 @@
 
   const hero = $derived.by(() => {
     const state = progress?.state;
-    if (checking) {
+    if (checking || (tv && loading)) {
       return {
         title: 'Проверяем обновления',
         subtitle: channel === 'beta'
@@ -621,6 +623,7 @@
         tone: 'error' as const,
       };
     }
+    if (tv && listError) return { title: 'Проверка не удалась', subtitle: listError, tone: 'error' as const };
     if (checkResult === 'error') {
       return {
         title: 'Проверка не удалась',
@@ -647,6 +650,13 @@
         subtitle: channel === 'beta'
           ? 'Новых beta-сборок нет. У вас актуальная версия канала.'
           : 'Новых версий нет. Установлена актуальная сборка.',
+        tone: 'ok' as const,
+      };
+    }
+    if (tv && !selected && releases.length) {
+      return {
+        title: 'Нет доступных обновлений',
+        subtitle: 'Выберите сборку вручную или проверьте другой канал.',
         tone: 'ok' as const,
       };
     }
@@ -731,6 +741,7 @@
   }
 
   async function refreshLatest(force = false) {
+    if (tv) return; // Native releases already include update status and the APK URL.
     if (!currentVersion) await loadCurrentVersion();
     if (!currentVersion) return;
     latestInfo = await checkForUpdate(currentVersion, { force });
@@ -742,7 +753,7 @@
     listError = '';
     try {
       let rows = await listChannelReleases(channel, currentVersion || undefined, { force });
-      if (channel === 'beta' && !hasBetaBuildForPlatform(rows)) {
+      if (!tv && channel === 'beta' && !hasBetaBuildForPlatform(rows)) {
         channel = 'stable';
         setUpdateChannel('stable');
         showToast('Бета-сборок пока нет — переключено на Stable', 'info');
@@ -754,15 +765,17 @@
       }
       releases = rows;
       if (!releases.length) {
-        listError = 'Не удалось загрузить стабильные версии с GitHub';
+        listError = channel === 'beta' ? 'Не удалось загрузить сборки Beta' : 'Не удалось загрузить стабильные версии с GitHub';
       }
-      const prefer = releases.find((r) => r.isCurrent && r.hasAsset)
+      const prefer = (tv && releases.find(r => r.hasAsset && r.isNewer))
+        || releases.find((r) => r.isCurrent && r.hasAsset)
         || releases.find((r) => r.isCurrent)
         || releases.find((r) => r.hasAsset && r.isNewer)
         || releases.find((r) => r.hasAsset)
         || releases[0]
         || null;
-      selectedKey = prefer ? releaseKey(prefer) : null;
+      // Don't offer a rollback until the viewer explicitly picks an older build.
+      selectedKey = prefer && !(tv && prefer.isOlder && !prefer.isCurrent) ? releaseKey(prefer) : null;
     } catch {
       releases = [];
       selectedKey = null;
@@ -794,6 +807,7 @@
       const left = minSpin - (Date.now() - started);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
 
+      if (tv && listError) throw new Error(listError);
       const newer = releases.some((r) => r.isNewer && r.hasAsset)
         || (channel === 'stable' && !!latestInfo);
       checkResult = newer ? 'found' : 'none';
@@ -810,9 +824,23 @@
     }
   }
 
+  function resetApk() {
+    if (!tv) return;
+    downloadedApkPath = null;
+    pendingVersion = null;
+    progress = null;
+    checkResult = null;
+  }
+
   function setChannel(next: UpdateChannel) {
     if (next === 'beta' && !isBetaChannelSupported()) return;
     if (channel === next) return;
+    if (tv) {
+      releases = [];
+      selectedKey = null;
+      latestInfo = null;
+      resetApk();
+    }
     channel = next;
     setUpdateChannel(next);
     checkResult = null;
@@ -847,7 +875,7 @@
     if (!target || target.isCurrent) return;
     pendingVersion = target.version;
 
-    // Android Mobile APK (нативный плагин AnixUpdater)
+    // Android APK (нативный плагин AnixUpdater)
     if (!hasElectron && hasNativeUpdater() && target.downloadUrl) {
       downloadedApkPath = null;
       progress = {
@@ -876,6 +904,11 @@
             total: progress?.total || 0,
             targetVersion: pendingVersion,
           };
+          if (tv) void tick().then(() => {
+            const button = actionsEl?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+            button?.focus({ preventScroll: true });
+            button?.scrollIntoView({ block: 'nearest' });
+          });
         })
         .catch((err) => {
           progress = {
@@ -890,10 +923,12 @@
       return;
     }
 
-    // Android TV APK / fallback без плагина — открываем прямую ссылку на скачивание APK
+    if (!hasElectron && tv) {
+      showToast('Модуль обновления Android TV недоступен', 'err');
+      return;
+    }
     if (!hasElectron && target.downloadUrl) {
       window.open(target.downloadUrl, '_blank', 'noopener');
-      showToast(`Загрузка v${target.version} началась…`, 'info');
       return;
     }
 
@@ -920,10 +955,10 @@
     if (!hasElectron && downloadedApkPath) {
       void installApk(downloadedApkPath).then((res) => {
         if (res?.needsPermission) {
-          showToast('Разрешите установку из неизвестных источников для AnixApp', 'info');
+          showToast('Разрешите установку для AnixApp и снова нажмите «Установить»', 'info');
         }
       }).catch((err) => {
-        showToast(String(err), 'error');
+        showToast(String(err), 'err');
       });
       return;
     }
@@ -1285,15 +1320,26 @@
     </header>
 
     <div class="upd__panel">
-      <UiV2Select
-        label="Канал"
-        options={channelOptions}
-        value={channel}
-        disabled={busy}
-        onChange={(v) => {
-          if (v === 'stable' || v === 'beta') setChannel(v);
-        }}
-      />
+      {#if tv}
+        <div class="upd__channels" role="group" aria-label="Канал обновлений">
+          {#each channelOptions as opt (opt.value)}
+            <button type="button" aria-pressed={channel === opt.value} aria-disabled={busy}
+              onclick={() => { if (!busy) setChannel(opt.value as UpdateChannel); }}>
+              {channel === opt.value ? '✓ ' : ''}{opt.label}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <UiV2Select
+          label="Канал"
+          options={channelOptions}
+          value={channel}
+          disabled={busy}
+          onChange={(v) => {
+            if (v === 'stable' || v === 'beta') setChannel(v);
+          }}
+        />
+      {/if}
 
       {#if loading && !releases.length}
         <p class="upd__panel-status">Загрузка версий…</p>
@@ -1302,10 +1348,12 @@
       {:else}
         <UiV2Select
           label="Сборка"
+          listPlacement={tv ? 'inline' : undefined}
+          onChange={resetApk}
           placeholder={loading ? 'Загрузка…' : 'Выберите версию'}
           options={versionOptions}
           bind:value={selectedKey}
-          disabled={busy || !releases.length}
+          disabled={busy || !releases.length || (tv && versionOptions.every(o => o.disabled))}
         />
       {/if}
 
@@ -1322,7 +1370,7 @@
       </div>
     {/if}
 
-    <div class="upd__actions">
+    <div class="upd__actions" bind:this={actionsEl}>
       {#if progress?.state === 'ready'}
         <UiV2Button
           label={installLabel()}
@@ -2392,6 +2440,31 @@
   .upd[data-tone='update'] .upd__subtitle,
   .upd[data-tone='ready'] .upd__subtitle {
     color: color-mix(in srgb, var(--upd-accent) 40%, var(--uikit-v2-muted, #9ca3af));
+  }
+
+  .upd__channels {
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .upd__channels button {
+    flex: 1;
+    color: inherit;
+    font: inherit;
+    border-radius: 0.6rem;
+    border: 1px solid transparent;
+    padding: 0.75rem;
+    background: var(--uiv2-chrome-bg);
+  }
+
+  .upd__channels button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--uikit-v2-accent) 28%, var(--uiv2-chrome-bg));
+    border-color: var(--uikit-v2-accent);
+  }
+
+  .upd__channels button:focus {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
   }
 
   .upd__panel {
