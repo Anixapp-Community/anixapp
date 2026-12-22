@@ -32,6 +32,7 @@ export default defineConfig(({ command, mode }) => {
   define: {
     __ANIXAPP_FIREBASE_KEY__: JSON.stringify(firebaseKey),
     __ANIXAPP_VERSION__: JSON.stringify(appVersion),
+    __ANIXAPP_BUILD_TIME__: JSON.stringify(Date.now()),
   },
   plugins: [svelte({ preprocess: vitePreprocess() }), anixWebBridgePlugin()],
   resolve: {

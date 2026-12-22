@@ -1736,6 +1736,55 @@ export function initSpatialNavigation(): () => void {
   window.addEventListener('anix:navigate', onNavigate);
   document.addEventListener('focusin', onFocusIn, true);
 
+  // Прямой мост от Android TV MainActivity.dispatchKeyEvent — обходим проглатывание D-pad в WebView
+  const nativeTvKeyHandler = (key: string) => {
+    setInputMode('remote');
+    if (key === 'GoBack') {
+      handleBackAction('remote');
+      return;
+    }
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const typing = isTypingElement(active) && !(isTvMode() && active?.dataset.tvEditing !== 'true');
+    if (key === 'Select') {
+      if (typing) return;
+      if (isPlayerActive() && !isPlayerOverlayVisible()) {
+        dispatchControllerAction('playPause', 'remote');
+        return;
+      }
+      activateFocused();
+      return;
+    }
+    const dir: NavDirection | null =
+      key === 'ArrowUp' ? 'up'
+        : key === 'ArrowDown' ? 'down'
+          : key === 'ArrowLeft' ? 'left'
+            : key === 'ArrowRight' ? 'right'
+              : null;
+    if (!dir) return;
+    if (typing) {
+      if (active?.tagName === 'INPUT' && dir === 'down') {
+        active.blur();
+        moveFocus('down');
+      }
+      return;
+    }
+    if (isPlayerActive()) {
+      if (!isPlayerOverlayVisible()) {
+        if (dir === 'up' || dir === 'down') dispatchControllerAction('showControls', 'remote');
+        else if (dir === 'left' || dir === 'right') dispatchControllerAction(dir === 'left' ? 'seekBack' : 'seekForward', 'remote');
+        return;
+      }
+      const curEl = getCurrentFocused();
+      if (curEl?.classList.contains('watch-page__progress-wrap') && (dir === 'left' || dir === 'right')) {
+        dispatchControllerAction(dir === 'left' ? 'seekBack' : 'seekForward', 'remote');
+        return;
+      }
+      dispatchControllerAction('keepControls', 'remote');
+    }
+    moveFocus(dir);
+  };
+  (window as unknown as { __anixTvKey?: (key: string) => void }).__anixTvKey = nativeTvKeyHandler;
+
   let initFocusTimer: number | null = null;
   if (isTvMode()) {
     initFocusTimer = window.setTimeout(() => {
@@ -1755,5 +1804,7 @@ export function initSpatialNavigation(): () => void {
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('anix:navigate', onNavigate);
     document.removeEventListener('focusin', onFocusIn, true);
+    const w = window as unknown as { __anixTvKey?: (key: string) => void };
+    if (w.__anixTvKey === nativeTvKeyHandler) delete w.__anixTvKey;
   };
 }

@@ -1,6 +1,7 @@
 package com.anixapp.tv;
 
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -44,6 +45,35 @@ public class MainActivity extends BridgeActivity {
         lanBridge = new AnixTvLanBridge(this, webView);
         webView.addJavascriptInterface(lanBridge, "AnixTvLan");
         webView.addJavascriptInterface(new AnixDeviceBridge(this), "AnixDevice");
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        String jsKey = null;
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) jsKey = "ArrowUp";
+        else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) jsKey = "ArrowDown";
+        else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) jsKey = "ArrowLeft";
+        else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) jsKey = "ArrowRight";
+        else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) jsKey = "Select";
+
+        if (jsKey != null && getBridge() != null) {
+            WebView webView = getBridge().getWebView();
+            if (webView != null) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    final String keyArg = jsKey;
+                    webView.post(() -> webView.evaluateJavascript(
+                        "window.__anixTvKey&&window.__anixTvKey('" + keyArg + "')",
+                        null
+                    ));
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

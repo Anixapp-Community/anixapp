@@ -1139,7 +1139,7 @@ html.tv-app {
     .auth-oauth__chip:is(:focus, [data-nav-focused="true"]) {
       background-color: $color-surface-hover !important;
       box-shadow: 0 0 0 3px $color-text !important;
-      transform: scale(1.02);
+      transform: scale(1.01);
     }
 
     .auth-btn--primary:is(:focus, [data-nav-focused="true"]) {

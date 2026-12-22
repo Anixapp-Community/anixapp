@@ -86,6 +86,28 @@ function parseVersionParts(v: string): { nums: number[]; stamp: number } {
   return { nums, stamp };
 }
 
+declare const __ANIXAPP_BUILD_TIME__: number | undefined;
+
+const SAME_BUILD_WINDOW_MS = 20 * 60 * 1000;
+
+function getBuildTimeMs(): number {
+  try {
+    return typeof __ANIXAPP_BUILD_TIME__ === 'number' && Number.isFinite(__ANIXAPP_BUILD_TIME__)
+      ? __ANIXAPP_BUILD_TIME__
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function stripBetaStamp(v: string): string {
+  return String(v || '')
+    .replace(/^v/i, '')
+    .replace(/\(\d{4}\.\d{6}\)$/, '')
+    .trim()
+    .toLowerCase();
+}
+
 export function isNewerVersion(a: string, b: string): boolean {
   const pa = parseVersionParts(a);
   const pb = parseVersionParts(b);
@@ -95,7 +117,10 @@ export function isNewerVersion(a: string, b: string): boolean {
     if (l > r) return true;
     if (l < r) return false;
   }
-  return pa.stamp > pb.stamp;
+  if (pa.stamp > 0 && pb.stamp > 0) {
+    return pa.stamp > pb.stamp;
+  }
+  return false;
 }
 
 function isNewer(a: string, b: string): boolean {
@@ -222,11 +247,34 @@ export async function listBetaReleases(currentVersion?: string): Promise<AppRele
     });
     if (res.ok) {
       const data = (await res.json()) as { releases?: MoePanelRelease[] };
+      const buildTimeMs = getBuildTimeMs();
+      const currentBase = stripBetaStamp(current);
       for (const rel of data.releases ?? []) {
         const version = String(rel.version || '').replace(/^v/i, '').trim();
         if (!version) continue;
         const asset = pickAssetForPlatform(rel.assets ?? [], clientPlatform);
         const downloadUrl = asset?.download_url || null;
+        const sameBase = Boolean(currentBase && stripBetaStamp(version) === currentBase);
+        const publishedMs = rel.published_at ? Date.parse(rel.published_at) : 0;
+        let isCurrent = false;
+        let newer = false;
+        let older = false;
+        if (current) {
+          if (sameBase) {
+            if (buildTimeMs > 0 && Number.isFinite(publishedMs) && publishedMs > 0) {
+              const delta = publishedMs - buildTimeMs;
+              if (delta > SAME_BUILD_WINDOW_MS) newer = true;
+              else if (delta < -SAME_BUILD_WINDOW_MS) older = true;
+              else isCurrent = true;
+            } else {
+              isCurrent = true;
+            }
+          } else {
+            isCurrent = version === current;
+            newer = isNewer(version, current);
+            older = isNewer(current, version);
+          }
+        }
         out.push({
           id: `beta-${rel.id}`,
           version,
@@ -239,9 +287,9 @@ export async function listBetaReleases(currentVersion?: string): Promise<AppRele
           hasAsset: !!downloadUrl,
           platformLabel,
           assetLabel: asset?.filename,
-          isCurrent: current ? version === current : false,
-          isNewer: current ? isNewer(version, current) : false,
-          isOlder: current ? isNewer(current, version) : false,
+          isCurrent,
+          isNewer: newer,
+          isOlder: older,
           channel: 'beta',
           source: 'anixapp-beta',
           downloadUrl,
