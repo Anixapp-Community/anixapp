@@ -16,12 +16,18 @@ on:
         required: false
         default: 'prerelease'
 
+concurrency:
+  group: beta-macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-macos-beta:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        # macos-14 (Apple Silicon M1) вместо перегруженного macos-latest (macos-15), который часто отменяется в очереди
+        os: [macos-14, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

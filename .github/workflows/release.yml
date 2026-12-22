@@ -155,10 +155,13 @@ jobs:
 
   # ── macOS (.dmg, arm64 + x64) ───────────────────────────────
   build-macos:
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
-        # Нативная сборка под каждую архитектуру: ffmpeg-static ставит бинарник только для хоста
-        os: [macos-latest, macos-15-intel]
+        # Нативная сборка под каждую архитектуру: ffmpeg-static ставит бинарник только для хоста.
+        # macos-14 (Apple Silicon M1) стабильнее, чем перегруженный macos-latest.
+        os: [macos-14, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

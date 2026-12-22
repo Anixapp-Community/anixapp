@@ -475,6 +475,16 @@
       selfProfileId = Number((self?.profile as { id?: number } | undefined)?.id ?? 0);
       loadState = 'ready';
       updateProfilePanelLogin(id, String(p.login ?? ''));
+      if (isMyProfile) {
+        patchSelfProfileGlobal({
+          ...(typeof p.login === 'string' && p.login ? { login: p.login } : {}),
+          ...('avatar' in p ? { avatar: p.avatar ? String(p.avatar) : null } : {}),
+          ...('status' in p ? { status: typeof p.status === 'string' ? p.status.trim() : '' } : {}),
+          ...('is_verified' in p ? { is_verified: Boolean(p.is_verified) } : {}),
+          ...('badge' in p ? { badge: (p.badge as { image_url?: string; name?: string } | null) ?? null } : {}),
+          ...(Array.isArray(p.roles) ? { roles: p.roles as { color?: string }[] } : {}),
+        });
+      }
       void loadCover(id);
       void loadFriendsPreview();
       void loadProfileSocialLinks(id, p, isMyProfile);
@@ -602,6 +612,9 @@
   function onProfilePatched(patch: Record<string, unknown>) {
     if ('cover' in patch) {
       coverUrl = patch.cover ? String(patch.cover) : null;
+      if (isMyProfile) {
+        patchSelfProfileGlobal({ cover: coverUrl });
+      }
     }
     if (!profile) return;
     const { cover: _cover, ...rest } = patch;
@@ -610,11 +623,15 @@
     if (typeof rest.login === 'string' && rest.login) {
       updateProfilePanelLogin(userId, rest.login);
     }
-    // Свой аватар / ник → шапка приложения и прочие места, читающие __anixProfile
-    if (isMyProfile && ('avatar' in rest || typeof rest.login === 'string')) {
+    // Любые изменения своего профиля (аватар, ник, значок, статус, роли) → сразу обновляем шапку и миниатюру сайдбара
+    if (isMyProfile) {
       patchSelfProfileGlobal({
         ...('avatar' in rest ? { avatar: rest.avatar ? String(rest.avatar) : null } : {}),
         ...(typeof rest.login === 'string' && rest.login ? { login: rest.login } : {}),
+        ...('status' in rest ? { status: typeof rest.status === 'string' ? rest.status.trim() : '' } : {}),
+        ...('is_verified' in rest ? { is_verified: Boolean(rest.is_verified) } : {}),
+        ...('badge' in rest ? { badge: (rest.badge as { image_url?: string; name?: string } | null) ?? null } : {}),
+        ...(Array.isArray(rest.roles) ? { roles: rest.roles as { color?: string }[] } : {}),
       });
     }
   }

@@ -6293,6 +6293,13 @@ html.mobile-mode .uiv2-anime-card__credits {
     padding-bottom: 0;
     border-radius: 22px;
   }
+
+  // Ландшафт на телефоне (невысокий экран): шторка ближе к краям и помещается целиком
+  @media (max-height: 520px) {
+    bottom: 8px;
+    max-height: calc(100dvh - 16px);
+    border-radius: 18px;
+  }
 }
 
 .uiv2-menu-sheet__head {
@@ -6380,6 +6387,10 @@ html.mobile-mode .uiv2-anime-card__credits {
   overflow: hidden;
   max-height: calc(80dvh - 72px);
   transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (max-height: 520px) {
+    max-height: calc(100dvh - 56px);
+  }
 }
 
 .uiv2-menu-sheet__body .uiv2-menu-sheet__page {

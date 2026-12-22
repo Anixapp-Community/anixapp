@@ -30,6 +30,7 @@ import java.util.Locale;
 @UnstableApi
 public class MainActivity extends BridgeActivity {
     private volatile boolean pipEligible = false;
+    private volatile boolean immersiveVideo = false;
     private volatile int pipAspectW = 16;
     private volatile int pipAspectH = 9;
 
@@ -54,15 +55,17 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Контент во весь экран, под строкой состояния и панелью навигации.
-     * Отступы передаём в CSS сами: env(safe-area-inset-*) на WebView младше 140 всегда 0.
-     * Клавиатура по-прежнему сжимает WebView, иначе она закрывала бы поля ввода.
+     * Глобальные отступы под строку состояния, вырез камеры и панель навигации задаём нативно на root-view:
+     * так ни один fixed-элемент (шторки, Расписание, Профиль, шапка, модалки) не залезает под камеру или системные кнопки,
+     * а в CSS нет двойных отступов снизу. В полноэкранном плеере (immersiveVideo) и PiP отступы обнуляются.
      */
     private void drawUnderSystemBars() {
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        int bgColor = Color.parseColor("#0e0e11");
+        window.getDecorView().setBackgroundColor(bgColor);
+        window.setStatusBarColor(bgColor);
+        window.setNavigationBarColor(bgColor);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -70,15 +73,24 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         }
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, window.getDecorView());
+        insetsController.setAppearanceLightStatusBars(false);
+        insetsController.setAppearanceLightNavigationBars(false);
 
         ViewCompat.setOnApplyWindowInsetsListener(window.getDecorView(), (view, insets) -> {
+            boolean inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode();
+            if (immersiveVideo || inPip) {
+                view.setPadding(0, 0, 0, 0);
+                publishInsets(Insets.NONE, false);
+                return insets;
+            }
             boolean keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
             int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            view.setPadding(0, 0, 0, keyboardVisible ? keyboard : 0);
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
-            Insets safe = Insets.of(bars.left, bars.top, bars.right, Math.max(bars.bottom, gestures.bottom));
-            publishInsets(safe, keyboardVisible);
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            int bottom = keyboardVisible ? Math.max(safe.bottom, keyboard) : safe.bottom;
+            view.setPadding(safe.left, safe.top, safe.right, bottom);
+            // Отступы уже применены нативно — обнуляем CSS --safe-*, чтобы не было двойных отступов
+            publishInsets(Insets.NONE, keyboardVisible);
             return insets;
         });
 
@@ -94,6 +106,11 @@ public class MainActivity extends BridgeActivity {
                 ViewCompat.requestApplyInsets(getWindow().getDecorView());
             }
         });
+    }
+
+    public void setImmersiveVideo(boolean enabled) {
+        this.immersiveVideo = enabled;
+        runOnUiThread(() -> ViewCompat.requestApplyInsets(getWindow().getDecorView()));
     }
 
     private void publishInsets(Insets bars, boolean keyboardVisible) {

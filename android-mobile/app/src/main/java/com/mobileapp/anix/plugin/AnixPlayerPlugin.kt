@@ -145,6 +145,7 @@ class AnixPlayerPlugin : Plugin() {
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
+            (act as? com.mobileapp.anix.MainActivity)?.setImmersiveVideo(landscape)
             call.resolve()
         }
     }

@@ -5,7 +5,7 @@
   import { resolveCdnAssetUrl, toCdnProxyUrl, fetchCdnJson } from '../utils/posterUrl';
   import { isLottieBadgeUrl } from '../views/Profile/_utils';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
-  import { loadUserBadges, getCachedBadges, type AppBadge } from '../services/badges-api';
+  import { loadUserBadges, getCachedBadges, invalidateBadges, type AppBadge } from '../services/badges-api';
   import { resolveAnixbackUploadUrl } from '../services/anixback-endpoint';
   import { applyAccountSessionChange, isAuthenticated, openLoginPrompt, requireAuth } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
@@ -320,7 +320,16 @@
 
   function syncProfileBase() {
     const p = (window as unknown as {
-      __anixProfile?: { id?: number; login?: string; avatar?: string | null };
+      __anixProfile?: {
+        id?: number;
+        login?: string;
+        avatar?: string | null;
+        status?: string;
+        is_verified?: boolean;
+        badge?: { image_url?: string; name?: string } | null;
+        cover?: string | null;
+        roles?: { color?: string }[];
+      };
     }).__anixProfile;
     const nextId = Number(p?.id ?? 0);
     if (nextId !== profileId) {
@@ -335,6 +344,17 @@
     profileId = nextId;
     avatarUrl = p?.avatar ? resolveCdnAssetUrl(p.avatar) : null;
     profileLogin = p?.login?.trim() || '';
+    if (p) {
+      if ('status' in p) statusText = typeof p.status === 'string' ? p.status.trim() : '';
+      if ('is_verified' in p) isVerified = Boolean(p.is_verified);
+      if ('badge' in p) {
+        const b = p.badge ?? null;
+        if (b?.image_url && b.name) rememberBadgeName(b.image_url, b.name);
+        badge = b;
+      }
+      if ('cover' in p) coverUrl = p.cover ? String(p.cover) : null;
+      if (Array.isArray(p.roles)) roleColor = p.roles[0]?.color ?? null;
+    }
   }
 
   function destroyBadgeAnim() {
@@ -379,6 +399,7 @@
     if (!force && loadedDetailsForId === id) return;
     loadedDetailsForId = id;
 
+    if (force) invalidateBadges(id);
     const cached = getCachedBadges(id);
     if (cached) appBadges = cached;
 
@@ -453,7 +474,7 @@
       menuAnchor = { x: getSidebarPopoverX(avatarBtnEl), y: r.bottom };
     }
     menuOpen = true;
-    void loadRichProfileData();
+    void loadRichProfileData(true);
     void loadSavedAccounts();
   }
 
