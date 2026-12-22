@@ -2,8 +2,10 @@ import {
   iconCheck,
   iconCopy,
   iconFlag,
+  iconHash,
 } from '../components/icons';
 import { shellIconStatus } from '../components/shell-icons';
+import { isTvMode } from '../platform/tv';
 import type { UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
 import { parseAltTitles } from './titleInfo';
 
@@ -142,7 +144,9 @@ export function buildReleaseDefaultMenuItems(opts: {
     },
   ];
 
-  if (opts.releaseId != null && String(opts.releaseId).trim() !== '') {
+  const tv = isTvMode();
+
+  if (!tv && opts.releaseId != null && String(opts.releaseId).trim() !== '') {
     items.push({
       id: 'copy-link',
       label: copiedId === 'copy-link' ? 'Скопировано' : 'Копировать ссылку',
@@ -159,11 +163,19 @@ export function buildReleaseDefaultMenuItems(opts: {
     copiedId,
   });
   if (titleCopyItems.length) {
+    const children = tv
+      ? titleCopyItems.map((item) => (
+          item.type === 'label'
+            ? item
+            : { id: item.id, label: item.label, disabled: true }
+        ))
+      : titleCopyItems;
     items.push({
       id: 'titles',
       label: 'Названия',
-      icon: iconCopy(18),
-      children: titleCopyItems,
+      icon: tv ? iconHash(18) : iconCopy(18),
+      children,
+      dividerBefore: tv,
       submenuWide: true,
     });
   }

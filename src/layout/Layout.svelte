@@ -52,6 +52,9 @@
     profilePanelOpen,
     profilePanelUserId,
     resetProfilePanelHistory,
+    profilePanelBack,
+    profilePanelHistoryIndex,
+    profilePanelInnerView,
     toggleProfilePanel,
   } from '../stores/profile-panel';
   import {
@@ -586,10 +589,27 @@
         }
         closeSettings();
       }
-      if (e.key === 'Escape' && scheduleVisible && scheduleActive) closeSchedule();
-      if (e.key === 'Escape' && profileVisible && profileActive) closeProfile();
-      if (e.key === 'Escape' && notificationsVisible && notificationsActive) closeNotifications();
-      if (e.key === 'Escape' && commentsVisible && commentsActive) closeCommentsPanel();
+      const hasTopSheet = Boolean(
+        document.querySelector('.uiv2-menu-sheet__panel, .uiv2-popup-menu, .uiv2-lightbox, .uiv2-choice-sheet'),
+      );
+      if (e.key === 'Escape' && scheduleVisible && scheduleActive && !hasTopSheet) closeSchedule();
+      if (e.key === 'Escape' && profileVisible && profileActive) {
+        // Если поверх профиля открыта шторка/попап/модалка — закрываем только её, не сам профиль
+        if (hasTopSheet) {
+          return;
+        }
+        if ($profilePanelInnerView !== 'overview') {
+          window.dispatchEvent(new CustomEvent('anix:profilePanelInnerBack'));
+          return;
+        }
+        if ($profilePanelHistoryIndex > 0) {
+          profilePanelBack();
+          return;
+        }
+        closeProfile();
+      }
+      if (e.key === 'Escape' && notificationsVisible && notificationsActive && !hasTopSheet) closeNotifications();
+      if (e.key === 'Escape' && commentsVisible && commentsActive && !hasTopSheet) closeCommentsPanel();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -832,6 +852,10 @@
           }}
           onSettings={() => openSettingsModal()}
           onProfile={onProfileClick}
+          onAdmin={() => {
+            closeSchedule();
+            openAdminArea();
+          }}
         />
       {:else if isMobileViewport}
         <MobileArcNav {currentPath} onNavigate={closeSchedule} />

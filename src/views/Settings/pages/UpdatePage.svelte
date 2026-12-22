@@ -6,6 +6,8 @@
   import UiV2Select, { type UiV2SelectOption } from '../../../components/uikit-v2/UiV2Select.svelte';
   import {
     checkForUpdate,
+    getUpdateChannel,
+    setUpdateChannel,
     listChannelReleases,
     isBetaChannelSupported,
     type AppReleaseInfo,
@@ -32,7 +34,7 @@
   };
 
   let currentVersion = $state('');
-  let channel = $state<UpdateChannel>('stable');
+  let channel = $state<UpdateChannel>(getUpdateChannel());
   let releases = $state<AppReleaseInfo[]>([]);
   let selectedKey = $state<string | null>(null);
   let latestInfo = $state<UpdateInfo | null>(null);
@@ -538,7 +540,7 @@
       { value: 'stable', label: 'Stable', desc: 'Релизы GitHub anixapp' },
     ];
     if (betaAvailable) {
-      opts.push({ value: 'beta', label: 'Beta', desc: 'Windows .exe с AnixBack' });
+      opts.push({ value: 'beta', label: 'Beta', desc: 'Бета-сборки с anixapp.com' });
     }
     return opts;
   });
@@ -552,7 +554,7 @@
         desc: [
           unavailable ? `нет сборки для ${platform}` : null,
           r.isCurrent ? 'текущая' : r.isNewer ? 'новее' : r.isOlder ? 'старше' : null,
-          r.source === 'anixback' ? 'AnixBack' : 'GitHub',
+          r.source === 'anixapp-beta' ? 'Beta' : r.source === 'anixback' ? 'AnixBack' : 'GitHub',
           formatDate(r.publishedAt),
         ].filter(Boolean).join(' · '),
         warning: unavailable
@@ -794,6 +796,7 @@
     if (next === 'beta' && !isBetaChannelSupported()) return;
     if (channel === next) return;
     channel = next;
+    setUpdateChannel(next);
     checkResult = null;
     void refreshReleases();
   }

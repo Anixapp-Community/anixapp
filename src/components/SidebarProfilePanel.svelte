@@ -10,6 +10,8 @@
     profilePanelHistoryIndex,
     profilePanelInnerView,
   } from '../stores/profile-panel';
+  import { isTvMode } from '../platform/tv';
+  import { focusMainContent } from '../utils/spatial-nav';
   import ProfilePanelBlock from './ProfilePanelBlock.svelte';
   import UiV2PillBar from './uikit-v2/UiV2PillBar.svelte';
   import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
@@ -67,7 +69,12 @@
   $effect(() => {
     void activeIndex;
     void innerView;
-    const id = requestAnimationFrame(syncActiveScroll);
+    const id = requestAnimationFrame(() => {
+      syncActiveScroll();
+      if (isTvMode()) {
+        window.setTimeout(() => focusMainContent(), 80);
+      }
+    });
     return () => cancelAnimationFrame(id);
   });
 
@@ -131,7 +138,11 @@
       style={trackStyle}
     >
       {#each slides as entry, i (`${i}-${entry.id}`)}
-        <div class="profile-panel__slide">
+        <div
+          class="profile-panel__slide"
+          aria-hidden={i !== activeIndex}
+          inert={i !== activeIndex ? true : undefined}
+        >
           <ProfilePanelBlock userId={entry.id} active={i === activeIndex} />
         </div>
       {/each}

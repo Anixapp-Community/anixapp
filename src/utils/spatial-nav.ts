@@ -68,6 +68,7 @@ const FOCUSABLE_SELECTOR = [
 /** Селекторы верхних слоёв (шторки, попапы, модалки, дроверы) в порядке приоритета. */
 const OVERLAY_SELECTORS = [
   '.uiv2-menu-sheet__panel',
+  '.uiv2-title-info-panel',
   '.uiv2-popup-menu',
   '.uiv2-lightbox',
   '[role="alertdialog"]',
@@ -305,6 +306,11 @@ function shouldSkipCandidate(el: HTMLElement): boolean {
     return true;
   }
 
+  // На ТВ пропускаем микрокнопку «⋮» внутри карточки видео на странице релиза
+  if (isTvMode() && el.classList.contains('release-page__video-more-btn') && el.closest('.release-page__video-thumb')) {
+    return true;
+  }
+
   // Пропускаем вложенные микрокнопки внутри комментария — взаимодействуем через опции (A / X),
   // но оставляем вложенные ответы (.uiv2-comment__replies) и композер ответа
   const parentComment = el.parentElement?.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
@@ -404,7 +410,13 @@ function hasSwitchableTabs(overlay: HTMLElement | null): boolean {
 function getScrollableContainer(overlay: HTMLElement | null): HTMLElement | null {
   const candidates: (HTMLElement | null)[] = overlay
     ? [
-        overlay.querySelector<HTMLElement>('[data-page-scroll], .schedule-panel-shell__body, .modal-body'),
+        overlay.querySelector<HTMLElement>(
+          '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active .uiv2-scroll-area__viewport',
+        ),
+        overlay.querySelector<HTMLElement>(
+          '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active [data-page-scroll]',
+        ),
+        overlay.querySelector<HTMLElement>('.uiv2-scroll-area__viewport, [data-page-scroll], .schedule-panel-shell__body, .modal-body'),
         overlay,
       ]
     : [
@@ -436,6 +448,18 @@ function resolveOptionsAction(
   if (overlay) {
     const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
     if (isSheet) return null;
+    if (current) {
+      const comment = current.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+      if (comment && overlay.contains(comment)) {
+        return { kind: 'card', label: 'Опции', card: comment };
+      }
+      const card = current.closest<HTMLElement>(
+        '.uiv2-anime-card, .uiv2-collection, .collection-card, .collections-spotlight__card',
+      );
+      if (card && overlay.contains(card)) {
+        return { kind: 'card', label: 'Опции', card };
+      }
+    }
     const headerBtn = overlay.querySelector<HTMLElement>(
       '.notifications-drawer__actions button, .schedule-panel__header button, header button[aria-haspopup="menu"]',
     );
@@ -560,6 +584,11 @@ export function focusElement(
   if (!el || !isElementVisible(el)) return false;
   if (!el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
     el.setAttribute('tabindex', '0');
+  }
+  // На ТВ не открываем клавиатуру при простом наведении на поле ввода — только после нажатия OK
+  if (isTvMode() && isTypingElement(el) && el.dataset.tvEditing !== 'true') {
+    (el as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
+    el.dataset.tvBrowse = 'true';
   }
   el.focus({ preventScroll: true });
   markFocused(el);
@@ -764,11 +793,21 @@ export function openFocusedOptions(): boolean {
   return focusTitlebarOptions();
 }
 
+function pickInitialOverlayTarget(overlay: HTMLElement): HTMLElement | null {
+  if (isTvMode() && (overlay.classList.contains('profile-panel') || overlay.querySelector('.profile-panel'))) {
+    const preferred = overlay.querySelector<HTMLElement>(
+      '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active .profile-panel__cta-primary button:not([disabled]), .profile-panel__slide:not([inert]) .profile-panel__inner-slide--active .profile-panel__friends-pill',
+    );
+    if (preferred && isElementVisible(preferred)) return preferred;
+  }
+  return collectCandidates(overlay)[0] ?? null;
+}
+
 export function focusMainContent(): boolean {
   const overlay = getActiveOverlayScope();
   if (overlay) {
     pendingContentFocus = false;
-    const first = collectCandidates(overlay)[0] ?? null;
+    const first = pickInitialOverlayTarget(overlay);
     return focusElement(first, { block: 'nearest' });
   }
   if (
@@ -783,6 +822,14 @@ export function focusMainContent(): boolean {
   }
   const main = document.querySelector<HTMLElement>('#content, .content-panel, main');
   if (main) {
+    // На ТВ при заходе на страницу релиза сразу фокусируемся на кнопке «Воспроизвести / Продолжить»
+    if (isTvMode()) {
+      const priorityBtn = main.querySelector<HTMLElement>('[data-tv-focus-priority="play"]:not([disabled])');
+      if (priorityBtn && isElementVisible(priorityBtn)) {
+        pendingContentFocus = false;
+        return focusElement(priorityBtn, { block: 'nearest' });
+      }
+    }
     const candidates = collectCandidates(main);
     const topThreshold = isTvMode() && !document.querySelector('.layout--tv-topbar') ? 0 : 44;
     // Предпочитаем первый элемент, который реально виден в области просмотра (начиная с самого верхнего ряда)
@@ -815,7 +862,7 @@ export function ensureFocus(): boolean {
   const current = getCurrentFocused();
   if (overlay) {
     if (current && overlay.contains(current)) return true;
-    const first = collectCandidates(overlay)[0] ?? null;
+    const first = pickInitialOverlayTarget(overlay);
     return focusElement(first, { block: 'nearest' });
   }
   if (current) return true;
@@ -834,7 +881,7 @@ function stepRangeInput(el: HTMLInputElement, dir: 'left' | 'right'): boolean {
 }
 
 const TAB_CONTAINER_SELECTOR = '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"], .tabs, .bookmarks-tabs, .uiv2-tabs';
-const ACTIVE_TAB_SELECTOR = '.titlebar__page-tab-item--active, .uiv2-island-tabs__item--active, [role="tab"][aria-selected="true"], .tab--active, .active, .is-active';
+const ACTIVE_TAB_SELECTOR = '.titlebar__page-tab-item--active, .uiv2-island-tabs__item--active, .pp-sections__chip--on, [role="tab"][aria-selected="true"], .tab--active, .active, .is-active';
 
 function getSheetItemKey(el: HTMLElement): string {
   const rowId = el.closest<HTMLElement>('[data-menu-id]')?.getAttribute('data-menu-id')?.trim();
@@ -988,6 +1035,23 @@ export function moveFocus(dir: NavDirection): boolean {
     effectiveScope = document.querySelector<HTMLElement>('#content, .content-panel, main') ?? scope;
   }
 
+  // Возвращаясь Влево из подменю ТВ-сайдбара, возвращаем фокус на ту категорию, чьё подменю открыто
+  if (!overlay && dir === 'left') {
+    const subEl = current.closest<HTMLElement>('.tv-sidebar__sub');
+    if (subEl) {
+      const sectionId = subEl.dataset.tvDisplayedSection;
+      const sidebar = subEl.closest<HTMLElement>('.tv-sidebar');
+      if (sectionId && sidebar) {
+        const target = sidebar.querySelector<HTMLElement>(
+          `.tv-sidebar__primary [data-tv-section="${CSS.escape(sectionId)}"]`,
+        );
+        if (target) {
+          return focusElement(target, { block: 'nearest' });
+        }
+      }
+    }
+  }
+
   const candidates = collectCandidates(effectiveScope);
 
   // В одноколоночных списках меню/шторок двигаемся строго последовательно по пунктам без перепрыгивания
@@ -1009,19 +1073,70 @@ export function moveFocus(dir: NavDirection): boolean {
 
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
-  // При движении Влево/Вправо в контенте требуем вертикальное пересечение (та же строка),
-  // чтобы с широкой карточки или крайнего левого элемента Влево сразу открывало боковое меню.
-  const requireRowOverlap = !overlay && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
+  const inProfilePanel = Boolean(
+    overlay && (overlay.classList.contains('profile-panel') || overlay.closest('.profile-panel') || current.closest('.profile-panel')),
+  );
+  // При движении Влево/Вправо в контенте и в панели профиля требуем вертикальное пересечение (та же строка),
+  // чтобы с крайнего элемента не перепрыгивало по диагонали на другой ряд.
+  const requireRowOverlap = (!overlay || inProfilePanel) && !isInTitlebar(current) && (dir === 'left' || dir === 'right');
 
-  for (const el of candidates) {
-    if (el === current) continue;
-    if (!overlay && !isInSidebar(current) && isInSidebar(el) && (dir === 'up' || dir === 'down')) {
-      continue;
+  // На странице релиза и в панели профиля для Вверх/Вниз используем порядово-слоевую навигацию (band-first):
+  // сначала находим ближайший вертикальный ряд, чтобы никогда не перепрыгивать смещённые по X блоки
+  // («Ваша оценка» / звёзды, «308 друзей», «⋯», вкладки профиля, «Показать все», ссылки метаданных и т. д.),
+  // а внутри этого ряда выбираем ближайший по горизонтали элемент.
+  const inReleasePage = !overlay && Boolean(current.closest('.view-release'));
+  if ((inReleasePage || (inProfilePanel && !isSheetMenu)) && (dir === 'down' || dir === 'up')) {
+    const fx = fromRect.left + fromRect.width / 2;
+    const fromInHeadTop = Boolean(current.closest('.release-page__head-top'));
+    const bandCandidates: Array<{ el: HTMLElement; rect: DOMRect; edgeGap: number }> = [];
+
+    for (const el of candidates) {
+      if (el === current || isInSidebar(el) || isInTitlebar(el)) continue;
+      // При вертикальной навигации внутри левой колонки шапки (теги, мета, описание, «Смотреть»)
+      // не даём высокому постеру справа перехватывать фокус и перепрыгивать через строки метаданных.
+      if (fromInHeadTop && el.closest('.release-page__head-aside-play')) continue;
+      const r = el.getBoundingClientRect();
+      if (dir === 'down') {
+        if (r.top < fromRect.bottom - 4) continue;
+        bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, r.top - fromRect.bottom) });
+      } else {
+        if (r.bottom > fromRect.top + 4) continue;
+        bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, fromRect.top - r.bottom) });
+      }
     }
-    const score = scoreCandidate(fromRect, el.getBoundingClientRect(), dir, requireRowOverlap);
-    if (score !== null && score < bestScore) {
-      bestScore = score;
-      best = el;
+
+    if (bandCandidates.length > 0) {
+      bandCandidates.sort((a, b) => a.edgeGap - b.edgeGap);
+      const minGap = bandCandidates[0].edgeGap;
+      const anchor = bandCandidates[0].rect;
+      const rowBand = bandCandidates.filter(({ rect, edgeGap }) => {
+        if (edgeGap - minGap > 14) return false;
+        const vOverlap = Math.min(anchor.bottom, rect.bottom) - Math.max(anchor.top, rect.top);
+        return vOverlap > 2;
+      });
+      // Если в ближайшем ряду несколько элементов — берём самый близкий по горизонтали к текущему
+      let bestDist = Infinity;
+      for (const { el, rect } of rowBand) {
+        const tx = rect.left + rect.width / 2;
+        const hOverlap = Math.max(0, Math.min(fromRect.right, rect.right) - Math.max(fromRect.left, rect.left));
+        const dist = hOverlap > 0 ? Math.abs(tx - fx) * 0.2 : Math.abs(tx - fx);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = el;
+        }
+      }
+    }
+  } else {
+    for (const el of candidates) {
+      if (el === current) continue;
+      if (!overlay && !isInSidebar(current) && isInSidebar(el) && (dir === 'up' || dir === 'down')) {
+        continue;
+      }
+      const score = scoreCandidate(fromRect, el.getBoundingClientRect(), dir, requireRowOverlap);
+      if (score !== null && score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
     }
   }
 
@@ -1066,6 +1181,11 @@ export function moveFocus(dir: NavDirection): boolean {
     return true;
   }
 
+  // Внутри левого меню у верхней/нижней границы не листаем страницу на фоне
+  if (isInSidebar(current) && (dir === 'down' || dir === 'up')) {
+    return true;
+  }
+
   // Плавная докрутка у края списка
   if (dir === 'down' || dir === 'up') {
     return scrollActiveContainer(dir === 'down' ? 300 : -300);
@@ -1080,6 +1200,13 @@ export function activateFocused(): boolean {
     return ensureFocus();
   }
   if (isTypingElement(current)) {
+    if (isTvMode() && current.dataset.tvEditing !== 'true') {
+      (current as HTMLInputElement | HTMLTextAreaElement).readOnly = false;
+      delete current.dataset.tvBrowse;
+      current.dataset.tvEditing = 'true';
+      current.focus();
+      return true;
+    }
     current.focus();
     return true;
   }
@@ -1140,6 +1267,7 @@ export function switchActiveTabs(delta: -1 | 1): boolean {
         || t.getAttribute('aria-current') === 'page'
         || t.classList.contains('uiv2-island-tabs__item--active')
         || t.classList.contains('titlebar__page-tab-item--active')
+        || t.classList.contains('pp-sections__chip--on')
         || t.classList.contains('active')
         || t.classList.contains('tab--active')
         || t.classList.contains('is-active'),
@@ -1196,6 +1324,12 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
 
   const active = document.activeElement;
   if (active instanceof HTMLElement && isTypingElement(active)) {
+    if (isTvMode() && active.dataset.tvEditing === 'true') {
+      (active as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
+      delete active.dataset.tvEditing;
+      active.dataset.tvBrowse = 'true';
+      return true;
+    }
     active.blur();
     focusMainContent();
     return true;
@@ -1260,7 +1394,8 @@ export function initSpatialNavigation(): () => void {
     const key = e.key;
     const code = e.code;
     const keyCode = e.keyCode;
-    const typing = isTypingElement(e.target as Element | null);
+    const targetEl = e.target instanceof HTMLElement ? e.target : null;
+    const typing = isTypingElement(targetEl) && !(isTvMode() && targetEl?.dataset.tvEditing !== 'true');
 
     const isRemoteBack =
       key === 'GoBack'

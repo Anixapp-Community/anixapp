@@ -790,22 +790,24 @@
           onDragStateChange={(d) => setPreviewDrag('pageWidth', d)}
         />
       </div>
-      {#if zoomLoaded}
-        <UiV2ZoomScaleSlider
-          value={uiZoom}
-          onChange={(next) => { uiZoom = next; }}
-          onCommit={saveZoom}
-        />
-      {:else}
-        <div class="uiv2-settings__row">
-          <div class="uiv2-settings__row-info">
-            <p class="uiv2-settings__row-title">Масштаб интерфейса</p>
-            <p class="uiv2-settings__row-desc">Загрузка…</p>
+      {#if !isTvMode()}
+        {#if zoomLoaded}
+          <UiV2ZoomScaleSlider
+            value={uiZoom}
+            onChange={(next) => { uiZoom = next; }}
+            onCommit={saveZoom}
+          />
+        {:else}
+          <div class="uiv2-settings__row">
+            <div class="uiv2-settings__row-info">
+              <p class="uiv2-settings__row-title">Масштаб интерфейса</p>
+              <p class="uiv2-settings__row-desc">Загрузка…</p>
+            </div>
           </div>
-        </div>
+        {/if}
       {/if}
     </div>
-    {#if zoomLoaded}
+    {#if !isTvMode() && zoomLoaded}
       <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
     {/if}
   </section>

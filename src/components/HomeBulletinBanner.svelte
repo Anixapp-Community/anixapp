@@ -19,6 +19,7 @@
   } from '../stores/bulletins';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { navigate } from '../stores/navigation';
+  import { isTvMode } from '../platform/tv';
   import { iconChevronRight, iconPin, iconX } from './icons';
 
   interface Props {
@@ -438,11 +439,15 @@
     }
   }
 
+  const tvMode = isTvMode();
+  const primaryTvAction = $derived(buttons[0]?.action ?? bulletin.action ?? null);
+
   function handleCardClick(e: MouseEvent) {
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a')) return;
-    if (bulletin.action) {
-      runAction(bulletin.action);
+    const action = tvMode ? primaryTvAction : bulletin.action;
+    if (action) {
+      runAction(action);
     }
   }
 
@@ -467,12 +472,13 @@
   }
 
   function handleCardKeyDown(e: KeyboardEvent) {
-    if (!bulletin.action) return;
+    const action = tvMode ? primaryTvAction : bulletin.action;
+    if (!action) return;
     if (e.key === 'Enter' || e.key === ' ') {
       const target = e.target as HTMLElement | null;
       if (target && target !== e.currentTarget) return;
       e.preventDefault();
-      runAction(bulletin.action);
+      runAction(action);
     }
   }
 </script>
@@ -481,7 +487,7 @@
 <article
   class="home-bulletin"
   class:home-bulletin--popover={variant === 'popover'}
-  class:home-bulletin--clickable={Boolean(bulletin.action)}
+  class:home-bulletin--clickable={Boolean(tvMode ? primaryTvAction : bulletin.action)}
   class:home-bulletin--has-art={Boolean(themeBgImage)}
   style:--bulletin-bg={palette.bg}
   style:--bulletin-title={palette.titleColor}
@@ -490,10 +496,10 @@
   style:--bulletin-accent={palette.accentCss}
   style:--bulletin-radius={`${cornerRadius}px`}
   bind:this={cardEl}
-  role={bulletin.action ? 'button' : 'region'}
-  tabindex={bulletin.action ? 0 : undefined}
+  role={(tvMode ? primaryTvAction : bulletin.action) ? 'button' : 'region'}
+  tabindex={(tvMode ? primaryTvAction : bulletin.action) ? 0 : undefined}
   aria-label={bulletin.title || 'Объявление'}
-  data-tv-focusable={bulletin.action && buttons.length === 0 ? true : undefined}
+  data-tv-focusable={(tvMode ? primaryTvAction : (bulletin.action && buttons.length === 0)) ? true : undefined}
   onclick={handleCardClick}
   onkeydown={handleCardKeyDown}
 >
@@ -565,7 +571,9 @@
               class:home-bulletin__btn--ghost={bStyle.bg === 'transparent'}
               style:background={bStyle.bg}
               style:color={bStyle.color}
-              data-tv-focusable
+              tabindex={tvMode ? -1 : undefined}
+              data-nav-skip={tvMode ? 'true' : undefined}
+              data-tv-focusable={tvMode ? undefined : true}
               onclick={(e) => {
                 e.stopPropagation();
                 runAction(btn.action);

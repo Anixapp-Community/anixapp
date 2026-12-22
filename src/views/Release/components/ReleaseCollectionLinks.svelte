@@ -267,7 +267,7 @@
 
   .release-links__segment {
     border-radius: 5px;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    background: transparent;
     overflow: hidden;
 
     &:first-child {
@@ -291,6 +291,7 @@
     min-height: 3.75rem;
     padding: 0.85rem 1.15rem;
     border: 0;
+    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
     color: var(--uikit-v2-text);
     font: inherit;
     text-align: left;
@@ -298,7 +299,11 @@
     transition: background-color 0.16s ease;
 
     &:hover {
-      background: var(--uiv2-hover-bg);
+      background: color-mix(
+        in srgb,
+        var(--uikit-v2-text, #fff) 8%,
+        var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))
+      );
 
       .release-links__icon {
         color: var(--uikit-v2-text);
@@ -306,14 +311,17 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent);
-      outline-offset: -2px;
+      outline: none;
+      background: color-mix(
+        in srgb,
+        var(--uikit-v2-text, #fff) 12%,
+        var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))
+      );
     }
   }
 
   .release-links__friends-toggle {
     border-radius: 0;
-    background: transparent;
   }
 
   .release-links__text {
@@ -372,6 +380,7 @@
 
   .release-links__friends-panel {
     padding: 0.85rem 1.15rem 1.05rem;
+    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
     border-top: 1px solid var(--uiv2-border-subtle);
   }
 </style>

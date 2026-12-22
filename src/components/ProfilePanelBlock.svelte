@@ -46,6 +46,7 @@
   import ProfilePanelRoleView from './ProfilePanelRoleView.svelte';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
   import BadgeTip from './BadgeTip.svelte';
+  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
   import { isSupportBadge, onSupportBadgeActivate } from '../stores/support-promo';
   import {
     hasProfilePrivacyRestrictions,
@@ -627,6 +628,17 @@
   });
 
   $effect(() => {
+    if (!active) return;
+    const onInnerBack = () => {
+      if (panelView !== 'overview') {
+        panelView = 'overview';
+      }
+    };
+    window.addEventListener('anix:profilePanelInnerBack', onInnerBack);
+    return () => window.removeEventListener('anix:profilePanelInnerBack', onInnerBack);
+  });
+
+  $effect(() => {
     void active;
     void isMyProfile;
     void loadState;
@@ -1023,7 +1035,14 @@
                       <h2 class="profile-panel__name">
                         <span class="profile-panel__name-text">{login}</span>
                         {#if profile.is_verified}
-                          <span class="profile-panel__verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(18)}</span>
+                          <UiV2Tooltip text="Подтверждён" placement="top" class="badge-tip-trigger">
+                            <span
+                              class="profile-panel__verified profile-panel__badge-hit"
+                              role="button"
+                              tabindex="0"
+                              aria-label="Подтверждён"
+                            >{@html iconVerifiedSeal(18)}</span>
+                          </UiV2Tooltip>
                         {/if}
                         {#if badge?.image_url}
                           {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
@@ -1081,13 +1100,20 @@
                                   />
                                 </span>
                               {:else}
-                                <img
-                                  class="profile-panel__badge-img"
-                                  src={resolveAnixbackUploadUrl(ab.image_url)}
-                                  alt={ab.name}
-                                  loading="lazy"
-                                  decoding="async"
-                                />
+                                <span
+                                  class="profile-panel__badge-hit"
+                                  role="button"
+                                  tabindex="0"
+                                  aria-label={ab.name}
+                                >
+                                  <img
+                                    class="profile-panel__badge-img"
+                                    src={resolveAnixbackUploadUrl(ab.image_url)}
+                                    alt={ab.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                </span>
                               {/if}
                               </BadgeTip>
                             {/if}

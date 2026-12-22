@@ -53,6 +53,57 @@ html.tv-app {
     border-radius: 8px;
   }
 
+  // Баннер «Итоги года» на Главной в TV-режиме: выделяется вся карточка целиком (без кнопки закрыть)
+  .home-bulletin:is(:focus, [data-nav-focused="true"]) {
+    outline: none !important;
+    background-color: var(--bulletin-bg) !important;
+    filter: brightness(1.12);
+    box-shadow:
+      0 0 0 2.5px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 85%, #fff),
+      0 10px 28px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 28%, transparent) !important;
+
+    .home-bulletin__btn {
+      filter: brightness(1.08);
+      transform: scale(1.03);
+    }
+  }
+
+  // Баннер «Продолжить просмотр» и «Доступна версия» на Главной в TV-режиме
+  .home-continue {
+    .uiv2-btn--primary:is(:focus, [data-nav-focused="true"]) {
+      background-color: var(--color-accent, #{$color-accent}) !important;
+      color: #fff !important;
+      filter: brightness(1.16);
+      box-shadow: none !important;
+    }
+
+    .home-continue__dismiss:is(:focus, [data-nav-focused="true"]) {
+      border-radius: 999px;
+      background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
+      color: #fff !important;
+    }
+
+    .home-continue__title:is(:focus, [data-nav-focused="true"]) {
+      border-radius: 6px;
+      padding: 1px 6px;
+      margin: -1px -6px;
+      background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
+      color: #fff !important;
+      text-decoration: none !important;
+    }
+
+    .home-continue__poster:is(:focus, [data-nav-focused="true"]) {
+      box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;
+    }
+  }
+
+  .home-update-banner__btn:is(:focus, [data-nav-focused="true"]) {
+    background-color: var(--color-accent, #{$color-accent}) !important;
+    color: #fff !important;
+    filter: brightness(1.18);
+    box-shadow: none !important;
+  }
+
   // Карточки аниме и коллекций: чистый плоский подъём тона поверхности без бордеров
   :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
     outline: none !important;
@@ -63,12 +114,327 @@ html.tv-app {
     z-index: 3;
   }
 
-  // Комментарии на ТВ / с геймпада: фокус на всём комментарии целиком, действия через шторку опций
-  .uiv2-comment[data-nav-comment="true"]:is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
+  // Комментарии на ТВ / с геймпада: аккуратная симметричная подложка через ::before (не сдвигает ветку и не липнет к аватарке)
+  .uiv2-comment[data-nav-comment="true"] {
+    position: relative;
+    isolation: isolate;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 2px -12px;
+      border-radius: 14px;
+      background-color: transparent;
+      pointer-events: none;
+      z-index: -1;
+      transition: background-color 0.15s ease;
+    }
+
+    &:is(:focus, [data-nav-focused="true"]) {
+      outline: none !important;
+      box-shadow: none !important;
+      background-color: transparent !important;
+
+      &::before {
+        background-color: color-mix(in srgb, $color-text 9%, transparent);
+      }
+    }
+  }
+
+  // ── Единый плоский безрамочный фокус на странице релиза (в стиле всего AnixApp TV) ──
+  .view-release {
+    // ТВ-компоновка шапки релиза: слева название, мета, описание и кнопка «Смотреть», справа — постер
+    .release-page__head:not(.release-page__head--narrow) {
+      grid-template-columns: minmax(0, 1fr) var(--release-poster-w, 250px);
+    }
+
+    .release-page__head:not(.release-page__head--narrow) .release-page__head-top {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .release-page__head:not(.release-page__head--narrow) .release-page__head-aside-play {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .release-page__head:not(.release-page__head--narrow) .release-page__play-slot {
+      margin-top: 1.1rem;
+      max-width: 24rem;
+    }
+
+    // Прячем мышиный jog-wheel над каруселями на ТВ
+    .release-page__carousel-jog,
+    .release-carousel__jog {
+      display: none !important;
+    }
+
+    // Единое расположение и стиль «Показать все» / «Показать всё» во всех секциях (Видео и Комментарии)
+    .release-page__block-header,
+    .release-page__video-block-head,
+    .anix-comments__header,
+    .uiv2-section-head {
+      justify-content: flex-start;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem 1rem;
+    }
+
+    .release-page__block-link,
+    .anix-comments__show-all,
+    .uiv2-section-head__more {
+      display: inline-flex;
+      align-items: center;
+      height: 32px;
+      padding: 0 0.85rem;
+      border-radius: 9px;
+      background: color-mix(in srgb, $color-text 9%, transparent);
+      color: color-mix(in srgb, $color-text 90%, #fff);
+      font-size: 0.84rem;
+      font-weight: 550;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    // Кнопка «Воспроизвести» — сохраняем адаптивный цвет тайтла (не перекрашиваем в серый!)
+    // и подсвечиваем всю карточку кнопки целиком без обрезаемых белых рамок
+    .release-page__btn--play:is(:focus, [data-nav-focused="true"]) {
+      background-color: var(--release-primary, var(--color-accent, #{$color-accent})) !important;
+      color: var(--release-on-primary, #fff) !important;
+      filter: brightness(1.16);
+      box-shadow: none !important;
+      transform: none !important;
+    }
+
+    .release-page__play-card:has(.release-page__btn--play:is(:focus, [data-nav-focused="true"])) {
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 85%, #fff),
+        0 10px 28px color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 36%, transparent);
+      transform: none;
+      transition: box-shadow 0.16s ease;
+    }
+
+    // Кадры (скриншоты) и карточки видео — скруглённый внутренний контур без scale карточки (чтобы не обрезался по краям сетки)
+    :is(
+      .release-page__screenshot-btn,
+      .release-page__video-category-card,
+      .release-page__video-thumb,
+      .release-page__video-row
+    ) {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+
+      img {
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 4;
+        box-shadow: inset 0 0 0 0 transparent;
+        transition: box-shadow 0.16s ease, background-color 0.16s ease;
+      }
+
+      &:is(:focus, [data-nav-focused="true"]) {
+        box-shadow: none !important;
+        filter: brightness(1.08);
+        transform: none !important;
+
+        img {
+          transform: scale(1.04);
+        }
+
+        &::after {
+          box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 82%, #fff);
+          background-color: rgba(255, 255, 255, 0.05);
+        }
+      }
+    }
+
+    // Звёзды «Ваша оценка» — чистая круглая подсветка без обводки
+    .release-page__rating-star:is(:focus, [data-nav-focused="true"]) {
+      border-radius: 999px;
+      background-color: color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 26%, transparent) !important;
+      box-shadow: none !important;
+      color: var(--release-primary, var(--color-accent, #ffd166)) !important;
+      transform: scale(1.18);
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+    }
+
+    // Ссылки метаданных (студия, автор, режиссёр, источник, календарь выхода, теги)
+    :is(
+      .release-page__meta-info-link,
+      .uiv2-air-cal__trigger
+    ):is(:focus, [data-nav-focused="true"]) {
+      border-radius: 6px;
+      padding: 1px 6px;
+      margin: -1px -4px;
+      background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
+      box-shadow: none !important;
+      color: #fff !important;
+      text-decoration: none !important;
+    }
+
+    // Кнопки «Показать полностью», «Показать все», «Показать всё», «Свернуть», «Изменить», платформы видео
+    :is(
+      .release-page__desc-toggle,
+      .release-page__block-link,
+      .anix-comments__show-all,
+      .uiv2-section-head__more,
+      .release-page__rating-vote-change,
+      .release-page__video-back,
+      .release-page__video-load-more,
+      .release-page__video-platform
+    ):is(:focus, [data-nav-focused="true"]) {
+      border-radius: 9px;
+      padding-inline: 0.85rem;
+      background-color: color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 30%, rgba(255, 255, 255, 0.14)) !important;
+      box-shadow: none !important;
+      color: #fff !important;
+    }
+
+    // Широкие строки («Значки», «В коллекциях», «Добавить в свою коллекцию», «Друзья») — одинаковый плоский подъём без обводок
+    :is(
+      .release-links__row,
+      .release-links__friends-toggle
+    ):is(:focus, [data-nav-focused="true"]) {
+      background-color: color-mix(in srgb, $color-text 13%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))) !important;
+      box-shadow: none !important;
+      color: #fff !important;
+    }
+
+    // Карточки в «Рекомендуем также» и «Связанные» — чистый плоский подъём как на Главной (без обрезаемой белой рамки)
+    :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
+      outline: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      background-color: color-mix(in srgb, $color-text 12%, $color-surface) !important;
+      transform: none !important;
+    }
+
+    // Комментарии используют общую симметричную подложку ::before выше (без переопределения фона на самом .uiv2-comment)
+  }
+
+  // Кнопки верхнего дока релиза — плоская капсула без рамок
+  .titlebar__release-dock :is(button, a):is(:focus, [data-nav-focused="true"]) {
+    background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
     box-shadow: none !important;
-    border-radius: 12px;
-    background-color: color-mix(in srgb, $color-text 8%, $color-surface) !important;
+    color: #fff !important;
+  }
+
+  // ── Единый плоский безрамочный фокус в панели профиля на ТВ ──
+  .profile-panel {
+    // Баннер обложки: внутренний скруглённый акцентный контур
+    .profile-panel__banner--clickable {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 3;
+        box-shadow: inset 0 0 0 0 transparent;
+        transition: box-shadow 0.15s ease;
+      }
+
+      &:is(:focus, [data-nav-focused="true"]) {
+        background-color: transparent !important;
+
+        &::after {
+          box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff);
+        }
+      }
+    }
+
+    // Аватар: мягкое кольцо вокруг круга (не обрезается)
+    .profile-panel__avatar--clickable:is(:focus, [data-nav-focused="true"]) {
+      background-color: transparent !important;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;
+    }
+
+    // Значки рядом с ником (подтверждение, значок Anixart, значки AnixApp) и плитки значков в витрине
+    .profile-panel__badge-hit:is(:focus, [data-nav-focused="true"]) {
+      border-radius: 8px;
+      padding: 2px;
+      margin: -2px;
+      background-color: color-mix(in srgb, $color-text 20%, transparent) !important;
+      box-shadow: none !important;
+      transform: scale(1.12);
+    }
+
+    .badge-tile:is(:focus, [data-nav-focused="true"]) {
+      background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
+      box-shadow: none !important;
+      border-radius: 14px;
+    }
+
+    // Пилюля «N друзей», кнопка биографии, роли, вкладки разделов, чипсы динамики, строки списков и подэкранов
+    :is(
+      .profile-panel__friends-pill,
+      .profile-panel__bio--own,
+      .profile-panel__role--btn,
+      .pp-sections__chip,
+      .pp-sections__gear,
+      .pp-sections__done,
+      .pp-sections__badges-more,
+      .watch-activity__chip,
+      .watch-activity__info-btn,
+      .profile-v2__recent-row
+    ):is(:focus, [data-nav-focused="true"]) {
+      background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
+      box-shadow: none !important;
+      color: #fff !important;
+    }
+
+    // Активная вкладка витрины или динамики при фокусе — акцентная подсветка, чтобы чётко выделялась
+    :is(.pp-sections__chip--on, .watch-activity__chip--on):is(:focus, [data-nav-focused="true"]) {
+      background-color: color-mix(in srgb, var(--color-accent, #{$color-accent}) 34%, rgba(255, 255, 255, 0.14)) !important;
+      color: #fff !important;
+    }
+
+    // Основная кнопка («Добавить в друзья» / «Редактировать») и круглые кнопки действий («⋯», соцсети)
+    .profile-panel__cta :is(.uiv2-btn, .uiv2-round-btn):is(:focus, [data-nav-focused="true"]),
+    .profile-panel__social-row .uiv2-round-btn:is(:focus, [data-nav-focused="true"]),
+    .pp-sections__foot .uiv2-btn:is(:focus, [data-nav-focused="true"]) {
+      box-shadow: none !important;
+      filter: brightness(1.16);
+    }
+
+    .profile-panel__cta .uiv2-btn--light:is(:focus, [data-nav-focused="true"]) {
+      background-color: #fff !important;
+      color: #111 !important;
+    }
+
+    // Карточки в «Просмотрено недавно» / «Коллекции» / «Оценки» внутри профиля — без обрезки
+    :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
+      outline: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      background-color: color-mix(in srgb, $color-text 12%, $color-surface) !important;
+      transform: none !important;
+    }
+  }
+
+  // Поле ввода (комментарии и др.) на ТВ:
+  // в режиме навигации — плоский подъём поверхности (клавиатура не открывается),
+  // после нажатия OK (редактирование) — акцентная подсветка, выход по Esc / Назад
+  :is(input, textarea):not(.titlebar-island__input)[data-tv-browse="true"]:is(:focus, [data-nav-focused="true"]) {
+    caret-color: transparent;
+    box-shadow: none !important;
+    background-color: color-mix(in srgb, $color-text 13%, $color-surface) !important;
+  }
+
+  :is(input, textarea):not(.titlebar-island__input)[data-tv-editing="true"]:focus {
+    caret-color: auto;
+    box-shadow: inset 0 0 0 2px var(--release-primary, var(--color-accent, #{$color-accent})) !important;
+    background-color: color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 10%, $color-surface) !important;
   }
 
   // Поля ввода и ползунки: мягкий плоский акцент без рамок (не ломаем прозрачный input в поиске)
@@ -230,6 +596,12 @@ html.has-controller-bar {
   }
 }
 
+// Когда открыта левая шторка (Настройки / Расписание / Уведомления / Профиль),
+// делаем фон левой ТВ-панели непрозрачным, чтобы не просвечивал контент снизу
+.layout--drawer-open .tv-sidebar {
+  background: $color-bg;
+}
+
 .tv-sidebar__primary {
   width: 224px;
   flex-shrink: 0;
@@ -389,6 +761,63 @@ html.has-controller-bar {
   border-radius: 50%;
   flex-shrink: 0;
   background: var(--color-accent, #{$color-accent});
+}
+
+.tv-sidebar__account-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, $color-text 6%, transparent);
+}
+
+.tv-sidebar__account-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: color-mix(in srgb, $color-text 10%, transparent);
+  color: $color-text;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.tv-sidebar__account-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.tv-sidebar__account-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: $color-text;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-sidebar__account-status {
+  font-size: 11.5px;
+  color: color-mix(in srgb, $color-text 55%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-sidebar__sub-check {
+  color: var(--color-accent, #{$color-accent});
 }
 
 .tv-sidebar__brand {

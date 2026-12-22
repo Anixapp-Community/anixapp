@@ -15,7 +15,7 @@
   import { showToast } from '../stores/toast';
   import { requestOpenExternal } from '../utils/external-link';
   import { isMac } from '../utils/platform';
-  import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
+  import { checkForBetaUpdate, checkForUpdate, getUpdateChannel, type UpdateInfo } from '../services/update-checker';
   import {
     platformPreview,
     testUpdateState,
@@ -168,7 +168,9 @@
       (await window.electron?.getVersions?.().then((v: any) => v?.app).catch(() => undefined))
       ?? (await window.electron?.getAppVersion?.().catch(() => undefined));
     if (!currentVersion) return;
-    const info = await checkForUpdate(String(currentVersion)).catch(() => null);
+    const info = getUpdateChannel() === 'beta'
+      ? await checkForBetaUpdate(String(currentVersion)).catch(() => null)
+      : await checkForUpdate(String(currentVersion)).catch(() => null);
     if (info) updateInfo = info;
   }
 
@@ -198,7 +200,15 @@
     updateDownloading = true;
     updateState = 'downloading';
     updatePct = 0;
-    (window.electron as any)?.startUpdateDownload?.().catch(() => {
+    (window.electron as any)?.startUpdateDownload?.(
+      updateInfo.downloadUrl
+        ? {
+            version: updateInfo.version,
+            downloadUrl: updateInfo.downloadUrl,
+            fileName: updateInfo.fileName ?? undefined,
+          }
+        : undefined,
+    ).catch(() => {
       updateDownloading = false;
       updateState = 'error';
     });

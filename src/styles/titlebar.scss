@@ -1034,8 +1034,10 @@
     color: var(--shell-icon) !important;
 
     &:hover,
+    &:focus-visible,
+    &[data-nav-focused],
     &.release-page__actions-chip--pressed {
-      background: color-mix(in srgb, $color-text 10%, transparent) !important;
+      background: color-mix(in srgb, $color-text 14%, transparent) !important;
       color: var(--shell-icon-hover) !important;
     }
 

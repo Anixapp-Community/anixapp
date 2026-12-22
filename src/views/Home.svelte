@@ -52,9 +52,12 @@
     dockBulletinToSidebar,
     homeBulletin,
     refreshBulletins,
+    sidebarDockedBulletin,
   } from '../stores/bulletins';
   import HomeBulletinBanner from '../components/HomeBulletinBanner.svelte';
   import HomeContinueWatching from '../components/HomeContinueWatching.svelte';
+  import HomeUpdateBanner from '../components/HomeUpdateBanner.svelte';
+  import { isTvMode } from '../platform/tv';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isAuthenticated } from '../stores/auth';
   import TabPeek from '../components/TabPeek.svelte';
@@ -664,7 +667,7 @@
   let announcements = $state<Announcement[]>([]);
   let lastBulletinAuth: boolean | null = null;
 
-  const activeBulletin = $derived($homeBulletin);
+  const activeBulletin = $derived($homeBulletin ?? (hideBulletinClose ? $sidebarDockedBulletin : null));
 
   const isMyTab = $derived(activeTab === 'my');
   const showMyTabEmpty = $derived(isMyTab && !customTabConfigured);
@@ -749,6 +752,25 @@
     const data = await window.anixApi?.release.filter(0, toIpcArgs(getFilterArgs(id as HomeTabId)), true) as { content?: Record<string, unknown>[] };
     return (data?.content ?? []).map((raw) => mapReleaseRawToCard(raw));
   });
+  const tvMode = isTvMode();
+  const isAndroidUa = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+  let isCompactViewport = $state(
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false,
+  );
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const sync = () => {
+      isCompactViewport = mq.matches;
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  });
+  const hideBulletinClose = $derived(tvMode || isCompactViewport || isMobileMode());
+  const showHomeContinueWatching = $derived(tvMode || isCompactViewport || isMobileMode());
+  const showHomeUpdateBanner = $derived(tvMode || isCompactViewport || isAndroidUa || isMobileMode());
+
   const peekTabs = $derived(tabNeighbors(homeTabs.map((t) => t.id), activeTab));
 
   $effect(() => {
@@ -1089,20 +1111,24 @@
     </Tabs>
   {/if}
 
+  {#if showHomeUpdateBanner}
+    <HomeUpdateBanner />
+  {/if}
+
   {#if activeBulletin}
     <div class="home-bulletins">
       <HomeBulletinBanner
         bulletin={activeBulletin}
         variant="home"
-        canDock={!isMobileMode()}
-        allowDismiss={!isMobileMode()}
+        canDock={!hideBulletinClose}
+        allowDismiss={!hideBulletinClose}
         onDock={dockBulletinToSidebar}
         onDismiss={dismissBulletinItem}
       />
     </div>
   {/if}
 
-  {#if isMobileMode()}
+  {#if showHomeContinueWatching}
     <HomeContinueWatching />
   {/if}
 

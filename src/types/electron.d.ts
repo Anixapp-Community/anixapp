@@ -53,7 +53,7 @@ export interface AppReleaseInfo {
   isNewer: boolean;
   isOlder: boolean;
   channel?: 'stable' | 'beta';
-  source?: 'github' | 'anixback';
+  source?: 'github' | 'anixback' | 'anixapp-beta';
   downloadUrl?: string | null;
   /** Original installer name. Beta URLs end in `/download`, so the updater needs this. */
   fileName?: string;

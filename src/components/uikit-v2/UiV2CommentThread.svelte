@@ -46,6 +46,7 @@
     iconReply,
     iconTrash2,
     iconTriangleAlert,
+    iconUser,
     iconVerifiedSeal,
   } from '../icons';
   import { isTvMode } from '../../platform/tv';
@@ -182,7 +183,6 @@
             id: 'vote-up',
             label: node.userVote === 2 ? 'Убрать лайк' : 'Нравится',
             icon: iconChevronUp(16),
-            valueText: formatVoteCountDisplay(node.voteCount),
           },
           {
             id: 'vote-down',
@@ -203,7 +203,7 @@
         items.push({
           id: 'author',
           label: `Профиль · ${node.profile.login}`,
-          icon: iconVerifiedSeal(16),
+          icon: iconUser(16),
           dividerBefore: items.length > 0,
         });
       }

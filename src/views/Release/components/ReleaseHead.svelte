@@ -33,6 +33,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   import { toPosterDisplayUrl } from '../../../utils/posterUrl';
   import AnimatedMediaOverlay from '../../../components/AnimatedMediaOverlay.svelte';
   import { isMobileMode } from '../../../platform/mobile';
+  import { isTvMode } from '../../../platform/tv';
   import { openSearchPage } from '../../../search-controller';
 
   interface Props {
@@ -107,7 +108,8 @@ import { requestOpenExternal } from '../../../utils/external-link';
   let mqWide = $state(
     typeof window !== 'undefined' ? window.matchMedia(WIDE_QUERY).matches : true,
   );
-  const isWide = $derived(tvMode || mqWide);
+  const isTvLayout = $derived(tvMode || isTvMode());
+  const isWide = $derived(isTvLayout || mqWide);
 
   const favLabel = $derived(
     favoritesCount > 0 ? formatVoteCount(favoritesCount).replace(/\s/g, ' ') : '',
@@ -117,7 +119,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   );
 
   $effect(() => {
-    if (tvMode) return;
+    if (isTvLayout) return;
     const mq = window.matchMedia(WIDE_QUERY);
     const update = () => {
       mqWide = mq.matches;
@@ -255,7 +257,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   let descFullHeightPx = $state<number | null>(null);
   let descOverflows = $state(false);
 
-  const showDescToggle = $derived(isWide && !tvMode ? descOverflows : descNeedsTruncate);
+  const showDescToggle = $derived(isWide && !isTvLayout ? descOverflows : descNeedsTruncate);
   const descMaxHeightStyle = $derived.by(() => {
     if (!showDescToggle) return undefined;
     if (descCollapsed) {
@@ -274,7 +276,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       const fullHeight = el.scrollHeight;
       if (fullHeight > 0) descFullHeightPx = fullHeight;
 
-      if (!isWide || tvMode || !aside) {
+      if (!isWide || isTvLayout || !aside) {
         descCollapsedMaxPx = null;
         descOverflows = descNeedsTruncate;
         return;
@@ -315,8 +317,8 @@ import { requestOpenExternal } from '../../../utils/external-link';
     if (parts.length === 0) return null;
     return { isAdded, parts };
   });
-  /** Переносим кнопки действий релиза в верхнюю панель на ПК и планшете; на мобилке показываем островком под кнопкой «Воспроизвести». */
-  const useTopbarActions = $derived(isWide && !tvMode);
+  /** Переносим кнопки действий релиза в верхнюю панель на ПК, планшете и ТВ; на мобилке показываем островком под кнопкой «Воспроизвести». */
+  const useTopbarActions = $derived(isWide);
 
   $effect(() => {
     if (!useTopbarActions) {
@@ -758,26 +760,27 @@ import { requestOpenExternal } from '../../../utils/external-link';
       {/if}
     </div>
 
-    {#if tvMode}
-      {@render actionsBlock()}
-    {/if}
-
     {#if !isWide}
       {@render playBlock()}
-      {#if !tvMode}
+      {#if !isTvLayout}
         {@render mobileDockBlock()}
       {/if}
     {/if}
 
     {#if isWide}
       {@render bodyBlock()}
+      {#if isTvLayout}
+        {@render playBlock()}
+      {/if}
     {/if}
   </div>
 
   {#if isWide}
     <div class="release-page__head-aside-play" bind:this={asideEl}>
       {@render posterBlock()}
-      {@render playBlock()}
+      {#if !isTvLayout}
+        {@render playBlock()}
+      {/if}
     </div>
   {/if}
 

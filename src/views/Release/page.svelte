@@ -150,7 +150,7 @@
     const src = posterDisplayUrl;
     const enabled = adaptiveThemeEnabled;
     void themeVersion;
-    if (!enabled || !src || isTvMode()) {
+    if (!enabled || !src) {
       posterTheme = null;
       clearReleaseDynamicTheme();
       return;

@@ -10,6 +10,7 @@
   import { copyTextToClipboard, releasePublicUrl } from '../utils/release-menu-v2';
   import { portal } from '../actions/portal';
   import { isMobileMode } from '../platform/mobile';
+  import { isTvMode } from '../platform/tv';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
 
   interface Props {
@@ -72,6 +73,36 @@
   ]));
 
   const sheetItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (isTvMode()) {
+      const items: UiV2PopupMenuItem[] = [];
+      titleRows.forEach((row, rowIndex) => {
+        items.push({
+          id: `tv-label:${row.id}`,
+          label: row.label,
+          type: 'label',
+          dividerBefore: rowIndex > 0,
+        });
+        row.lines.forEach((line, i) => {
+          items.push({
+            id: `tv-val:${rowIndex}:${i}`,
+            label: line,
+            keepOpen: true,
+          });
+        });
+      });
+      if (hasRelease) {
+        items.push({
+          id: 'tv-id',
+          label: 'ID релиза',
+          icon: iconHash(22),
+          valueText: String(releaseId),
+          dividerBefore: items.length > 0,
+          keepOpen: true,
+        });
+      }
+      return items;
+    }
+
     const items: UiV2PopupMenuItem[] = [];
     if (onDownload) items.push({ id: 'download', label: 'Скачать серии…', icon: iconDownload(22) });
     if (hasRelease) items.push({ id: 'share', label: 'Поделиться', icon: iconShare(22) });
@@ -114,10 +145,24 @@
     panelLeft = Math.max(EDGE, Math.min(a.right - w, window.innerWidth - EDGE - w));
   }
 
+  const isTv = $derived(isTvMode());
+
+  function shouldUseSheet(): boolean {
+    if (isTvMode()) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.matchMedia('(max-width: 768px)').matches) return true;
+      if (window.matchMedia('(pointer: coarse)').matches) return true;
+    } catch {
+      /* ignore */
+    }
+    return /Android/i.test(navigator.userAgent || '');
+  }
+
   async function toggle(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    if (isMobileMode()) {
+    if (shouldUseSheet()) {
       sheetOpen = true;
       return;
     }
@@ -125,6 +170,9 @@
     if (!open) return;
     await tick();
     layoutPanel();
+    if (isTvMode() && panelEl) {
+      panelEl.querySelector<HTMLElement>('[role="menuitem"], button')?.focus();
+    }
   }
 
   function close() {
@@ -214,6 +262,7 @@
 
   <UiV2PopupMenu
     open={sheetOpen}
+    sheet
     x={0}
     y={0}
     items={sheetItems}
@@ -233,6 +282,26 @@
       transition:scale={{ duration: 160, start: 0.96, easing: cubicOut }}
     >
       <div class="uiv2-title-info">
+        {#if onDownload && !isTv}
+          <div class="uiv2-title-info__group">
+            <button
+              type="button"
+              role="menuitem"
+              class="uiv2-popup-menu__item uiv2-title-info__action"
+              onclick={() => {
+                close();
+                onDownload?.();
+              }}
+            >
+              <span class="uiv2-popup-menu__icon" aria-hidden="true">{@html iconDownload(18)}</span>
+              <span class="uiv2-popup-menu__label">Скачать серии…</span>
+            </button>
+          </div>
+          {#if titleRows.length > 0 || hasRelease}
+            <div class="uiv2-title-info__sep" role="separator"></div>
+          {/if}
+        {/if}
+
         {#if titleRows.length > 0}
           <div class="uiv2-title-info__group">
             {#each titleRows as row (row.id)}
@@ -240,9 +309,11 @@
                 type="button"
                 role="menuitem"
                 class="uiv2-title-info__row"
-                class:uiv2-title-info__row--done={copiedId === row.id}
-                aria-label="Скопировать: {row.label}"
-                onclick={() => void copy(row.value, row.id, row.toast)}
+                class:uiv2-title-info__row--done={!isTv && copiedId === row.id}
+                aria-label={isTv ? row.label : `Скопировать: ${row.label}`}
+                onclick={() => {
+                  if (!isTv) void copy(row.value, row.id, row.toast);
+                }}
               >
                 <span class="uiv2-title-info__text">
                   <span class="uiv2-title-info__label">{row.label}</span>
@@ -252,9 +323,11 @@
                     {/each}
                   </span>
                 </span>
-                <span class="uiv2-title-info__copy" aria-hidden="true">
-                  {@html copiedId === row.id ? iconCheck(15) : iconCopy(15)}
-                </span>
+                {#if !isTv}
+                  <span class="uiv2-title-info__copy" aria-hidden="true">
+                    {@html copiedId === row.id ? iconCheck(15) : iconCopy(15)}
+                  </span>
+                {/if}
               </button>
             {/each}
           </div>
@@ -269,45 +342,49 @@
               type="button"
               role="menuitem"
               class="uiv2-popup-menu__item uiv2-title-info__action"
-              onclick={() => void copy(String(releaseId), 'id', 'ID скопирован')}
+              onclick={() => {
+                if (!isTv) void copy(String(releaseId), 'id', 'ID скопирован');
+              }}
             >
               <span
                 class="uiv2-popup-menu__icon"
-                class:uiv2-popup-menu__icon--success={copiedId === 'id'}
+                class:uiv2-popup-menu__icon--success={!isTv && copiedId === 'id'}
                 aria-hidden="true"
-              >{@html copiedId === 'id' ? iconCheck(18) : iconHash(18)}</span>
-              <span class="uiv2-popup-menu__label">Копировать ID</span>
+              >{@html !isTv && copiedId === 'id' ? iconCheck(18) : iconHash(18)}</span>
+              <span class="uiv2-popup-menu__label">{isTv ? 'ID релиза' : 'Копировать ID'}</span>
               <span class="uiv2-title-info__chip">{releaseId}</span>
             </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              class="uiv2-popup-menu__item uiv2-title-info__action"
-              onclick={async () => void copy(await apiRequestUrl(), 'api', 'API-запрос скопирован')}
-            >
-              <span
-                class="uiv2-popup-menu__icon"
-                class:uiv2-popup-menu__icon--success={copiedId === 'api'}
-                aria-hidden="true"
-              >{@html copiedId === 'api' ? iconCheck(18) : iconCodeXml(18)}</span>
-              <span class="uiv2-popup-menu__label">Копировать API-запрос</span>
-              <span class="uiv2-title-info__chip">GET</span>
-            </button>
+            {#if !isTv}
+              <button
+                type="button"
+                role="menuitem"
+                class="uiv2-popup-menu__item uiv2-title-info__action"
+                onclick={async () => void copy(await apiRequestUrl(), 'api', 'API-запрос скопирован')}
+              >
+                <span
+                  class="uiv2-popup-menu__icon"
+                  class:uiv2-popup-menu__icon--success={copiedId === 'api'}
+                  aria-hidden="true"
+                >{@html copiedId === 'api' ? iconCheck(18) : iconCodeXml(18)}</span>
+                <span class="uiv2-popup-menu__label">Копировать API-запрос</span>
+                <span class="uiv2-title-info__chip">GET</span>
+              </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              class="uiv2-popup-menu__item uiv2-title-info__action"
-              onclick={() => void share()}
-            >
-              <span
-                class="uiv2-popup-menu__icon"
-                class:uiv2-popup-menu__icon--success={copiedId === 'share'}
-                aria-hidden="true"
-              >{@html copiedId === 'share' ? iconCheck(18) : iconShare(18)}</span>
-              <span class="uiv2-popup-menu__label">Поделиться</span>
-            </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="uiv2-popup-menu__item uiv2-title-info__action"
+                onclick={() => void share()}
+              >
+                <span
+                  class="uiv2-popup-menu__icon"
+                  class:uiv2-popup-menu__icon--success={copiedId === 'share'}
+                  aria-hidden="true"
+                >{@html copiedId === 'share' ? iconCheck(18) : iconShare(18)}</span>
+                <span class="uiv2-popup-menu__label">Поделиться</span>
+              </button>
+            {/if}
           </div>
         {/if}
       </div>

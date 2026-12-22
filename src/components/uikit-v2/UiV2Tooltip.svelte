@@ -189,7 +189,7 @@
       await tick();
       await updatePosition();
       requestAnimationFrame(() => updatePosition());
-      if (!interactive && (isTvMode() || $inputMode !== 'pointer')) {
+      if (!interactive && !className.includes('badge-tip-trigger') && (isTvMode() || $inputMode !== 'pointer')) {
         autoDismissTimer = setTimeout(() => {
           autoDismissTimer = null;
           visible = false;
