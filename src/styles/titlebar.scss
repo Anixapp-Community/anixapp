@@ -3,9 +3,9 @@
 .titlebar {
   --titlebar-pill-bg: transparent;
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: var(--safe-top, env(safe-area-inset-top, 0px));
+  left: var(--safe-left, env(safe-area-inset-left, 0px));
+  right: var(--safe-right, env(safe-area-inset-right, 0px));
   z-index: 60;
   display: grid;
   grid-template-columns: minmax(156px, auto) minmax(0, 1fr) minmax(156px, auto);

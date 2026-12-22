@@ -20,6 +20,26 @@ export function hasNativeUpdater(): boolean {
   return !!plugin();
 }
 
+export async function getNativeAppVersion(): Promise<string | null> {
+  try {
+    const p = plugin();
+    if (p) {
+      const info = await p.info();
+      if (info?.versionName) return String(info.versionName).replace(/^v/i, '').trim();
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const tvBridge = (window as unknown as { AnixDevice?: { getAppVersion?: () => string } }).AnixDevice;
+    const v = tvBridge?.getAppVersion?.();
+    if (v && v.trim()) return v.replace(/^v/i, '').trim();
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function downloadApk(
   url: string,
   fileName: string,

@@ -67,7 +67,9 @@ public class MainActivity extends BridgeActivity {
             int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
             view.setPadding(0, 0, 0, keyboardVisible ? keyboard : 0);
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            publishInsets(bars, keyboardVisible);
+            Insets gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
+            Insets safe = Insets.of(bars.left, bars.top, bars.right, Math.max(bars.bottom, gestures.bottom));
+            publishInsets(safe, keyboardVisible);
             return insets;
         });
 
@@ -75,6 +77,11 @@ public class MainActivity extends BridgeActivity {
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public void onPageCommitVisible(WebView view, String url) {
+                ViewCompat.requestApplyInsets(getWindow().getDecorView());
+            }
+
+            @Override
+            public void onPageLoaded(WebView webView) {
                 ViewCompat.requestApplyInsets(getWindow().getDecorView());
             }
         });

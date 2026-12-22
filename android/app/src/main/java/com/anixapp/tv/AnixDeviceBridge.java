@@ -19,6 +19,16 @@ public class AnixDeviceBridge {
     }
 
     @android.webkit.JavascriptInterface
+    public String getAppVersion() {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            return info != null && info.versionName != null ? info.versionName : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    @android.webkit.JavascriptInterface
     public String getDiagnostics() {
         try {
             JSONObject out = new JSONObject();

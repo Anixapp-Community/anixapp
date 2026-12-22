@@ -90,6 +90,7 @@
 .sidebar {
   position: relative;
   width: var(--sidebar-width, 3.5rem);
+  margin-left: var(--safe-left, env(safe-area-inset-left, 0px));
   flex: 1;
   min-height: 0;
   flex-shrink: 0;
@@ -97,7 +98,7 @@
   border-right: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 0 10px;
+  padding: calc(10px + var(--safe-top, env(safe-area-inset-top, 0px))) 0 calc(10px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   align-items: center;
   -webkit-app-region: drag;
   user-select: none;
@@ -1457,6 +1458,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  touch-action: manipulation;
   width: 2.375rem;
   height: 2.375rem;
   margin-top: 0.15rem;
@@ -3554,7 +3556,7 @@ html.appearance-bg-preview {
 }
 
 .content-panel__body .page {
-  --page-top-inset: 56px;
+  --page-top-inset: calc(56px + var(--safe-top, env(safe-area-inset-top, 0px)));
   border-radius: 0;
 }
 

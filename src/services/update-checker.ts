@@ -1,11 +1,45 @@
 import { getApiBase } from './anixback-endpoint';
 import { getAdminToken, FOUNDER_ID } from './admin-api';
 import { isTvMode } from '../platform/tv';
+import { getNativeAppVersion, hasNativeUpdater } from '../native/anix-updater';
 import type { AppReleaseInfo } from '../types/electron';
 
 export const ANIXAPP_BETA_RELEASES_API = 'https://anixapp.com/api/beta/releases';
 export const ANIXAPP_BETA_LATEST_API = 'https://anixapp.com/api/beta/latest';
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/Anixapp-Community/anixapp/releases?per_page=20';
 const UPDATE_CHANNEL_KEY = 'anix:updateChannel';
+
+declare const __ANIXAPP_VERSION__: string | undefined;
+
+export function isNativeAndroidApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean };
+    AnixDevice?: unknown;
+    AnixTvLan?: unknown;
+  };
+  return Boolean(w.Capacitor?.isNativePlatform?.() || w.AnixDevice || w.AnixTvLan || hasNativeUpdater());
+}
+
+export async function getInstalledAppVersion(): Promise<string> {
+  try {
+    const versions = await window.electron?.getVersions?.();
+    const ev = versions?.app || (await window.electron?.getAppVersion?.());
+    if (ev) return String(ev).replace(/^v/i, '').trim();
+  } catch {
+    /* ignore */
+  }
+  const nativeVer = await getNativeAppVersion();
+  if (nativeVer) return nativeVer;
+  try {
+    if (typeof __ANIXAPP_VERSION__ === 'string' && __ANIXAPP_VERSION__.trim()) {
+      return __ANIXAPP_VERSION__.replace(/^v/i, '').trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
 
 export interface UpdateInfo {
   version: string;
@@ -18,12 +52,27 @@ export interface UpdateInfo {
 export type UpdateChannel = 'stable' | 'beta';
 export type { AppReleaseInfo };
 
+export function isBetaBuildVersion(v?: string | null): boolean {
+  let raw = v != null ? String(v).trim() : '';
+  if (!raw) {
+    try {
+      raw = typeof __ANIXAPP_VERSION__ === 'string' ? __ANIXAPP_VERSION__.trim() : '';
+    } catch {
+      raw = '';
+    }
+  }
+  return /-(test|beta|alpha|rc)/i.test(raw) || /\(\d{4}\.\d{6}\)$/.test(raw);
+}
+
 export function getUpdateChannel(): UpdateChannel {
   try {
-    return localStorage.getItem(UPDATE_CHANNEL_KEY) === 'beta' ? 'beta' : 'stable';
+    const saved = localStorage.getItem(UPDATE_CHANNEL_KEY);
+    if (saved === 'beta') return 'beta';
+    if (saved === 'stable') return 'stable';
   } catch {
-    return 'stable';
+    /* ignore */
   }
+  return isBetaBuildVersion() ? 'beta' : 'stable';
 }
 
 export function setUpdateChannel(ch: UpdateChannel): void {
@@ -60,9 +109,25 @@ export async function checkForUpdate(
   currentVersion: string,
   opts?: { force?: boolean },
 ): Promise<UpdateInfo | null> {
-  if (!window.electron?.checkForUpdate) return null;
+  if (window.electron?.checkForUpdate) {
+    try {
+      return await window.electron.checkForUpdate(currentVersion, !!opts?.force);
+    } catch {
+      return null;
+    }
+  }
+  if (!isNativeAndroidApp()) return null;
   try {
-    return await window.electron.checkForUpdate(currentVersion, !!opts?.force);
+    const list = await listStableReleases(currentVersion, opts);
+    const best = list.find((r) => r.hasAsset && r.isNewer);
+    if (!best || !best.downloadUrl) return null;
+    return {
+      version: best.version,
+      url: best.url,
+      body: best.name || null,
+      downloadUrl: best.downloadUrl,
+      fileName: best.fileName ?? null,
+    };
   } catch {
     return null;
   }
@@ -127,15 +192,99 @@ function isNewer(a: string, b: string): boolean {
   return isNewerVersion(a, b);
 }
 
-/** Stable: GitHub anixapp (без prerelease). */
+type GitHubReleaseRow = {
+  id: number;
+  tag_name?: string;
+  name?: string;
+  body?: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  published_at?: string;
+  html_url?: string;
+  assets?: Array<{ name?: string; browser_download_url?: string }>;
+};
+
+function pickGitHubAssetForPlatform(
+  assets: Array<{ name?: string; browser_download_url?: string }>,
+  platform: ClientPlatform,
+): { name: string; url: string } | null {
+  const valid = (assets || []).filter((a) => a?.name && a?.browser_download_url) as Array<{
+    name: string;
+    browser_download_url: string;
+  }>;
+  if (!valid.length) return null;
+  if (platform === 'android-tv') {
+    const hit = valid.find((a) => /\.apk$/i.test(a.name) && /tv/i.test(a.name));
+    return hit ? { name: hit.name, url: hit.browser_download_url } : null;
+  }
+  if (platform === 'android-mobile') {
+    const hit = valid.find((a) => /\.apk$/i.test(a.name) && !/tv/i.test(a.name));
+    return hit ? { name: hit.name, url: hit.browser_download_url } : null;
+  }
+  if (platform === 'win') {
+    const hit = valid.find((a) => /\.exe$/i.test(a.name));
+    return hit ? { name: hit.name, url: hit.browser_download_url } : null;
+  }
+  if (platform === 'mac') {
+    const hit = valid.find((a) => /\.dmg$/i.test(a.name));
+    return hit ? { name: hit.name, url: hit.browser_download_url } : null;
+  }
+  const hit = valid.find((a) => /\.(appimage|deb|pacman|pkg\.tar\.zst)$/i.test(a.name));
+  return hit ? { name: hit.name, url: hit.browser_download_url } : null;
+}
+
+/** Stable: GitHub anixapp (без prerelease). Работает в Electron и на Android / Android TV APK. */
 export async function listStableReleases(
   currentVersion?: string,
   opts?: { force?: boolean },
 ): Promise<AppReleaseInfo[]> {
-  if (!window.electron?.listAppReleases) return [];
+  if (window.electron?.listAppReleases) {
+    try {
+      const rows = await window.electron.listAppReleases(currentVersion, 'stable', !!opts?.force);
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return [];
+    }
+  }
+  if (!isNativeAndroidApp()) return [];
+  const current = String(currentVersion ?? '').replace(/^v/i, '').trim();
+  const clientPlatform = detectClientPlatform();
+  const platformLabel = platformDisplayLabel(clientPlatform);
   try {
-    const rows = await window.electron.listAppReleases(currentVersion, 'stable', !!opts?.force);
-    return Array.isArray(rows) ? rows : [];
+    const res = await fetch(GITHUB_RELEASES_API, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as GitHubReleaseRow[];
+    const out: AppReleaseInfo[] = [];
+    for (const rel of Array.isArray(data) ? data : []) {
+      if (rel.draft || rel.prerelease) continue;
+      const version = String(rel.tag_name || '').replace(/^v/i, '').trim();
+      if (!version) continue;
+      const asset = pickGitHubAssetForPlatform(rel.assets ?? [], clientPlatform);
+      out.push({
+        id: `gh-${rel.id}`,
+        version,
+        tag: rel.tag_name || `v${version}`,
+        name: rel.name || `AnixApp v${version}`,
+        publishedAt: rel.published_at ?? null,
+        prerelease: false,
+        draft: false,
+        url: rel.html_url || 'https://github.com/Anixapp-Community/anixapp/releases',
+        hasAsset: !!asset,
+        platformLabel,
+        assetLabel: asset?.name,
+        isCurrent: current ? stripBetaStamp(version) === stripBetaStamp(current) : false,
+        isNewer: current ? isNewer(version, current) : false,
+        isOlder: current ? isNewer(current, version) : false,
+        channel: 'stable',
+        source: 'github',
+        downloadUrl: asset?.url ?? null,
+        fileName: asset?.name,
+      });
+    }
+    return out;
   } catch {
     return [];
   }
