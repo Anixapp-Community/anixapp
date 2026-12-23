@@ -67,7 +67,7 @@
   import UiV2ZoomScaleSlider from '../../../components/uikit-v2/UiV2ZoomScaleSlider.svelte';
   import UiV2ColorPicker from '../../../components/uikit-v2/UiV2ColorPicker.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconMoreVertical, iconPalette, iconDownload, iconShare, iconTrash2, iconCheck, iconStar } from '../../../components/icons';
+  import { iconMoreVertical, iconPalette, iconDownload, iconShare, iconTrash2, iconCheck, iconStar, iconRefreshCw } from '../../../components/icons';
   import { DEFAULT_ZOOM, normalizeZoom, type ZoomLevel } from '../../../utils/zoom';
   import {
     uploadUserBackground,
@@ -75,6 +75,8 @@
     scheduleUserSyncPush,
     listUserThemePresets,
     saveUserThemePreset,
+    updateUserThemePreset,
+    applyUserThemeUpdate,
     deleteUserThemePreset,
     setPrimaryUserThemePreset,
     shareUserThemePreset,
@@ -82,6 +84,7 @@
     collectCurrentPresetPayload,
     applyAppearancePreset,
     MAX_THEME_PRESETS,
+    type ThemePresetPayload,
     type UserThemePreset,
   } from '../../../services/user-sync';
   import { resolveAnixbackUploadUrl } from '../../../services/anixback-endpoint';
@@ -135,6 +138,153 @@
   let tileMenuY = $state(0);
   let tileMenuItem = $state<UserThemePreset | null>(null);
   let themeModal = $state<'create' | 'save' | 'import' | null>(null);
+  let selectedPresetId = $state<string | null>(null);
+  let dismissedRemoteUpdates = $state<Record<string, number>>({});
+
+  function presetSignature(p: Partial<ThemePresetPayload> | undefined | null): string {
+    if (!p) return '';
+    return JSON.stringify([
+      p.themeId || 'auto',
+      (p.paletteColor || '').toLowerCase(),
+      Boolean(p.releaseAdaptiveTheme),
+      Boolean(p.transparentSidebar),
+      Boolean(p.customBgEnabled),
+      p.customBgUrl || '',
+      Math.round((p.customBgOpacity ?? 0.28) * 100),
+      Math.round((p.customBgOpacityEnd ?? 0) * 100),
+      Math.round(p.customBgBlur ?? 8),
+      p.customBgLayout || 'full',
+      Boolean(p.customBgGradient),
+      Math.round(p.customBgGradientAngle ?? 180),
+      Math.round(p.customBgPosY ?? 25),
+      Math.round(p.pageMaxWidthPx ?? 1100),
+    ]);
+  }
+
+  const editableActivePreset = $derived.by((): UserThemePreset | null => {
+    if (selectedPresetId) {
+      const found = savedPresets.find((p) => p.id === selectedPresetId);
+      if (found) return found;
+    }
+    return savedPresets.find((p) => p.is_primary) ?? savedPresets[0] ?? null;
+  });
+
+  const currentAppearanceSig = $derived(
+    JSON.stringify([
+      activeThemeId || 'auto',
+      (paletteColor || '').toLowerCase(),
+      Boolean(releaseAdaptiveTheme),
+      Boolean(transparentSidebar),
+      Boolean(customBgEnabled),
+      editableActivePreset?.preset?.customBgUrl ? (editableActivePreset.preset.customBgUrl) : '',
+      Math.round((customBgOpacity ?? 0.28) * 100),
+      Math.round((customBgOpacityEnd ?? 0) * 100),
+      Math.round(customBgBlur ?? 8),
+      customBgLayout || 'full',
+      Boolean(customBgGradient),
+      Math.round(customBgGradientAngle ?? 180),
+      Math.round(customBgPosY ?? 25),
+      Math.round(pageMaxWidthPx ?? 1100),
+    ]),
+  );
+
+  const isDefaultAppearance = $derived(
+    !paletteColor && !transparentSidebar && !customBgEnabled,
+  );
+
+  async function handleApplyDefaultTheme() {
+    selectedPresetId = null;
+    await applyAppearancePreset({
+      themeId: 'dark',
+      paletteColor: '',
+      releaseAdaptiveTheme: true,
+      transparentSidebar: false,
+      customBgEnabled: false,
+      customBgUrl: null,
+      customBgOpacity: 0.28,
+      customBgOpacityEnd: 0,
+      customBgBlur: 8,
+      customBgLayout: 'full',
+      customBgGradient: true,
+      customBgGradientAngle: 180,
+      customBgPosY: 25,
+      customBgPaletteColors: [],
+      pageMaxWidthPx: DEFAULT_PAGE_MAX_WIDTH_PX,
+    });
+    activeThemeId = resolvedThemeId();
+    paletteColor = getThemePaletteColor();
+    releaseAdaptiveTheme = getReleaseAdaptiveTheme();
+    transparentSidebar = getTransparentSidebar();
+    customBgEnabled = getCustomBgEnabled();
+    customBgOpacity = getCustomBgOpacity();
+    customBgOpacityEnd = getCustomBgOpacityEnd();
+    customBgBlur = getCustomBgBlur();
+    customBgLayout = getCustomBgLayout();
+    customBgGradient = getCustomBgGradient();
+    customBgGradientAngle = getCustomBgGradientAngle();
+    customBgPosY = getCustomBgPosY();
+    customBgPaletteColors = getCustomBgPaletteColors();
+    pageMaxWidthPx = getPageMaxWidthPx();
+    await refreshWallpaperPreview();
+    scheduleUserSyncPush({ appearance: true });
+    showPresetStatus('Применено оформление по умолчанию');
+  }
+
+  const hasLocalThemeChanges = $derived.by(() => {
+    const target = editableActivePreset;
+    if (!target || presetsLoading || !selectedPresetId) return false;
+    return currentAppearanceSig !== presetSignature(target.preset);
+  });
+
+  const remoteUpdatePresets = $derived(
+    savedPresets.filter(
+      (p) => p.has_update && p.latest_version && dismissedRemoteUpdates[p.id] !== p.latest_version,
+    ),
+  );
+
+  async function handleUpdatePreset(item: UserThemePreset) {
+    presetBusy = true;
+    try {
+      const res = await updateUserThemePreset(item.id, {
+        name: item.name,
+        preset: collectCurrentPresetPayload(),
+      });
+      if (res.ok && res.item) {
+        savedPresets = savedPresets.map((p) => (p.id === res.item!.id ? { ...p, ...res.item! } : p));
+        selectedPresetId = res.item.id;
+        showPresetStatus(`Тема «${res.item.name}» обновлена (v${res.item.version ?? 1})`);
+      } else {
+        showPresetStatus('Не удалось обновить тему');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
+  async function handleApplyRemoteUpdate(item: UserThemePreset) {
+    presetBusy = true;
+    try {
+      const res = await applyUserThemeUpdate(item.id);
+      if (res.ok && res.item) {
+        savedPresets = savedPresets.map((p) =>
+          p.id === res.item!.id
+            ? { ...res.item!, has_update: false, latest_version: res.item!.source_version }
+            : p,
+        );
+        await handleApplyPreset(res.item);
+        showPresetStatus(`Тема «${res.item.name}» обновлена до новой версии`);
+      } else {
+        showPresetStatus('Не удалось применить обновление темы');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
+  function dismissRemoteUpdate(item: UserThemePreset) {
+    if (!item.latest_version) return;
+    dismissedRemoteUpdates = { ...dismissedRemoteUpdates, [item.id]: item.latest_version };
+  }
 
   const themeHeaderMenuItems = $derived<UiV2PopupMenuItem[]>([
     {
@@ -152,13 +302,23 @@
   ]);
 
   const tileContextMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const isPrim = !!tileMenuItem?.is_primary;
-    return [
+    const item = tileMenuItem;
+    const isPrim = !!item?.is_primary;
+    const out: UiV2PopupMenuItem[] = [
       { id: 'apply', label: 'Применить', icon: iconCheck(15) },
+    ];
+    if (item && hasLocalThemeChanges && editableActivePreset?.id === item.id) {
+      out.push({ id: 'update', label: 'Обновить текущими параметрами', icon: iconRefreshCw(15) });
+    }
+    if (item?.has_update) {
+      out.push({ id: 'pull-update', label: `Обновить до v${item.latest_version ?? ''}`, icon: iconRefreshCw(15) });
+    }
+    out.push(
       { id: 'primary', label: isPrim ? 'Основная (активна)' : 'Сделать основной для всех устройств', icon: iconStar(15, isPrim), disabled: isPrim },
       { id: 'share', label: 'Поделиться ссылкой', icon: iconShare(15) },
       { id: 'delete', label: 'Удалить', icon: iconTrash2(15), danger: true, dividerBefore: true },
-    ];
+    );
+    return out;
   });
 
   function openThemeHeaderMenu(e: MouseEvent) {
@@ -217,6 +377,8 @@
     tileMenuOpen = false;
     if (!item) return;
     if (id === 'apply') void handleApplyPreset(item);
+    else if (id === 'update') void handleUpdatePreset(item);
+    else if (id === 'pull-update') void handleApplyRemoteUpdate(item);
     else if (id === 'primary') void handleSetPrimaryPreset(item);
     else if (id === 'share') void handleSharePreset(item);
     else if (id === 'delete') void handleDeletePreset(item);
@@ -425,6 +587,9 @@
     try {
       const res = await listUserThemePresets();
       savedPresets = res?.items ?? [];
+      if (!selectedPresetId && savedPresets.length > 0) {
+        selectedPresetId = (savedPresets.find((p) => p.is_primary) ?? savedPresets[0])?.id ?? null;
+      }
     } finally {
       presetsLoading = false;
     }
@@ -455,6 +620,7 @@
   }
 
   async function handleApplyPreset(item: UserThemePreset) {
+    selectedPresetId = item.id;
     await applyAppearancePreset(item.preset);
     activeThemeId = resolvedThemeId();
     paletteColor = getThemePaletteColor();
@@ -648,7 +814,6 @@
         type="button"
         class="tg-themes-more"
         aria-label="Действия с темами"
-        title="Создать или импортировать тему"
         onclick={openThemeHeaderMenu}
       >
         {@html iconMoreVertical(16)}
@@ -658,6 +823,57 @@
     <div class="uiv2-settings__group uiv2-settings__group--pad tg-themes-card" class:tg-themes-card--empty={!presetsLoading && savedPresets.length === 0}>
       {#if presetStatus}
         <div class="user-presets-status" role="status">{presetStatus}</div>
+      {/if}
+
+      {#each remoteUpdatePresets as upd (upd.id)}
+        <div class="tg-theme-prompt tg-theme-prompt--remote" role="status">
+          <span class="tg-theme-prompt__text">
+            Доступна новая версия темы «{upd.name}» (v{upd.latest_version})
+          </span>
+          <div class="tg-theme-prompt__actions">
+            <button
+              type="button"
+              class="tg-modal__btn tg-modal__btn--primary tg-theme-prompt__btn"
+              disabled={presetBusy}
+              onclick={() => void handleApplyRemoteUpdate(upd)}
+            >
+              Обновить
+            </button>
+            <button
+              type="button"
+              class="tg-modal__btn tg-theme-prompt__btn"
+              onclick={() => dismissRemoteUpdate(upd)}
+            >
+              Позже
+            </button>
+          </div>
+        </div>
+      {/each}
+
+      {#if hasLocalThemeChanges && editableActivePreset}
+        <div class="tg-theme-prompt" role="status">
+          <span class="tg-theme-prompt__text">
+            Параметры изменены — обновить тему «{editableActivePreset.name}»?
+          </span>
+          <div class="tg-theme-prompt__actions">
+            <button
+              type="button"
+              class="tg-modal__btn tg-modal__btn--primary tg-theme-prompt__btn"
+              disabled={presetBusy}
+              onclick={() => void handleUpdatePreset(editableActivePreset!)}
+            >
+              {presetBusy ? 'Сохранение…' : 'Обновить тему'}
+            </button>
+            <button
+              type="button"
+              class="tg-modal__btn tg-theme-prompt__btn"
+              disabled={presetBusy}
+              onclick={() => void handleApplyPreset(editableActivePreset!)}
+            >
+              Сбросить
+            </button>
+          </div>
+        </div>
       {/if}
 
       {#if !presetsLoading && savedPresets.length === 0}
@@ -694,6 +910,25 @@
               <span class="tg-theme-name"></span>
             </div>
           {:else}
+            <div class="tg-theme-item" class:tg-theme-item--active={isDefaultAppearance}>
+              <button
+                type="button"
+                class="tg-theme-thumb"
+                style="--tg-accent: #e35454;"
+                onclick={() => { void handleApplyDefaultTheme(); }}
+                aria-label="По умолчанию"
+              >
+                <span class="tg-theme-bubbles" aria-hidden="true">
+                  <i class="tg-theme-bubble tg-theme-bubble--in"></i>
+                  <i class="tg-theme-bubble tg-theme-bubble--out"></i>
+                </span>
+                <span class="tg-theme-radio" class:tg-theme-radio--on={isDefaultAppearance} aria-hidden="true">
+                  {#if isDefaultAppearance}<i></i>{/if}
+                </span>
+              </button>
+              <span class="tg-theme-name">По умолчанию</span>
+            </div>
+
             {#each savedPresets as item (item.id)}
               {@const bgImg = item.preset.customBgUrl ? resolveAnixbackUploadUrl(item.preset.customBgUrl) : ''}
               {@const swatch = item.preset.paletteColor || '#e35454'}
@@ -707,16 +942,19 @@
                   style={`--tg-accent: ${swatch};`}
                   onclick={() => { void handleApplyPreset(item); }}
                   oncontextmenu={(e) => openTileMenu(e, item)}
-                  title={`${item.name}${item.is_primary ? ' · Основная' : ''} (ПКМ/меню — действия)`}
+                  aria-label={item.name}
                 >
                   {#if bgImg}
                     <img src={bgImg} alt="" class="tg-theme-thumb__bg" loading="lazy" />
                     <span class="tg-theme-thumb__scrim" aria-hidden="true"></span>
                   {/if}
                   {#if item.is_primary}
-                    <span class="tg-theme-primary-badge" title="Основная на всех устройствах">
+                    <span class="tg-theme-primary-badge" aria-label="Основная">
                       {@html iconStar(10, true)}
                     </span>
+                  {/if}
+                  {#if item.has_update}
+                    <span class="tg-theme-update-dot" aria-label={`Доступна версия v${item.latest_version ?? ''}`}></span>
                   {/if}
                   <span class="tg-theme-bubbles" aria-hidden="true">
                     <i class="tg-theme-bubble tg-theme-bubble--in"></i>
@@ -730,12 +968,11 @@
                   type="button"
                   class="tg-theme-tile-menu"
                   aria-label="Меню темы"
-                  title="Меню темы"
                   onclick={(e) => openTileMenu(e, item)}
                 >
                   {@html iconMoreVertical(12)}
                 </button>
-                <span class="tg-theme-name" title={item.name}>{item.name}</span>
+                <span class="tg-theme-name">{item.name}</span>
               </div>
             {/each}
 
@@ -745,7 +982,6 @@
                 class="tg-theme-item tg-theme-item--add"
                 style={`--tg-accent: ${paletteColor || 'var(--color-accent)'};`}
                 onclick={() => { themeModal = 'create'; }}
-                title="Создать новую тему на основе текущей"
               >
                 <span class="tg-theme-thumb tg-theme-thumb--add">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1871,6 +2107,55 @@
     font-weight: 500;
     background: color-mix(in srgb, var(--color-accent) 16%, transparent);
     color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
+  }
+
+  .tg-theme-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.52rem 0.75rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-accent) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-accent) 26%, transparent);
+
+    &--remote {
+      background: color-mix(in srgb, #3b82f6 14%, transparent);
+      border-color: color-mix(in srgb, #3b82f6 32%, transparent);
+    }
+  }
+
+  .tg-theme-prompt__text {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .tg-theme-prompt__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .tg-theme-prompt__btn {
+    height: 1.85rem;
+    padding: 0 0.7rem;
+    font-size: 0.76rem;
+    border-radius: 8px;
+  }
+
+  .tg-theme-update-dot {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    z-index: 2;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.65);
   }
 
   @keyframes preset-pulse {

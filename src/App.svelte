@@ -82,7 +82,7 @@
   import Downloads from './views/Downloads.svelte';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
-  import { pullUserSyncSettings } from './services/user-sync';
+  import { pullUserSyncSettings, fetchSharedThemePreview, applyAppearancePreset } from './services/user-sync';
   import SupportModal from './components/SupportModal.svelte';
   import SupportPromo from './components/SupportPromo.svelte';
 
@@ -103,6 +103,18 @@
     if ($isAuthenticated) {
       void pullUserSyncSettings();
     }
+  });
+
+  // Live theme preview when opened via https://app.anixapp.com/?theme=<code>
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const rawCode = new URLSearchParams(window.location.search).get('theme')?.trim() ?? '';
+    if (!rawCode || !/^[a-zA-Z0-9_-]{4,24}$/.test(rawCode)) return;
+    void fetchSharedThemePreview(rawCode).then((preview) => {
+      if (preview?.preset) {
+        void applyAppearancePreset(preview.preset);
+      }
+    });
   });
 
   // ── Routing state ─────────────────────────────────────────────────────────

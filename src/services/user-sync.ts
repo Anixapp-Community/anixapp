@@ -76,6 +76,13 @@ export interface UserThemePreset {
   name: string;
   share_code: string | null;
   is_primary?: boolean;
+  source_preset_id?: string | null;
+  source_version?: number;
+  version?: number;
+  has_update?: boolean;
+  latest_version?: number;
+  latest_name?: string;
+  latest_preset?: ThemePresetPayload;
   preset: ThemePresetPayload;
   created_at: string;
   updated_at: string;
@@ -415,6 +422,39 @@ export async function saveUserThemePreset(name: string, preset: ThemePresetPaylo
     });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; item?: UserThemePreset; error?: string };
     if (!res.ok) return { ok: false, error: data.error || 'save_failed' };
+    return { ok: true, item: data.item };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
+export async function updateUserThemePreset(
+  id: string,
+  patch: { name?: string; preset: ThemePresetPayload },
+): Promise<{ ok: boolean; item?: UserThemePreset; error?: string }> {
+  try {
+    const res = await authedFetch(`/user-sync/themes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; item?: UserThemePreset; error?: string };
+    if (!res.ok) return { ok: false, error: data.error || 'update_failed' };
+    return { ok: true, item: data.item };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
+export async function applyUserThemeUpdate(id: string): Promise<{ ok: boolean; item?: UserThemePreset; error?: string }> {
+  try {
+    const res = await authedFetch(`/user-sync/themes/${encodeURIComponent(id)}/apply-update`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; item?: UserThemePreset; error?: string };
+    if (!res.ok) return { ok: false, error: data.error || 'update_failed' };
     return { ok: true, item: data.item };
   } catch {
     return { ok: false, error: 'network_error' };
