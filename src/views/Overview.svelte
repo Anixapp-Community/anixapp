@@ -26,10 +26,6 @@
     fetchOverviewPayload,
     type OverviewCacheData,
   } from '../utils/overviewCache';
-  import {
-    fetchOverviewOverrides,
-    type OverviewOverride,
-  } from '../services/overview-overrides';
   import type { ReleaseCardData } from '../types/release';
   import type { CollectionCardData } from '../components/CollectionCard.svelte';
   import {
@@ -62,7 +58,6 @@
   let discussing = $state<OverviewDiscussItem[]>([]);
   let collectionsWeek = $state<CollectionCardData[]>([]);
   let commentsWeek = $state<OverviewCommentWeekItem[]>([]);
-  let heroOverrides = $state<OverviewOverride[]>([]);
   let bannerActiveIndex = $state(0);
   let carouselScroll = $state<Partial<Record<'recommendations' | 'watching', number>>>({});
   let pendingScrollTop = $state(0);
@@ -95,23 +90,11 @@
     }
   }
 
-  async function loadHeroOverrides(bannerList: OverviewBanner[] = banners) {
-    try {
-      const bannerIds = bannerList.map((b) => b.id).filter((id) => id > 0);
-      const keep = new Set(bannerIds);
-      const rows = await fetchOverviewOverrides();
-      heroOverrides = rows.filter((o) => keep.has(o.bannerId));
-    } catch {
-      heroOverrides = [];
-    }
-  }
-
   async function loadOverview(force = false) {
     if (!force) {
       const cached = getOverviewCache();
       if (cached) {
         applyCache(cached);
-        void loadHeroOverrides(cached.banners);
         return;
       }
 
@@ -119,7 +102,6 @@
       if (pending) {
         try {
           applyCache(await pending);
-          void loadHeroOverrides();
         } catch (err) {
           errorMsg = headlineFromLoadError(err);
           loadState = 'error';
@@ -139,7 +121,6 @@
     try {
       const data = await request;
       applyCache(data);
-      void loadHeroOverrides(data.banners);
     } catch (err) {
       errorMsg = headlineFromLoadError(err);
       loadState = 'error';
@@ -264,7 +245,6 @@
           <section class="overview-section overview-section--banners" aria-label="Подборка">
             <OverviewBannerCarousel
               items={banners}
-              overrides={heroOverrides}
               initialActiveIndex={bannerActiveIndex}
               onActiveIndexChange={(idx) => { bannerActiveIndex = idx; }}
             />

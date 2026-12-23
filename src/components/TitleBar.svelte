@@ -32,7 +32,6 @@
   import UserAvatar from './UserAvatar.svelte';
   import { isMac, shortcutLabel } from '../utils/platform';
   import { uiScrollBehavior, getCssZoom, isTvMode } from '../platform/tv';
-  import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
   import { notificationUnreadCount, refreshNotificationUnreadCount } from '../stores/notifications';
@@ -57,11 +56,9 @@
   import { computeTitlebarZoneColors, type TitlebarZoneColors } from '../utils/titlebar-luminance';
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
-  const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
-  const showMobileWinBar = $derived(mobileLayout && hasWindowApi && !effectiveIsMac);
-  const showMacPreviewTrafficLights = $derived($platformPreview === 'mac' && !isMac && !$fullscreenPreview && !$titlebarMediaDock);
+  const showMobileWinBar = $derived(mobileLayout && hasWindowApi && !isMac);
   const previewSearchShortcut = $derived(
-    $platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K'),
+    shortcutLabel('Ctrl+K'),
   );
 
   interface Props {
@@ -1055,40 +1052,7 @@
     </div>
   {:else}
     <div class="titlebar__left" bind:this={leftZoneEl}>
-      {#if showMacPreviewTrafficLights}
-        <div
-          class="titlebar__mac-traffic-preview"
-          role="group"
-          aria-label="macOS traffic lights (превью)"
-          onpointerenter={onInteractiveEnter}
-          onpointerleave={onInteractiveLeave}
-        >
-          <UiV2Tooltip text="Закрыть (macOS превью)">
-            <button
-              type="button"
-              class="titlebar__mac-dot titlebar__mac-dot--close"
-              aria-label="Закрыть"
-              onclick={handleClose}
-            ></button>
-          </UiV2Tooltip>
-          <UiV2Tooltip text="Свернуть (macOS превью)">
-            <button
-              type="button"
-              class="titlebar__mac-dot titlebar__mac-dot--min"
-              aria-label="Свернуть"
-              onclick={handleMinimize}
-            ></button>
-          </UiV2Tooltip>
-          <UiV2Tooltip text="Развернуть (macOS превью)">
-            <button
-              type="button"
-              class="titlebar__mac-dot titlebar__mac-dot--max"
-              aria-label="Развернуть"
-              onclick={handleMaximize}
-            ></button>
-          </UiV2Tooltip>
-        </div>
-      {:else if !effectiveIsMac}
+      {#if !isMac}
         {@render navButtons()}
         {@render compactSearchBtn(-10)}
       {/if}
@@ -1780,7 +1744,7 @@
       <ConnectionBanner onRetry={onConnectionRetry} />
     </div>
 
-    {#if effectiveIsMac}
+    {#if isMac}
       <div class="titlebar__mac-right-nav" bind:this={rightZoneEl}>
         {@render compactSearchBtn(10)}
         {@render navButtons()}

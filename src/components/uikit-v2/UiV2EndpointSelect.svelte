@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import UiV2Select, { type UiV2SelectOption } from './UiV2Select.svelte';
-  import UiV2CrtAdBanner from './UiV2CrtAdBanner.svelte';
   import {
     BACKUP_API_PROXY,
     BACKUP_API_PROXY_LABEL,
@@ -34,12 +33,6 @@
     pingIntervalMs?: number;
     disabled?: boolean;
     class?: string;
-    /** Показать рекламный CRT-баннер под селектом */
-    showAd?: boolean;
-    /** @deprecated используйте showAd */
-    showVpnAd?: boolean;
-    /** Слот embed с админки (`connection` / `uikit` / свой). Off не имеет слота. */
-    adSlot?: string;
     /** Доступное имя, если видимый label пустой */
     ariaLabel?: string;
     onChange?: (value: string) => void | Promise<void>;
@@ -52,14 +45,10 @@
     pingIntervalMs = 1500,
     disabled = false,
     class: className = '',
-    showAd,
-    showVpnAd = true,
-    adSlot = 'connection',
     ariaLabel,
     onChange,
   }: Props = $props();
 
-  const showBanner = $derived(showAd ?? showVpnAd);
 
   let value = $state(DEFAULT_API_ENDPOINT);
   let ready = $state(false);
@@ -687,9 +676,5 @@
         Резервное подключение предназначено для регионов, где Anixart недоступен напрямую. Для повседневного использования рекомендуется подключаться к API напрямую, при необходимости — через VPN.
       </p>
     </div>
-  {/if}
-
-  {#if showBanner}
-    <UiV2CrtAdBanner slotId={adSlot} class="uiv2-endpoint-select__vpn uiv2-endpoint-select__ad" />
   {/if}
 </div>

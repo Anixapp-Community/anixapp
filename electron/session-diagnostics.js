@@ -186,7 +186,6 @@ function windowLabel(contents) {
   try {
     const url = contents.getURL() || '';
     if (/player\.html/i.test(url)) return 'player';
-    if (/admin/i.test(url)) return 'admin';
     if (/composer|create/i.test(url)) return 'composer';
     if (/tool|upscale/i.test(url)) return 'tool';
     if (url) {

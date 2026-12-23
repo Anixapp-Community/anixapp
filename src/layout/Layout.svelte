@@ -5,7 +5,6 @@
   import { get } from 'svelte/store';
   import type { Snippet } from 'svelte';
   import { navigate, goBack, goForward, navigateSidebarTab } from '../stores/navigation';
-  import { openAdminArea, restoreAdminSession, checkTeamMembership, isTeamMember } from '../stores/admin';
   import {
     toggleNotificationsModal,
     openNotificationsModal,
@@ -669,21 +668,8 @@
     window.addEventListener('anix:bookmarksChanged', onTrayBookmarksChanged);
 
     bindSearchHotkeys();
-    void restoreAdminSession();
-
-    const onProfileUpdated = () => {
-      void checkTeamMembership();
-    };
-    window.addEventListener('anix:profileUpdated', onProfileUpdated);
-
     function loadSelfProfile() {
-      if (!window.anixApi) {
-        void checkTeamMembership();
-        return;
-      }
-      void loadSelfProfileGlobal().then((found) => {
-        if (found) void checkTeamMembership();
-      });
+      if (window.anixApi) void loadSelfProfileGlobal();
     }
 
     loadSelfProfile();
@@ -697,7 +683,6 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('app:openSettings', onMenuOpenSettings);
       window.removeEventListener('app:menuNavigate', onMenuNavigate);
-      window.removeEventListener('anix:profileUpdated', onProfileUpdated);
       window.removeEventListener('anix:profilePanelOpen', onProfilePanelOpen);
       window.removeEventListener('anix:profilePanelClose', onProfilePanelClose);
       window.removeEventListener('anix:authChanged', onAuthChanged);
@@ -863,10 +848,6 @@
           }}
           onSettings={() => openSettingsModal()}
           onProfile={onProfileClick}
-          onAdmin={() => {
-            closeSchedule();
-            openAdminArea();
-          }}
         />
       {:else if isMobileViewport}
         <MobileArcNav {currentPath} onNavigate={closeSchedule} />
@@ -916,10 +897,6 @@
             }}
             onProfile={onProfileClick}
             onSettings={() => openSettingsModal()}
-            onAdmin={() => {
-              closeSchedule();
-              openAdminArea();
-            }}
           />
         </aside>
       {/if}
@@ -1162,10 +1139,6 @@
     }}
     onProfile={onProfileClick}
     onSettings={() => openSettingsModal()}
-    onAdmin={() => {
-      closeSchedule();
-      openAdminArea();
-    }}
   />
 
   <UiV2MediaLightbox />

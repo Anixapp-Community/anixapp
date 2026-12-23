@@ -44,36 +44,11 @@ export function getAnixbackDirectOrigin(): string {
   return originForMode(currentMode);
 }
 
-/**
- * Origin for public ad iframes. Must be a real AnixBack root (not `/__anixback`),
- * because the player resolves `/api` and `/ads-embed` from the document origin.
- * In DEV + local mode, falls back to prod when localhost:8787 is down.
- */
-let embedOriginOverride: string | null = null;
-
-export function getAnixbackEmbedOrigin(): string {
-  const vite = viteOriginOverride();
-  if (vite) return vite.replace(/\/$/, '');
-  if (embedOriginOverride) return embedOriginOverride;
-  return getAnixbackDirectOrigin();
-}
-
-async function refreshEmbedOrigin(): Promise<void> {
-  embedOriginOverride = null;
-  if (viteOriginOverride()) return;
-  if (currentMode !== 'local') return;
-  const localOk = await pingAnixbackOrigin(ANIXBACK_LOCAL_ORIGIN);
-  if (!localOk.ok) {
-    embedOriginOverride = originForMode('prod');
-  }
-}
-
-/** Static uploads (MP4/JPG/PNG) — тот же сервер, что выбран в настройках разработчика. */
 export function getAnixbackUploadsOrigin(): string {
   const uploadsOverride = (import.meta.env.VITE_ANIXBACK_UPLOADS_ORIGIN as string | undefined)?.trim();
   if (uploadsOverride) return uploadsOverride.replace(/\/$/, '');
 
-  // Dev/Electron: same-origin Vite proxy for uploads (overview media, etc.).
+  // Dev/Electron: same-origin Vite proxy for uploads.
   if (import.meta.env.DEV && typeof window !== 'undefined' && !viteOriginOverride()) {
     return `${window.location.origin}/__anixback`;
   }
@@ -103,13 +78,6 @@ export function resolveAnixbackUploadUrl(
   }
   if (!stamp) return base;
   return `${base}${base.includes('?') ? '&' : '?'}t=${encodeURIComponent(stamp)}`;
-}
-
-/** CSS-safe url(...) value for background-image. */
-export function cssUploadUrl(url: string | null | undefined, stamp?: string | null): string {
-  const resolved = resolveAnixbackUploadUrl(url, stamp);
-  if (!resolved) return 'none';
-  return `url("${resolved.replace(/"/g, '%22')}")`;
 }
 
 export function getApiBase(): string {
@@ -179,14 +147,12 @@ export async function initAnixbackEndpoint(): Promise<void> {
     }
   }
 
-  await refreshEmbedOrigin();
 }
 
 export async function setAnixbackEndpoint(mode: AnixbackEndpointMode): Promise<void> {
   if (viteOriginOverride()) return;
   currentMode = mode;
   anixbackEndpointMode.set(mode);
-  await refreshEmbedOrigin();
   await window.electron?.setAnixbackEndpoint?.(mode);
   window.dispatchEvent(new CustomEvent('anix:anixbackEndpointChanged', { detail: { mode } }));
 }

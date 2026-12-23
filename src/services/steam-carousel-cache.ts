@@ -1,6 +1,5 @@
 export interface SteamSlideMediaCacheValue {
   poster: string;
-  video: string | null;
   screenshots: string[];
 }
 
@@ -47,41 +46,6 @@ export function warmSteamImage(url: string): Promise<void> {
     image.onerror = done;
     image.src = url;
     if (image.complete) queueMicrotask(done);
-  });
-
-  assetWarmCache.set(cacheKey, task);
-  return task;
-}
-
-export function warmSteamVideo(url: string): Promise<void> {
-  if (!url) return Promise.resolve();
-  const cacheKey = `video:${url}`;
-  const existing = assetWarmCache.get(cacheKey);
-  if (existing) return existing;
-
-  const task = new Promise<void>((resolve) => {
-    const video = document.createElement('video');
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      video.onloadedmetadata = null;
-      video.oncanplay = null;
-      video.onerror = null;
-      video.removeAttribute('src');
-      video.load();
-      resolve();
-    };
-    const timeout = window.setTimeout(done, 8000);
-    video.preload = 'auto';
-    video.muted = true;
-    video.playsInline = true;
-    video.onloadedmetadata = done;
-    video.oncanplay = done;
-    video.onerror = done;
-    video.src = url;
-    video.load();
   });
 
   assetWarmCache.set(cacheKey, task);

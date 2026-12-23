@@ -1870,26 +1870,6 @@
   }
 }
 
-// Превью macOS «светофоров» при эмуляции macOS на Windows из панели админа (Ctrl+/)
-// Внутри .titlebar__left (чтобы корректно вырезать no-drag поверх drag-региона тайтлбара на Windows)
-.titlebar__mac-traffic-preview {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 2px;
-  -webkit-app-region: no-drag;
-  pointer-events: auto;
-
-  .uiv2-tooltip__trigger {
-    display: inline-flex;
-    align-items: center;
-    -webkit-app-region: no-drag;
-    pointer-events: auto;
-  }
-}
-
 // На macOS навигация и поиск перенесены в правую часть: [ 🔍 ] [ < > ↻ ]
 .titlebar__mac-right-nav {
   display: flex;
@@ -1901,34 +1881,6 @@
   .titlebar__nav,
   .titlebar__search-btn {
     background: var(--titlebar-pill-bg-right, var(--titlebar-pill-bg));
-  }
-}
-
-.titlebar__mac-dot {
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0.5px solid rgba(0, 0, 0, 0.22);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-app-region: no-drag;
-  transition: filter 0.14s ease, opacity 0.14s ease;
-
-  &:hover {
-    filter: brightness(1.08);
-  }
-
-  &--close {
-    background: #ff5f57;
-  }
-
-  &--min {
-    background: #febc2e;
-  }
-
-  &--max {
-    background: #28c840;
   }
 }
 

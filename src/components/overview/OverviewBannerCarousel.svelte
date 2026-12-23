@@ -8,10 +8,6 @@
   import { showToast } from '../../stores/toast';
   import type { OverviewBanner } from '../../utils/overview';
   import { parseBannerReleaseId } from '../../utils/heroPlayback';
-  import {
-    resolveCustomBgUrl,
-    type OverviewOverride,
-  } from '../../services/overview-overrides';
   import AnimatedMediaOverlay from '../AnimatedMediaOverlay.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
   import {
@@ -31,14 +27,12 @@
 
   interface Props {
     items: OverviewBanner[];
-    overrides?: OverviewOverride[];
     initialActiveIndex?: number;
     onActiveIndexChange?: (index: number) => void;
   }
 
   let {
     items,
-    overrides = [],
     initialActiveIndex = 0,
     onActiveIndexChange,
   }: Props = $props();
@@ -74,22 +68,13 @@
   const activeBanner = $derived(items[activeIndex] ?? null);
   const paused = $derived(hovered || tabHidden || menuOpen || count <= 1);
 
-  const overrideById = $derived.by(() => {
-    const map = new Map<number, OverviewOverride>();
-    for (const row of overrides) map.set(row.bannerId, row);
-    return map;
-  });
-
   function resolveBannerImage(banner: OverviewBanner | null): string {
     if (!banner) return '';
-    const customBg = resolveCustomBgUrl(overrideById.get(banner.id) ?? null);
-    return customBg || banner.image || '';
+    return banner.image || '';
   }
 
   function resolveBannerAnimation(banner: OverviewBanner | null): string {
     if (!banner) return '';
-    const customBg = resolveCustomBgUrl(overrideById.get(banner.id) ?? null);
-    if (customBg) return '';
     return import.meta.env.VITE_TV_MODE === '1' ? '' : banner.imageAnimation || '';
   }
 

@@ -1,5 +1,3 @@
-import { getApiBase } from './anixback-endpoint';
-import { getAdminToken, FOUNDER_ID } from './admin-api';
 import { isTvMode } from '../platform/tv';
 import { getNativeAppVersion, hasNativeUpdater } from '../native/anix-updater';
 import type { AppReleaseInfo } from '../types/electron';
@@ -372,18 +370,6 @@ export async function checkForBetaUpdate(currentVersion: string): Promise<Update
   };
 }
 
-type BetaApiRow = {
-  id: string;
-  version: string;
-  platform?: string;
-  fileName?: string;
-  size?: number;
-  notes?: string;
-  publishedAt?: string;
-  downloadPath?: string;
-  filePath?: string;
-};
-
 /** Beta: сборки с https://anixapp.com/api/beta/releases под текущее устройство. */
 export async function listBetaReleases(currentVersion?: string): Promise<AppReleaseInfo[]> {
   const current = String(currentVersion ?? '').replace(/^v/i, '').trim();
@@ -464,77 +450,4 @@ export async function listChannelReleases(
     return listBetaReleases(currentVersion);
   }
   return listStableReleases(currentVersion, opts);
-}
-
-export function isFounderProfile(): boolean {
-  const profile = (window as unknown as { __anixProfile?: { id?: number } }).__anixProfile;
-  const id = typeof profile?.id === 'number' ? profile.id : Number(profile?.id);
-  return Number.isFinite(id) && id === FOUNDER_ID;
-}
-
-/**
- * Chromium `fetch` accepts only ISO-8859-1 in header values.
- * Cyrillic notes (and non-Latin filenames) must be percent-encoded;
- * the query string stays the source of truth and is already encoded by URLSearchParams.
- */
-function fetchHeaderValue(value: string): string {
-  for (let i = 0; i < value.length; i += 1) {
-    if (value.charCodeAt(i) > 0xff) return encodeURIComponent(value);
-  }
-  return value;
-}
-
-export async function uploadBetaBuild(input: {
-  file: File;
-  version: string;
-  notes?: string;
-}): Promise<BetaApiRow> {
-  const token = getAdminToken();
-  if (!token) throw new Error('Нужна разблокировка админ-режима (Основатель)');
-  if (!isBetaChannelSupported()) {
-    throw new Error('Бета-сборки доступны только на Windows');
-  }
-  const version = String(input.version || '').replace(/^v/i, '').trim();
-  if (!version) throw new Error('Укажите версию');
-  const fileName = input.file.name || 'AnixApp-Setup.exe';
-  const notes = input.notes || '';
-  if (!/\.exe$/i.test(fileName)) {
-    throw new Error('Загружайте только .exe установщик');
-  }
-  const qs = new URLSearchParams({
-    version,
-    filename: fileName,
-    notes,
-    platform: 'win',
-  });
-  const res = await fetch(`${getApiBase()}/admin/app-updates/beta?${qs}`, {
-    method: 'POST',
-    headers: {
-      'X-Admin-Token': token,
-      'Content-Type': 'application/octet-stream',
-      'X-Update-Version': fetchHeaderValue(version),
-      'X-Update-Filename': fetchHeaderValue(fileName),
-      'X-Update-Notes': fetchHeaderValue(notes),
-      'X-Update-Platform': 'win',
-    },
-    body: input.file,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'upload failed' }));
-    throw new Error(String(err.error || 'upload failed'));
-  }
-  return res.json();
-}
-
-export async function deleteBetaBuild(id: string): Promise<void> {
-  const token = getAdminToken();
-  if (!token) throw new Error('Нужна разблокировка админ-режима');
-  const res = await fetch(`${getApiBase()}/admin/app-updates/beta/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: { 'X-Admin-Token': token },
-  });
-  if (!res.ok && res.status !== 204) {
-    const err = await res.json().catch(() => ({ error: 'delete failed' }));
-    throw new Error(String(err.error || 'delete failed'));
-  }
 }

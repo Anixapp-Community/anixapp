@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import UserAvatar from '../../../components/UserAvatar.svelte';
-  import { FOUNDER_ID } from '../../../services/admin-api';
+  const FOUNDER_ID = 487033;
   import { openProfilePanel } from '../../../stores/profile-panel';
   import { requestOpenExternal } from '../../../utils/external-link';
 

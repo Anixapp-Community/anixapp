@@ -18,8 +18,6 @@ function transformBody(raw) {
     [/\bisQuitting\b/g, 'state.isQuitting'],
     [/\bthemeEditorWindow\b/g, 'state.themeEditorWindow'],
     [/\bupscaleToolWindow\b/g, 'state.upscaleToolWindow'],
-    [/\boverviewEditorWindow\b/g, 'state.overviewEditorWindow'],
-    [/\boverviewEditorPayload\b/g, 'state.overviewEditorPayload'],
     [/\bpendingInstallerPath\b/g, 'state.pendingInstallerPath'],
     [/\bupdateDownloadState\b/g, 'state.updateDownloadState'],
     [/\bffmpegPathCache\b/g, 'state.ffmpegPathCache'],

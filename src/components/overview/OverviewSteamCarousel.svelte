@@ -6,18 +6,12 @@
   import type { OverviewBanner } from '../../utils/overview';
   import { parseBannerReleaseId } from '../../utils/heroPlayback';
   import {
-    resolveCustomBgUrl,
-    resolveCustomVideoUrl,
-    type OverviewOverride,
-  } from '../../services/overview-overrides';
-  import {
     clearSteamSlideMediaInflight,
     getSteamSlideMedia,
     getSteamSlideMediaInflight,
     setSteamSlideMedia,
     setSteamSlideMediaInflight,
     warmSteamImage,
-    warmSteamVideo,
     type SteamSlideMediaCacheValue,
   } from '../../services/steam-carousel-cache';
   import { buildScreenshotUrl } from '../../utils/posterUrl';
@@ -25,14 +19,13 @@
 
   interface Props {
     items: OverviewBanner[];
-    overrides?: OverviewOverride[];
     initialActiveIndex?: number;
     onActiveIndexChange?: (index: number) => void;
   }
 
   type SlideMedia = SteamSlideMediaCacheValue;
 
-  let { items, overrides = [], initialActiveIndex = 0, onActiveIndexChange }: Props = $props();
+  let { items, initialActiveIndex = 0, onActiveIndexChange }: Props = $props();
 
   const AUTO_ADVANCE_SEC = 8;
   /** Длительность текущего слайда: 8 с или целое число проигрываний видео баннера */
@@ -41,46 +34,17 @@
   let slideSyncedId = 0;
   const tvMode = import.meta.env.VITE_TV_MODE === '1';
   const SLIDE_ANIM_MS = tvMode ? 0 : 520;
-  const VIDEO_MUTED_STORAGE_KEY = 'anixapp.overviewSteam.muted';
-
-  function readStoredVideoMuted(): boolean {
-    try {
-      const stored = window.localStorage.getItem(VIDEO_MUTED_STORAGE_KEY);
-      if (stored === 'false') return false;
-      if (stored === 'true') return true;
-    } catch {
-      /* ignore storage errors */
-    }
-    return true;
-  }
-
-  function storeVideoMuted(muted: boolean) {
-    try {
-      window.localStorage.setItem(VIDEO_MUTED_STORAGE_KEY, String(muted));
-    } catch {
-      /* ignore storage errors */
-    }
-  }
-
   let activeIndex = $state(0);
   let initialIndexApplied = false;
   let animDir = $state<0 | 1 | -1>(0);
   let animating = $state(false);
-  let mediaHover = $state(false);
   let thumbPreview = $state('');
-  let videoReady = $state(false);
   let autoPaused = $state(false);
-  let videoMuted = $state(readStoredVideoMuted());
   let slideProgress = $state(0);
-  let interfaceHidden = $state(false);
-
-  let videoEl = $state<HTMLVideoElement | null>(null);
   let progressRaf: number | null = null;
   let progressElapsedMs = 0;
   let progressLastTs = 0;
   let animTimer: ReturnType<typeof setTimeout> | null = null;
-  let interfaceIdleTimer: ReturnType<typeof setTimeout> | null = null;
-  let hoverGen = 0;
   let carouselPointerInside = false;
   let carouselFocusInside = false;
 
@@ -94,20 +58,13 @@
   const prevBanner = $derived(count > 1 ? items[(activeIndex - 1 + count) % count] : null);
   const nextBanner = $derived(count > 1 ? items[(activeIndex + 1) % count] : null);
 
-  const activeOverride = $derived(
-    activeBanner ? overrides.find((o) => o.bannerId === activeBanner.id) ?? null : null
-  );
   const activeMedia = $derived(activeBanner ? slideMediaById[activeBanner.id] : undefined);
-  const hoverVideoUrl = $derived(resolveCustomVideoUrl(activeOverride));
   const displayPoster = $derived(
-    thumbPreview || activeMedia?.poster || resolveCustomBgUrl(activeOverride) || activeBanner?.image || ''
+    thumbPreview || activeMedia?.poster || activeBanner?.image || ''
   );
-  const showVideo = $derived(
-    mediaHover && Boolean(hoverVideoUrl) && videoReady && !thumbPreview
-  );
-  /** Anixart 11+: анимированный баннер, пока не выбран свой фон, скриншот или трейлер */
+  /** Anixart 11+: анимированный баннер, пока не выбран скриншот */
   const bannerAnimation = $derived(
-    !tvMode && activeBanner?.imageAnimation && !thumbPreview && !showVideo && !resolveCustomBgUrl(activeOverride)
+    !tvMode && activeBanner?.imageAnimation && !thumbPreview
       ? activeBanner.imageAnimation
       : ''
   );
@@ -123,20 +80,10 @@
     return url;
   }
 
-  async function loadSlideMedia(
-    banner: OverviewBanner,
-    overrideRows: OverviewOverride[] = overrides,
-    warmVideo = true
-  ): Promise<SlideMedia> {
-    const override = overrideRows.find((o) => o.bannerId === banner.id) ?? null;
-    const customBg = resolveCustomBgUrl(override);
-    const customVideo = resolveCustomVideoUrl(override);
+  async function loadSlideMedia(banner: OverviewBanner): Promise<SlideMedia> {
     const cacheKey = [
       banner.id,
       banner.image,
-      customBg ?? '',
-      customVideo ?? '',
-      override?.assetVersion ?? '',
       'banner-image',
     ].join('|');
     requestedMediaKeys.set(banner.id, cacheKey);
@@ -144,7 +91,6 @@
     const cached = getSteamSlideMedia(cacheKey);
     if (cached) {
       void warmSteamImage(cached.poster);
-      if (!tvMode && warmVideo && cached.video) void warmSteamVideo(cached.video);
       if (
         requestedMediaKeys.get(banner.id) === cacheKey
         && appliedMediaKeys.get(banner.id) !== cacheKey
@@ -158,7 +104,6 @@
     const pending = getSteamSlideMediaInflight(cacheKey);
     if (pending) {
       const media = await pending;
-      if (!tvMode && warmVideo && media.video) void warmSteamVideo(media.video);
       if (requestedMediaKeys.get(banner.id) === cacheKey) {
         appliedMediaKeys.set(banner.id, cacheKey);
         slideMediaById = { ...slideMediaById, [banner.id]: media };
@@ -171,7 +116,7 @@
       const releaseId = parseBannerReleaseId(banner);
 
       // Фон слайда — картинка баннера (banner.image), не кадр из галереи релиза.
-      let poster = customBg || fallback;
+      const poster = fallback;
       let screenshots: string[] = [];
 
       if (releaseId) {
@@ -195,7 +140,6 @@
 
       const media: SlideMedia = {
         poster: resolveAbsoluteUrl(poster),
-        video: customVideo,
         screenshots,
       };
       setSteamSlideMedia(cacheKey, media);
@@ -205,7 +149,6 @@
       }
       void warmSteamImage(media.poster);
       if (!tvMode) for (const screenshot of media.screenshots) void warmSteamImage(screenshot);
-      if (!tvMode && warmVideo && media.video) void warmSteamVideo(media.video);
       return media;
     })().finally(() => {
       clearSteamSlideMediaInflight(cacheKey);
@@ -218,7 +161,6 @@
   function preloadNeighbors(
     index = activeIndex,
     bannerItems: OverviewBanner[] = items,
-    overrideRows: OverviewOverride[] = overrides
   ) {
     const itemCount = bannerItems.length;
     if (itemCount === 0) return;
@@ -229,20 +171,14 @@
     ]);
     for (const idx of indices) {
       const banner = bannerItems[idx];
-      if (banner) void loadSlideMedia(banner, overrideRows);
+      if (banner) void loadSlideMedia(banner);
     }
   }
 
-  async function preloadAllCovers(
-    bannerItems: OverviewBanner[],
-    overrideRows: OverviewOverride[]
-  ) {
+  async function preloadAllCovers(bannerItems: OverviewBanner[]) {
     if (tvMode) return;
     for (const banner of bannerItems) {
-      const override = overrideRows.find((o) => o.bannerId === banner.id) ?? null;
-      const customBg = resolveCustomBgUrl(override);
       if (banner.image) void warmSteamImage(resolveAbsoluteUrl(banner.image));
-      if (customBg) void warmSteamImage(customBg);
     }
 
     let cursor = 0;
@@ -252,7 +188,7 @@
         while (cursor < bannerItems.length) {
           const banner = bannerItems[cursor++];
           if (!banner) continue;
-          await loadSlideMedia(banner, overrideRows, false);
+          await loadSlideMedia(banner);
         }
       }
     );
@@ -261,72 +197,8 @@
 
   function peekPoster(banner: OverviewBanner | null): string {
     if (!banner) return '';
-    const override = overrides.find((o) => o.bannerId === banner.id) ?? null;
-    const customBg = resolveCustomBgUrl(override);
     const cached = slideMediaById[banner.id];
-    return cached?.poster || customBg || banner.image || '';
-  }
-
-  function resetHoverVideo() {
-    hoverGen++;
-    videoReady = false;
-    if (videoEl) {
-      videoEl.pause();
-      videoEl.removeAttribute('src');
-      videoEl.load();
-    }
-  }
-
-  function clearInterfaceIdleTimer() {
-    if (interfaceIdleTimer != null) {
-      clearTimeout(interfaceIdleTimer);
-      interfaceIdleTimer = null;
-    }
-  }
-
-  function scheduleInterfaceHide() {
-    clearInterfaceIdleTimer();
-    if (!mediaHover || !hoverVideoUrl || !videoReady) return;
-    interfaceIdleTimer = setTimeout(() => {
-      interfaceIdleTimer = null;
-      if (mediaHover && videoReady) interfaceHidden = true;
-    }, 3000);
-  }
-
-  function revealInterface() {
-    if (!mediaHover) return;
-    interfaceHidden = false;
-    scheduleInterfaceHide();
-  }
-
-  function onMediaEnter() {
-    if (tvMode) return;
-    mediaHover = true;
-    interfaceHidden = false;
-    thumbPreview = '';
-    const gen = ++hoverGen;
-    const url = hoverVideoUrl;
-    if (!url || !videoEl) return;
-    const shouldMute = videoMuted;
-    videoEl.muted = true;
-    videoEl.src = url;
-    videoEl.load();
-    void videoEl.play().then(() => {
-      if (gen === hoverGen && mediaHover) {
-        videoEl!.muted = shouldMute;
-        videoReady = true;
-        scheduleInterfaceHide();
-      }
-    }).catch(() => {
-      if (gen === hoverGen) videoReady = false;
-    });
-  }
-
-  function onMediaLeave() {
-    mediaHover = false;
-    interfaceHidden = false;
-    clearInterfaceIdleTimer();
-    resetHoverVideo();
+    return cached?.poster || banner.image || '';
   }
 
   function syncAutoPaused() {
@@ -353,20 +225,11 @@
     syncAutoPaused();
   }
 
-  function toggleVideoSound() {
-    revealInterface();
-    videoMuted = !videoMuted;
-    storeVideoMuted(videoMuted);
-    if (videoEl) videoEl.muted = videoMuted;
-  }
-
   function beginAnim(dir: 1 | -1, nextIndex: number) {
     if (animating || count <= 1) return;
     animating = true;
     animDir = dir;
     thumbPreview = '';
-    resetHoverVideo();
-    mediaHover = false;
     activeIndex = nextIndex;
     onActiveIndexChange?.(nextIndex);
     progressElapsedMs = 0;
@@ -479,18 +342,12 @@
   $effect(() => {
     const index = activeIndex;
     const bannerItems = items;
-    const overrideRows = overrides;
-    const coverCatalogKey = [
-      ...bannerItems.map((banner) => `${banner.id}:${banner.image}`),
-      ...overrideRows.map(
-        (override) => `${override.bannerId}:${override.customBgUrl ?? ''}:${override.assetVersion ?? ''}`
-      ),
-    ].join('|');
+    const coverCatalogKey = bannerItems.map((banner) => `${banner.id}:${banner.image}`).join('|');
     untrack(() => {
-      preloadNeighbors(index, bannerItems, overrideRows);
+      preloadNeighbors(index, bannerItems);
       if (coverCatalogKey !== lastCoverCatalogKey) {
         lastCoverCatalogKey = coverCatalogKey;
-        void preloadAllCovers(bannerItems, overrideRows);
+        void preloadAllCovers(bannerItems);
       }
     });
   });
@@ -510,9 +367,7 @@
 
   onDestroy(() => {
     if (animTimer != null) clearTimeout(animTimer);
-    clearInterfaceIdleTimer();
     stopProgressTimer();
-    resetHoverVideo();
   });
 </script>
 
@@ -554,12 +409,8 @@
         {#if activeBanner}
           <article
             class="steam-hero__card"
-            class:steam-hero__card--interface-hidden={interfaceHidden}
             role="group"
             aria-label={activeBanner.title || 'Баннер'}
-            onmouseenter={onMediaEnter}
-            onmouseleave={onMediaLeave}
-            onmousemove={revealInterface}
           >
             <div
               class="steam-hero__media"
@@ -576,7 +427,6 @@
                 />
                 <img
                   class="steam-hero__poster"
-                  class:steam-hero__poster--hidden={showVideo}
                   src={displayPoster}
                   alt=""
                   decoding="async"
@@ -593,49 +443,6 @@
                 <div class="steam-hero__poster steam-hero__poster--placeholder"></div>
               {/if}
 
-              {#if hoverVideoUrl}
-                <!-- svelte-ignore a11y_media_has_caption -->
-                <video
-                  bind:this={videoEl}
-                  class="steam-hero__video"
-                  class:steam-hero__video--visible={showVideo}
-                  muted={videoMuted}
-                  playsinline
-                  loop
-                  preload="none"
-                ></video>
-
-                <button
-                  type="button"
-                  class="steam-hero__sound"
-                  class:steam-hero__sound--visible={mediaHover}
-                  aria-label={videoMuted ? 'Включить звук' : 'Выключить звук'}
-                  aria-pressed={!videoMuted}
-                  onpointerdown={(event) => event.stopPropagation()}
-                  onclick={(event) => {
-                    event.stopPropagation();
-                    toggleVideoSound();
-                  }}
-                >
-                  {#if videoMuted}
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M11 5 6 9H3v6h3l5 4V5Z"></path>
-                      <path d="m16 9 6 6M22 9l-6 6"></path>
-                    </svg>
-                  {:else}
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M11 5 6 9H3v6h3l5 4V5Z"></path>
-                      <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path>
-                    </svg>
-                  {/if}
-                </button>
-              {/if}
-
-              {#if hoverVideoUrl}
-                <span class="steam-hero__media-hint" class:steam-hero__media-hint--hidden={showVideo}>
-                  Наведите для превью
-                </span>
-              {/if}
             </div>
 
             <div class="steam-hero__panel">
@@ -655,7 +462,7 @@
                         class="steam-hero__shot"
                         class:steam-hero__shot--active={thumbPreview === shot}
                         aria-label={`Скриншот ${i + 1}`}
-                        onmouseenter={() => { thumbPreview = shot; resetHoverVideo(); mediaHover = false; }}
+                        onmouseenter={() => { thumbPreview = shot; }}
                         onmouseleave={() => { thumbPreview = ''; }}
                         onclick={() => openBanner(activeBanner)}
                       >

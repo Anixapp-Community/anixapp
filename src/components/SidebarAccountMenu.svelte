@@ -9,20 +9,12 @@
   import { resolveAnixbackUploadUrl } from '../services/anixback-endpoint';
   import { applyAccountSessionChange, isAuthenticated, openLoginPrompt, requireAuth } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
-  import { isTeamMember } from '../stores/admin';
   import { openProfilePanel, profilePanelPendingEditScreen } from '../stores/profile-panel';
   import { openSupportModal, supportModalUnseen } from '../stores/support-promo';
   import { showToast } from '../stores/toast';
   import { requestOpenExternal } from '../utils/external-link';
   import { isMac } from '../utils/platform';
   import { checkForBetaUpdate, checkForUpdate, getUpdateChannel, type UpdateInfo } from '../services/update-checker';
-  import {
-    platformPreview,
-    testUpdateState,
-    toTestUpdateInfo,
-    simulateTestUpdateDownload,
-    setTestUpdatePhase,
-  } from '../stores/admin-helper';
   import type { AppUpdateProgress } from '../types/electron';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import BadgeTip from './BadgeTip.svelte';
@@ -38,7 +30,6 @@
     shellIconEdit,
     shellIconPlus,
     shellIconSettings,
-    shellIconShield,
     shellIconSwitch,
     shellIconTelegram,
     shellIconTv,
@@ -58,7 +49,6 @@
     onNotifications?: () => void;
     onProfile?: (event: MouseEvent) => void;
     onSettings?: () => void;
-    onAdmin?: () => void;
   }
 
   let {
@@ -71,7 +61,6 @@
     onNotifications,
     onProfile,
     onSettings,
-    onAdmin,
   }: Props = $props();
 
   let reducedMotion = $state(false);
@@ -136,17 +125,6 @@
   let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
   let installType: string | null = $state(null);
 
-  const isTestUpdateActive = $derived($testUpdateState.phase !== 'off');
-  const effectiveUpdateInfo = $derived<UpdateInfo | null>(
-    isTestUpdateActive ? toTestUpdateInfo($testUpdateState) : updateInfo,
-  );
-  const effectiveUpdateState = $derived<'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error'>(
-    isTestUpdateActive
-      ? ($testUpdateState.phase === 'available' ? 'idle' : ($testUpdateState.phase as 'downloading' | 'ready' | 'error' | 'installing'))
-      : updateState,
-  );
-  const effectiveUpdatePct = $derived(isTestUpdateActive ? $testUpdateState.percent : updatePct);
-  const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
 
   function installLabel(): string {
     if (installType === 'appimage') return 'Установить и перезапустить';
@@ -159,7 +137,7 @@
     if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
     if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
     if (installType === 'flatpak')  return 'Запустится flatpak update';
-    if (effectiveIsMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
+    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
     return 'Откроется установщик пакета';
   }
 
@@ -175,23 +153,6 @@
   }
 
   function handleStartUpdate() {
-    if (isTestUpdateActive) {
-      if ($testUpdateState.phase === 'ready') {
-        setTestUpdatePhase('installing', 100);
-        showToast('Тестовая установка обновления…', 'info');
-        window.setTimeout(() => {
-          if ($testUpdateState.phase === 'installing') {
-            setTestUpdatePhase('ready', 100);
-            showToast('Тестовое обновление готово (реальный установщик не запускался)', 'success');
-          }
-        }, 1600);
-        return;
-      }
-      if ($testUpdateState.phase === 'available' || $testUpdateState.phase === 'error') {
-        simulateTestUpdateDownload();
-      }
-      return;
-    }
     if (updateState === 'ready') {
       (window.electron as any)?.installUpdate?.();
       return;
@@ -261,14 +222,6 @@
       checked: settingsOpen,
       dividerBefore: list.length > 0,
     });
-
-    if ($isTeamMember) {
-      list.push({
-        id: 'admin',
-        label: 'Команда',
-        icon: shellIconShield(19),
-      });
-    }
 
     // Скрытые из-за нехватки высоты нижние кнопки переносятся сюда
     const overflowItems: UiV2PopupMenuItem[] = [];
@@ -513,10 +466,6 @@
     }
     if (id === 'settings') {
       onSettings?.();
-      return;
-    }
-    if (id === 'admin') {
-      onAdmin?.();
       return;
     }
     if (id === 'overflow-notifications') {

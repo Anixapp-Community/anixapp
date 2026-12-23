@@ -55,101 +55,6 @@ ipcMain.handle('tool:openUpscale', () => {
   createUpscaleToolWindow();
 });
 
-// ——— Overview video editor ———
-
-function createOverviewVideoEditorWindow() {
-  if (state.overviewEditorWindow && !state.overviewEditorWindow.isDestroyed()) {
-    state.overviewEditorWindow.focus();
-    return;
-  }
-  const _icon = getIconPath();
-  state.overviewEditorWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 960,
-    minHeight: 640,
-    title: 'AnixApp — Редактор видео (Обзор)',
-    backgroundColor: '#0e0e0e',
-    frame: false,
-    ...macTitleBarOptions(36),
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(electronDir, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-    ...(_icon && { icon: _icon }),
-  });
-  setupMacWindow(state.overviewEditorWindow, 36);
-  state.overviewEditorWindow.on('closed', () => { state.overviewEditorWindow = null; });
-  state.overviewEditorWindow.once('ready-to-show', () => {
-    applyUiZoom(config.getUiZoom());
-    state.overviewEditorWindow.show();
-  });
-
-  if (isDev) {
-    state.overviewEditorWindow.loadURL(`${getDevServerOrigin()}/overview-video-editor.html`);
-  } else {
-    state.overviewEditorWindow.loadFile(path.join(electronDir, '../dist/overview-video-editor.html'));
-  }
-}
-
-ipcMain.handle('overview-editor:open', (_, payload) => {
-  state.overviewEditorPayload = payload ?? null;
-  createOverviewVideoEditorWindow();
-});
-
-ipcMain.handle('overview-editor:getPayload', () => state.overviewEditorPayload);
-
-// ——— Admin panel window ———
-
-function createAdminPanelWindow() {
-  if (state.adminPanelWindow && !state.adminPanelWindow.isDestroyed()) {
-    state.adminPanelWindow.focus();
-    return;
-  }
-  const iconPath = getIconPath();
-  state.adminPanelWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 960,
-    minHeight: 640,
-    frame: false,
-    titleBarStyle: 'hidden',
-    ...macTitleBarOptions(),
-    title: 'AnixApp — Панель управления',
-    backgroundColor: '#0d0d0d',
-    show: false,
-    resizable: true,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(electronDir, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-    ...(iconPath && { icon: iconPath }),
-  });
-  setupMacWindow(state.adminPanelWindow);
-  state.adminPanelWindow.on('closed', () => { state.adminPanelWindow = null; });
-  state.adminPanelWindow.once('ready-to-show', () => {
-    applyUiZoom(config.getUiZoom());
-    state.adminPanelWindow.show();
-  });
-
-  if (isDev) {
-    state.adminPanelWindow.loadURL(`${getDevServerOrigin()}/#/admin/panel?standalone=1`);
-  } else {
-    state.adminPanelWindow.loadFile(path.join(electronDir, '../dist/index.html'), {
-      hash: '/admin/panel?standalone=1',
-    });
-  }
-}
-
-ipcMain.handle('admin:openWindow', () => {
-  createAdminPanelWindow();
-});
-
 // ——— Article composer window ———
 
 function composerWindowTitle(payload) {
@@ -255,20 +160,6 @@ ipcMain.on('composer:published', (_, data) => {
 ipcMain.on('composer:draftsChanged', () => {
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     state.mainWindow.webContents.send('composer:draftsChanged');
-  }
-});
-
-ipcMain.handle('admin:isStandaloneWindow', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  return !!(state.adminPanelWindow && win && win.id === state.adminPanelWindow.id);
-});
-
-ipcMain.on('overview-editor:done', () => {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    state.mainWindow.webContents.send('overview-editor:done');
-  }
-  if (state.overviewEditorWindow && !state.overviewEditorWindow.isDestroyed()) {
-    state.overviewEditorWindow.close();
   }
 });
 

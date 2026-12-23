@@ -5,7 +5,6 @@
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { isAuthenticated, openLoginPrompt, requireAuth, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
-  import { isTeamMember } from '../stores/admin';
   import { openProfilePanel, profilePanelPendingEditScreen } from '../stores/profile-panel';
   import { openSupportModal } from '../stores/support-promo';
   import { requestOpenExternal } from '../utils/external-link';
@@ -21,7 +20,6 @@
     shellIconEdit,
     shellIconPlus,
     shellIconSettings,
-    shellIconShield,
     shellIconTelegram,
     shellIconUser,
   } from './shell-icons';
@@ -34,7 +32,6 @@
     onNotifications?: () => void;
     onProfile?: (event: MouseEvent) => void;
     onSettings?: () => void;
-    onAdmin?: () => void;
   }
 
   let {
@@ -44,7 +41,6 @@
     onNotifications,
     onProfile,
     onSettings,
-    onAdmin,
   }: Props = $props();
 
   type SavedAccount = { id: number; login: string; active: boolean };
@@ -240,16 +236,6 @@
           <span class="mobile-menu-drawer__label">Настройки</span>
         </button>
 
-        {#if $isTeamMember}
-          <button
-            type="button"
-            class="mobile-menu-drawer__item"
-            onclick={() => runAndClose(onAdmin)}
-          >
-            <span class="mobile-menu-drawer__icon">{@html shellIconShield(19)}</span>
-            <span class="mobile-menu-drawer__label">Админ-панель</span>
-          </button>
-        {/if}
       </div>
 
       <!-- Поддержка и сообщество -->

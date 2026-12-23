@@ -37,8 +37,6 @@ function anixbackTargetOrigin() {
 function shouldTryNextOrigin(res, path, originIndex, total) {
   if (originIndex >= total - 1) return false;
   if (res.ok) return false;
-  // Admin API must stay on the selected origin (no silent failover to prod).
-  if (path.startsWith('/api/admin/')) return false;
   if (res.status >= 500) return true;
   return (
     path.startsWith('/uploads/')
@@ -52,14 +50,9 @@ function isAnixmediaPath(path) {
   return path.startsWith('/api/anixapp/media/') || path.startsWith('/api/anixapp/files/');
 }
 
-/** ffmpeg download / render can take minutes — never apply the short proxy timeout. */
 function isLongRunningAnixbackPath(path) {
-  return (
-    /\/admin\/overview\/overrides\/[^/?#]+\/(source-url|source|render|bg)\b/.test(path)
-    || /\/api\/admin\/ads(\/|$)/.test(path)
-    // AAWA: стрим ответа с вызовами инструментов может идти дольше 30 с.
-    || /^\/api\/agent\/chat/.test(path)
-  );
+  // AAWA: стрим ответа с вызовами инструментов может идти дольше 30 с.
+  return /^\/api\/agent\/chat\b/.test(path);
 }
 
 function readBody(req, maxBytes = 4 * 1024 * 1024) {
@@ -267,7 +260,6 @@ async function proxyAnixback(req, res, url) {
       'User-Agent': 'AnixApp/0.1 (Web Dev)',
     };
     if (req.headers['content-type']) headers['Content-Type'] = req.headers['content-type'];
-    if (req.headers['x-admin-token']) headers['X-Admin-Token'] = req.headers['x-admin-token'];
     // AAWA chat session (Bearer) — без него /api/agent/* отвечает 401.
     if (req.headers.authorization) headers.Authorization = req.headers.authorization;
     if (req.headers.range) headers.Range = req.headers.range;
@@ -275,9 +267,7 @@ async function proxyAnixback(req, res, url) {
     const longRunning = isLongRunningAnixbackPath(path);
     let body;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      // source/bg могут нести data_url целиком (видео/картинка в JSON).
-      const maxBytes = longRunning ? 300 * 1024 * 1024 : 4 * 1024 * 1024;
-      const parsed = await readBody(req, maxBytes);
+      const parsed = await readBody(req);
       if (parsed !== null && parsed !== undefined && Object.keys(parsed).length > 0) {
         body = JSON.stringify(parsed);
       }
@@ -313,7 +303,6 @@ async function proxyAnixback(req, res, url) {
       } catch (err) {
         lastErr = err;
         // Long-running: не прыгаем на другой origin.
-        // Admin: при недоступном localhost всё же пробуем prod (иначе сейвы «в никуда»).
         if (longRunning) break;
       }
     }
@@ -335,7 +324,7 @@ async function proxyAnixback(req, res, url) {
       delete outHeaders['cache-control'];
       outHeaders['Cache-Control'] = 'no-store';
     } else if (!outHeaders['cache-control']) {
-      if (path.startsWith('/fluo') || path.startsWith('/api/ads') || path.startsWith('/api/admin/ads') || path.startsWith('/embed/') || path.startsWith('/api/agent')) {
+      if (path.startsWith('/fluo') || path.startsWith('/api/agent')) {
         outHeaders['Cache-Control'] = 'no-store, no-cache, must-revalidate';
       } else {
         outHeaders['Cache-Control'] = path.includes('/uploads/')

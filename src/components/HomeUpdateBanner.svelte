@@ -15,12 +15,6 @@
     installApk,
   } from '../native/anix-updater';
   import { isTvMode } from '../platform/tv';
-  import {
-    setTestUpdatePhase,
-    simulateTestUpdateDownload,
-    testUpdateState,
-    toTestUpdateInfo,
-  } from '../stores/admin-helper';
   import { showToast } from '../stores/toast';
 
   type NativeReleaseAsset = {
@@ -35,19 +29,7 @@
   let phase = $state<'idle' | 'downloading' | 'ready' | 'installing' | 'error'>('idle');
   let pct = $state(0);
 
-  const isTestActive = $derived($testUpdateState.phase !== 'off');
-  const effectiveVersion = $derived.by(() => {
-    if (isTestActive) return toTestUpdateInfo($testUpdateState)?.version ?? '';
-    return nativeAsset?.version ?? electronUpdateInfo?.version ?? '';
-  });
-  const effectivePhase = $derived<'idle' | 'downloading' | 'ready' | 'installing' | 'error'>(
-    isTestActive
-      ? ($testUpdateState.phase === 'available'
-          ? 'idle'
-          : ($testUpdateState.phase as 'downloading' | 'ready' | 'installing' | 'error'))
-      : phase,
-  );
-  const effectivePct = $derived(isTestActive ? $testUpdateState.percent : pct);
+  const effectiveVersion = $derived(nativeAsset?.version ?? electronUpdateInfo?.version ?? '');
   const visible = $derived(Boolean(effectiveVersion));
 
   async function checkNativeAndroidUpdate() {
@@ -81,23 +63,6 @@
   }
 
   async function handleAction() {
-    if (isTestActive) {
-      if ($testUpdateState.phase === 'ready') {
-        setTestUpdatePhase('installing', 100);
-        showToast('Тестовая установка обновления…', 'info');
-        window.setTimeout(() => {
-          if ($testUpdateState.phase === 'installing') {
-            setTestUpdatePhase('ready', 100);
-            showToast('Тестовое обновление готово', 'success');
-          }
-        }, 1600);
-        return;
-      }
-      if ($testUpdateState.phase === 'available' || $testUpdateState.phase === 'error') {
-        simulateTestUpdateDownload();
-      }
-      return;
-    }
 
     if (nativeAsset && hasNativeUpdater()) {
       if (phase === 'ready' && downloadedApkPath) {
@@ -197,18 +162,18 @@
   const tvMode = isTvMode();
 
   const actionLabel = $derived.by(() => {
-    if (effectivePhase === 'downloading') return `${effectivePct}%`;
-    if (effectivePhase === 'installing') return 'Установка…';
-    if (effectivePhase === 'ready') return 'Установить';
-    if (effectivePhase === 'error') return 'Повторить';
+    if (phase === 'downloading') return `${pct}%`;
+    if (phase === 'installing') return 'Установка…';
+    if (phase === 'ready') return 'Установить';
+    if (phase === 'error') return 'Повторить';
     return 'Обновить';
   });
 
   const subtitle = $derived.by(() => {
-    if (effectivePhase === 'downloading') return `Загрузка обновления… ${effectivePct}%`;
-    if (effectivePhase === 'installing') return 'Запуск установщика…';
-    if (effectivePhase === 'ready') return 'Обновление скачано и готово к установке';
-    if (effectivePhase === 'error') return 'Не удалось загрузить обновление. Попробуйте снова';
+    if (phase === 'downloading') return `Загрузка обновления… ${pct}%`;
+    if (phase === 'installing') return 'Запуск установщика…';
+    if (phase === 'ready') return 'Обновление скачано и готово к установке';
+    if (phase === 'error') return 'Не удалось загрузить обновление. Попробуйте снова';
     return 'Новая версия AnixApp готова к загрузке';
   });
 </script>
@@ -219,7 +184,7 @@
       type="button"
       class="home-update-banner home-update-banner--tv"
       aria-label={`Доступна версия ${effectiveVersion}. ${subtitle}`}
-      disabled={effectivePhase === 'downloading' || effectivePhase === 'installing'}
+      disabled={phase === 'downloading' || phase === 'installing'}
       onclick={() => void handleAction()}
     >
       <div class="home-update-banner__icon" aria-hidden="true">
@@ -230,9 +195,9 @@
       <div class="home-update-banner__copy">
         <div class="home-update-banner__title">Доступна версия {effectiveVersion}</div>
         <div class="home-update-banner__sub">{subtitle}</div>
-        {#if effectivePhase === 'downloading'}
+        {#if phase === 'downloading'}
           <div class="home-update-banner__bar" aria-hidden="true">
-            <span style:width="{effectivePct}%"></span>
+            <span style:width="{pct}%"></span>
           </div>
         {/if}
       </div>
@@ -247,9 +212,9 @@
       <div class="home-update-banner__copy">
         <div class="home-update-banner__title">Доступна версия {effectiveVersion}</div>
         <div class="home-update-banner__sub">{subtitle}</div>
-        {#if effectivePhase === 'downloading'}
+        {#if phase === 'downloading'}
           <div class="home-update-banner__bar" aria-hidden="true">
-            <span style:width="{effectivePct}%"></span>
+            <span style:width="{pct}%"></span>
           </div>
         {/if}
       </div>
@@ -257,7 +222,7 @@
       <button
         type="button"
         class="home-update-banner__btn"
-        disabled={effectivePhase === 'downloading' || effectivePhase === 'installing'}
+        disabled={phase === 'downloading' || phase === 'installing'}
         onclick={() => void handleAction()}
       >
         {actionLabel}

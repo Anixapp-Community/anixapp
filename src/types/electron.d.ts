@@ -398,9 +398,6 @@ declare global {
       installUpdate?: () => Promise<void>;
       getLinuxInstallType?: () => Promise<string | null>;
       getDeviceId: () => Promise<string>;
-      adminGetSession?: () => Promise<{ token: string | null; userId: number | null }>;
-      adminSaveSession?: (payload: { token: string; userId: number }) => Promise<boolean>;
-      adminClearSession?: () => Promise<boolean>;
       getAnixbackEndpoint?: () => Promise<'local' | 'prod' | null>;
       setAnixbackEndpoint?: (mode: 'local' | 'prod') => Promise<boolean>;
       getSettings?: () => Promise<AppSettings>;
@@ -500,12 +497,6 @@ declare global {
       toggleMaximizeToolWindow?: () => void;
       closeToolWindow?: () => void;
       onToolWindowState?: (cb: (state: { isMaximized: boolean }) => void) => void;
-      // Overview video editor
-      openOverviewVideoEditor?: (payload: Record<string, unknown>) => Promise<void>;
-      getOverviewEditorPayload?: () => Promise<Record<string, unknown> | null>;
-      overviewEditorDone?: () => void;
-      openAdminPanelWindow?: () => Promise<void>;
-      isAdminPanelWindow?: () => Promise<boolean>;
       openComposerWindow?: (payload: {
         channelId?: number | null;
         draftId?: string | null;

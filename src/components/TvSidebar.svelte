@@ -3,7 +3,6 @@
   import { navigateSidebarTab, navigate } from '../stores/navigation';
   import { isSidebarTabActive } from '../stores/tab-navigation';
   import { applyAccountSessionChange, isAuthenticated, openLoginPrompt, requireAuth } from '../stores/auth';
-  import { isTeamMember } from '../stores/admin';
   import { openProfilePanel, profilePanelPendingEditScreen } from '../stores/profile-panel';
   import { notificationUnreadCount } from '../stores/notifications';
   import { showToast } from '../stores/toast';
@@ -19,8 +18,7 @@
     shellIconUser,
     shellIconEdit,
     shellIconPlus,
-    shellIconShield,
-  } from './shell-icons';
+    } from './shell-icons';
   import { iconCheck } from './icons';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { focusMainContent, focusSidebar } from '../utils/spatial-nav';
@@ -39,7 +37,6 @@
     onNotifications?: () => void;
     onSettings?: () => void;
     onProfile?: (event: MouseEvent) => void;
-    onAdmin?: () => void;
     onNavigate?: () => void;
   }
 
@@ -55,7 +52,6 @@
     onNotifications,
     onSettings,
     onProfile,
-    onAdmin,
     onNavigate,
   }: Props = $props();
 
@@ -648,20 +644,6 @@
             <span class="tv-sidebar__sub-label">Настройки</span>
           </button>
 
-          {#if $isTeamMember && onAdmin}
-            <button
-              type="button"
-              role="menuitem"
-              class="tv-sidebar__sub-item tv-sidebar__sub-item--action"
-              onclick={() => {
-                closeSidebar();
-                onAdmin?.();
-              }}
-            >
-              <span class="tv-sidebar__sub-icon">{@html shellIconShield(18)}</span>
-              <span class="tv-sidebar__sub-label">Команда</span>
-            </button>
-          {/if}
         </div>
 
         {#if canSwitchAccounts}

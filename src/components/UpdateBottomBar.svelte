@@ -12,11 +12,6 @@
     isNewerVersion,
     type UpdateInfo,
   } from '../services/update-checker';
-  import {
-    testUpdateState,
-    simulateTestUpdateDownload,
-    setTestUpdatePhase,
-  } from '../stores/admin-helper';
   import { showToast } from '../stores/toast';
   import type { AppUpdateProgress } from '../types/electron';
 
@@ -38,18 +33,7 @@
 
   const tvMode = isTvMode();
 
-  const isTestActive = $derived($testUpdateState.active);
-  const effectiveVersion = $derived(
-    isTestActive
-      ? $testUpdateState.version
-      : nativeAsset?.version ?? electronUpdateInfo?.version ?? '',
-  );
-  const effectivePhase = $derived(
-    isTestActive ? $testUpdateState.phase : phase,
-  );
-  const effectivePct = $derived(
-    isTestActive ? $testUpdateState.percent : pct,
-  );
+  const effectiveVersion = $derived(nativeAsset?.version ?? electronUpdateInfo?.version ?? '');
   const visible = $derived(!tvMode && Boolean(effectiveVersion));
 
   $effect(() => {
@@ -186,25 +170,8 @@
   }
 
   async function handleAction() {
-    if (effectivePhase === 'downloading' || effectivePhase === 'installing') return;
+    if (phase === 'downloading' || phase === 'installing') return;
 
-    if (isTestActive) {
-      if ($testUpdateState.phase === 'ready') {
-        setTestUpdatePhase('installing', 100);
-        showToast('Тестовая установка обновления…', 'info');
-        window.setTimeout(() => {
-          if ($testUpdateState.phase === 'installing') {
-            setTestUpdatePhase('ready', 100);
-            showToast('Тестовое обновление готово', 'success');
-          }
-        }, 1600);
-        return;
-      }
-      if ($testUpdateState.phase === 'available' || $testUpdateState.phase === 'error') {
-        simulateTestUpdateDownload();
-      }
-      return;
-    }
 
     if (nativeAsset && hasNativeUpdater()) {
       if (phase === 'ready' && downloadedApkPath) {
@@ -323,16 +290,16 @@
   });
 
   const barMessage = $derived.by(() => {
-    if (effectivePhase === 'downloading') {
-      return `Загрузка обновления v${effectiveVersion}… ${effectivePct}%`;
+    if (phase === 'downloading') {
+      return `Загрузка обновления v${effectiveVersion}… ${pct}%`;
     }
-    if (effectivePhase === 'installing') {
+    if (phase === 'installing') {
       return 'Установка обновления…';
     }
-    if (effectivePhase === 'ready') {
+    if (phase === 'ready') {
       return `Обновление v${effectiveVersion} готово — нажмите для установки`;
     }
-    if (effectivePhase === 'error') {
+    if (phase === 'error') {
       return 'Не удалось загрузить обновление — нажмите, чтобы повторить';
     }
     return `Доступно обновление v${effectiveVersion} — нажмите, чтобы обновить`;
@@ -344,14 +311,14 @@
     bind:this={barEl}
     type="button"
     class="update-bottom-bar"
-    class:update-bottom-bar--busy={effectivePhase === 'downloading' || effectivePhase === 'installing'}
-    disabled={effectivePhase === 'downloading' || effectivePhase === 'installing'}
+    class:update-bottom-bar--busy={phase === 'downloading' || phase === 'installing'}
+    disabled={phase === 'downloading' || phase === 'installing'}
     aria-label={barMessage}
     transition:slide={{ duration: 220 }}
     onclick={() => void handleAction()}
   >
-    {#if effectivePhase === 'downloading'}
-      <span class="update-bottom-bar__fill" style:width="{effectivePct}%" aria-hidden="true"></span>
+    {#if phase === 'downloading'}
+      <span class="update-bottom-bar__fill" style:width="{pct}%" aria-hidden="true"></span>
     {/if}
     <span class="update-bottom-bar__content">
       <span class="update-bottom-bar__icon" aria-hidden="true">{@html shellIconDownload(15)}</span>

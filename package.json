@@ -18,7 +18,6 @@
         "build:linux-arch": "node scripts/ensure-linux-host.mjs pacman && vite build && npm run build:icon && node scripts/inject-oauth-env.js && electron-builder --linux pacman --publish=never",
         "build:linux-appimage": "node scripts/ensure-linux-host.mjs AppImage && vite build && npm run build:icon && node scripts/inject-oauth-env.js && electron-builder --linux AppImage --publish=never",
         "build:vite": "vite build",
-        "build:ads-embed": "node scripts/build-ads-embed.mjs",
         "electron:build": "vite build && npm run build:icon && node scripts/inject-oauth-env.js && electron-builder --publish=never",
         "rebuild:native": "electron-rebuild -f",
         "electron:dev": "concurrently \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env NODE_ENV=development electron .\"",

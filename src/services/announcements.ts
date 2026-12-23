@@ -33,25 +33,43 @@ export interface Comment {
   createdAt: string;
 }
 
-import { getApiBase, getAdminToken } from './admin-api';
+import { getApiBase } from './anixback-endpoint';
 import { authedFetch } from './app-session';
 
 function apiBase(): string {
   return getApiBase();
 }
 
-export {
-  fetchUserRoles,
-  fetchUserPermissions,
-  type UserRole,
-  type UserRolesResult,
-} from './admin-api';
+export interface UserRole {
+  id: number;
+  name: string;
+  color: string;
+}
 
-function adminHeaders(): HeadersInit {
-  const token = getAdminToken();
-  return token
-    ? { 'Content-Type': 'application/json', 'X-Admin-Token': token }
-    : { 'Content-Type': 'application/json' };
+export interface UserRolesResult {
+  permissions: string[];
+  roles: UserRole[];
+}
+
+export async function fetchUserRoles(userId: number): Promise<UserRolesResult> {
+  try {
+    const res = await fetch(`${getApiBase()}/users/${userId}/roles`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return { permissions: [], roles: [] };
+    const data = await res.json();
+    return {
+      permissions: Array.isArray(data.permissions) ? data.permissions : [],
+      roles: Array.isArray(data.roles)
+        ? data.roles.map((r: UserRole) => ({ id: r.id, name: r.name, color: r.color }))
+        : [],
+    };
+  } catch {
+    return { permissions: [], roles: [] };
+  }
+}
+
+export async function fetchUserPermissions(userId: number): Promise<string[]> {
+  const data = await fetchUserRoles(userId);
+  return data.permissions;
 }
 
 export async function fetchAnnouncements(): Promise<Announcement[]> {
@@ -68,52 +86,6 @@ export async function fetchAnnouncements(): Promise<Announcement[]> {
   } catch {
     return [];
   }
-}
-
-export async function fetchAllAnnouncements(): Promise<Announcement[]> {
-  const res = await fetch(`${apiBase()}/announcements/all`, { headers: adminHeaders() });
-  if (!res.ok) throw new Error('failed to load announcements');
-  return res.json();
-}
-
-export async function createAnnouncement(input: {
-  type: AnnouncementType;
-  message: string;
-  link?: { url: string; label: string } | null;
-  commentsEnabled?: boolean;
-  commentsLocked?: boolean;
-  active?: boolean;
-  audience?: AnnouncementAudience;
-  audienceVersion?: string | null;
-}): Promise<Announcement> {
-  const res = await fetch(`${apiBase()}/announcements`, {
-    method: 'POST',
-    headers: adminHeaders(),
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) throw new Error('failed to create');
-  return res.json();
-}
-
-export async function updateAnnouncement(
-  id: string,
-  patch: Partial<Pick<Announcement, 'type' | 'message' | 'link' | 'active' | 'commentsEnabled' | 'commentsLocked' | 'audience' | 'audienceVersion'>>
-): Promise<Announcement> {
-  const res = await fetch(`${apiBase()}/announcements/${id}`, {
-    method: 'PATCH',
-    headers: adminHeaders(),
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) throw new Error('failed to update');
-  return res.json();
-}
-
-export async function deleteAnnouncement(id: string): Promise<void> {
-  const res = await fetch(`${apiBase()}/announcements/${id}`, {
-    method: 'DELETE',
-    headers: adminHeaders(),
-  });
-  if (!res.ok && res.status !== 204) throw new Error('failed to delete');
 }
 
 /**
