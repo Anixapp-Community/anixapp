@@ -554,6 +554,7 @@
     return {
       releaseId,
       sourceId: selectedSource!.id,
+      currentTime: !getCurrentRoomId() ? progressByEpisode.get(epPosition)?.position_sec : undefined,
       ep: epPosition,
       title: releaseTitle,
       sourceName: selectedSource!.name,

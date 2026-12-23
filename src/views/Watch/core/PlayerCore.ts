@@ -115,13 +115,22 @@ export class PlayerCore {
       let restored = false;
       const restoreTime = () => {
         if (restored) return;
-        restored = true;
         const t = Math.max(0, opts.seekTime!);
-        video.currentTime = Number.isFinite(video.duration) && video.duration > 0
-          ? Math.min(t, video.duration)
-          : t;
+        if (Math.abs(video.currentTime - t) < 0.25) {
+          restored = true;
+          return;
+        }
+        try {
+          video.currentTime = Number.isFinite(video.duration) && video.duration > 0
+            ? Math.min(t, Math.max(0, video.duration - 0.25))
+            : t;
+          restored = true;
+        } catch { return; }
         if (opts.initialPaused) video.pause();
       };
+      if (opts.seekTime > 0) {
+        video.addEventListener('loadedmetadata', restoreTime, { once: true, signal });
+      }
       video.addEventListener('loadeddata', restoreTime, { once: true, signal });
       video.addEventListener('canplay', restoreTime, { once: true, signal });
     }
@@ -275,7 +284,7 @@ export class PlayerCore {
       }
       hardErrors += 1;
       const ct = !isNaN(video.currentTime) ? video.currentTime : 0;
-      if (hardErrors === 1 && !isHls && !isDash) {
+      if (hardErrors === 1 && !isHls && !isDash && !(ct === 0 && opts.seekTime)) {
         // Quiet soft reload.
         this.kickProgressiveReload(video, opts.url, ct);
         return;
@@ -304,7 +313,7 @@ export class PlayerCore {
         this.wdTimer = setTimeout(async () => {
           this.wdTimer = null;
           if (myGen !== this.wdGen) return;
-          if (!this.video || this.video.currentTime > 0) return;
+          if (!this.video || (this.video.currentTime > 0 && this.video.readyState >= 2)) return;
           if (!this.origEpUrl) return;
           opts.onReconnect?.(true);
           try {

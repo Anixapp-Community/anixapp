@@ -84,6 +84,8 @@ export function openInAppPlayer(params: WatchLaunchParams): Promise<void> {
     ...(payload.dubberName ? { dubberName: payload.dubberName } : {}),
     ...(params.lobbyIdle ? { lobbyIdle: '1' } : {}),
     ...(params.webPlayer ? { webplayer: '1' } : {}),
+    ...(params.currentTime != null && Number.isFinite(params.currentTime) && params.currentTime > 0 && !params.applyRoomPlayback
+      ? { t: String(params.currentTime) } : {}),
     ...(params.resume ? { resume: '1' } : {}),
   });
   navigate(`/watch?${qs.toString()}`);

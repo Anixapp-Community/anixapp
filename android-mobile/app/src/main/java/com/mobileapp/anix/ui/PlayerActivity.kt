@@ -243,6 +243,14 @@ class PlayerActivity : ComponentActivity() {
         var buffering by remember { mutableStateOf(false) }
         var menuOpen by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
+        val starting = ui.phase == Phase.Idle || ui.phase == Phase.Resolving ||
+            (ui.phase == Phase.Ready && ui.awaitingFrameAtMs != null)
+        LaunchedEffect(starting) {
+            if (!starting) {
+                controlsVisible = true
+                lastTouch = System.currentTimeMillis()
+            }
+        }
 
         BackHandler { onBack() }
 
@@ -271,7 +279,8 @@ class PlayerActivity : ComponentActivity() {
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInput(player) {
+                .pointerInput(player, starting) {
+                    if (starting) return@pointerInput
                     detectTapGestures(
                         onTap = { controlsVisible = !controlsVisible; lastTouch = System.currentTimeMillis() },
                         onDoubleTap = { o: Offset ->
@@ -310,7 +319,27 @@ class PlayerActivity : ComponentActivity() {
                 update = { it.player = player },
             )
 
-            if (!inPip) {
+            if (!inPip && starting) {
+                val target = ui.awaitingFrameAtMs
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Color(0xFF0D1015)).padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        when {
+                            target == null -> "Подключаем источник"
+                            target > 0 -> "Продолжаем с " + fmt(target)
+                            else -> "Загружаем видео"
+                        },
+                        color = Color.White, fontSize = 20.sp,
+                    )
+                    Text(
+                        ui.episodes.getOrNull(ui.index)?.name.orEmpty().ifBlank { ui.title },
+                        color = Color(0xFFB6C0CE), fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            } else if (!inPip) {
                 StatusOverlay(ui, buffering, holding, flash, onCancelNext = { PlaybackCoordinator.cancelAutoNext() })
                 AnimatedControls(
                     visible = controlsVisible,

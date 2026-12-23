@@ -1148,7 +1148,8 @@ async function createPlayerWindow(params) {
         });
       }
     });
-  } else if (params.applyRoomPlayback || params.paused != null || params.currentTime != null) {
+  } else if (params.applyRoomPlayback || params.paused != null) {
+    // Solo resume is already in the initial URL. A second seek can restart buffering.
     playerWindow.webContents.once('did-finish-load', () => {
       if (state.playerWindowRef === playerWindow && !playerWindow.isDestroyed()) {
         playerWindow.webContents.send('player:applySync', {

@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.offline.Download
 import com.mobileapp.anix.media.HeaderStore
 import com.mobileapp.anix.media.MediaEngine
 import com.mobileapp.anix.net.AnixBackClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +53,7 @@ data class UiState(
     val episodes: List<EpisodeSpec> = emptyList(),
     val index: Int = 0,
     val phase: Phase = Phase.Idle,
+    val awaitingFrameAtMs: Long? = null,
     val message: String = "",
     val qualities: List<String> = emptyList(),
     val quality: String? = null,
@@ -101,11 +103,18 @@ object PlaybackCoordinator {
             onWatchdog(error)
         }
 
+        override fun onRenderedFirstFrame() {
+            _ui.update { it.copy(awaitingFrameAtMs = null) }
+        }
+
         override fun onPlaybackStateChanged(state: Int) {
             val p = _player.value ?: return
             when (state) {
                 Player.STATE_READY -> _ui.update {
-                    it.copy(phase = Phase.Ready, message = "", retryAttempt = 0)
+                    it.copy(
+                        phase = Phase.Ready, message = "", retryAttempt = 0,
+                        awaitingFrameAtMs = if (p.videoFormat == null) null else it.awaitingFrameAtMs,
+                    )
                 }
                 Player.STATE_ENDED -> {
                     completed = true
@@ -203,10 +212,11 @@ object PlaybackCoordinator {
         val s = spec ?: return
         val ep = s.episodes.getOrNull(index) ?: return
         resolveJob?.cancel()
+        _player.value?.stop()
         completed = false
         _ui.update {
             it.copy(
-                index = index, phase = Phase.Resolving, message = "Получаем ссылку…",
+                index = index, phase = Phase.Resolving, message = "Подключаем источник", awaitingFrameAtMs = null,
                 nextCountdown = null, quality = preferred, qualities = emptyList(),
                 opening = null, ending = null, retryAttempt = 0,
             )
@@ -232,6 +242,8 @@ object PlaybackCoordinator {
             try {
                 val r = AnixBackClient.resolve(ep.embedUrl)
                 applyResolved(r, index, resumeMs, preferred, s)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "resolve failed", e)
                 _ui.update { it.copy(phase = Phase.Failed, message = "Не удалось получить ссылку: ${e.message}") }
@@ -270,7 +282,9 @@ object PlaybackCoordinator {
             .setUri(url)
             .setMimeType(if (url.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null)
             .build()
-        p.setMediaItem(item, positionMs.coerceAtLeast(0))
+        val start = positionMs.coerceAtLeast(0)
+        _ui.update { it.copy(phase = Phase.Resolving, awaitingFrameAtMs = start, message = "Загружаем видео") }
+        p.setMediaItem(item, start)
         p.prepare()
         p.playWhenReady = playWhenReady
     }
@@ -304,6 +318,8 @@ object PlaybackCoordinator {
                 val keep = attempt
                 applyResolved(r, state.index, pos, state.quality, s)
                 _ui.update { it.copy(retryAttempt = keep) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 onWatchdog(PlaybackException("resolve: ${e.message}", e, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
             }
