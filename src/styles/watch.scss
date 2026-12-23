@@ -124,21 +124,46 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
   position: absolute;
   inset: 0;
   z-index: 9;
-  background: #0d1015;
-  color: #f7f9fc;
+  background:
+    radial-gradient(
+      ellipse 60% 45% at 50% 48%,
+      color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e35454)) 10%, transparent),
+      transparent 72%
+    ),
+    var(--uikit-v2-bg, var(--color-bg, #0d0d0d));
+  color: var(--uikit-v2-text, var(--color-text, #f7f9fc));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  strong { font-size: 1.45rem; margin: 1.15rem 0 0.55rem; }
-  span { color: #b6c0ce; font-size: 1rem; max-width: 88%; }
+  strong {
+    font-size: 1.45rem;
+    margin: 1.15rem 0 0.55rem;
+    color: var(--uikit-v2-text, var(--color-text, #f7f9fc));
+  }
+  span {
+    color: var(--uikit-v2-muted, var(--color-text-muted, #8f8f8f));
+    font-size: 1rem;
+    max-width: 88%;
+  }
 }
 
 .watch-page__startup-steps {
   display: flex;
-  i { width: 3rem; height: 4px; border-radius: 4px; margin: 0 3px; background: #343d49; }
-  i:first-child, i.active { background: var(--color-accent, #31de91); }
+  i {
+    width: 3rem;
+    height: 4px;
+    border-radius: 4px;
+    margin: 0 3px;
+    background: color-mix(in srgb, var(--uikit-v2-text, var(--color-text, #fff)) 16%, transparent);
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+  i:first-child,
+  i.active {
+    background: var(--uikit-v2-accent, var(--color-accent, #e35454));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e35454)) 42%, transparent);
+  }
 }
 
 .watch-page__player-error {
@@ -493,7 +518,9 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
   gap: 10px;
   padding: 24px;
   text-align: center;
-  background: rgba(0, 0, 0, 0.78);
+  background: color-mix(in srgb, var(--uikit-v2-bg, var(--color-bg, #0d0d0d)) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   pointer-events: none;
 }
 
@@ -510,7 +537,7 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
   height: 44px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid rgba(255, 255, 255, 0.22);
+  border: 2px solid color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 45%, var(--uikit-v2-border, transparent));
   flex-shrink: 0;
 }
 
@@ -519,13 +546,13 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
   margin: 0;
   font-size: 1rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.96);
+  color: var(--uikit-v2-text, var(--color-text, rgba(255, 255, 255, 0.96)));
 }
 
 .watch-page__lobby-wait-hint {
   margin: 0;
   font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--uikit-v2-muted, var(--color-text-muted, rgba(255, 255, 255, 0.62)));
 }
 
 // ── GUI overlay ────────────────────────────────────────────────────────────────
@@ -779,6 +806,13 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
   button,
   .watch-page__win-controls {
     -webkit-app-region: no-drag;
+  }
+
+  &--startup {
+    .watch-page__title {
+      color: var(--uikit-v2-text, var(--color-text));
+      text-shadow: none;
+    }
   }
 }
 
@@ -2950,6 +2984,13 @@ $watch-float-panel-height: min(480px, 70vh);
   gap: 0.5rem;
   padding: 1.5rem;
   text-align: center;
+  background:
+    radial-gradient(
+      ellipse 60% 45% at 50% 48%,
+      color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e35454)) 8%, transparent),
+      transparent 72%
+    ),
+    var(--uikit-v2-bg, var(--color-bg, #0d0d0d));
   pointer-events: none;
 }
 
@@ -2957,7 +2998,7 @@ $watch-float-panel-height: min(480px, 70vh);
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--uikit-v2-text, var(--color-text, #fff));
 }
 
 .watch-page__lobby-idle-hint {
@@ -2965,7 +3006,7 @@ $watch-float-panel-height: min(480px, 70vh);
   max-width: 22rem;
   font-size: 0.9rem;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--uikit-v2-muted, var(--color-text-muted, rgba(255, 255, 255, 0.62)));
 }
 
 .watch-lobby-sidebar {

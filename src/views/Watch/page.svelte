@@ -5751,7 +5751,7 @@
         {/if}
 
         {#if ((onback || isElectronStandalone) && playerStarting) || (isElectronStandalone && pipActive)}
-          <div class="watch-page__loading-top">
+          <div class="watch-page__loading-top" class:watch-page__loading-top--startup={playerStarting}>
             <div class="watch-page__loading-top-left">
               {#if onback}
                 <UiV2RoundButton
