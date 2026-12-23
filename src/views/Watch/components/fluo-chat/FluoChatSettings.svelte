@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FluoBadge from './FluoBadge.svelte';
   import {
     iconArrowLeft,
     iconChevronRight,
@@ -48,7 +49,7 @@
 
   let {
     prefs,
-    initialPage = 'main',
+    initialPage: page = $bindable('main'),
     myLogin = 'Вы',
     myAvatar = null,
     myRole = 'member',
@@ -68,12 +69,8 @@
     onclose,
   }: Props = $props();
 
-  let page = $state<Page>('main');
   let myBadges = $state<AppBadge[]>([]);
 
-  $effect(() => {
-    page = initialPage;
-  });
 
   $effect(() => {
     const id = Number(myProfileId ?? 0);
@@ -196,7 +193,7 @@
             {/if}
             {#if prefs.showBadges}
               {#if prefs.selectedBadgeUrl}
-                <img class="fc-msg__custom-badge" src={prefs.selectedBadgeUrl} alt={prefs.selectedBadgeName ?? 'Значок'} />
+                <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
               {:else if myRole === 'host' || myRole === 'mod'}
                 <span class="fc-badge" class:fc-badge--host={myRole === 'host'} class:fc-badge--mod={myRole === 'mod'}>
                   {@html myRole === 'host' ? iconStar(11, false) : iconShieldCheck(11)}
@@ -414,7 +411,7 @@
               class="fc-segmented__btn"
               class:fc-segmented__btn--active={controlMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ controlMode: 'host' })}
-            >Только ведущий</button>
+            >Только хост</button>
             <button
               type="button"
               class="fc-segmented__btn"
@@ -431,7 +428,7 @@
               class="fc-segmented__btn"
               class:fc-segmented__btn--active={animeSelectMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ animeSelectMode: 'host' })}
-            >Ведущий</button>
+            >Только хост</button>
             <button
               type="button"
               class="fc-segmented__btn"

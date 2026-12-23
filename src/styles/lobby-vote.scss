@@ -4,7 +4,7 @@
 
 .player-vote {
   position: absolute;
-  top: 16px;
+  top: calc(68px + env(safe-area-inset-top, 0px));
   right: 16px;
   z-index: 100;
   pointer-events: none;

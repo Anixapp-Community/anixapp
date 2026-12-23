@@ -494,6 +494,7 @@ declare global {
       lobbyTransferHostFromPlayer?: (peerId: string) => void;
       lobbyRequestSession?: () => void;
       /** Окно плеера → главное: началась смена качества/озвучки в лобби */
+      lobbySourceStatus?: (report: { state: string; ms?: number }) => void;
       lobbyNotifyBufferingStart?: () => void;
       /** Окно плеера → главное: догнать живые часы комнаты (после смены качества) */
       lobbyRequestCatchUp?: () => void;

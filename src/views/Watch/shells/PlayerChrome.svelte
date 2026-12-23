@@ -126,7 +126,7 @@
     tapClicks.handle(e);
     // Не оставляем фокус на зоне клика — иначе Space срабатывает дважды.
     const ae = document.activeElement;
-    if (ae instanceof HTMLElement && (ae === e.currentTarget || e.currentTarget.contains(ae))) {
+    if (ae instanceof HTMLElement && (ae === e.currentTarget || (e.currentTarget instanceof Node && e.currentTarget.contains(ae)))) {
       ae.blur();
     }
   }
@@ -134,6 +134,7 @@
 
 <div class="watch-page__gui-overlay">
   <TopBar
+    winFullscreen={props.isFullscreen}
     playbackLocked={props.playbackLocked}
     releaseId={props.releaseId}
     ep={props.ep}

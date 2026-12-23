@@ -135,7 +135,11 @@ export function backupMediaProxyUrl(url: string, referer?: string): string | nul
 
 export function toCorsSafePlayUrl(url: string, referer?: string): string {
   const anixProxyOn = isAnixAppProxySourcesEnabled();
-  if (isCapacitorNative() && !anixProxyOn) return url;
+  // The Android media element cannot supply AnimeLib's required Referer.
+  if (isCapacitorNative() && !anixProxyOn) {
+    if (/^https:\/\/(?:[\w-]+\.)*(?:cdnlibs\.org|imglib\.info)\//i.test(url)) return remoteMediaProxyUrl(url);
+    return url;
+  }
   const useProxy = anixProxyOn || inBrowserWithoutElectron() || canUseViteMediaProxy();
   if (!url || !useProxy) return url;
   if (

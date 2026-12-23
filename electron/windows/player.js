@@ -1504,6 +1504,11 @@ ipcMain.on('lobby:requestSession', () => {
   }
 });
 
+ipcMain.on('lobby:sourceStatus', (event, report) => {
+  if (event.sender === state.playerWindowRef?.webContents && state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:sourceStatus', report);
+  }
+});
 ipcMain.on('lobby:bufferingStartFromPlayer', () => {
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     state.mainWindow.webContents.send('lobby:bufferingStartFromPlayer');

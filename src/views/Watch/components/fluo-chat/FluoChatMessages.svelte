@@ -22,7 +22,7 @@
     onreact: (messageId: string, emoji: string) => void;
     ondelete: (messageId: string) => void;
     oncopy: (text: string) => void;
-    oncontextmenu?: (msg: LobbyChatMessage, x: number, y: number) => void;
+    oncontextmenu?: (msg: LobbyChatMessage, x: number, y: number, reactionAnchor?: HTMLElement) => void;
   };
 
   let {

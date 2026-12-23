@@ -50,6 +50,8 @@ export type LobbyRole = 'host' | 'mod' | 'member';
 
 export interface LobbyParticipant {
   rttMs?: number;
+  sourceState?: 'idle' | 'loading' | 'ready' | 'buffering' | 'error';
+  sourceLoadMs?: number;
   id?: string | number | null;
   login: string;
   avatar?: string | null;

@@ -930,6 +930,44 @@
   let playerWrapEl: HTMLElement;
   // svelte-ignore non_reactive_update
   let videoEl: HTMLVideoElement;
+  let sourceWaiting = $state(false);
+  let sourceWaitTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearSourceWait() {
+    clearTimeout(sourceWaitTimer);
+    sourceWaitTimer = undefined;
+    sourceWaiting = false;
+  }
+  function onSourceWait() {
+    if (!inLobby || playerStarting || sourceWaitTimer != null) return;
+    sourceWaitTimer = setTimeout(() => {
+      sourceWaitTimer = undefined;
+      sourceWaiting = !!videoEl && !videoEl.paused && videoEl.readyState < 3;
+    }, 500);
+  }
+  $effect(() => {
+    if (!inLobby || playerStarting) clearSourceWait();
+    return clearSourceWait;
+  });
+  let sourceStartedAt = 0;
+  let lastSourceKey = '';
+  $effect(() => {
+    if (!inLobby || !lobby.roomCode) {
+      lastSourceKey = '';
+      sourceStartedAt = 0;
+      return;
+    }
+    const state = !watchState.releaseId ? 'idle' : player.loadState === 'error' ? 'error'
+      : playerStarting ? 'loading' : (player.reconnecting || sourceWaiting) ? 'buffering'
+      : player.loadState === 'ready' ? 'ready' : 'idle';
+    const key = [lobby.roomCode, watchState.releaseId, watchState.sourceId, watchState.ep, state].join(':');
+    if (lastSourceKey === key) return;
+    lastSourceKey = key;
+    if (state === 'loading') sourceStartedAt = performance.now();
+    const ms = state === 'ready' && sourceStartedAt ? Math.round(performance.now() - sourceStartedAt) : undefined;
+    if (state !== 'loading') sourceStartedAt = 0;
+    if (isElectronStandalone && window.electron?.lobbySourceStatus) window.electron.lobbySourceStatus({ state, ms });
+    else window.dispatchEvent(new CustomEvent('lobby:sourceStatus', { detail: { state, ms } }));
+  });
   // svelte-ignore non_reactive_update
   let canvasEl: HTMLCanvasElement;
   // svelte-ignore non_reactive_update
@@ -2263,16 +2301,20 @@
     return () => clearInterval(timer);
   });
 
-  function loadEpisode(rId: number, sId: number, ep: number, titleStr: string, srcName: string, dubId: string, seekTime?: number, initialPaused?: boolean): Promise<void> {
+  function loadEpisode(rId: number, sId: number, ep: number, titleStr: string, srcName: string, dubId: string, seekTime?: number, initialPaused?: boolean): Promise<boolean> {
     localPlaybackPath = '';
     releasePlayerMemory();
     const api = (window as any).anixApi?.release;
     if (!api?.getEpisode || positiveId(rId) == null || positiveId(sId) == null || episodeIndex(ep) == null) {
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     const myGen = ++episodeLoadGen;
     startupTarget = null;
     watchState.ep = ep;
+    // Keep retries and incoming snapshots on the selected dub while its URL resolves.
+    watchState.dubberId = dubId;
+    watchState.sourceName = srcName;
+    watchState.title = titleStr;
     videoListenersAbort?.abort();
     playbackAlt = null;
     skipDismissedKind = null;
@@ -2288,7 +2330,8 @@
       posterReleaseId = '';
     }
     const webPlayer = new URLSearchParams(location.search).get('webplayer') === '1';
-    const customWebPlayer = webPlayer && isCustomSourceId(sId);
+    const custom = isCustomSourceId(sId);
+    const customWebPlayer = webPlayer && custom;
     const prefetched = webPlayer ? undefined : prefetchedEpisodes.get(`${rId}:${sId}:${ep}`);
     const episodeRequest = prefetched && prefetched.expires > Date.now()
       ? Promise.resolve(prefetched.response)
@@ -2297,7 +2340,7 @@
       if (myGen !== episodeLoadGen) return;
       let episode = res?.episode;
       // Films often use position 0; if target endpoint is empty, fall back to episodes list.
-      if (!episode?.url && !customWebPlayer && api.getEpisodes) {
+      if (!episode?.url && !custom && api.getEpisodes) {
         try {
           const dubNum = positiveId(dubId) ?? positiveId(watchState.dubberId);
           if (dubNum != null) {
@@ -2309,9 +2352,11 @@
           }
         } catch { /* ignore */ }
       }
+      if (myGen !== episodeLoadGen) return;
       if (!episode?.url) {
         showPlayerError('', customWebPlayer
           ? 'У этой серии нет доступной ссылки на оригинальный веб-плеер. Попробуйте встроенный плеер.'
+          : custom ? `Источник ${srcName || 'комнаты'} не вернул видео для этой серии. Проверьте подключение и повторите попытку.`
           : 'Нет ссылки на видео');
         return;
       }
@@ -2336,7 +2381,7 @@
       if (myGen !== episodeLoadGen) return;
       player.switching = false;
       showPlayerError('', 'Не удалось загрузить серию');
-    });
+    }).then(() => myGen === episodeLoadGen);
   }
 
   async function prefetchNearby() {
@@ -2391,7 +2436,8 @@
     watchState.ep = ep;
     if (inLobby) sendToLobby('changeEpisode', 0);
     loadEpisode(parseInt(watchState.releaseId, 10), parseInt(watchState.sourceId, 10), ep, watchState.title, watchState.sourceName, watchState.dubberId, 0, startPaused)
-      .then(() => {
+      .then((current) => {
+        if (!current) return;
         if (!inLobby) return;
         if (player.loadState === 'error') releaseLobbySyncAfterPlaybackError();
         else armLobbyPlayerSyncedOnce(0);
@@ -2436,12 +2482,12 @@
       localMediaSwap = true;
     }
     loadEpisode(parseInt(watchState.releaseId, 10), newSourceId, targetEp, watchState.title, newSourceName, String(newDubberId), savedTime, wasPaused)
-      .then(() => {
+      .then((current) => {
+        if (!current || player.loadState === 'error') return;
         fetchEpisodesSilently();
-        if (!inLobby) return;
+        if (!inLobby || !inLobbyRoom()) return;
         sendToLobby('changeEpisode', switchingEpisode ? 0 : (savedTime ?? 0));
-        if (player.loadState === 'error') releaseLobbySyncAfterPlaybackError();
-        else armLobbyPlayerSyncedOnce(switchingEpisode ? 0 : savedTime);
+        armLobbyPlayerSyncedOnce(switchingEpisode ? 0 : savedTime);
       })
       .catch(() => {
         if (inLobby) releaseLobbySyncAfterPlaybackError();
@@ -5190,7 +5236,8 @@
         const joinSeek = typeof p.currentTime === 'number' ? p.currentTime : (p.applyRoomPlayback ? 0 : undefined);
         if (p.applyRoomPlayback || inLobbyRoom()) rememberLobbyJoinSeek(joinSeek);
         loadEpisode(parseInt(p.releaseId, 10), parseInt(p.sourceId, 10), parseInt(p.ep, 10), p.title || watchState.title, p.sourceName || '', p.dubberId || '', p.applyRoomPlayback || p.local ? (joinSeek ?? 0) : joinSeek, p.applyRoomPlayback ? p.paused !== false : !!p.paused)
-          .then(() => {
+          .then((current) => {
+            if (!current) return;
             fetchEpisodesSilently();
             applyLobbyJoinSeekIfNeeded();
             maybeArmLobbySyncAfterLoad(p);
@@ -5255,7 +5302,8 @@
           watchState.dubberName = p.dubberName != null && p.dubberName !== '' ? String(p.dubberName) : '';
           invalidateDubbersPickerCache();
           loadEpisode(parseInt(p.releaseId, 10), parseInt(p.sourceId, 10), parseInt(p.ep, 10), p.title || watchState.title, p.sourceName || watchState.sourceName, p.dubberId || '', typeof p.currentTime === 'number' ? p.currentTime : undefined, !!p.paused)
-            .then(() => {
+            .then((current) => {
+              if (!current) return;
               fetchEpisodesSilently();
               maybeArmLobbySyncAfterLoad(p);
             })
@@ -5302,7 +5350,8 @@
             invalidateDubbersPickerCache();
             const seekTo = typeof pb.currentTime === 'number' ? pb.currentTime : 0;
             loadEpisode(parseInt(String(pb.releaseId), 10), parseInt(String(pb.sourceId), 10), parseInt(String(pb.ep), 10), String(pb.title || watchState.title), String(pb.sourceName || watchState.sourceName), String(pb.dubberId || ''), seekTo, true)
-              .then(() => {
+              .then((current) => {
+                if (!current) return;
                 fetchEpisodesSilently();
                 maybeArmLobbySyncAfterLoad({ ...pb, currentTime: seekTo });
               })
@@ -5330,7 +5379,8 @@
           invalidateDubbersPickerCache();
           const seekTo = reason === 'episode' ? 0 : (typeof pb.currentTime === 'number' ? pb.currentTime : 0);
           loadEpisode(parseInt(String(pb.releaseId), 10), parseInt(String(pb.sourceId), 10), parseInt(String(pb.ep), 10), String(pb.title || watchState.title), String(pb.sourceName || watchState.sourceName), String(pb.dubberId || ''), seekTo, true)
-            .then(() => {
+            .then((current) => {
+              if (!current) return;
               fetchEpisodesSilently();
               maybeArmLobbySyncAfterLoad({ ...pb, currentTime: seekTo });
             })
@@ -5394,6 +5444,7 @@
         }
       }) as EventListener],
 
+      ['player-fullscreen', ((e: CustomEvent) => { player.isFullscreen = e.detail === true; }) as EventListener],
       ['lobby:participantsList', ((e: CustomEvent) => {
         const detail = e.detail as { participants?: unknown[]; hostPeerId?: string | null } | unknown[] | null;
         const list = Array.isArray(detail)
@@ -5804,9 +5855,14 @@
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
+          onwaiting={onSourceWait}
+          onplaying={clearSourceWait}
+          oncanplay={clearSourceWait}
+          onpause={clearSourceWait}
+          onemptied={clearSourceWait}
           class="watch-page__video {player.aspectRatio !== 'auto' ? `watch-page__video--ratio watch-page__video--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
           playsinline
-          crossorigin="anonymous"
+          crossorigin={tvMode && preferNativeHls() ? undefined : 'anonymous'}
           hidden={!player.useVideo || player.loadState === 'error' || player.switching || player.loadState === 'loading'}
         ></video>
         {#if !tvMode}
@@ -5879,7 +5935,7 @@
                 <h1 class="watch-page__title">{watchState.title}</h1>
               {/if}
             </div>
-            {#if isElectronStandalone}
+            {#if isElectronStandalone && !player.isFullscreen}
               <WindowControls />
             {/if}
           </div>

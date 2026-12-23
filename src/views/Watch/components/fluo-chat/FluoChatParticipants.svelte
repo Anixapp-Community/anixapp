@@ -44,7 +44,7 @@
 
   function roleOf(p: LobbyParticipant): LobbyRole {
     if (p.isHost || (hostPeerId && p.peerId === hostPeerId) || p.role === 'host') return 'host';
-    if (p.isMod || modSet.has(p.peerId) || p.role === 'mod') return 'mod';
+    if (p.isMod || (p.peerId && modSet.has(p.peerId)) || p.role === 'mod') return 'mod';
     return 'member';
   }
 
@@ -53,8 +53,18 @@
     return until > Date.now();
   }
 
+  function sourceLabel(p: LobbyParticipant): string {
+    if (p.reconnecting) return 'Переподключение…';
+    if (p.sourceState === 'error') return 'Ошибка источника';
+    if (p.sourceState === 'loading') return 'Загрузка видео…';
+    if (p.sourceState === 'buffering' || p.buffering) return 'Буферизация…';
+    if (p.sourceState === 'ready') return p.sourceLoadMs == null
+      ? 'Видео готово' : 'Видео готово за ' + (p.sourceLoadMs / 1000).toFixed(1) + ' с';
+    return p.sourceState === 'idle' ? 'Ожидание видео' : 'Нет данных о видео';
+  }
+
   function pingTone(rtt?: number): 'good' | 'mid' | 'bad' | 'unknown' {
-    if (typeof rtt !== 'number' || !Number.isFinite(rtt) || rtt <= 0) return 'unknown';
+    if (typeof rtt !== 'number' || !Number.isFinite(rtt) || rtt < 0) return 'unknown';
     if (rtt < 80) return 'good';
     if (rtt < 180) return 'mid';
     return 'bad';
@@ -116,7 +126,7 @@
           {#if openHost}
             {#each hostGroup as p (p.peerId)}
               {@const me = myPeerId === p.peerId}
-              {@const tone = pingTone(p.rtt)}
+              {@const tone = pingTone(p.rttMs)}
               <button
                 type="button"
                 class="fc-member"
@@ -135,14 +145,12 @@
                     <span class="fc-member__name" style:color={resolveNameColor(p.login)}>{p.login}</span>
                     {#if me}<span class="fc-pill">Вы</span>{/if}
                   </span>
-                  {#if p.buffering}
-                    <span class="fc-member__status">Буферизация...</span>
-                  {:else if p.reconnecting}
-                    <span class="fc-member__status">Переподключение...</span>
-                  {/if}
+                  <span class="fc-member__status" class:fc-member__ping--bad={p.sourceState === 'error'}>{sourceLabel(p)}</span>
                 </span>
-                {#if typeof p.rtt === 'number' && p.rtt > 0}
-                  <span class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rtt)} мс</span>
+                {#if typeof p.rttMs === 'number' && p.rttMs >= 0}
+                  <span title="Пинг до сервера комнаты" class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rttMs)} мс</span>
+                {:else}
+                  <span class="fc-member__ping">— мс</span>
                 {/if}
               </button>
             {/each}
@@ -162,8 +170,8 @@
           {#if openMods}
             {#each modGroup as p (p.peerId)}
               {@const me = myPeerId === p.peerId}
-              {@const muted = isMuted(p.peerId, p)}
-              {@const tone = pingTone(p.rtt)}
+              {@const muted = isMuted(p.peerId ?? '', p)}
+              {@const tone = pingTone(p.rttMs)}
               <button
                 type="button"
                 class="fc-member"
@@ -183,14 +191,12 @@
                     {#if me}<span class="fc-pill">Вы</span>{/if}
                     {#if muted}<span class="fc-member__muted" title="Заглушён">{@html iconVolumeX(12)}</span>{/if}
                   </span>
-                  {#if p.buffering}
-                    <span class="fc-member__status">Буферизация...</span>
-                  {:else if p.reconnecting}
-                    <span class="fc-member__status">Переподключение...</span>
-                  {/if}
+                  <span class="fc-member__status" class:fc-member__ping--bad={p.sourceState === 'error'}>{sourceLabel(p)}</span>
                 </span>
-                {#if typeof p.rtt === 'number' && p.rtt > 0}
-                  <span class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rtt)} мс</span>
+                {#if typeof p.rttMs === 'number' && p.rttMs >= 0}
+                  <span title="Пинг до сервера комнаты" class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rttMs)} мс</span>
+                {:else}
+                  <span class="fc-member__ping">— мс</span>
                 {/if}
               </button>
             {/each}
@@ -210,8 +216,8 @@
           {#if openMembers}
             {#each memberGroup as p (p.peerId)}
               {@const me = myPeerId === p.peerId}
-              {@const muted = isMuted(p.peerId, p)}
-              {@const tone = pingTone(p.rtt)}
+              {@const muted = isMuted(p.peerId ?? '', p)}
+              {@const tone = pingTone(p.rttMs)}
               <button
                 type="button"
                 class="fc-member"
@@ -231,14 +237,12 @@
                     {#if me}<span class="fc-pill">Вы</span>{/if}
                     {#if muted}<span class="fc-member__muted" title="Заглушён">{@html iconVolumeX(12)}</span>{/if}
                   </span>
-                  {#if p.buffering}
-                    <span class="fc-member__status">Буферизация...</span>
-                  {:else if p.reconnecting}
-                    <span class="fc-member__status">Переподключение...</span>
-                  {/if}
+                  <span class="fc-member__status" class:fc-member__ping--bad={p.sourceState === 'error'}>{sourceLabel(p)}</span>
                 </span>
-                {#if typeof p.rtt === 'number' && p.rtt > 0}
-                  <span class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rtt)} мс</span>
+                {#if typeof p.rttMs === 'number' && p.rttMs >= 0}
+                  <span title="Пинг до сервера комнаты" class={`fc-member__ping fc-member__ping--${tone}`}>{Math.round(p.rttMs)} мс</span>
+                {:else}
+                  <span class="fc-member__ping">— мс</span>
                 {/if}
               </button>
             {/each}

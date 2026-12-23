@@ -441,7 +441,7 @@
   function visibilityLabel(vis: FluoRoomVisibility | undefined): string {
     if (vis === 'closed') return 'По паролю';
     if (vis === 'private') return 'Приватная';
-    return 'Открытая';
+    return 'Публичная';
   }
 
   function displayName(room: FluoRoomListItem): string {

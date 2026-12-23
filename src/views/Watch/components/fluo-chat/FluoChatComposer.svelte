@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FluoBadge from './FluoBadge.svelte';
   import { iconSmile, iconSettings, iconStar, iconShieldCheck, iconUser } from '../../../../components/icons';
   import type { LobbyRole } from '../../_types';
   import UiV2Tooltip from '../../../../components/uikit-v2/UiV2Tooltip.svelte';
@@ -265,7 +266,7 @@
         onclick={oncycleColor}
       >
         {#if selectedBadgeUrl}
-          <img class="fc-composer__badge-img" src={selectedBadgeUrl} alt={selectedBadgeName ?? 'Значок'} />
+          <FluoBadge url={selectedBadgeUrl} name={selectedBadgeName} composer />
         {:else}
           {@html myRole === 'host' ? iconStar(14, false) : myRole === 'mod' ? iconShieldCheck(14) : iconUser(14)}
         {/if}

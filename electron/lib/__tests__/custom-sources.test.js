@@ -288,6 +288,21 @@ describe('AnimeLib custom source integration', () => {
     const haruka = dubbers.types.find((t) => t.name === 'HarukaDub');
     assert.equal(haruka.is_external, true);
 
+    // A second client joining Fluo receives only the ID. It has no provider or dubber cache.
+    const host = await custom.getDubberSources(releaseEndpoints, 19000, haruka.id);
+    const shared = host.sources.find((source) => source.name === 'AnimeLib');
+    assert.ok(shared.id > 2 ** 32);
+    const calls = [];
+    const guest = createCustomSources({ fetcher: (url, opts) => {
+      calls.push(new URL(url));
+      return fetcher(url, opts);
+    } });
+    const cold = await guest.getEpisode({ info: releaseEndpoints.info }, 19000, Number(String(shared.id)), 1);
+    assert.ok(cold.episode.url.endsWith('/haruka_720.mp4'));
+    assert.equal(calls.filter((url) => url.pathname.startsWith('/api/episodes/')).length, 1);
+    assert.ok(calls.every((url) => url.hostname === 'api.cdnlibs.org'));
+    assert.equal((await guest.getEpisode(releaseEndpoints, 19000, shared.id, 2)).episode, null);
+
     // 2. Official AniLiberty dubber gets both YummyAnime (AniLibria) and AnimeLib (AniLiberty (AniLibria))
     const anilibriaSources = await custom.getDubberSources(releaseEndpoints, 19000, 10);
     const animeLibSource = anilibriaSources.sources.find((s) => s.name === 'AnimeLib');
@@ -442,6 +457,9 @@ describe('AnimeLib custom source integration', () => {
     assert.deepEqual(vost.sources.map(({ name }) => name), ['Kodik', 'AnimeVost']);
     const band = await custom.getDubberSources(release, 1, types[1].id);
     assert.equal(band.sources[0].max_quality, 720);
+    const participant = createCustomSources({ fetcher, prepareStream: sourceStreamUrl });
+    const joined = await participant.getEpisode({ info: release.info }, 1, band.sources[0].id, 1);
+    assert.equal(joined.episode.currentQuality, '720');
     const { episode } = await custom.getEpisode(release, 1, band.sources[0].id, 1);
     assert.deepEqual(episode.qualityMap, {
       480: 'anix-stream://sb.sameband.studio/v/480.m3u8',

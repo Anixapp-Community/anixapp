@@ -6,6 +6,7 @@ import {
   catchUpFluoPlayback,
   computeFluoPosition,
   getFluoRoomSettings,
+  getFluoRoomInfo,
   FluoJoinError,
   type FluoProfilePayload,
 } from '../fluo/sync';
@@ -33,6 +34,8 @@ export type LobbySession = {
   inLobby: boolean;
   roomId: string | null;
   roomCode: string | null;
+  roomName: string;
+  visibility: 'public' | 'private' | 'closed';
   participants: FluoParticipant[];
   hostPeerId: string | null;
   myPeerId: string | null;
@@ -90,6 +93,7 @@ export function getLobbySession(): LobbySession {
     inLobby: !!roomId,
     roomId,
     roomCode: getCurrentRoomCode(),
+    ...getFluoRoomInfo(),
     participants: getCurrentParticipants(),
     hostPeerId: getLobbyHostPeerId(),
     myPeerId: getLobbyMyPeerId(),
@@ -121,6 +125,7 @@ export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean
         ep: String(pb.ep ?? '1'),
         title: pb.title || 'Совместный просмотр',
         sourceName: pb.sourceName || '',
+        dubberName: pb.dubberName,
         ...(pb.dubberId ? { dubberId: String(pb.dubberId) } : {}),
         currentTime: typeof pb.currentTime === 'number' ? pb.currentTime : 0,
         paused: pb.paused !== false,

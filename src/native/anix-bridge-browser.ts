@@ -4,9 +4,14 @@ import { Anixart, BookmarkSortType, BookmarkType, DefaultResult } from 'anixapi'
 import { attachLegacyEndpoints } from './legacy-endpoints';
 import { attachApiFailover, installNoReferrerFetch } from './api-failover';
 import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-errors';
-import { createCustomSources } from '../../electron/lib/custom-sources.mjs';
+import { customSources } from './custom-sources';
+import { isCapacitorNative } from './anix-api-native';
+import { getFluoRoomId } from '../fluo/sync';
 
-const customSources = createCustomSources();
+function sourceCatalogMode(officialOnly: unknown) {
+  if (!isCapacitorNative() && !getFluoRoomId()) return true;
+  return officialOnly === 'preview' ? 'preview' : officialOnly === true;
+}
 
 const CONFIG_KEY = 'anixapp.native.config';
 const ACCOUNTS_KEY = 'anixapp.native.accounts';
@@ -1055,8 +1060,7 @@ export function createBrowserAnixBridge() {
     'anix:getDubbers': h((c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
-      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      return customSources.getDubbers(c.getClient().endpoints.release, id, browserOnly || (officialOnly === 'preview' ? 'preview' : officialOnly === true));
+      return customSources.getDubbers(c.getClient().endpoints.release, id, sourceCatalogMode(officialOnly));
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => c.getClient().endpoints.type.pin(toPositiveInt(releaseId), toPositiveInt(typeId))),
@@ -1065,24 +1069,19 @@ export function createBrowserAnixBridge() {
       const id = toPositiveInt(releaseId);
       const dub = toPositiveInt(dubberId);
       if (id == null || dub == null) return { sources: [] };
-      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, browserOnly || (officialOnly === 'preview' ? 'preview' : officialOnly === true));
+      return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, sourceCatalogMode(officialOnly));
     }),
     'anix:getEpisodes': h((c, releaseId, dubberId, sourceId, sort = 1) => {
       const id = toPositiveInt(releaseId);
       const dub = toPositiveInt(dubberId);
       const source = toPositiveInt(sourceId);
       if (id == null || dub == null || source == null) return { episodes: [] };
-      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      if (browserOnly && source >= 10_000_000) return { episodes: [] };
       return customSources.getEpisodes(c.getClient().endpoints.release, id, dub, source, sort);
     }),
     'anix:getEpisode': h((c, releaseId, sourceId, episodePosition, preferEmbed) => {
       const id = toPositiveInt(releaseId);
       const source = toPositiveInt(sourceId);
       if (id == null || source == null) return { episode: null };
-      const browserOnly = !(typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.());
-      if (browserOnly && source >= 10_000_000) return { episode: null };
       return customSources.getEpisode(c.getClient().endpoints.release, id, source, episodePosition, preferEmbed === true);
     }),
     'anix:getEpisodeUpdates': h((c, releaseId, page = 0) =>

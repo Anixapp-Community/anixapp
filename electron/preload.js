@@ -391,6 +391,7 @@ contextBridge.exposeInMainWorld('electron', {
   lobbyKickFromPlayer: (peerId) => ipcRenderer.send('lobby:kickFromPlayer', { peerId }),
   lobbyTransferHostFromPlayer: (peerId) => ipcRenderer.send('lobby:transferHostFromPlayer', { peerId }),
   lobbyRequestSession: () => ipcRenderer.send('lobby:requestSession'),
+  lobbySourceStatus: (report) => ipcRenderer.send('lobby:sourceStatus', report),
   lobbyNotifyBufferingStart: () => ipcRenderer.send('lobby:bufferingStartFromPlayer'),
   lobbyRequestCatchUp: () => ipcRenderer.send('lobby:requestCatchUpFromPlayer'),
   lobbyPlayerSynced: (currentTime) => ipcRenderer.send('lobby:playerSyncedFromPlayer', { currentTime }),
@@ -449,6 +450,9 @@ ipcRenderer.on('downloads:ffmpeg-install-progress', (_, data) => {
   window.dispatchEvent(new CustomEvent('downloads:ffmpeg-install-progress', { detail: data }));
 });
 
+ipcRenderer.on('lobby:sourceStatus', (_, detail) => {
+  window.dispatchEvent(new CustomEvent('lobby:sourceStatus', { detail }));
+});
 ipcRenderer.on('lobby:bufferingStartFromPlayer', () => {
   window.dispatchEvent(new CustomEvent('lobby:bufferingStartFromPlayer'));
 });

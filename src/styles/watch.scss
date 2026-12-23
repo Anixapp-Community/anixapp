@@ -35,11 +35,11 @@ $p-skip-dark:   color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent, #e
 }
 
 .watch-page--lobby.watch-page--lobby-sidebar {
-  grid-template-columns: minmax(0, 1fr) 340px 0px;
+  grid-template-columns: minmax(0, 1fr) auto 0px;
 }
 
 .watch-page--lobby.watch-page--lobby-sidebar.watch-page--lobby-log {
-  grid-template-columns: minmax(0, 1fr) 340px minmax(0, 360px);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 360px);
 }
 
 
@@ -2927,6 +2927,13 @@ $watch-float-panel-height: min(480px, 70vh);
 }
 
 .fc-root {
+  width: min(var(--fc-width, 348px), 48vw);
+  box-sizing: border-box;
+  &.watch-lobby-sidebar--collapsed { width: 0; }
+  @media (max-width: 720px) {
+    width: 100%;
+    .fc-resize-handle { display: none; }
+  }
   --fc-surface: var(--uiv2-panel-bg, var(--uikit-v2-surface, #16161a));
   --fc-surface-2: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.06));
   --fc-border: var(--uiv2-border-subtle, rgba(255, 255, 255, 0.09));
@@ -2942,7 +2949,8 @@ $watch-float-panel-height: min(480px, 70vh);
 
 .fc-resize-handle {
   position: absolute;
-  left: -3px;
+  left: 0;
+  touch-action: none;
   top: 0;
   bottom: 0;
   width: 6px;
@@ -3045,6 +3053,7 @@ $watch-float-panel-height: min(480px, 70vh);
 }
 .fc-room-bar__label { color: var(--fc-muted); text-transform: uppercase; font-size: 0.65rem; font-weight: 600; }
 .fc-room-bar__val { font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.fc-room-bar button.fc-member__ping { background: transparent; border: 0; cursor: pointer; padding: 4px; }
 .fc-room-bar__actions { display: flex; align-items: center; gap: 0.12rem; }
 .fc-room-bar__btn { min-width: 24px; height: 24px; }
 
@@ -3251,25 +3260,21 @@ $watch-float-panel-height: min(480px, 70vh);
 .fc-msg__act-btn--danger:hover { color: var(--fc-danger); }
 
 .fc-quick-react {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 4px);
   display: flex;
-  gap: 2px;
-  padding: 3px 4px;
-  border: 1px solid var(--fc-border);
-  border-radius: 8px;
-  background: var(--fc-surface);
+  justify-content: space-evenly;
+  padding: 0 0.25rem;
 }
 .fc-quick-react__btn {
-  width: 26px;
-  height: 26px;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 0.5rem;
   background: transparent;
-  font-size: 1rem;
+  font-size: 1.125rem;
   cursor: pointer;
-  &:hover { background: var(--fc-hover); }
+  &:hover, &:focus-visible { background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent); }
+  @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
 }
 
 .fc-resume {
@@ -3921,7 +3926,7 @@ $watch-float-panel-height: min(480px, 70vh);
 
 @media (max-width: 1040px) {
   .watch-page--lobby.watch-page--lobby-sidebar.watch-page--lobby-log {
-    grid-template-columns: minmax(0, 1fr) 340px 0;
+    grid-template-columns: minmax(0, 1fr) auto 0;
     .watch-lobby-log { grid-column: 2; z-index: 10; }
   }
 }

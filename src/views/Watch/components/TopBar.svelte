@@ -16,6 +16,7 @@
   import { isTvMode } from '../../../platform/tv';
 
   interface Props {
+    winFullscreen: boolean;
     releaseId: number;
     ep: number;
     title: string;
@@ -50,7 +51,7 @@
   }
 
   let {
-    releaseId, ep, title, dubberName, sourceName,
+    winFullscreen, releaseId, ep, title, dubberName, sourceName,
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
@@ -72,7 +73,6 @@
   const tvMode = isTvMode();
   const isElectronWindow = $derived(typeof window !== 'undefined' && !!(window as any).electron && !onback);
   let winPinned = $state(false);
-  let winFullscreen = $state(false);
   let dragHovered = $state(false);
 
   function onTopBarMove(e: PointerEvent) {
@@ -85,12 +85,9 @@
   onMount(() => {
     if (!isElectronWindow) return;
     const onPin = ((e: CustomEvent<boolean>) => { winPinned = e.detail === true; }) as EventListener;
-    const onFs = ((e: CustomEvent<boolean>) => { winFullscreen = e.detail === true; }) as EventListener;
     window.addEventListener('player-always-on-top', onPin);
-    window.addEventListener('player-fullscreen', onFs);
     return () => {
       window.removeEventListener('player-always-on-top', onPin);
-      window.removeEventListener('player-fullscreen', onFs);
     };
   });
 
@@ -255,7 +252,7 @@
   </div>
 
   <div class="watch-page__top-actions">
-    {#if onopenLobby && (!localMode || inLobby)}
+    {#if onopenLobby && (!localMode || inLobby) && !(inLobby && sidebarOpen)}
       <UiV2Tooltip text={lobbyTip} placement="bottom" showDelay={80}>
         <UiV2RoundButton
           size="md"

@@ -41,6 +41,12 @@ type QueuedCmd =
 
 let roomId: string | null = null;
 let roomCode: string | null = null;
+let roomName = '';
+let visibility: 'public' | 'private' | 'closed' = 'public';
+
+export function getFluoRoomInfo() {
+  return { roomName, visibility };
+}
 let myPeerId: string | null = null;
 let hostPeerId: string | null = null;
 let participants: FluoParticipant[] = [];
@@ -94,7 +100,7 @@ function contentFromState(): FluoContent | null {
 
 function emitParticipants(latencyOnly = false): void {
   const hostSig = hostPeerId ?? '';
-  const sig = `${hostSig}|${participants.map((p) => String(p.peerId ?? p.id) + ':' + (p.rttMs ?? '')).sort().join(',')}`;
+  const sig = `${hostSig}|${participants.map((p) => String(p.peerId ?? p.id) + ':' + [p.rttMs, p.sourceState, p.sourceLoadMs, p.reconnecting, p.role, p.mutedUntil].join(':')).sort().join(',')}`;
   if (sig === lastPartySignature) return;
   lastPartySignature = sig;
   window.dispatchEvent(new CustomEvent('fluo:participants', {
@@ -110,6 +116,7 @@ function emitSession(): void {
     inLobby: !!roomId,
     roomId,
     roomCode,
+    ...getFluoRoomInfo(),
     participants: participants.slice(),
     hostPeerId,
     myPeerId,
@@ -337,6 +344,14 @@ function pushTransport(action: 'play' | 'pause' | 'seek' | 'changeEpisode'): voi
   });
 }
 
+let lastSourceReport: { state: string; ms?: number } | null = null;
+
+export function reportFluoSource(report: { state: string; ms?: number }): void {
+  if (!roomId) return;
+  lastSourceReport = report;
+  sendWs({ type: 'source_status', state: report.state, ms: report.ms });
+}
+
 function sendWs(msg: Record<string, unknown>): void {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   try {
@@ -539,6 +554,8 @@ function handleMessage(raw: string): void {
     }
     hostPeerId = msg.hostPeerId != null ? String(msg.hostPeerId) : null;
     applyRoomSettings(msg.settings);
+    roomName = typeof msg.name === 'string' ? msg.name : '';
+    visibility = msg.visibility === 'private' || msg.visibility === 'closed' ? msg.visibility : 'public';
     joinGraceUntil = Date.now() + 8000;
     emitParticipants();
     emitSession();
@@ -662,8 +679,11 @@ function handleMessage(raw: string): void {
   }
 
   if (type === 'latency' && Array.isArray(msg.participants)) {
-    const delays = new Map((msg.participants as FluoParticipant[]).map(p => [p.peerId, p.rttMs]));
-    participants = participants.map(p => ({ ...p, rttMs: delays.get(p.peerId) }));
+    const reports = new Map((msg.participants as FluoParticipant[]).map(p => [p.peerId, p]));
+    participants = participants.map(p => {
+      const report = reports.get(p.peerId);
+      return { ...p, rttMs: report?.rttMs, sourceState: report?.sourceState, sourceLoadMs: report?.sourceLoadMs };
+    });
     emitParticipants(true);
     return;
   }
@@ -858,7 +878,9 @@ function connectWs(rId: string): void {
   ws = socket;
   activeWs = socket;
 
+  let lastMessageAt = Date.now();
   socket.onopen = () => {
+    lastMessageAt = Date.now();
     if (socket !== activeWs) return;
     sendWs({
       type: 'join',
@@ -866,9 +888,14 @@ function connectWs(rId: string): void {
       peerId: myPeerId ?? undefined,
       peerSecret: getFluoPeerSecret(rId, myPeerId)?.secret,
     });
+    if (lastSourceReport) reportFluoSource(lastSourceReport);
     // ping loop
     const ping = () => {
       if (socket !== activeWs || socket.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - lastMessageAt > 20000) {
+        socket.close();
+        return;
+      }
       sendWs({ type: 'ping', clientTs: Date.now() });
     };
     ping();
@@ -877,12 +904,21 @@ function connectWs(rId: string): void {
     logFluoAction({ origin: 'system', action: 'ws.open', detail: { roomId: rId } });
   };
 
-  socket.onmessage = (e) => { if (socket === activeWs) handleMessage(String(e.data)); };
+  socket.onmessage = (e) => {
+    if (socket !== activeWs) return;
+    lastMessageAt = Date.now();
+    handleMessage(String(e.data));
+  };
   socket.onclose = () => {
     if (socket !== activeWs) return;
     activeWs = null;
     ws = null;
-    if (!intentionalClose) scheduleReconnect();
+    if (!intentionalClose) {
+      participants = participants.map(p => ({ ...p, rttMs: undefined, sourceState: undefined,
+        sourceLoadMs: undefined, reconnecting: true }));
+      emitParticipants(true);
+      scheduleReconnect();
+    }
   };
 }
 
@@ -1024,8 +1060,11 @@ function leaveFluoLocal(emitLeft: boolean): void {
   }
   ws = null;
   const leftId = roomId;
+  lastSourceReport = null;
   roomId = null;
   roomCode = null;
+  roomName = '';
+  visibility = 'public';
   myPeerId = null;
   hostPeerId = null;
   participants = [];

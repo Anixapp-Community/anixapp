@@ -299,6 +299,7 @@ export class FluoPlayer {
       sourceId: String(params.sourceId ?? ''),
       ep: String(params.ep ?? ''),
       dubberId: params.dubberId != null ? String(params.dubberId) : undefined,
+      dubberName: params.dubberName,
       title: String(params.title ?? ''),
       sourceName: String(params.sourceName ?? ''),
     };

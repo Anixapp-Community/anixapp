@@ -107,6 +107,7 @@ export function setLobbyRoom(
         sourceId: String(options.playback.sourceId ?? ''),
         ep: String(options.playback.ep ?? ''),
         dubberId: options.playback.dubberId != null ? String(options.playback.dubberId) : undefined,
+        dubberName: options.playback.dubberName,
         title: String(options.playback.title ?? ''),
         sourceName: String(options.playback.sourceName ?? ''),
         posterUrl: options.playback.posterUrl,

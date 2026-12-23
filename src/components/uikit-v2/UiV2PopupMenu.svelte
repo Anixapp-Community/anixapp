@@ -84,6 +84,7 @@
     submenuContent?: Snippet<[UiV2PopupMenuItem]>;
     /** Произвольная шапка сверху панели (например карточка профиля с обложкой) */
     header?: Snippet;
+    rootContent?: Snippet;
     /** Заголовок панели (как «10 серий») */
     title?: string;
     /** Кнопка лупы и поле фильтра по label */
@@ -127,6 +128,7 @@
     onValueChange,
     submenuContent,
     header,
+    rootContent,
     title = '',
     searchable = false,
     searchPlaceholder = 'Поиск…',
@@ -1410,7 +1412,9 @@
 {/snippet}
 
 {#snippet rootRows()}
-  {#if loading}
+  {#if rootContent}
+    <li role="presentation">{@render rootContent()}</li>
+  {:else if loading}
     {#each Array.from({ length: skeletonCount }, (_, i) => i) as i (i)}
       <li class="uiv2-popup-menu__skeleton-row" role="presentation">
         <UiV2Skeleton tag="div" class="uiv2-popup-menu__skeleton-icon" rounded="md" />

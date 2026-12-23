@@ -1,7 +1,8 @@
 <script lang="ts">
+  import FluoBadge from './FluoBadge.svelte';
   import type { LobbyChatMessage, LobbyRole } from '../../_types';
   import type { FluoChatPrefs } from './chat-prefs';
-  import { QUICK_REACTIONS, messageMentionsUser, parseChatTextParts, resolveNameColor } from './chat-prefs';
+  import { messageMentionsUser, parseChatTextParts, resolveNameColor } from './chat-prefs';
   import { getSevenTvEmoteMap, sevenTvUrlById } from './chat-providers';
   import { iconReply, iconSmile, iconStar, iconShieldCheck, iconCopy, iconTrash2, iconMoreVertical } from '../../../../components/icons';
   import { resolveCdnAssetUrl } from '../../../../utils/posterUrl';
@@ -24,7 +25,7 @@
     onreact: (messageId: string, emoji: string) => void;
     ondelete: (messageId: string) => void;
     oncopy: (text: string) => void;
-    oncontextmenu?: (msg: LobbyChatMessage, x: number, y: number) => void;
+    oncontextmenu?: (msg: LobbyChatMessage, x: number, y: number, reactionAnchor?: HTMLElement) => void;
   };
 
   let {
@@ -47,7 +48,6 @@
     oncontextmenu,
   }: Props = $props();
 
-  let quickReactOpen = $state(false);
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 
   const isMentioned = $derived(
@@ -158,12 +158,7 @@
       {#if prefs.showBadges}
         {@const isMine = !!(msg.self || (myPeerId && msg.peerId === myPeerId))}
         {#if isMine && prefs.selectedBadgeUrl}
-          <img
-            class="fc-msg__custom-badge"
-            src={prefs.selectedBadgeUrl}
-            alt={prefs.selectedBadgeName ?? 'Значок'}
-            title={prefs.selectedBadgeName ?? 'Выбранный значок'}
-          />
+          <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
         {:else if role === 'host' || role === 'mod'}
           <span
             class="fc-badge"
@@ -247,24 +242,17 @@
     {/if}
 
     <div class="fc-msg__actions" aria-label="Действия с сообщением">
-      {#if quickReactOpen}
-        <div class="fc-quick-react">
-          {#each QUICK_REACTIONS as emoji (emoji)}
-            <button
-              type="button"
-              class="fc-quick-react__btn"
-              aria-label={`Реакция ${emoji}`}
-              onclick={() => { onreact(msg.id, emoji); quickReactOpen = false; }}
-            >{emoji}</button>
-          {/each}
-        </div>
-      {/if}
       <button
         type="button"
         class="fc-msg__act-btn"
         title="Реакция"
         aria-label="Добавить реакцию"
-        onclick={() => { quickReactOpen = !quickReactOpen; }}
+        aria-haspopup="menu"
+        onclick={(e) => {
+          const anchor = e.currentTarget;
+          const rect = anchor.getBoundingClientRect();
+          oncontextmenu?.(msg, rect.right, rect.bottom, anchor);
+        }}
       >{@html iconSmile(13)}</button>
       {#if chatEnabled}
         <button
@@ -291,16 +279,18 @@
           onclick={() => ondelete(msg.id)}
         >{@html iconTrash2(12)}</button>
       {/if}
-      <button
-        type="button"
-        class="fc-msg__act-btn fc-msg__act-btn--more"
-        title="Меню"
-        aria-label="Меню сообщения"
-        onclick={(e) => {
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          oncontextmenu?.(msg, rect.right, rect.bottom);
-        }}
-      >{@html iconMoreVertical(12)}</button>
+      {#if !msg.self && (!myPeerId || msg.peerId !== myPeerId)}
+        <button
+          type="button"
+          class="fc-msg__act-btn fc-msg__act-btn--more"
+          title="Меню"
+          aria-label="Меню сообщения"
+          onclick={(e) => {
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            oncontextmenu?.(msg, rect.right, rect.bottom);
+          }}
+        >{@html iconMoreVertical(12)}</button>
+      {/if}
     </div>
   </div>
 {/if}

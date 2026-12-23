@@ -172,6 +172,9 @@ export interface FluoClockState {
 
 export interface FluoParticipant {
   rttMs?: number;
+  reconnecting?: boolean;
+  sourceState?: 'idle' | 'loading' | 'ready' | 'buffering' | 'error';
+  sourceLoadMs?: number;
   id: number | string;
   peerId?: string;
   login: string;

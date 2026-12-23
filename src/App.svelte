@@ -30,6 +30,7 @@
   import { initTabNavigation, recordTabNavigation } from './stores/tab-navigation';
   import { initTheme, applyThemeById } from './services/themes';
   import { initAnixbackEndpoint } from './services/anixback-endpoint';
+  import { reportFluoSource } from './fluo/sync/client';
   import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
   import {
     createLobbyRoomAndOpenPlayer,
@@ -534,6 +535,7 @@
         const pb = {
           releaseId: String(rp.releaseId ?? ''), sourceId: String(rp.sourceId ?? ''),
           ep: String(rp.ep ?? ''), dubberId: rp.dubberId != null ? String(rp.dubberId) : undefined,
+          dubberName: typeof rp.dubberName === 'string' ? rp.dubberName : undefined,
           title: String(rp.title ?? ''), sourceName: String(rp.sourceName ?? ''),
           paused: Boolean(rp.paused), currentTime: Number(rp.currentTime) || 0,
           ...(action ? { action } : {}),
@@ -546,6 +548,10 @@
           window.dispatchEvent(new CustomEvent('player:applySync', { detail: pb }));
         }
         // partyInfo — только при смене участников, не на каждый snapshot
+      }) as EventListener],
+
+      ['fluo:session', (() => {
+        if (window.electron?.sendLobbySessionToPlayer) pushLobbySessionToPlayer();
       }) as EventListener],
 
       ['lobby:participantsChanged', ((e: CustomEvent) => {
@@ -746,6 +752,7 @@
         lobbyWatchingPeerIds.set(Array.isArray(ids) ? ids : []);
       }) as EventListener],
 
+      ['lobby:sourceStatus', ((e: CustomEvent) => reportFluoSource(e.detail)) as EventListener],
       ['lobby:bufferingStartFromPlayer', (() => {
         notifyLobbyBufferingStart();
       }) as EventListener],

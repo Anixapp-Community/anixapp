@@ -128,7 +128,10 @@ async function resolveKodikEmbedUrl(embedUrl: string): Promise<string> {
 
 async function loadKodikPlayer(embedUrl: string) {
   const pageUrl = await resolveKodikEmbedUrl(embedUrl);
-  let videoInfo = parseKodikLinkFromUrl(pageUrl);
+  let videoInfo: ReturnType<typeof parseKodikEmbedHtml> | null = parseKodikLinkFromUrl(pageUrl);
+  const earlyLinks = videoInfo?.hash && videoInfo.id && videoInfo.type
+    ? fetchKodikFtorLinks(pageUrl, videoInfo).catch(() => null)
+    : Promise.resolve(null);
   const html = await fetchText(pageUrl, {
     Referer: KODIK_PLAYER_ORIGIN,
     Accept: 'text/html,application/xhtml+xml',
@@ -137,6 +140,8 @@ async function loadKodikPlayer(embedUrl: string) {
   if (!videoInfo?.hash || !videoInfo?.id || !videoInfo?.type) {
     videoInfo = parseKodikEmbedHtml(html);
   }
+  const early = await earlyLinks;
+  if (early) return { links: early, skip };
   let links = null as ReturnType<typeof decryptKodikLinks> | null;
   try {
     links = await fetchKodikFtorLinks(pageUrl, videoInfo || {});

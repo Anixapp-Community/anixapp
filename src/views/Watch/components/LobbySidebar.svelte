@@ -12,6 +12,7 @@
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import { openProfilePanel } from '../../../stores/profile-panel';
   import {
+    QUICK_REACTIONS,
     extractMentionQuery,
     hasExternalLink,
     isCapsHeavy,
@@ -114,6 +115,7 @@
   let userCardReplyMsg = $state<LobbyChatMessage | null>(null);
   let ctxMsg = $state<LobbyChatMessage | null>(null);
   let ctxOpen = $state(false);
+  let reactionAnchor = $state<HTMLElement | null>(null);
   let ctxX = $state(0);
   let ctxY = $state(0);
   let activeAcIndex = $state(0);
@@ -132,6 +134,7 @@
   const roleByPeerId = $derived.by(() => {
     const map = new Map<string, LobbyRole>();
     for (const p of participants) {
+      if (!p.peerId) continue;
       if (p.isHost || (hostPeerId && p.peerId === hostPeerId) || p.role === 'host') map.set(p.peerId, 'host');
       else if (p.isMod || modSet.has(p.peerId) || p.role === 'mod') map.set(p.peerId, 'mod');
       else map.set(p.peerId, 'member');
@@ -171,7 +174,7 @@
         .filter((p) => !q || p.login.toLowerCase().includes(q))
         .slice(0, 6)
         .map((p) => {
-          const r = roleByPeerId.get(p.peerId);
+          const r = roleByPeerId.get(p.peerId ?? '');
           return {
             kind: 'user' as const,
             id: `u:${p.peerId}`,
@@ -398,21 +401,20 @@
       profileId: msg.profileId ?? null,
       color: msg.color,
       role: (msg.peerId && roleByPeerId.get(msg.peerId)) || msg.role || 'member',
-      rtt: p?.rtt,
       buffering: p?.buffering,
       reconnecting: p?.reconnecting,
-      mutedUntil: p ? Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0) : 0,
+      mutedUntil: p?.peerId ? Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0) : 0,
     };
   }
 
   function openUserFromParticipant(p: LobbyParticipant) {
+    if (!p.peerId) return;
     userCardReplyMsg = null;
     userCard = {
       peerId: p.peerId,
       login: p.login,
       avatar: p.avatar,
       role: roleByPeerId.get(p.peerId) ?? 'member',
-      rtt: p.rtt,
       buffering: p.buffering,
       reconnecting: p.reconnecting,
       mutedUntil: Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0),
@@ -436,7 +438,12 @@
     showToast(exists ? `${login} разблокирован` : `${login} заблокирован локально`);
   }
 
-  function handleContextMenu(msg: LobbyChatMessage, x: number, y: number) {
+  function handleContextMenu(msg: LobbyChatMessage, x: number, y: number, anchor?: HTMLElement) {
+    if (ctxOpen && anchor && anchor === reactionAnchor) {
+      ctxOpen = false;
+      return;
+    }
+    reactionAnchor = anchor ?? null;
     ctxMsg = msg;
     ctxX = x;
     ctxY = y;
@@ -470,9 +477,11 @@
       saveFluoChatPrefs(prefs);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 </script>
 
@@ -501,6 +510,8 @@
       {roomCode}
       {roomName}
       participantCount={participants.length}
+      ping={meParticipant?.rttMs}
+      reconnecting={meParticipant?.reconnecting}
       {participantsOpen}
       {oncollapse}
       ontoggleParticipants={() => { participantsOpen = true; emotesOpen = false; settingsOpen = false; }}
@@ -559,7 +570,7 @@
       {#if settingsOpen}
         <FluoChatSettings
           {prefs}
-          initialPage={settingsInitialPage}
+          bind:initialPage={settingsInitialPage}
           myLogin={myLogin ?? 'Вы'}
           myAvatar={meParticipant?.avatar ?? null}
           myRole={myRole}
@@ -613,8 +624,8 @@
         ontoggleEmotes={() => { emotesOpen = !emotesOpen; if (emotesOpen) settingsOpen = false; }}
         ontoggleSettings={() => { settingsInitialPage = 'main'; settingsOpen = !settingsOpen; if (settingsOpen) emotesOpen = false; }}
         oncycleColor={() => {
-          settingsInitialPage = 'appearance';
-          settingsOpen = true;
+          settingsOpen = !(settingsOpen && settingsInitialPage === 'appearance');
+          settingsInitialPage = settingsOpen ? 'appearance' : 'main';
           emotesOpen = false;
         }}
       />
@@ -623,7 +634,7 @@
 
   {#if userCard}
     <FluoChatUserCard
-      target={userCard}
+      target={{ ...userCard, rtt: participants.find(p => p.peerId === userCard?.peerId)?.rttMs }}
       isSelf={!!(myPeerId && userCard.peerId === myPeerId)}
       {iAmHost}
       {iAmMod}
@@ -661,10 +672,10 @@
         <div class="fc-room-info__body">
           <div class="fc-room-info__row"><span>Название</span><strong>{roomName || 'Без названия'}</strong></div>
           <div class="fc-room-info__row"><span>Код</span><strong>{roomCode}</strong></div>
-          <div class="fc-room-info__row"><span>Доступ</span><strong>{visibility === 'public' ? 'Публичная' : visibility === 'private' ? 'Приватная' : 'Закрытая'}</strong></div>
+          <div class="fc-room-info__row"><span>Доступ</span><strong>{visibility === 'public' ? 'Публичная' : visibility === 'private' ? 'Приватная' : 'По паролю'}</strong></div>
           <div class="fc-room-info__row"><span>Участники</span><strong>{participants.length}</strong></div>
-          <div class="fc-room-info__row"><span>Управление</span><strong>{controlMode === 'host' ? 'Ведущий' : 'Все'}</strong></div>
-          <div class="fc-room-info__row"><span>Выбор аниме</span><strong>{animeSelectMode === 'host' ? 'Ведущий' : animeSelectMode === 'vote' ? 'Голосование' : 'Все'}</strong></div>
+          <div class="fc-room-info__row"><span>Управление</span><strong>{controlMode === 'host' ? 'Только хост' : 'Все'}</strong></div>
+          <div class="fc-room-info__row"><span>Выбор аниме</span><strong>{animeSelectMode === 'host' ? 'Только хост' : animeSelectMode === 'vote' ? 'Голосование' : 'Все'}</strong></div>
           <div class="fc-room-info__row"><span>Чат</span><strong>{chatEnabled ? 'Включён' : 'Выключен'}</strong></div>
           <div class="fc-room-info__actions">
             <button type="button" class="fc-chip" onclick={() => void copyText(roomCode, 'Код скопирован')}>
@@ -683,12 +694,30 @@
     <div class="fc-toast" role="status">{toastText}</div>
   {/if}
 
+  {#snippet reactions()}
+    <div class="fc-quick-react" role="group" aria-label="Реакции">
+      {#each QUICK_REACTIONS as emoji (emoji)}
+        <button
+          type="button"
+          class="fc-quick-react__btn"
+          aria-label={`Реакция ${emoji}`}
+          onclick={() => {
+            if (ctxMsg) onreact?.(ctxMsg.id, emoji);
+            ctxOpen = false;
+          }}
+        >{emoji}</button>
+      {/each}
+    </div>
+  {/snippet}
+
   <UiV2PopupMenu
     open={ctxOpen}
     x={ctxX}
     y={ctxY}
-    placement="bottom-start"
-    items={ctxMenuItems}
+    placement={reactionAnchor ? 'anchor' : 'point'}
+    anchor={reactionAnchor}
+    rootContent={reactionAnchor ? reactions : undefined}
+    items={reactionAnchor ? [] : ctxMenuItems}
     onClose={() => { ctxOpen = false; }}
     onSelect={handleContextSelect}
   />

@@ -186,7 +186,7 @@ async function fetchKodikHtml(pageUrl) {
 async function loadKodikPlayer(embedUrl) {
   const pageUrl = await resolveKodikEmbedUrl(embedUrl);
   let videoInfo = parseKodikLinkFromUrl(pageUrl);
-  const htmlPromise = fetchKodikHtml(pageUrl);
+  const htmlPromise = fetchKodikHtml(pageUrl).catch(() => '');
   const ftorEarly = (videoInfo?.hash && videoInfo?.id && videoInfo?.type)
     ? fetchKodikFtorLinks(pageUrl, videoInfo).catch(() => null)
     : Promise.resolve(null);

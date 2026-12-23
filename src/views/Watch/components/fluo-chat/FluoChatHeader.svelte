@@ -13,6 +13,8 @@
     roomCode: string;
     roomName?: string;
     participantCount: number;
+    ping?: number;
+    reconnecting?: boolean;
     participantsOpen: boolean;
     oncollapse: () => void;
     ontoggleParticipants: () => void;
@@ -25,6 +27,8 @@
     roomCode,
     roomName = '',
     participantCount,
+    ping,
+    reconnecting,
     participantsOpen,
     oncollapse,
     ontoggleParticipants,
@@ -93,6 +97,12 @@
       <span class="fc-room-bar__label">Код</span>
       <span class="fc-room-bar__val">{roomCode}</span>
       {@html copied ? iconCheck(12) : iconCopy(12)}
+    </button>
+    <button type="button" class="fc-member__ping" title="Пинг до сервера комнаты · Состояние видео участников" onclick={ontoggleParticipants}
+      class:fc-member__ping--good={ping != null && ping < 80}
+      class:fc-member__ping--mid={ping != null && ping >= 80 && ping < 180}
+      class:fc-member__ping--bad={ping != null && ping >= 180}>
+      {reconnecting ? 'Нет связи' : (ping == null ? '—' : Math.round(ping)) + ' мс'}
     </button>
     <div class="fc-room-bar__actions">
       <UiV2Tooltip text="Скопировать ссылку-приглашение" placement="bottom" showDelay={120}>
