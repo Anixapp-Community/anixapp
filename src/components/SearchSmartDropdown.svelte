@@ -62,7 +62,6 @@
   let dropTop = $state(50);
   let dropLeft = $state(0);
   let dropWidth = $state(480);
-  let dropBg = $state('');
   let activeIndex = $state(-1);
   let historyExpanded = $state(false);
   let dropEl = $state<HTMLDivElement | null>(null);
@@ -217,10 +216,6 @@
       dropWidth = Math.round(rect.width);
       dropLeft = Math.round(rect.left);
       dropTop = Math.round(rect.bottom + 6);
-      const bg = getComputedStyle(island).backgroundColor;
-      if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
-        dropBg = bg;
-      }
     } else {
       const w = Math.min(496, vw - 24);
       dropWidth = w;
@@ -476,7 +471,7 @@
     class:search-smart-drop--expanded={historyExpanded}
     data-uiv2-popup-outside-host
     use:portal
-    style={`top:${dropTop}px;left:${dropLeft}px;width:${dropWidth}px;${dropBg ? `background:${dropBg};` : ''}`}
+    style={`top:${dropTop}px;left:${dropLeft}px;width:${dropWidth}px;`}
     role="listbox"
     tabindex="-1"
     aria-label="Подсказки и история поиска"

@@ -409,7 +409,6 @@ export function computeTitlebarZoneColors(
   const isScrolled = Boolean(layoutEl?.classList.contains('layout--scrolled'));
 
   if (!hasBgImage && !isScrolled) {
-    // Без фоновой картинки и без скролла верхняя панель сливается с фоном темы, как и левая панель
     const idle = transparentPillBg(palette);
     return { left: idle, center: idle, right: idle };
   }

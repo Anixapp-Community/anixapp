@@ -570,7 +570,7 @@
   padding: 0.35rem;
   border: 0;
   border-radius: 13px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, var(--color-surface)) 94%, var(--color-bg));
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
   box-shadow: var(--uiv2-popup-shadow, 0 14px 36px rgba(0, 0, 0, 0.36));
   backdrop-filter: blur(24px) saturate(1.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.2);
@@ -1065,20 +1065,6 @@
 .search-smart-drop__chip-ic {
   display: inline-flex;
   line-height: 0;
-}
-
-// ——— Schedule ———
-
-.schedule-page {
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
-}
-
-.schedule-day__title {
-  margin: 0 0 0.75rem;
-  font-size: 1.15rem;
-  font-weight: 600;
 }
 
 // ——— Collections list ———
