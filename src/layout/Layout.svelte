@@ -12,7 +12,6 @@
     notificationsModalOpen,
     openSettingsModal,
     settingsModalOpen,
-    settingsBossFightLock,
   } from '../stores/modals';
   import { isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
@@ -354,7 +353,7 @@
       profilePanelUserId.set(null);
       resetProfilePanelHistory();
     }
-    if (keep !== 'settings' && !$settingsBossFightLock && (settingsActive || settingsVisible || get(settingsModalOpen))) {
+    if (keep !== 'settings' && (settingsActive || settingsVisible || get(settingsModalOpen))) {
       clearSettingsCloseTimer();
       settingsActive = false;
       settingsVisible = false;
@@ -363,7 +362,6 @@
   }
 
   function openSchedule() {
-    if ($settingsBossFightLock && settingsActive) return;
     closeAllLeftExcept('schedule');
     scheduleVisible = true;
     scheduleActive = true;
@@ -376,7 +374,6 @@
   }
 
   function openProfile(userId: number) {
-    if ($settingsBossFightLock && settingsActive) return;
     closeAllLeftExcept('profile');
     panelUserId = userId;
     profilePanelUserId.set(userId);
@@ -403,7 +400,6 @@
   }
 
   function closeSettings(_immediate = false) {
-    if ($settingsBossFightLock) return;
     clearSettingsCloseTimer();
     settingsActive = false;
     settingsVisible = false;
@@ -416,7 +412,6 @@
   }
 
   function openNotifications() {
-    if ($settingsBossFightLock && settingsActive) return;
     closeAllLeftExcept('notifications');
     if (!get(notificationsModalOpen)) openNotificationsModal();
     notificationsVisible = true;
@@ -592,10 +587,6 @@
       // Профиль закрывается только крестиком или расписанием — Esc только для расписания
       if (e.key === 'Escape' && mediaPreviewOpen) return;
       if (e.key === 'Escape' && settingsVisible && settingsActive) {
-        if ($settingsBossFightLock) {
-          e.preventDefault();
-          return;
-        }
         closeSettings();
       }
       const hasTopSheet = Boolean(
@@ -951,12 +942,10 @@
     <button
       type="button"
       class="schedule-panel-backdrop schedule-panel-backdrop--open schedule-panel-backdrop--from-left"
-      class:schedule-panel-backdrop--locked={$settingsBossFightLock && settingsActive}
       aria-label="Закрыть панель"
       in:fade={{ duration: 300, easing: cubicOut }}
       out:fade={{ duration: 240, easing: cubicIn }}
       onclick={() => {
-        if ($settingsBossFightLock && settingsActive) return;
         if (scheduleActive) closeSchedule();
         else if (notificationsActive) closeNotifications();
         else if (profileActive) closeProfile();

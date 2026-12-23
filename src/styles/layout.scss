@@ -2601,11 +2601,6 @@ $titlebar-h: 40px;
     background: rgba(0, 0, 0, 0.22);
     transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
-
-  &--locked {
-    pointer-events: none;
-    cursor: default;
-  }
 }
 
 .schedule-panel-wrap {

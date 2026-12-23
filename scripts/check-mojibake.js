@@ -24,7 +24,7 @@ const SKIP_DIRS = new Set([
   'node_modules', 'dist', 'dist-tv-web', 'out', '.git',
   'android', 'capacitor', 'coverage', '.svelte-kit',
   // vendor / generated — не текст UI
-  'public', 'keygen', 'assets',
+  'public', 'assets',
 ]);
 
 const EXT = new Set([

@@ -2,7 +2,7 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import Page from './Page.svelte';
-  import { settingsModalInitialTab, settingsModalLastTab, settingsBossFightLock } from '../stores/modals';
+  import { settingsModalInitialTab, settingsModalLastTab } from '../stores/modals';
   import AppearancePage from '../views/Settings/pages/AppearancePage.svelte';
   import ConnectionPage from '../views/Settings/pages/ConnectionPage.svelte';
   import BehaviorPage from '../views/Settings/pages/BehaviorPage.svelte';
@@ -138,17 +138,9 @@
   let appVersion = $state('AnixApp');
   let componentsLine = $state('');
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
-  let bossLocked = $state(false);
-
-  $effect(() => {
-    const unsub = settingsBossFightLock.subscribe((v) => {
-      bossLocked = v;
-    });
-    return unsub;
-  });
 
   async function showScreen(next: SettingsTab | 'menu') {
-    if (bossLocked || screen === next) return;
+    if (screen === next) return;
     const viewport = view?.closest<HTMLElement>('[data-page-scroll]');
     if (screen === 'menu') menuScrollTop = viewport?.scrollTop ?? 0;
     const previous = screen;
@@ -172,7 +164,6 @@
   });
 
   function close() {
-    if (bossLocked) return;
     if (standalone) {
       if (closing) return;
       closing = true;
@@ -188,10 +179,6 @@
     if (!standalone) return;
     if (e.key === 'Escape') {
       e.stopPropagation();
-      if (bossLocked) {
-        e.preventDefault();
-        return;
-      }
       close();
     }
   }
@@ -236,14 +223,13 @@
 {#snippet panelBody()}
   <div
     class="profile-panel settings-design"
-    class:profile-panel--boss-lock={bossLocked}
     role="dialog"
     aria-modal="true"
     aria-label="Настройки приложения"
   >
-    <header class="profile-panel__chrome" inert={bossLocked}>
+    <header class="profile-panel__chrome">
       <div class="profile-panel__close">
-        <UiV2RoundButton label="Закрыть" onclick={close} disabled={bossLocked}>
+        <UiV2RoundButton label="Закрыть" onclick={close}>
           {@html iconX(17)}
         </UiV2RoundButton>
       </div>
@@ -251,7 +237,7 @@
 
     <Page scrollId="settings-panel" extraClass="profile-panel__page" noPadding>
       <div class="profile-panel__edit-view" bind:this={view}>
-        <header class="profile-panel__friends-head" inert={bossLocked}>
+        <header class="profile-panel__friends-head">
           <UiV2BackBar segments={backSegments} onBack={onHeadBack} />
         </header>
 
@@ -300,9 +286,7 @@
     class="schedule-panel-backdrop"
     class:schedule-panel-backdrop--open={sheetOpen}
     class:schedule-panel-backdrop--flush-top={flushTop}
-    class:schedule-panel-backdrop--locked={bossLocked}
     aria-label="Закрыть настройки"
-    disabled={bossLocked}
     onclick={close}
   ></button>
 
