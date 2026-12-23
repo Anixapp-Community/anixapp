@@ -1,493 +1,697 @@
 <script lang="ts">
-  import type { LobbyChatMessage, LobbyParticipant } from '../_types';
+  import type { LobbyChatMessage, LobbyParticipant, LobbyRole } from '../_types';
   import {
-    iconArrowUp, iconArrowDown, iconSettings, iconSmile, iconReply, iconX, iconArrowRight,
-    iconBan,
-    iconClipboardList,
+    iconReply,
     iconCopy,
-    iconLogOut,
-    iconStar,
-    iconUsers,
+    iconTrash2,
+    iconAtSign,
+    iconBan,
+    iconEyeOff,
+    iconX,
   } from '../../../components/icons';
-  import { resolveCdnAssetUrl } from '../../../utils/posterUrl';
-  import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { tick } from 'svelte';
-  import { uiv2CustomScroll } from '../../../actions/uiv2CustomScroll';
-
-  const NAME_COLORS = [
-    '#FF8A7A', '#F0B429', '#7DDE8A', '#6EC8FF',
-    '#C9A0FF', '#FF8EC8', '#5EEAD4', '#E8A87C',
-    '#9AB8FF', '#F3D15A',
-  ];
+  import { openProfilePanel } from '../../../stores/profile-panel';
+  import {
+    FLUO_NAME_COLORS,
+    FLUO_EMOTES,
+    buildRoomInviteUrl,
+    extractEmoteQuery,
+    extractMentionQuery,
+    hasExternalLink,
+    isCapsHeavy,
+    loadFluoChatPrefs,
+    messageMentionsUser,
+    playMentionPing,
+    saveFluoChatPrefs,
+    type FluoChatPrefs,
+  } from './fluo-chat/chat-prefs';
+  import { loadSevenTvGlobalEmotes, formatSevenTvToken, type SevenTvEmote } from './fluo-chat/chat-providers';
+  import FluoChatHeader from './fluo-chat/FluoChatHeader.svelte';
+  import FluoChatMessages from './fluo-chat/FluoChatMessages.svelte';
+  import FluoChatReply from './fluo-chat/FluoChatReply.svelte';
+  import FluoChatMentionPicker, { type MentionOption } from './fluo-chat/FluoChatMentionPicker.svelte';
+  import FluoChatEmotes from './fluo-chat/FluoChatEmotes.svelte';
+  import FluoChatParticipants from './fluo-chat/FluoChatParticipants.svelte';
+  import FluoChatUserCard, { type UserCardTarget } from './fluo-chat/FluoChatUserCard.svelte';
+  import FluoChatSettings from './fluo-chat/FluoChatSettings.svelte';
+  import FluoChatComposer from './fluo-chat/FluoChatComposer.svelte';
 
   type Props = {
     roomCode: string;
+    roomName?: string;
+    visibility?: 'public' | 'private' | 'closed';
     participants: LobbyParticipant[];
     messages: LobbyChatMessage[];
     myPeerId?: string | null;
+    hostPeerId?: string | null;
+    moderatorPeerIds?: string[];
+    mutedPeerIds?: Record<string, number>;
     iAmHost?: boolean;
     chatEnabled?: boolean;
+    controlMode?: 'host' | 'everyone';
+    animeSelectMode?: 'host' | 'everyone' | 'vote';
     actionLogOpen?: boolean;
-    ontogglelog?: () => void;
+    chatError?: string | null;
     collapsed?: boolean;
+    ontogglelog?: () => void;
     onleave: () => void;
     oncollapse: () => void;
-    onsend: (message: { text: string; replyTo?: string; color?: number }) => void;
+    onsend: (message: { text: string; replyTo?: string; color?: number; gifUrl?: string }) => void;
+    ondelete?: (messageId: string) => void;
+    onreact?: (messageId: string, emoji: string) => void;
     onkick?: (peerId: string) => void;
+    onmute?: (peerId: string, durationMs: number) => void;
+    onsetModerator?: (peerId: string, isMod: boolean) => void;
     ontransferHost?: (peerId: string) => void;
+    onupdateSettings?: (patch: { chatEnabled?: boolean; controlMode?: 'host' | 'everyone'; animeSelectMode?: 'host' | 'everyone' | 'vote' }) => void;
+    onopenProfile?: (profileId: number) => void;
   };
 
   let {
     roomCode,
+    roomName = '',
+    visibility = 'public',
     participants,
     messages,
     myPeerId = null,
+    hostPeerId = null,
+    moderatorPeerIds = [],
+    mutedPeerIds = {},
     iAmHost = false,
     chatEnabled = true,
+    controlMode = 'host',
+    animeSelectMode = 'host',
     actionLogOpen = false,
-    ontogglelog,
+    chatError = null,
     collapsed = false,
+    ontogglelog,
     onleave,
     oncollapse,
     onsend,
+    ondelete,
+    onreact,
     onkick,
+    onmute,
+    onsetModerator,
     ontransferHost,
+    onupdateSettings,
+    onopenProfile,
   }: Props = $props();
 
+  const DRAFT_KEY = $derived(roomCode ? `fluo.draft.${roomCode}` : 'fluo.draft.default');
+
+  let prefs = $state<FluoChatPrefs>(loadFluoChatPrefs());
   let draft = $state('');
-  let copyDone = $state(false);
+  let cursor = $state(0);
+  let replyTo = $state<LobbyChatMessage | null>(null);
+  let participantsOpen = $state(false);
+  let emotesOpen = $state(false);
+  let settingsOpen = $state(false);
+  let settingsInitialPage = $state<'main' | 'appearance' | 'pause' | 'filters' | 'blocked' | 'notifications' | 'room'>('main');
+  let roomInfoOpen = $state(false);
+  let toastText = $state<string | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let userCard = $state<UserCardTarget | null>(null);
+  let userCardReplyMsg = $state<LobbyChatMessage | null>(null);
+  let ctxMsg = $state<LobbyChatMessage | null>(null);
+  let ctxOpen = $state(false);
+  let ctxX = $state(0);
+  let ctxY = $state(0);
+  let activeAcIndex = $state(0);
+  let ownHistory = $state<string[]>([]);
+  let historyCursor = $state(-1);
+  let unreadDividerId = $state<string | null>(null);
+  let lastSeenCount = $state(0);
+  let lastMentionId = '';
+  let resizing = $state(false);
 
-  let chatViewport: HTMLDivElement | null = $state(null);
+  let composerRef = $state<ReturnType<typeof FluoChatComposer> | null>(null);
+  let messagesRef = $state<ReturnType<typeof FluoChatMessages> | null>(null);
 
-  let menuOpen = $state(false);
-  let menuX = $state(0);
-  let menuY = $state(0);
-  let menuPeerId = $state<string | null>(null);
-  let menuLogin = $state('');
+  const modSet = $derived(new Set(moderatorPeerIds));
 
-  const participantCount = $derived(participants.length);
-  const canSend = $derived(chatEnabled && draft.trim().length > 0);
-
-  const menuItems = $derived.by((): UiV2PopupMenuItem[] => {
-    if (!iAmHost || !menuPeerId) return [];
-    return [
-      {
-        id: 'transfer-host',
-        label: 'Передать хост',
-        icon: iconStar(16, false),
-      },
-      {
-        id: 'kick',
-        label: 'Выгнать',
-        icon: iconBan(16),
-        danger: true,
-        dividerBefore: true,
-      },
-    ];
+  const roleByPeerId = $derived.by(() => {
+    const map = new Map<string, LobbyRole>();
+    for (const p of participants) {
+      if (p.isHost || (hostPeerId && p.peerId === hostPeerId) || p.role === 'host') map.set(p.peerId, 'host');
+      else if (p.isMod || modSet.has(p.peerId) || p.role === 'mod') map.set(p.peerId, 'mod');
+      else map.set(p.peerId, 'member');
+    }
+    return map;
   });
 
-  type Panel = 'people' | 'settings' | 'emoji' | 'profile' | null;
-  let panel = $state<Panel>(null);
-  let filter = $state('');
-  let profile = $state<LobbyParticipant | null>(null);
-  let reply = $state<LobbyChatMessage | null>(null);
-  let input = $state<HTMLInputElement>();
-  let muted = $state<string[]>([]);
-  let paused = $state(false);
-  let unread = $state(0);
-  let lastId = '';
-  let opener: HTMLElement | null = null;
-  const timeFormatter = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const emojiTags: Record<string, string> = {
-    '😂': 'смех слёзы', '🤣': 'смешно смех', '😍': 'любовь глаза', '🥰': 'любовь сердце',
-    '😎': 'очки круто', '😅': 'пот смех', '😊': 'улыбка', '🙃': 'улыбка перевёрнутая',
-    '🤔': 'думаю вопрос', '😭': 'плач слёзы грусть', '😱': 'страх крик', '😤': 'злость',
-    '🤯': 'взрыв шок', '🥹': 'умиление', '😴': 'сплю сон', '🫠': 'таю',
-    '🤩': 'восторг звёзды', '😏': 'ухмылка', '👀': 'глаза смотрю', '💀': 'череп',
-    '👍': 'да класс лайк', '👎': 'нет дизлайк', '👏': 'аплодисменты', '🙏': 'спасибо',
-    '🤝': 'рукопожатие', '🫶': 'сердце руки', '❤️': 'сердце любовь', '💜': 'сердце фиолетовое',
-    '🔥': 'огонь', '✨': 'искры', '🎉': 'праздник', '🍿': 'попкорн кино',
-  };
-  const emoji = Object.keys(emojiTags);
-  const matchingEmoji = $derived(emoji.filter(e => (e + emojiTags[e]).includes(filter.toLowerCase().trim())));
-  const defaults = { size: 14, time: true, colors: true, quotes: true, color: -1, recent: [] as string[] };
-  function loadPrefs() {
-    try {
-      const p = JSON.parse(localStorage.getItem('fluo.chat.v1') || '{}');
-      return { ...defaults, ...p, recent: Array.isArray(p.recent) ? p.recent.filter((e: string) => emoji.includes(e)).slice(0, 6) : [] } as typeof defaults;
-    } catch { return defaults; }
-  }
-  let prefs = $state(loadPrefs());
-  $effect(() => {
-    try { localStorage.setItem('fluo.chat.v1', JSON.stringify(prefs)); } catch { /* private browsing */ }
-  });
-  const visible = $derived(messages.filter(m => !m.peerId || !muted.includes(m.peerId)));
-  const visibleIds = $derived(new Set(visible.map(m => m.id)));
-  const people = $derived(participants.filter(p => p.login.toLowerCase().includes(filter.trim().toLowerCase())));
-  const selected = $derived(participants.find(p => p.peerId && p.peerId === profile?.peerId));
-  const hostId = $derived(participants.find(p => p.isHost)?.peerId);
+  const meParticipant = $derived(participants.find((p) => myPeerId && p.peerId === myPeerId) ?? null);
+  const myLogin = $derived(meParticipant?.login ?? null);
+  const myProfileId = $derived(meParticipant && typeof meParticipant.id === 'number' ? meParticipant.id : null);
+  const myRole = $derived<LobbyRole>(iAmHost ? 'host' : (myPeerId ? (roleByPeerId.get(myPeerId) ?? 'member') : 'member'));
+  const iAmMod = $derived(myRole === 'mod');
+  const myMutedUntil = $derived(myPeerId ? Math.max(meParticipant?.mutedUntil ?? 0, mutedPeerIds[myPeerId] ?? 0) : 0);
+  const iAmMuted = $derived(myMutedUntil > Date.now());
 
-  function open(next: Panel) {
-    if (next && panel === next) next = null;
-    if (next && !panel && document.activeElement instanceof HTMLElement) opener = document.activeElement;
-    panel = next;
-    filter = '';
-    if (!next) opener?.focus({ preventScroll: true });
-    else void tick().then(() => sidebar?.querySelector<HTMLElement>('.fluo-panel button')?.focus({ preventScroll: true }));
-  }
-  let sidebar: HTMLElement;
-  function showProfile(p: LobbyParticipant) {
-    profile = p;
-    open('profile');
-  }
-  function insert(text: string) {
-    if (!input || !chatEnabled) return;
-    const start = input.selectionStart ?? draft.length;
-    const end = input.selectionEnd ?? start;
-    if (draft.length - (end - start) + text.length > 500) return;
-    draft = draft.slice(0, start) + text + draft.slice(end);
-    open(null);
-    void tick().then(() => {
-      input?.focus();
-      input?.setSelectionRange(start + text.length, start + text.length);
+  const blockedKeys = $derived(new Set(prefs.blockedUsers.map((b) => b.key)));
+  const hiddenIds = $derived(new Set(prefs.hiddenPeerIds));
+
+  const visibleMessages = $derived.by(() => {
+    return messages.filter((m) => {
+      if (m.system) return prefs.showSystemMessages;
+      if (m.peerId && hiddenIds.has(m.peerId)) return false;
+      const key = m.profileId ? `id:${m.profileId}` : `login:${m.login.toLowerCase()}`;
+      if (blockedKeys.has(key)) return false;
+      if (prefs.hideLinks && !m.self && hasExternalLink(m.text)) return false;
+      if (prefs.hideCaps && !m.self && isCapsHeavy(m.text)) return false;
+      return true;
     });
-  }
-  function resume() {
-    paused = false;
-    unread = 0;
-    if (chatViewport) chatViewport.scrollTop = chatViewport.scrollHeight;
-  }
-  function onScroll() {
-    if (!chatViewport || collapsed) return;
-    paused = chatViewport.scrollHeight - chatViewport.clientHeight - chatViewport.scrollTop > 30;
-    if (!paused) unread = 0;
-  }
-  $effect(() => {
-    const tail = visible[visible.length - 1];
-    if (!tail || !chatViewport) return;
-    if (tail.id !== lastId) {
-      lastId = tail.id;
-      if (paused || collapsed) unread += 1;
-    }
-    if (!paused && !collapsed) resume();
   });
-  $effect(() => {
-    if (collapsed) return;
-    window.addEventListener('fluo:chatBack', closePanel);
-    return () => window.removeEventListener('fluo:chatBack', closePanel);
-  });
-  function closePanel() {
-    if (panel) open(null);
-    else if (reply) reply = null;
-    else oncollapse();
-  }
-  function onBack(e: KeyboardEvent) {
-    if (collapsed || e.defaultPrevented || !sidebar.contains(e.target as Node) || e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    closePanel();
-  }
 
-  function jump(id?: string) {
-    const target = Array.from(chatViewport?.querySelectorAll<HTMLElement>('[data-message]') ?? []).find(el => el.dataset.message === id);
-    target?.scrollIntoView({ block: 'center' });
-    target?.querySelector<HTMLButtonElement>('.watch-lobby-sidebar__line-name')?.focus({preventScroll: true});
-  }
-  async function copyCode() {
-    if (!roomCode) return;
+  const mentionMatch = $derived(extractMentionQuery(draft, cursor));
+  const emoteMatch = $derived(!mentionMatch ? extractEmoteQuery(draft, cursor) : null);
+
+  const autocompleteOptions = $derived.by((): MentionOption[] => {
+    if (mentionMatch) {
+      const q = mentionMatch.query;
+      return participants
+        .filter((p) => !q || p.login.toLowerCase().includes(q))
+        .slice(0, 6)
+        .map((p) => {
+          const r = roleByPeerId.get(p.peerId);
+          return {
+            kind: 'user' as const,
+            id: `u:${p.peerId}`,
+            login: p.login,
+            avatar: p.avatar,
+            subtitle: r === 'host' ? 'Ведущий' : r === 'mod' ? 'Модератор' : undefined,
+          };
+        });
+    }
+    if (emoteMatch) {
+      const q = emoteMatch.query;
+      return FLUO_EMOTES
+        .filter((e) => e.code.includes(q) || e.keywords.includes(q))
+        .slice(0, 6)
+        .map((e) => ({
+          kind: 'emote' as const,
+          id: `e:${e.code}`,
+          code: e.code,
+          char: e.char,
+        }));
+    }
+    return [];
+  });
+
+  const ctxMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    const m = ctxMsg;
+    if (!m) return [];
+    const role = (m.peerId && roleByPeerId.get(m.peerId)) || m.role || 'member';
+    const isSelf = !!(myPeerId && m.peerId === myPeerId);
+    const canDel = isSelf || iAmHost || (iAmMod && role === 'member');
+    const items: UiV2PopupMenuItem[] = [];
+    if (chatEnabled) items.push({ id: 'reply', label: 'Ответить', icon: iconReply(15) });
+    if (chatEnabled && !isSelf) items.push({ id: 'mention', label: `Упомянуть @${m.login}`, icon: iconAtSign(15) });
+    items.push({ id: 'copy', label: 'Копировать текст', icon: iconCopy(15) });
+    if (!isSelf && m.peerId) {
+      items.push({ id: 'hide', label: hiddenIds.has(m.peerId) ? 'Показать сообщения' : 'Скрыть сообщения', icon: iconEyeOff(15), dividerBefore: true });
+      items.push({ id: 'block', label: 'Заблокировать локально', icon: iconBan(15) });
+    }
+    if (canDel && ondelete) {
+      items.push({ id: 'delete', label: 'Удалить сообщение', icon: iconTrash2(15), danger: true, dividerBefore: true });
+    }
+    return items;
+  });
+
+  $effect(() => {
+    void loadSevenTvGlobalEmotes();
+  });
+
+  $effect(() => {
     try {
-      await navigator.clipboard.writeText(roomCode);
-      copyDone = true;
-      setTimeout(() => { copyDone = false; }, 1500);
+      const saved = sessionStorage.getItem(DRAFT_KEY);
+      if (saved) draft = saved;
+    } catch { /* ignore */ }
+  });
+
+  $effect(() => {
+    try {
+      if (draft) sessionStorage.setItem(DRAFT_KEY, draft);
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch { /* ignore */ }
+  });
+
+  $effect(() => {
+    if (collapsed && lastSeenCount === 0 && messages.length > 0) {
+      lastSeenCount = messages.length;
+    } else if (!collapsed) {
+      if (lastSeenCount > 0 && messages.length > lastSeenCount) {
+        unreadDividerId = messages[lastSeenCount]?.id ?? null;
+      }
+      lastSeenCount = 0;
+    }
+  });
+
+  $effect(() => {
+    const tail = messages[messages.length - 1];
+    if (!tail || tail.system || tail.self || tail.id === lastMentionId) return;
+    if (prefs.soundMentions && myLogin && messageMentionsUser(tail.text, myLogin)) {
+      lastMentionId = tail.id;
+      playMentionPing();
+    }
+  });
+
+  $effect(() => {
+    if (autocompleteOptions.length === 0) activeAcIndex = 0;
+    else if (activeAcIndex >= autocompleteOptions.length) activeAcIndex = 0;
+  });
+
+  function showToast(text: string) {
+    toastText = text;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastText = null; toastTimer = null; }, 1900);
+  }
+
+  function updatePrefs(patch: Partial<FluoChatPrefs>) {
+    prefs = { ...prefs, ...patch };
+    saveFluoChatPrefs(prefs);
+  }
+
+  async function copyText(text: string, label = 'Скопировано') {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
     } catch {
-      /* ignore */
+      showToast('Не удалось скопировать');
     }
   }
 
-  function send() {
-    if (!chatEnabled) return;
+  function insertAtCursor(text: string, replaceFrom?: number) {
+    const pos = composerRef?.getCursor() ?? draft.length;
+    const from = typeof replaceFrom === 'number' ? replaceFrom : pos;
+    const next = draft.slice(0, from) + text + draft.slice(pos);
+    draft = next;
+    cursor = from + text.length;
+    composerRef?.setCursor(cursor);
+  }
+
+  function handlePickAutocomplete(opt: MentionOption) {
+    if (opt.kind === 'user' && mentionMatch) {
+      insertAtCursor(`@${opt.login} `, mentionMatch.start);
+    } else if (opt.kind === 'emote' && emoteMatch) {
+      recordEmote(opt.char);
+      insertAtCursor(`${opt.char} `, emoteMatch.start);
+    }
+    activeAcIndex = 0;
+  }
+
+  function recordEmote(char: string) {
+    if (!char || /^[a-zA-Z0-9_.-]+$/.test(char)) return;
+    const recent = [char, ...prefs.recentEmotes.filter((c) => c !== char)].slice(0, 18);
+    const counts = { ...prefs.emoteCounts, [char]: (prefs.emoteCounts[char] ?? 0) + 1 };
+    updatePrefs({ recentEmotes: recent, emoteCounts: counts });
+  }
+
+  function record7tvEmote(emote: SevenTvEmote) {
+    const entry = { id: emote.id, name: emote.name, url: emote.url, animated: emote.animated };
+    const recent7tv = [entry, ...prefs.recent7tv.filter((x) => x.id !== emote.id)].slice(0, 18);
+    updatePrefs({ recent7tv });
+  }
+
+  function toggleFavoriteEmote(char: string) {
+    const exists = prefs.favoriteEmotes.includes(char);
+    const favs = exists ? prefs.favoriteEmotes.filter((c) => c !== char) : [char, ...prefs.favoriteEmotes].slice(0, 48);
+    updatePrefs({ favoriteEmotes: favs });
+  }
+
+  function submitMessage() {
+    if (!chatEnabled || iAmMuted) return;
     const text = draft.trim();
     if (!text) return;
-    onsend({ text, replyTo: reply?.id, color: prefs.color >= 0 ? prefs.color : undefined });
-    reply = null;
-    if (panel) open(null);
-    resume();
+    onsend({
+      text,
+      replyTo: replyTo?.id,
+      color: prefs.nameColorIndex >= 0 ? prefs.nameColorIndex : undefined,
+    });
+    ownHistory = [text, ...ownHistory.filter((x) => x !== text)].slice(0, 25);
+    historyCursor = -1;
     draft = '';
+    cursor = 0;
+    replyTo = null;
+    unreadDividerId = null;
+    messagesRef?.scrollToBottom();
   }
 
-  function initials(login: string): string {
-    return (login[0] ?? '?').toUpperCase();
-  }
-
-  function participantLabel(p: LobbyParticipant): string {
-    const login = p.login?.trim() || 'Пользователь';
-    const dupes = participants.filter((x) => x.login === p.login).length;
-    if (dupes <= 1) return login;
-    const tag = String(p.peerId ?? '').slice(-4);
-    return `${login} · ${tag}`;
-  }
-
-  function isoTime(ts: number): string | undefined {
-    const d = new Date(ts);
-    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
-  }
-
-  function nameColor(login: string): string {
-    let hash = 0;
-    for (let i = 0; i < login.length; i++) hash = login.charCodeAt(i) + ((hash << 5) - hash);
-    return NAME_COLORS[Math.abs(hash) % NAME_COLORS.length];
-  }
-
-  function onComposerKey(e: KeyboardEvent) {
-    if (e.isComposing || e.key !== 'Enter' || e.shiftKey) return;
-    e.preventDefault();
-    send();
-  }
-
-  function canModerate(p: LobbyParticipant): boolean {
-    if (!iAmHost) return false;
-    const pid = p.peerId != null ? String(p.peerId) : '';
-    if (!pid) return false;
-    if (myPeerId && pid === myPeerId) return false;
-    if (p.isHost) return false;
-    return true;
-  }
-
-  function openParticipantMenu(p: LobbyParticipant, e: MouseEvent) {
-    if (!canModerate(p)) return;
-    e.preventDefault();
+  function handleComposerKeydown(e: KeyboardEvent) {
     e.stopPropagation();
-    menuPeerId = String(p.peerId);
-    menuLogin = participantLabel(p);
-    const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
-    const rect = el?.getBoundingClientRect();
-    menuX = e.clientX || (rect ? rect.left + rect.width / 2 : 0);
-    menuY = e.clientY || (rect ? rect.bottom : 0);
-    menuOpen = true;
+
+    if (autocompleteOptions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeAcIndex = (activeAcIndex + 1) % autocompleteOptions.length;
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeAcIndex = (activeAcIndex - 1 + autocompleteOptions.length) % autocompleteOptions.length;
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        handlePickAutocomplete(autocompleteOptions[activeAcIndex]!);
+        return;
+      }
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitMessage();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (emotesOpen) emotesOpen = false;
+      else if (settingsOpen) settingsOpen = false;
+      else if (userCard) userCard = null;
+      else if (replyTo) replyTo = null;
+      return;
+    }
+
+    if (e.key === 'ArrowUp' && !draft && ownHistory.length > 0) {
+      e.preventDefault();
+      const nextIdx = Math.min(ownHistory.length - 1, historyCursor + 1);
+      historyCursor = nextIdx;
+      draft = ownHistory[nextIdx] ?? '';
+      cursor = draft.length;
+      composerRef?.setCursor(cursor);
+    } else if (e.key === 'ArrowDown' && historyCursor >= 0) {
+      e.preventDefault();
+      const nextIdx = historyCursor - 1;
+      historyCursor = nextIdx;
+      draft = nextIdx >= 0 ? (ownHistory[nextIdx] ?? '') : '';
+      cursor = draft.length;
+      composerRef?.setCursor(cursor);
+    }
   }
 
-  function onMenuSelect(id: string) {
-    const peerId = menuPeerId;
-    menuOpen = false;
+  function openUserFromMessage(msg: LobbyChatMessage) {
+    const p = msg.peerId ? participants.find((x) => x.peerId === msg.peerId) : null;
+    userCardReplyMsg = msg;
+    userCard = {
+      peerId: msg.peerId ?? '',
+      login: msg.login,
+      avatar: p?.avatar ?? msg.avatar,
+      profileId: msg.profileId ?? null,
+      color: msg.color,
+      role: (msg.peerId && roleByPeerId.get(msg.peerId)) || msg.role || 'member',
+      rtt: p?.rtt,
+      buffering: p?.buffering,
+      reconnecting: p?.reconnecting,
+      mutedUntil: p ? Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0) : 0,
+    };
+  }
+
+  function openUserFromParticipant(p: LobbyParticipant) {
+    userCardReplyMsg = null;
+    userCard = {
+      peerId: p.peerId,
+      login: p.login,
+      avatar: p.avatar,
+      role: roleByPeerId.get(p.peerId) ?? 'member',
+      rtt: p.rtt,
+      buffering: p.buffering,
+      reconnecting: p.reconnecting,
+      mutedUntil: Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0),
+    };
+  }
+
+  function toggleHidePeer(peerId: string) {
     if (!peerId) return;
-    if (id === 'kick') onkick?.(peerId);
-    if (id === 'transfer-host') ontransferHost?.(peerId);
+    const exists = prefs.hiddenPeerIds.includes(peerId);
+    const next = exists ? prefs.hiddenPeerIds.filter((id) => id !== peerId) : [...prefs.hiddenPeerIds, peerId];
+    updatePrefs({ hiddenPeerIds: next });
+    showToast(exists ? 'Сообщения снова видны' : 'Сообщения скрыты');
+  }
+
+  function toggleBlockUser(key: string, login: string) {
+    const exists = prefs.blockedUsers.some((u) => u.key === key);
+    const next = exists
+      ? prefs.blockedUsers.filter((u) => u.key !== key)
+      : [...prefs.blockedUsers, { key, login }];
+    updatePrefs({ blockedUsers: next });
+    showToast(exists ? `${login} разблокирован` : `${login} заблокирован локально`);
+  }
+
+  function handleContextMenu(msg: LobbyChatMessage, x: number, y: number) {
+    ctxMsg = msg;
+    ctxX = x;
+    ctxY = y;
+    ctxOpen = true;
+  }
+
+  function handleContextSelect(id: string) {
+    const m = ctxMsg;
+    ctxOpen = false;
+    if (!m) return;
+    if (id === 'reply') { replyTo = m; composerRef?.focusInput(); }
+    else if (id === 'mention') { insertAtCursor(`@${m.login} `); }
+    else if (id === 'copy') void copyText(m.text, 'Сообщение скопировано');
+    else if (id === 'hide' && m.peerId) toggleHidePeer(m.peerId);
+    else if (id === 'block') toggleBlockUser(m.profileId ? `id:${m.profileId}` : `login:${m.login.toLowerCase()}`, m.login);
+    else if (id === 'delete') ondelete?.(m.id);
+  }
+
+  function startResize(e: PointerEvent) {
+    e.preventDefault();
+    resizing = true;
+    const startX = e.clientX;
+    const startWidth = prefs.width;
+    const onMove = (ev: PointerEvent) => {
+      const delta = startX - ev.clientX;
+      const next = Math.min(520, Math.max(280, Math.round(startWidth + delta)));
+      prefs = { ...prefs, width: next };
+    };
+    const onUp = () => {
+      resizing = false;
+      saveFluoChatPrefs(prefs);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   }
 </script>
 
-<svelte:window onkeydown={onBack} />
-
-{#snippet avatar(p: LobbyParticipant)}
-  {#if p.avatar}
-    <img class="watch-lobby-sidebar__avatar" src={resolveCdnAssetUrl(p.avatar)} alt="" loading="lazy" />
-  {:else}
-    <span class="watch-lobby-sidebar__avatar" style:background={nameColor(p.login)}>{initials(p.login)}</span>
-  {/if}
-{/snippet}
-
-<aside bind:this={sidebar}
-  class="watch-lobby-sidebar"
+<aside
+  class="watch-lobby-sidebar fc-root"
   class:watch-lobby-sidebar--collapsed={collapsed}
+  class:fc-root--resizing={resizing}
+  style:--fc-width={`${prefs.width}px`}
   aria-label="Чат комнаты"
-  aria-hidden={collapsed}
-  inert={collapsed ? true : undefined}
 >
-  <div class="watch-lobby-sidebar__inner">
-  <header class="watch-lobby-sidebar__header">
-    <div class="watch-lobby-sidebar__header-main">
-      <h2 class="watch-lobby-sidebar__title">Чат комнаты</h2>
-      <div class="watch-lobby-sidebar__header-meta">
-        {#if roomCode}
-          <UiV2Tooltip text={copyDone ? 'Скопировано' : 'Скопировать код'} placement="bottom" showDelay={80}>
-            <button
-              type="button"
-              class="watch-lobby-sidebar__code"
-              class:watch-lobby-sidebar__code--done={copyDone}
-              onclick={copyCode}
-            >
-              <span>{copyDone ? 'Скопировано' : roomCode}</span>
-              {@html iconCopy(12)}
-            </button>
-          </UiV2Tooltip>
-        {/if}
-        <span class="watch-lobby-sidebar__viewers" aria-label={`${participantCount} участников`}>
-          {@html iconUsers(12)}
-          {participantCount}
-        </span>
-      </div>
-    </div>
-    <div class="watch-lobby-sidebar__header-actions">
-      <UiV2RoundButton label="Скрыть чат" size="sm" onclick={oncollapse}>{@html iconArrowRight(16)}</UiV2RoundButton>
-      <UiV2Tooltip text="Участники" placement="bottom" showDelay={80}>
-        <UiV2RoundButton
-          label="Участники"
-          size="sm"
-          class={panel === 'people' ? 'watch-lobby-sidebar__tool watch-lobby-sidebar__tool--on' : 'watch-lobby-sidebar__tool'}
-          ariaExpanded={panel === 'people'}
-          onclick={() => open('people')}
-        >
-          {@html iconUsers(15)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
-      {#if ontogglelog}
-        <UiV2Tooltip text="Журнал" placement="bottom" showDelay={80}>
-          <UiV2RoundButton
-            label="Журнал"
-            size="sm"
-            class={actionLogOpen ? 'watch-lobby-sidebar__tool watch-lobby-sidebar__tool--on' : 'watch-lobby-sidebar__tool'}
-            ariaExpanded={actionLogOpen}
-            onclick={ontogglelog}
-          >
-            {@html iconClipboardList(15)}
-          </UiV2RoundButton>
-        </UiV2Tooltip>
-      {/if}
-      <UiV2Tooltip text="Покинуть комнату" placement="bottom" showDelay={80}>
-        <UiV2RoundButton
-          label="Покинуть комнату"
-          size="sm"
-          class="watch-lobby-sidebar__tool watch-lobby-sidebar__tool--danger"
-          onclick={onleave}
-        >
-          {@html iconLogOut(15)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
-    </div>
-  </header>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="fc-resize-handle" onpointerdown={startResize} aria-hidden="true"></div>
 
-  <section class="watch-lobby-sidebar__chat" aria-label="Сообщения">
-    {#if panel}
-      <section class="fluo-panel" class:full={panel === 'people'} aria-label="Меню чата">
-        <div class="fluo-row">
-          <strong>{panel === 'people' ? 'Участники' : panel === 'settings' ? 'Настройки чата' : panel === 'profile' ? 'Профиль в комнате' : 'Смайлики'}</strong>
-          <button type="button" aria-label="Закрыть" onclick={() => open(null)}>{@html iconX(16)}</button>
+  {#if participantsOpen}
+    <FluoChatParticipants
+      {participants}
+      {myPeerId}
+      {hostPeerId}
+      {moderatorPeerIds}
+      {mutedPeerIds}
+      onback={() => { participantsOpen = false; }}
+      onselectUser={(p) => openUserFromParticipant(p)}
+    />
+  {:else}
+    <FluoChatHeader
+      {roomCode}
+      {roomName}
+      participantCount={participants.length}
+      {participantsOpen}
+      {oncollapse}
+      ontoggleParticipants={() => { participantsOpen = true; emotesOpen = false; settingsOpen = false; }}
+      onopenRoomInfo={() => { roomInfoOpen = true; }}
+      oncopyCode={() => void copyText(roomCode, 'Код комнаты скопирован')}
+      oncopyInvite={() => void copyText(buildRoomInviteUrl(roomCode), 'Ссылка-приглашение скопирована')}
+    />
+
+    <div class="fc-body">
+      <FluoChatMessages
+        bind:this={messagesRef}
+        messages={visibleMessages}
+        {prefs}
+        {roleByPeerId}
+        {myLogin}
+        {myPeerId}
+        {iAmHost}
+        {iAmMod}
+        {chatEnabled}
+        {collapsed}
+        hidden={participantsOpen}
+        {unreadDividerId}
+        onreply={(m) => { replyTo = m; composerRef?.focusInput(); }}
+        onopenProfile={(m) => openUserFromMessage(m)}
+        onreact={(id, emoji) => onreact?.(id, emoji)}
+        ondelete={(id) => ondelete?.(id)}
+        oncopy={(text) => void copyText(text, 'Скопировано')}
+        oncontextmenu={handleContextMenu}
+      />
+
+      {#if emotesOpen}
+        <FluoChatEmotes
+          {prefs}
+          onpickEmote={(char) => { recordEmote(char); insertAtCursor(`${char} `); }}
+          onpick7tv={(emote) => {
+            record7tvEmote(emote);
+            insertAtCursor(`${formatSevenTvToken(emote.id)} `);
+          }}
+          onpickGif={(url) => {
+            if (!chatEnabled || iAmMuted) return;
+            onsend({
+              text: '',
+              gifUrl: url,
+              replyTo: replyTo?.id,
+              color: prefs.nameColorIndex >= 0 ? prefs.nameColorIndex : undefined,
+            });
+            replyTo = null;
+            unreadDividerId = null;
+            messagesRef?.scrollToBottom();
+          }}
+          ontoggleFavorite={toggleFavoriteEmote}
+          onclose={() => { emotesOpen = false; }}
+        />
+      {/if}
+
+      {#if settingsOpen}
+        <FluoChatSettings
+          {prefs}
+          initialPage={settingsInitialPage}
+          myLogin={myLogin ?? 'Вы'}
+          myAvatar={meParticipant?.avatar ?? null}
+          myRole={myRole}
+          {myProfileId}
+          {iAmHost}
+          {actionLogOpen}
+          {chatEnabled}
+          {controlMode}
+          {animeSelectMode}
+          onupdatePrefs={updatePrefs}
+          onunblock={(key) => updatePrefs({ blockedUsers: prefs.blockedUsers.filter((u) => u.key !== key) })}
+          onclearHidden={() => updatePrefs({ hiddenPeerIds: [] })}
+          onupdateRoomSettings={onupdateSettings}
+          ontoggleLog={ontogglelog}
+          {onleave}
+          onhideChat={oncollapse}
+          onclose={() => { settingsOpen = false; settingsInitialPage = 'main'; }}
+        />
+      {/if}
+    </div>
+
+    {#if replyTo}
+      <FluoChatReply {replyTo} oncancel={() => { replyTo = null; }} />
+    {/if}
+
+    <div class="fc-composer-wrap">
+      {#if autocompleteOptions.length > 0}
+        <FluoChatMentionPicker
+          options={autocompleteOptions}
+          activeIndex={activeAcIndex}
+          onpick={handlePickAutocomplete}
+          onhover={(i) => { activeAcIndex = i; }}
+        />
+      {/if}
+
+      <FluoChatComposer
+        bind:this={composerRef}
+        value={draft}
+        disabled={!chatEnabled || iAmMuted}
+        disabledPlaceholder={iAmMuted ? 'Вы временно заглушены' : 'Чат выключен ведущим'}
+        {myRole}
+        nameColorIndex={prefs.nameColorIndex}
+        selectedBadgeUrl={prefs.selectedBadgeUrl}
+        selectedBadgeName={prefs.selectedBadgeName}
+        {emotesOpen}
+        {settingsOpen}
+        errorText={chatError}
+        oninput={(val, cur) => { draft = val; cursor = cur; }}
+        onsubmit={submitMessage}
+        onkeydown={handleComposerKeydown}
+        ontoggleEmotes={() => { emotesOpen = !emotesOpen; if (emotesOpen) settingsOpen = false; }}
+        ontoggleSettings={() => { settingsInitialPage = 'main'; settingsOpen = !settingsOpen; if (settingsOpen) emotesOpen = false; }}
+        oncycleColor={() => {
+          settingsInitialPage = 'appearance';
+          settingsOpen = true;
+          emotesOpen = false;
+        }}
+      />
+    </div>
+  {/if}
+
+  {#if userCard}
+    <FluoChatUserCard
+      target={userCard}
+      isSelf={!!(myPeerId && userCard.peerId === myPeerId)}
+      {iAmHost}
+      {iAmMod}
+      isBlocked={blockedKeys.has(userCard.profileId ? `id:${userCard.profileId}` : `login:${userCard.login.toLowerCase()}`)}
+      isHidden={hiddenIds.has(userCard.peerId)}
+      {chatEnabled}
+      onclose={() => { userCard = null; userCardReplyMsg = null; }}
+      onopenProfile={(pid) => {
+        if (onopenProfile) onopenProfile(pid);
+        else openProfilePanel(pid);
+      }}
+      onmention={(login) => { insertAtCursor(`@${login} `); }}
+      onreply={userCardReplyMsg ? () => { replyTo = userCardReplyMsg; composerRef?.focusInput(); } : undefined}
+      oncopyLogin={(login) => void copyText(login, 'Ник скопирован')}
+      ontoggleHide={toggleHidePeer}
+      ontoggleBlock={toggleBlockUser}
+      {onkick}
+      {onmute}
+      {onsetModerator}
+      {ontransferHost}
+    />
+  {/if}
+
+  {#if roomInfoOpen}
+    <div class="fc-usercard-backdrop" role="presentation" onclick={() => { roomInfoOpen = false; }}>
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="fc-room-info" role="dialog" tabindex="-1" aria-label="Информация о комнате" onclick={(e) => e.stopPropagation()}>
+        <div class="fc-settings__head">
+          <span class="fc-settings__title">Информация о комнате</span>
+          <button type="button" class="fc-icon-btn" aria-label="Закрыть" onclick={() => { roomInfoOpen = false; }}>
+            {@html iconX(15)}
+          </button>
         </div>
-        {#if panel === 'people'}
-          <input class="watch-lobby-sidebar__input" type="search" aria-label="Фильтр участников" placeholder="Найти участника" bind:value={filter} />
-          {#each [true, false] as host}
-            {@const group = people.filter(p => !!p.isHost === host)}
-            {#if group.length}
-              <h3>{host ? 'Ведущий' : 'Зрители'} · {group.length}</h3>
-              {#each group as p (p.peerId)}
-                  {@const delay = p.rttMs}
-                  {@const quality = delay == null ? 'Измеряем пинг' : delay < 100 ? 'Хорошее соединение' : delay < 250 ? 'Среднее соединение' : 'Высокая задержка'}
-                <button class="watch-lobby-sidebar__person" onclick={() => showProfile(p)} oncontextmenu={(e) => openParticipantMenu(p,e)}>
-                  {@render avatar(p)}
-                  <span class="watch-lobby-sidebar__name" style:color={prefs.colors ? nameColor(p.login) : undefined}>{participantLabel(p)}</span>
-                  {#if myPeerId === p.peerId}<small>Вы</small>{/if}
-                  <small class="fluo-ping" title={quality} aria-label={quality + (delay == null ? '' : ', ' + delay + ' мс')}
-                    style:color={delay == null ? undefined : delay < 100 ? '#63dbaa' : delay < 250 ? '#ffca65' : '#ff8181'}>
-                    {delay == null ? '…' : delay + ' мс'}
-                  </small>
-                  {#if p.peerId && muted.includes(p.peerId)}<small>Скрыт</small>{/if}
-                </button>
-              {/each}
-            {/if}
-          {/each}
-          {#if !people.length}<p>Никого не найдено</p>{/if}
-        {:else if panel === 'profile' && profile}
-          <div class="fluo-user">{@render avatar(profile)} <strong>{participantLabel(profile)}</strong></div>
-          <small>{!selected ? 'Вышел из комнаты' : selected.isHost ? 'Ведущий' : 'Зритель'}</small>
-          {#if profile.peerId && profile.peerId !== myPeerId}
-            {@const id = profile.peerId}
-            {#if chatEnabled && selected}
-              <button onclick={() => insert('@' + profile?.login + ' ')}>Упомянуть в чате</button>
-            {/if}
-            <button onclick={() => { muted = muted.includes(id) ? muted.filter(x => x !== id) : [...muted, id]; open(null); }}>
-              {muted.includes(id) ? 'Показывать сообщения' : 'Скрыть сообщения у меня'}
+        <div class="fc-room-info__body">
+          <div class="fc-room-info__row"><span>Название</span><strong>{roomName || 'Без названия'}</strong></div>
+          <div class="fc-room-info__row"><span>Код</span><strong>{roomCode}</strong></div>
+          <div class="fc-room-info__row"><span>Доступ</span><strong>{visibility === 'public' ? 'Публичная' : visibility === 'private' ? 'Приватная' : 'Закрытая'}</strong></div>
+          <div class="fc-room-info__row"><span>Участники</span><strong>{participants.length}</strong></div>
+          <div class="fc-room-info__row"><span>Управление</span><strong>{controlMode === 'host' ? 'Ведущий' : 'Все'}</strong></div>
+          <div class="fc-room-info__row"><span>Выбор аниме</span><strong>{animeSelectMode === 'host' ? 'Ведущий' : animeSelectMode === 'vote' ? 'Голосование' : 'Все'}</strong></div>
+          <div class="fc-room-info__row"><span>Чат</span><strong>{chatEnabled ? 'Включён' : 'Выключен'}</strong></div>
+          <div class="fc-room-info__actions">
+            <button type="button" class="fc-chip" onclick={() => void copyText(roomCode, 'Код скопирован')}>
+              {@html iconCopy(13)} Код комнаты
             </button>
-            {#if selected && canModerate(selected)}
-              <button onclick={(e) => selected && openParticipantMenu(selected, e)}>Управление участником</button>
-            {/if}
-          {/if}
-          <button onclick={() => open('people')}>Все участники</button>
-        {:else if panel === 'settings'}
-          <h3>Размер текста</h3>
-          <div class="fluo-options">
-            {#each [12,14,16,18,20] as size}
-              <button style:font-size={size + 'px'} aria-pressed={prefs.size === size} onclick={() => prefs.size = size}>{size}</button>
-            {/each}
+            <button type="button" class="fc-chip" onclick={() => void copyText(buildRoomInviteUrl(roomCode), 'Ссылка скопирована')}>
+              {@html iconCopy(13)} Ссылка
+            </button>
           </div>
-          <label>Время сообщений<input type="checkbox" bind:checked={prefs.time}/></label>
-          <label>Цветные имена<input type="checkbox" bind:checked={prefs.colors}/></label>
-          <label>Цитаты в ответах<input type="checkbox" bind:checked={prefs.quotes}/></label>
-          <h3>Мой цвет имени</h3>
-          <div class="fluo-options">
-            {#each NAME_COLORS as color, i}
-              <button aria-pressed={prefs.color === i} aria-label={'Цвет ' + (i+1)} onclick={() => prefs.color = i}><span class="swatch" style:background={color}></span></button>
-            {/each}
-          </div>
-          <button onclick={() => prefs = { ...defaults }}>Сбросить настройки</button>
-        {:else if panel === 'emoji'}
-          <input class="watch-lobby-sidebar__input" type="search" aria-label="Поиск смайликов" placeholder="Поиск смайликов" bind:value={filter} />
-          {#if !filter && prefs.recent.length}
-            <h3>Недавние</h3>
-            <div class="fluo-options emoji">{#each prefs.recent as e}<button onclick={() => insert(e)}>{e}</button>{/each}</div>
-          {/if}
-          <div class="fluo-options emoji">
-            {#each matchingEmoji as e}
-              <button onclick={() => { prefs.recent = [e, ...prefs.recent.filter(x => x !== e)].slice(0,6); insert(e); }}>{e}</button>
-            {/each}
-          </div>
-          {#if !matchingEmoji.length}<p>Смайлики не найдены</p>{/if}
-        {/if}
-      </section>
-    {/if}
-
-    <div class="watch-lobby-sidebar__messages uiv2-scroll-area uiv2-scroll-area--y" use:uiv2CustomScroll={{ axis: 'y' }} inert={!!panel}>
-      <div class="uiv2-scroll-area__viewport" data-uiv2-scroll bind:this={chatViewport} onscroll={onScroll} role="log" aria-live="polite">
-        {#each visible as msg (msg.id)}
-          {#if msg.system}
-            <p class="watch-lobby-sidebar__system">{msg.text}</p>
-          {:else}
-            <div class="watch-lobby-sidebar__line" data-message={msg.id} style:font-size={prefs.size + 'px'}>
-              {#if msg.reply && prefs.quotes}
-                <button class="quote" disabled={!visibleIds.has(msg.reply.id)} onclick={() => jump(msg.reply?.id)}>
-                  ↳ @{msg.reply.login} · {msg.reply.text}
-                </button>
-              {/if}
-              {#if prefs.time}<time class="watch-lobby-sidebar__line-time" datetime={isoTime(msg.ts)}>{timeFormatter.format(msg.ts)}</time>{/if}
-              {#if hostId && hostId === msg.peerId}<span class="host" title="Ведущий">{@html iconStar(13, false)}</span>{/if}
-              <button class="watch-lobby-sidebar__line-name" style:color={prefs.colors ? NAME_COLORS[msg.color ?? -1] ?? nameColor(msg.login) : undefined}
-                onclick={() => showProfile({login: msg.login, avatar: msg.avatar, peerId: msg.peerId})}>{msg.login}</button><span class="watch-lobby-sidebar__line-text">{msg.text}</span>
-              {#if chatEnabled}
-                <button class="fluo-reply" title="Ответить" aria-label={'Ответить ' + msg.login} onclick={() => { reply = msg; input?.focus(); }}>{@html iconReply(15)}</button>
-              {/if}
-            </div>
-          {/if}
-        {:else}
-          <p class="watch-lobby-sidebar__empty">{chatEnabled ? 'Здесь пока тихо. Напишите первое сообщение.' : 'Чат в этой комнате выключен.'}</p>
-        {/each}
+        </div>
       </div>
-      <div class="uiv2-scroll-area__v-track" aria-hidden="true"><div class="uiv2-scroll-area__v-thumb"></div></div>
     </div>
-    {#if paused && !panel}
-      <button class="fluo-resume" onclick={resume}>{@html iconArrowDown(16)} {unread ? 'Новые сообщения · ' + unread : 'К последним сообщениям'}</button>
-    {/if}
-    {#if chatEnabled}
-      {#if reply}
-        <div class="fluo-row replying"><span>Ответ @{reply.login} · {reply.text}</span><button aria-label="Отменить ответ" onclick={() => reply = null}>{@html iconX(16)}</button></div>
-      {/if}
-      <form class="watch-lobby-sidebar__composer" onsubmit={(e) => { e.preventDefault(); send(); }}>
-        <input bind:this={input} class="watch-lobby-sidebar__input" aria-label="Сообщение" type="text" maxlength={500} placeholder="Написать в чат…" autocomplete="off" bind:value={draft} onkeydown={onComposerKey}/>
-        <button type="button" aria-label="Смайлики" aria-expanded={panel === 'emoji'} onclick={() => open('emoji')}>{@html iconSmile(19)}</button>
-        <button type="button" aria-label="Настройки чата" aria-expanded={panel === 'settings'} onclick={() => open('settings')}>{@html iconSettings(18)}</button>
-        <button type="submit" class="watch-lobby-sidebar__send" disabled={!canSend} aria-label="Отправить">{@html iconArrowUp(16)}</button>
-      </form>
-    {/if}
-  </section>
-  </div>
-</aside>
+  {/if}
 
-<UiV2PopupMenu
-  open={menuOpen}
-  x={menuX}
-  y={menuY}
-  placement="point"
-  title={menuLogin || 'Участник'}
-  items={menuItems}
-  onClose={() => { menuOpen = false; menuPeerId = null; }}
-  onSelect={onMenuSelect}
-/>
+  {#if toastText}
+    <div class="fc-toast" role="status">{toastText}</div>
+  {/if}
+
+  <UiV2PopupMenu
+    open={ctxOpen}
+    x={ctxX}
+    y={ctxY}
+    placement="bottom-start"
+    items={ctxMenuItems}
+    onClose={() => { ctxOpen = false; }}
+    onSelect={handleContextSelect}
+  />
+</aside>

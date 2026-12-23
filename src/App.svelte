@@ -30,7 +30,7 @@
   import { initTabNavigation, recordTabNavigation } from './stores/tab-navigation';
   import { initTheme, applyThemeById } from './services/themes';
   import { initAnixbackEndpoint } from './services/anixback-endpoint';
-  import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
+  import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
   import {
     createLobbyRoomAndOpenPlayer,
     joinLobbyRoomAndOpenPlayer,
@@ -603,9 +603,56 @@
 
       ['lobby:chatFromPlayer', ((e: CustomEvent) => {
         const payload = typeof e.detail === 'string' ? { text: e.detail } : e.detail;
-        if (typeof payload?.text === 'string') {
-          sendLobbyChat({ text: payload.text, replyTo: payload.replyTo, color: payload.color });
+        if (typeof payload?.text === 'string' || typeof payload?.gifUrl === 'string') {
+          sendLobbyChat({ text: payload.text ?? 'GIF', replyTo: payload.replyTo, color: payload.color, gifUrl: payload.gifUrl });
         }
+      }) as EventListener],
+
+      ['lobby:chatDeleteFromPlayer', ((e: CustomEvent) => {
+        const messageId = String((e.detail as { messageId?: string } | null)?.messageId ?? '');
+        if (messageId) deleteLobbyChatMessage(messageId);
+      }) as EventListener],
+
+      ['lobby:chatReactFromPlayer', ((e: CustomEvent) => {
+        const d = e.detail as { messageId?: string; emoji?: string } | null;
+        if (d?.messageId && d?.emoji) reactLobbyChatMessage(String(d.messageId), String(d.emoji));
+      }) as EventListener],
+
+      ['lobby:setModeratorFromPlayer', ((e: CustomEvent) => {
+        const d = e.detail as { peerId?: string; enabled?: boolean } | null;
+        if (d?.peerId) setLobbyModerator(String(d.peerId), d.enabled === true);
+      }) as EventListener],
+
+      ['lobby:muteFromPlayer', ((e: CustomEvent) => {
+        const d = e.detail as { peerId?: string; durationMs?: number } | null;
+        if (d?.peerId) muteLobbyParticipant(String(d.peerId), Number(d.durationMs ?? 0));
+      }) as EventListener],
+
+      ['lobby:updateSettingsFromPlayer', ((e: CustomEvent) => {
+        const settings = e.detail && typeof e.detail === 'object' ? e.detail as Record<string, unknown> : null;
+        if (settings) updateLobbyRoomSettings(settings as any);
+      }) as EventListener],
+
+      ['lobby:chatDeleted', ((e: CustomEvent) => {
+        const messageId = String((e.detail as { messageId?: string } | null)?.messageId ?? '');
+        if (messageId && lastChatHistoryForPlayer) {
+          lastChatHistoryForPlayer = lastChatHistoryForPlayer.filter((m: any) => m?.id !== messageId);
+        }
+        window.electron?.sendLobbyChatDeletedToPlayer?.(e.detail);
+      }) as EventListener],
+
+      ['lobby:chatReaction', ((e: CustomEvent) => {
+        const d = e.detail as { messageId?: string; reactions?: unknown } | null;
+        if (d?.messageId && lastChatHistoryForPlayer) {
+          lastChatHistoryForPlayer = lastChatHistoryForPlayer.map((m: any) =>
+            m?.id === d.messageId ? { ...m, reactions: d.reactions } : m,
+          );
+        }
+        window.electron?.sendLobbyChatReactionToPlayer?.(e.detail);
+      }) as EventListener],
+
+      ['lobby:chatError', ((e: CustomEvent) => {
+        window.electron?.sendLobbyChatErrorToPlayer?.(e.detail);
       }) as EventListener],
 
       ['lobby:kickFromPlayer', ((e: CustomEvent) => {

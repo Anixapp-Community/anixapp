@@ -6,7 +6,7 @@
   import { isCustomSourceId } from '../../../electron/lib/custom-sources.mjs';
   import { isAnixAppProxySourcesEnabled, rotateAnixAppProxyNode } from '../../services/anixapp-proxy';
   import { getWatchParams } from '../../router';
-  import { getCurrentRoomId, sendLobbyChat, isLobbyAwaitingPlayerSync, notifyFluoPlayerSynced, canLobbyLocalCommand } from '../../services/lobby-state';
+  import { getCurrentRoomId, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, isLobbyAwaitingPlayerSync, notifyFluoPlayerSynced, canLobbyLocalCommand } from '../../services/lobby-state';
   import { logLobbyAction, snapshotPlayback } from '../../services/lobby-action-log';
   import { getFluoPlayer, installWindowFluo, sendFluoPreviewFrame } from '../../fluo';
   import type { WatchState, EpisodeItem, DubberItem, LobbyActivityEntry, LobbyChatMessage, PopoverType, NextEpAltDub, DownloadedEpisodeItem, PlaybackAlt, SourceItem } from './_types';
@@ -1675,11 +1675,40 @@
     window.dispatchEvent(new CustomEvent('lobby:requestCatchUpFromPlayer'));
   }
 
+  let lobbyLastPlayPauseSentAt = 0;
+  let lobbySeekDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let lobbyPendingSeekTime: number | null = null;
+
   function sendToLobby(action: 'play' | 'pause' | 'seek' | 'changeEpisode', ctOverride?: number) {
     const preview = ctOverride !== undefined ? { ...getPlaybackPayload(), currentTime: ctOverride } : getPlaybackPayload();
     if (!String(preview.releaseId ?? '').trim()) return;
     if (action === 'play') lastLobbyPausedIntent = false;
     if (action === 'pause') lastLobbyPausedIntent = true;
+
+    // Анти-спам клавишами в комнате: защищаем всех от дребезга play/pause и шторма seek.
+    if (inLobbyRoom()) {
+      const now = Date.now();
+      if (action === 'play' || action === 'pause') {
+        if (now - lobbyLastPlayPauseSentAt < 280) return;
+        lobbyLastPlayPauseSentAt = now;
+      } else if (action === 'seek') {
+        lobbyPendingSeekTime = preview.currentTime;
+        if (lobbySeekDebounceTimer) clearTimeout(lobbySeekDebounceTimer);
+        lobbySeekDebounceTimer = window.setTimeout(() => {
+          lobbySeekDebounceTimer = null;
+          const t = lobbyPendingSeekTime;
+          lobbyPendingSeekTime = null;
+          if (t != null) sendToLobbyImmediate('seek', t);
+        }, 220);
+        return;
+      }
+    }
+    sendToLobbyImmediate(action, ctOverride);
+  }
+
+  function sendToLobbyImmediate(action: 'play' | 'pause' | 'seek' | 'changeEpisode', ctOverride?: number) {
+    const preview = ctOverride !== undefined ? { ...getPlaybackPayload(), currentTime: ctOverride } : getPlaybackPayload();
+    if (!String(preview.releaseId ?? '').trim()) return;
     const base = preview;
     const p = action === 'play'
       ? { ...base, paused: false }
@@ -4150,7 +4179,9 @@
     const applyTime = timeReset ? localTime : targetTime;
     if (Number.isFinite(dur) && dur > 0) {
       const drift = Math.abs(videoEl.currentTime - applyTime);
-      if (!timeReset && (forceSeek || drift > 0.85)) {
+      // Мягкий порог: не дёргаем seek на мелких расхождениях, только если сильно разошлись или forceSeek (вход/барьер).
+      const hardThreshold = remoteAction === 'seek' ? 0.65 : 2.6;
+      if (!timeReset && (forceSeek || drift > hardThreshold)) {
         fluo.setProgress(Math.min(applyTime, dur), { origin: 'sync' });
       }
     } else if (applyTime > 0 && forceSeek) {
@@ -4711,6 +4742,8 @@
           try { el.pause(); } catch { /* ignore */ }
           return;
         }
+        // Если уже играет с точки зрения лобби — не шлём повторный play (анти-петля play/pause!).
+        if (lastLobbyPausedIntent === false && !player.paused) return;
         player.paused = false;
         sendToLobby('play');
         return;
@@ -4770,6 +4803,7 @@
         if (lastLobbyPausedIntent === false) {
           return;
         }
+        if (lastLobbyPausedIntent === true && player.paused) return;
         player.paused = true;
         sendToLobby('pause');
         return;
@@ -5403,9 +5437,13 @@
         const session = e.detail as {
           inLobby?: boolean;
           roomCode?: string | null;
+          roomName?: string | null;
+          visibility?: 'public' | 'private' | 'closed' | null;
           participants?: unknown[];
           hostPeerId?: string | null;
           myPeerId?: string | null;
+          moderatorPeerIds?: string[];
+          mutedPeerIds?: Record<string, number>;
           settings?: { controlMode?: string; chatEnabled?: boolean; animeSelectMode?: string; episodeVoteEnabled?: boolean } | null;
         } | null;
         const wasInLobby = inLobby;
@@ -5417,8 +5455,14 @@
           chooserOpen = false;
           soloEmptyIdle = false;
           lobby.roomCode = String(session?.roomCode ?? '');
+          if (session?.roomName != null) lobby.roomName = String(session.roomName);
+          if (session?.visibility === 'public' || session?.visibility === 'private' || session?.visibility === 'closed') {
+            lobby.visibility = session.visibility;
+          }
           lobby.hostPeerId = session?.hostPeerId != null ? String(session.hostPeerId) : null;
           lobby.myPeerId = session?.myPeerId != null ? String(session.myPeerId) : null;
+          if (Array.isArray(session?.moderatorPeerIds)) lobby.moderatorPeerIds = session.moderatorPeerIds;
+          if (session?.mutedPeerIds && typeof session.mutedPeerIds === 'object') lobby.mutedPeerIds = session.mutedPeerIds;
           const mode = session?.settings?.controlMode;
           lobby.controlMode = mode === 'host' ? 'host' : 'everyone';
           const anime = session?.settings?.animeSelectMode;
@@ -5428,10 +5472,18 @@
           lobby.chatEnabled = session?.settings?.chatEnabled !== false;
           if (Array.isArray(session?.participants)) {
             const hostId = lobby.hostPeerId;
-            lobby.participants = (session.participants as typeof lobby.participants).map((p) => ({
-              ...p,
-              isHost: !!(hostId && String(p.peerId ?? '') === hostId),
-            }));
+            const modSet = new Set(lobby.moderatorPeerIds);
+            lobby.participants = (session.participants as typeof lobby.participants).map((p) => {
+              const pid = String(p.peerId ?? '');
+              const isHost = !!(hostId && pid === hostId);
+              const isMod = !isHost && (!!p.isMod || p.role === 'mod' || modSet.has(pid));
+              return {
+                ...p,
+                isHost,
+                isMod,
+                role: isHost ? 'host' : isMod ? 'mod' : 'member',
+              };
+            });
           }
           if (!watchState.releaseId && !isLocalPlaybackMode) {
             lobbyIdleMode = true;
@@ -5462,7 +5514,7 @@
 
       ['lobby:chat', ((e: CustomEvent) => {
         const msg = e.detail as LobbyChatMessage | null;
-        if (!msg?.id || !msg.text) return;
+        if (!msg?.id || (!msg.text && !msg.gifUrl)) return;
         lobby.addChat(msg);
       }) as EventListener],
 
@@ -5470,6 +5522,26 @@
         const messages = (e.detail as { messages?: LobbyChatMessage[] } | null)?.messages;
         if (!Array.isArray(messages) || !messages.length) return;
         lobby.setChatHistory(messages);
+      }) as EventListener],
+
+      ['lobby:chatDeleted', ((e: CustomEvent) => {
+        const id = (e.detail as { messageId?: string } | null)?.messageId;
+        if (id) lobby.deleteChat(id);
+      }) as EventListener],
+
+      ['lobby:chatReaction', ((e: CustomEvent) => {
+        const d = e.detail as { messageId?: string; reactions?: LobbyChatMessage['reactions'] } | null;
+        if (d?.messageId && Array.isArray(d.reactions)) lobby.setChatReactions(d.messageId, d.reactions);
+      }) as EventListener],
+
+      ['lobby:chatError', ((e: CustomEvent) => {
+        const d = e.detail as { message?: string; code?: string } | null;
+        if (d?.message) lobby.showChatError(d.message);
+      }) as EventListener],
+
+      ['lobby:peerBuffering', ((e: CustomEvent) => {
+        const d = e.detail as { peerId?: string; buffering?: boolean } | null;
+        if (d?.peerId) lobby.setPeerBuffering(d.peerId, !!d.buffering);
       }) as EventListener],
 
       ['lobby:kicked', (() => {
@@ -5984,12 +6056,20 @@
       {#key lobby.roomCode}
       <LobbySidebar
         roomCode={lobby.roomCode}
+        roomName={lobby.roomName}
+        visibility={lobby.visibility}
         participants={lobby.participants}
         messages={lobby.chatMessages}
         myPeerId={lobby.myPeerId}
+        hostPeerId={lobby.hostPeerId}
+        moderatorPeerIds={lobby.moderatorPeerIds}
+        mutedPeerIds={lobby.mutedPeerIds}
         iAmHost={!!(lobby.myPeerId && lobby.hostPeerId && lobby.myPeerId === lobby.hostPeerId)}
         chatEnabled={lobby.chatEnabled}
+        controlMode={lobby.controlMode}
+        animeSelectMode={lobby.animeSelectMode}
         actionLogOpen={actionLogOpen}
+        chatError={lobby.chatError}
         collapsed={!sidebarOpen}
         ontogglelog={() => { actionLogOpen = !actionLogOpen; }}
         onleave={() => {
@@ -6005,6 +6085,20 @@
           }
           sendLobbyChat(message);
         }}
+        ondelete={(messageId) => {
+          if (window.electron?.lobbyChatDeleteFromPlayer) {
+            window.electron.lobbyChatDeleteFromPlayer(messageId);
+            return;
+          }
+          deleteLobbyChatMessage(messageId);
+        }}
+        onreact={(messageId, emoji) => {
+          if (window.electron?.lobbyChatReactFromPlayer) {
+            window.electron.lobbyChatReactFromPlayer(messageId, emoji);
+            return;
+          }
+          reactLobbyChatMessage(messageId, emoji);
+        }}
         onkick={(peerId) => {
           if (window.electron?.lobbyKickFromPlayer) {
             window.electron.lobbyKickFromPlayer(peerId);
@@ -6012,12 +6106,33 @@
           }
           window.dispatchEvent(new CustomEvent('lobby:kickFromPlayer', { detail: { peerId } }));
         }}
+        onmute={(peerId, durationMs) => {
+          if (window.electron?.lobbyMuteFromPlayer) {
+            window.electron.lobbyMuteFromPlayer(peerId, durationMs);
+            return;
+          }
+          muteLobbyParticipant(peerId, durationMs);
+        }}
+        onsetModerator={(peerId, isMod) => {
+          if (window.electron?.lobbySetModeratorFromPlayer) {
+            window.electron.lobbySetModeratorFromPlayer(peerId, isMod);
+            return;
+          }
+          setLobbyModerator(peerId, isMod);
+        }}
         ontransferHost={(peerId) => {
           if (window.electron?.lobbyTransferHostFromPlayer) {
             window.electron.lobbyTransferHostFromPlayer(peerId);
             return;
           }
           window.dispatchEvent(new CustomEvent('lobby:transferHostFromPlayer', { detail: { peerId } }));
+        }}
+        onupdateSettings={(patch) => {
+          if (window.electron?.lobbyUpdateSettingsFromPlayer) {
+            window.electron.lobbyUpdateSettingsFromPlayer(patch);
+            return;
+          }
+          updateLobbyRoomSettings(patch);
         }}
       />
       {/key}

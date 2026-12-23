@@ -46,13 +46,20 @@ export interface SourceItem {
   availability?: import('./source-availability').SourceAvailability;
 }
 
+export type LobbyRole = 'host' | 'mod' | 'member';
+
 export interface LobbyParticipant {
   rttMs?: number;
   id?: string | number | null;
-  login:   string;
+  login: string;
   avatar?: string | null;
   peerId?: string | null;
   isHost?: boolean;
+  isMod?: boolean;
+  role?: LobbyRole;
+  mutedUntil?: number;
+  buffering?: boolean;
+  reconnecting?: boolean;
 }
 
 export interface ProposalData {
@@ -70,17 +77,29 @@ export interface LobbyActivityEntry {
   avatar?: string | null;
 }
 
+export interface LobbyChatReaction {
+  emoji: string;
+  count: number;
+  peerIds: string[];
+}
+
 export interface LobbyChatMessage {
   reply?: { id: string; login: string; text: string };
   color?: number;
   id: string;
   text: string;
+  gifUrl?: string;
   login: string;
   avatar?: string | null;
+  profileId?: number | null;
   ts: number;
   peerId?: string | null;
+  role?: LobbyRole;
+  reactions?: LobbyChatReaction[];
   self?: boolean;
   system?: boolean;
+  systemKind?: 'join' | 'leave' | 'host' | 'kick' | 'mute' | 'mod' | 'settings' | 'episode';
+  deleted?: boolean;
 }
 
 export interface NextEpAltDub {

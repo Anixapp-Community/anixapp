@@ -35,7 +35,7 @@ export { FluoJoinError };
 
 type QueuedCmd =
   | { type: 'play' | 'pause' | 'seek' | 'changeEpisode'; content: FluoContent; currentTime: number; paused: boolean; duration?: number }
-  | { type: 'chat'; text: string; replyTo?: string; color?: number }
+  | { type: 'chat'; text: string; replyTo?: string; color?: number; gifUrl?: string }
   | { type: 'propose'; content: Partial<FluoContent> }
   | { type: 'vote'; proposalId: string; accept: boolean };
 
@@ -67,10 +67,10 @@ const serverClockOffset = createFluoClockOffset();
 
 const RECONNECT_MS = 3000;
 const MAX_RECONNECT = 10;
-const SOFT_LO = 0.35;
-const HARD_SEEK = 0.8;
+const SOFT_LO = 0.85;
+const HARD_SEEK = 2.6;
 /** После локального play/pause/seek не принимать remote clock (иначе snapshot откатывает действие). */
-const LOCAL_CONTROL_GRACE_MS = 1800;
+const LOCAL_CONTROL_GRACE_MS = 2200;
 
 export function markFluoLocalControl(ms = LOCAL_CONTROL_GRACE_MS): void {
   localControlUntil = Date.now() + ms;
@@ -236,12 +236,12 @@ function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
   const drift = Math.abs(local - target);
   let softRate: number | undefined;
   if (!c.paused && !forceHard && drift >= SOFT_LO && drift < HARD_SEEK) {
-    softRate = local < target ? 1.05 : 0.95;
+    softRate = local < target ? 1.04 : 0.96;
     if (softRateTimer) clearTimeout(softRateTimer);
     softRateTimer = setTimeout(() => {
       softRateTimer = null;
       if (roomId) player.setRate(1, { origin: 'sync' });
-    }, 2500);
+    }, 3000);
   } else if (softRateTimer && (forceHard || drift >= HARD_SEEK || c.paused)) {
     clearTimeout(softRateTimer);
     softRateTimer = null;
@@ -447,15 +447,23 @@ function emitChatHistoryFromJoin(raw: unknown): void {
       if (!item || typeof item !== 'object') return null;
       const m = item as Record<string, unknown>;
       const text = String(m.text ?? '').trim();
+      const gifUrl = typeof m.gifUrl === 'string' && m.gifUrl.startsWith('https://') ? m.gifUrl : undefined;
       const id = m.id != null ? String(m.id) : '';
-      if (!text || !id) return null;
+      if ((!text && !gifUrl) || !id) return null;
       const from = m.fromPeerId != null ? String(m.fromPeerId) : '';
       return {
         id,
-        text: text.slice(0, 500),
+        text: (text || 'GIF').slice(0, 500),
+        gifUrl,
         login: String(m.login ?? 'Участник'),
         avatar: typeof m.avatar === 'string' ? m.avatar : null,
-        reply: m.reply, color: m.color,
+        profileId: typeof m.profileId === 'number' ? m.profileId : null,
+        reply: m.reply,
+        color: m.color,
+        role: m.role,
+        reactions: Array.isArray(m.reactions) ? m.reactions : undefined,
+        system: m.system === true,
+        systemKind: typeof m.systemKind === 'string' ? m.systemKind : undefined,
         ts: safeChatTs(m.ts),
         peerId: from || null,
         self: !!(myPeerId && from && from === myPeerId),
@@ -704,19 +712,68 @@ function handleMessage(raw: string): void {
     return;
   }
 
-  if (type === 'chat' && typeof msg.text === 'string') {
+  if (type === 'chat' && (typeof msg.text === 'string' || typeof msg.gifUrl === 'string')) {
     const from = String(msg.fromPeerId ?? '');
+    const gifUrl = typeof msg.gifUrl === 'string' && msg.gifUrl.startsWith('https://') ? msg.gifUrl : undefined;
     window.dispatchEvent(new CustomEvent('lobby:chat', {
       detail: {
         id: String(msg.id ?? `${from}-${Date.now()}`),
-        text: String(msg.text).slice(0, 500),
+        text: String(msg.text ?? (gifUrl ? 'GIF' : '')).slice(0, 500),
+        gifUrl,
         login: String(msg.login ?? 'Участник'),
         avatar: typeof msg.avatar === 'string' ? msg.avatar : null,
-        reply: msg.reply, color: msg.color,
+        profileId: typeof msg.profileId === 'number' ? msg.profileId : null,
+        reply: msg.reply,
+        color: msg.color,
+        role: msg.role,
+        reactions: Array.isArray(msg.reactions) ? msg.reactions : undefined,
+        system: msg.system === true,
+        systemKind: typeof msg.systemKind === 'string' ? msg.systemKind : undefined,
         ts: safeChatTs(msg.ts),
         peerId: from || null,
         self: !!myPeerId && from === myPeerId,
       },
+    }));
+    return;
+  }
+
+  if (type === 'chat_deleted' && typeof msg.messageId === 'string') {
+    window.dispatchEvent(new CustomEvent('lobby:chatDeleted', { detail: { messageId: msg.messageId } }));
+    return;
+  }
+
+  if (type === 'chat_reaction' && typeof msg.messageId === 'string') {
+    window.dispatchEvent(new CustomEvent('lobby:chatReaction', {
+      detail: { messageId: msg.messageId, reactions: Array.isArray(msg.reactions) ? msg.reactions : [] },
+    }));
+    return;
+  }
+
+  if (type === 'chat_error') {
+    window.dispatchEvent(new CustomEvent('lobby:chatError', {
+      detail: { code: msg.code, message: String(msg.message ?? 'Не удалось отправить сообщение'), until: msg.until },
+    }));
+    return;
+  }
+
+  if (type === 'room_settings' && msg.settings && typeof msg.settings === 'object') {
+    applyRoomSettings(msg.settings);
+    emitSession();
+    return;
+  }
+
+  if (type === 'moderator_changed' || type === 'chat_muted') {
+    if (Array.isArray(msg.participants)) {
+      participants = msg.participants as FluoParticipant[];
+    }
+    emitParticipants();
+    emitSession();
+    return;
+  }
+
+  if (type === 'peer_buffering' && typeof msg.peerId === 'string') {
+    window.dispatchEvent(new CustomEvent('lobby:peerBuffering', {
+      detail: { peerId: msg.peerId, buffering: msg.buffering === true },
     }));
     return;
   }
@@ -1044,13 +1101,41 @@ export function getLastFluoPlayback(): (FluoContent & { paused: boolean; current
   };
 }
 
-export function sendFluoChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number }): void {
+export function sendFluoChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number; gifUrl?: string }): void {
   if (!roomId || !roomSettings.chatEnabled) return;
   const text = String(payload.text ?? '').trim().slice(0, 500);
-  if (!text) return;
-  const cmd: QueuedCmd = { type: 'chat', text, replyTo: payload.replyTo, color: payload.color };
+  const gifUrl = typeof payload.gifUrl === 'string' && payload.gifUrl.startsWith('https://') ? payload.gifUrl : undefined;
+  if (!text && !gifUrl) return;
+  const cmd: QueuedCmd = { type: 'chat', text: text || 'GIF', replyTo: payload.replyTo, color: payload.color, gifUrl };
   if (!ws || ws.readyState !== WebSocket.OPEN) pendingOutbound.push(cmd);
   else sendWs({ ...cmd });
+}
+
+export function deleteFluoChatMessage(messageId: string): void {
+  if (!roomId || !messageId || !ws || ws.readyState !== WebSocket.OPEN) return;
+  sendWs({ type: 'chat_delete', messageId });
+}
+
+export function reactFluoChatMessage(messageId: string, emoji: string): void {
+  if (!roomId || !messageId || !emoji || !ws || ws.readyState !== WebSocket.OPEN) return;
+  sendWs({ type: 'chat_react', messageId, emoji });
+}
+
+export function setFluoModerator(targetPeerId: string, enabled: boolean): void {
+  if (!roomId || !targetPeerId || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (hostPeerId !== myPeerId) return;
+  sendWs({ type: 'set_moderator', targetPeerId, enabled });
+}
+
+export function muteFluoParticipant(targetPeerId: string, durationMs: number): void {
+  if (!roomId || !targetPeerId || !ws || ws.readyState !== WebSocket.OPEN) return;
+  sendWs({ type: 'mute_chat', targetPeerId, durationMs });
+}
+
+export function updateFluoRoomSettings(settings: Partial<FluoRoomSettings>): void {
+  if (!roomId || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (hostPeerId !== myPeerId) return;
+  sendWs({ type: 'update_settings', settings });
 }
 
 export function proposeFluoAnimeChange(content: Partial<FluoContent>): void {

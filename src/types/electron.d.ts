@@ -474,6 +474,9 @@ declare global {
       sendLobbyBarrierSyncToPlayer?: (payload: Record<string, unknown> | null) => void;
       sendLobbyChatToPlayer?: (msg: Record<string, unknown>) => void;
       sendLobbyChatHistoryToPlayer?: (messages: unknown[]) => void;
+      sendLobbyChatDeletedToPlayer?: (payload: unknown) => void;
+      sendLobbyChatReactionToPlayer?: (payload: unknown) => void;
+      sendLobbyChatErrorToPlayer?: (payload: unknown) => void;
       sendLobbyChooserErrorToPlayer?: (msg: string) => void;
       lobbyCreateFromPlayer?: (payload?: {
         playback?: Record<string, unknown> | null;
@@ -481,7 +484,12 @@ declare global {
       } | Record<string, unknown> | null) => void;
       lobbyJoinFromPlayer?: (code: string) => void;
       lobbyLeaveFromPlayer?: () => void;
-      lobbyChatFromPlayer?: (message: string | { text: string; replyTo?: string; color?: number }) => void;
+      lobbyChatFromPlayer?: (message: string | { text: string; replyTo?: string; color?: number; gifUrl?: string }) => void;
+      lobbyChatDeleteFromPlayer?: (messageId: string) => void;
+      lobbyChatReactFromPlayer?: (messageId: string, emoji: string) => void;
+      lobbySetModeratorFromPlayer?: (peerId: string, enabled: boolean) => void;
+      lobbyMuteFromPlayer?: (peerId: string, durationMs: number) => void;
+      lobbyUpdateSettingsFromPlayer?: (settings: Record<string, unknown>) => void;
       lobbyKickFromPlayer?: (peerId: string) => void;
       lobbyTransferHostFromPlayer?: (peerId: string) => void;
       lobbyRequestSession?: () => void;

@@ -70,6 +70,21 @@ ipcRenderer.on('lobby:leaveFromPlayer', () => {
 ipcRenderer.on('lobby:chatFromPlayer', (_, text) => {
   window.dispatchEvent(new CustomEvent('lobby:chatFromPlayer', { detail: text }));
 });
+ipcRenderer.on('lobby:chatDeleteFromPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:chatDeleteFromPlayer', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:chatReactFromPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:chatReactFromPlayer', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:setModeratorFromPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:setModeratorFromPlayer', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:muteFromPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:muteFromPlayer', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:updateSettingsFromPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:updateSettingsFromPlayer', { detail: payload ?? null }));
+});
 ipcRenderer.on('lobby:kickFromPlayer', (_, payload) => {
   window.dispatchEvent(new CustomEvent('lobby:kickFromPlayer', { detail: payload ?? null }));
 });
@@ -103,6 +118,15 @@ ipcRenderer.on('lobby:chatToPlayer', (_, msg) => {
 });
 ipcRenderer.on('lobby:chatHistoryToPlayer', (_, messages) => {
   window.dispatchEvent(new CustomEvent('lobby:chatHistory', { detail: { messages: messages ?? [] } }));
+});
+ipcRenderer.on('lobby:chatDeletedToPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:chatDeleted', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:chatReactionToPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:chatReaction', { detail: payload ?? null }));
+});
+ipcRenderer.on('lobby:chatErrorToPlayer', (_, payload) => {
+  window.dispatchEvent(new CustomEvent('lobby:chatError', { detail: payload ?? null }));
 });
 
 ipcRenderer.on('lobby:chooserErrorToPlayer', (_, msg) => {
@@ -351,11 +375,19 @@ contextBridge.exposeInMainWorld('electron', {
   sendLobbySessionToPlayer: (session) => ipcRenderer.send('lobby:sessionToPlayer', session),
   sendLobbyChatToPlayer: (msg) => ipcRenderer.send('lobby:chatToPlayer', msg),
   sendLobbyChatHistoryToPlayer: (messages) => ipcRenderer.send('lobby:chatHistoryToPlayer', messages ?? []),
+  sendLobbyChatDeletedToPlayer: (payload) => ipcRenderer.send('lobby:chatDeletedToPlayer', payload ?? null),
+  sendLobbyChatReactionToPlayer: (payload) => ipcRenderer.send('lobby:chatReactionToPlayer', payload ?? null),
+  sendLobbyChatErrorToPlayer: (payload) => ipcRenderer.send('lobby:chatErrorToPlayer', payload ?? null),
   sendLobbyChooserErrorToPlayer: (msg) => ipcRenderer.send('lobby:chooserErrorToPlayer', msg),
   lobbyCreateFromPlayer: (payload) => ipcRenderer.send('lobby:createFromPlayer', payload ?? null),
   lobbyJoinFromPlayer: (code) => ipcRenderer.send('lobby:joinFromPlayer', code),
   lobbyLeaveFromPlayer: () => ipcRenderer.send('lobby:leaveFromPlayer'),
   lobbyChatFromPlayer: (text) => ipcRenderer.send('lobby:chatFromPlayer', text),
+  lobbyChatDeleteFromPlayer: (messageId) => ipcRenderer.send('lobby:chatDeleteFromPlayer', { messageId }),
+  lobbyChatReactFromPlayer: (messageId, emoji) => ipcRenderer.send('lobby:chatReactFromPlayer', { messageId, emoji }),
+  lobbySetModeratorFromPlayer: (peerId, enabled) => ipcRenderer.send('lobby:setModeratorFromPlayer', { peerId, enabled }),
+  lobbyMuteFromPlayer: (peerId, durationMs) => ipcRenderer.send('lobby:muteFromPlayer', { peerId, durationMs }),
+  lobbyUpdateSettingsFromPlayer: (settings) => ipcRenderer.send('lobby:updateSettingsFromPlayer', settings ?? {}),
   lobbyKickFromPlayer: (peerId) => ipcRenderer.send('lobby:kickFromPlayer', { peerId }),
   lobbyTransferHostFromPlayer: (peerId) => ipcRenderer.send('lobby:transferHostFromPlayer', { peerId }),
   lobbyRequestSession: () => ipcRenderer.send('lobby:requestSession'),

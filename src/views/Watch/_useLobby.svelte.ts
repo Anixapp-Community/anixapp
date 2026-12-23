@@ -1,9 +1,23 @@
-import type { LobbyParticipant, LobbyActivityEntry, LobbyChatMessage, ProposalData, VoteState } from './_types';
+import type { LobbyParticipant, LobbyActivityEntry, LobbyChatMessage, LobbyChatReaction, LobbyRole, ProposalData, VoteState } from './_types';
 
 const LOG_MAX = 5;
 const LOG_TTL = 10000;
 /** Предел Date в JS: за ним toISOString() бросает RangeError. */
 const MAX_DATE_MS = 8.64e15;
+
+function normalizeReactions(raw: unknown): LobbyChatReaction[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: LobbyChatReaction[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const emoji = typeof r.emoji === 'string' ? r.emoji.trim().slice(0, 16) : '';
+    const peerIds = Array.isArray(r.peerIds) ? r.peerIds.filter((x): x is string => typeof x === 'string') : [];
+    const count = typeof r.count === 'number' && Number.isFinite(r.count) ? r.count : peerIds.length;
+    if (emoji && count > 0) out.push({ emoji, count, peerIds });
+  }
+  return out.length ? out : undefined;
+}
 
 /** Сообщения приходят от других участников комнаты — не доверяем типам. */
 function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
@@ -11,21 +25,30 @@ function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
   const r = m as Record<string, unknown>;
   const id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id) : '';
   const text = typeof r.text === 'string' ? r.text.slice(0, 500) : '';
-  if (!id || !text) return null;
+  const gifUrl = typeof r.gifUrl === 'string' && r.gifUrl.startsWith('https://') ? r.gifUrl : undefined;
+  if (!id || (!text && !gifUrl)) return null;
   const ts = Number(r.ts);
   const reply = r.reply as Record<string, unknown> | undefined;
+  const profileId = typeof r.profileId === 'number' && Number.isFinite(r.profileId) && r.profileId > 0 ? r.profileId : null;
+  const role: LobbyRole | undefined =
+    r.role === 'host' || r.role === 'mod' || r.role === 'member' ? r.role : undefined;
   return {
     id,
-    text,
+    text: text || (gifUrl ? 'GIF' : ''),
+    gifUrl,
     color: typeof r.color === 'number' && Number.isInteger(r.color) ? r.color : undefined,
     reply: reply && typeof reply.id === 'string' && typeof reply.login === 'string' && typeof reply.text === 'string'
       ? { id: reply.id, login: reply.login.slice(0, 64), text: reply.text.slice(0, 100) } : undefined,
     login: typeof r.login === 'string' && r.login ? r.login : 'Участник',
     avatar: typeof r.avatar === 'string' ? r.avatar : null,
+    profileId,
     ts: Number.isFinite(ts) && Math.abs(ts) <= MAX_DATE_MS ? ts : Date.now(),
     peerId: typeof r.peerId === 'string' ? r.peerId : null,
+    role,
+    reactions: normalizeReactions(r.reactions),
     self: r.self === true,
     system: r.system === true,
+    systemKind: typeof r.systemKind === 'string' ? (r.systemKind as LobbyChatMessage['systemKind']) : undefined,
   };
 }
 
@@ -34,7 +57,11 @@ export class LobbyState {
   activityLog  = $state<LobbyActivityEntry[]>([]);
   chatMessages = $state<LobbyChatMessage[]>([]);
   roomCode     = $state('');
+  roomName     = $state('');
+  visibility   = $state<'public' | 'private' | 'closed'>('public');
   hostPeerId   = $state<string | null>(null);
+  moderatorPeerIds = $state<string[]>([]);
+  mutedPeerIds = $state<Record<string, number>>({});
   myPeerId     = $state<string | null>(null);
   chatEnabled  = $state(true);
   controlMode  = $state<'host' | 'everyone'>('everyone');
@@ -44,10 +71,18 @@ export class LobbyState {
   waitingTitle = $state('');
   resultText   = $state('');
   resultType   = $state<'accepted' | 'rejected'>('accepted');
+  chatError    = $state<string | null>(null);
 
   private resultTimer: ReturnType<typeof setTimeout> | null = null;
+  private chatErrorTimer: ReturnType<typeof setTimeout> | null = null;
   private logTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private logIdCounter = 0;
+
+  showChatError(text: string) {
+    this.chatError = text;
+    if (this.chatErrorTimer) clearTimeout(this.chatErrorTimer);
+    this.chatErrorTimer = setTimeout(() => { this.chatError = null; }, 3200);
+  }
 
   showResult(text: string, type: 'accepted' | 'rejected') {
     this.voteState  = 'result';
@@ -80,7 +115,26 @@ export class LobbyState {
     const msg = normalizeChatMessage(raw);
     if (!msg) return;
     if (this.chatMessages.some((m) => m.id === msg.id)) return;
-    this.chatMessages = [...this.chatMessages, msg].slice(-200);
+    this.chatMessages = [...this.chatMessages, msg].slice(-250);
+  }
+
+  deleteChat(messageId: string) {
+    if (!messageId) return;
+    this.chatMessages = this.chatMessages.filter((m) => m.id !== messageId);
+  }
+
+  setChatReactions(messageId: string, reactions: unknown) {
+    const norm = normalizeReactions(reactions);
+    this.chatMessages = this.chatMessages.map((m) =>
+      m.id === messageId ? { ...m, reactions: norm } : m,
+    );
+  }
+
+  setPeerBuffering(peerId: string, buffering: boolean) {
+    if (!peerId) return;
+    this.participants = this.participants.map((p) =>
+      p.peerId === peerId ? { ...p, buffering } : p,
+    );
   }
 
   setChatHistory(messages: LobbyChatMessage[]) {
@@ -93,24 +147,30 @@ export class LobbyState {
     }
     this.chatMessages = [...byId.values()]
       .sort((a, b) => a.ts - b.ts)
-      .slice(-200);
+      .slice(-250);
   }
 
   resetRoom() {
     this.participants = [];
     this.chatMessages = [];
     this.roomCode = '';
+    this.roomName = '';
+    this.visibility = 'public';
     this.hostPeerId = null;
+    this.moderatorPeerIds = [];
+    this.mutedPeerIds = {};
     this.myPeerId = null;
     this.chatEnabled = true;
     this.controlMode = 'everyone';
     this.animeSelectMode = 'everyone';
     this.voteState = 'hidden';
     this.voteProposal = null;
+    this.chatError = null;
   }
 
   destroy() {
     if (this.resultTimer) clearTimeout(this.resultTimer);
+    if (this.chatErrorTimer) clearTimeout(this.chatErrorTimer);
     this.logTimers.forEach(t => clearTimeout(t));
   }
 }

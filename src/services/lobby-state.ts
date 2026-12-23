@@ -12,6 +12,11 @@ import {
   leaveFluo,
   setFluoRoom,
   sendFluoChat,
+  deleteFluoChatMessage,
+  reactFluoChatMessage,
+  setFluoModerator,
+  muteFluoParticipant,
+  updateFluoRoomSettings,
   proposeFluoAnimeChange,
   voteFluoProposal,
   sendFluoSyncReady,
@@ -144,8 +149,28 @@ export function voteOnProposal(proposalId: string, accept: boolean): void {
   voteFluoProposal(proposalId, accept);
 }
 
-export function sendLobbyChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number }): void {
+export function sendLobbyChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number; gifUrl?: string }): void {
   sendFluoChat(payload);
+}
+
+export function deleteLobbyChatMessage(messageId: string): void {
+  deleteFluoChatMessage(messageId);
+}
+
+export function reactLobbyChatMessage(messageId: string, emoji: string): void {
+  reactFluoChatMessage(messageId, emoji);
+}
+
+export function setLobbyModerator(targetPeerId: string, enabled: boolean): void {
+  setFluoModerator(targetPeerId, enabled);
+}
+
+export function muteLobbyParticipant(targetPeerId: string, durationMs: number): void {
+  muteFluoParticipant(targetPeerId, durationMs);
+}
+
+export function updateLobbyRoomSettings(settings: Partial<FluoRoomSettings>): void {
+  updateFluoRoomSettings(settings);
 }
 
 export function notifyLobbyBufferingStart(): void {

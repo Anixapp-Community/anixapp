@@ -177,6 +177,8 @@ export interface FluoParticipant {
   login: string;
   avatar?: string | null;
   deviceId?: string | null;
+  role?: 'host' | 'mod' | 'member';
+  mutedUntil?: number;
 }
 
 export interface FluoRoomPublic {
@@ -189,6 +191,8 @@ export interface FluoRoomPublic {
   participants: FluoParticipant[];
   clock: FluoClockState | null;
   hostPeerId?: string | null;
+  moderatorPeerIds?: string[];
+  mutedPeerIds?: Record<string, number>;
 }
 
 export function emptyFluoState(): FluoState {

@@ -1438,6 +1438,54 @@ ipcMain.on('lobby:chatFromPlayer', (_, text) => {
   }
 });
 
+ipcMain.on('lobby:chatDeleteFromPlayer', (_, payload) => {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:chatDeleteFromPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:chatReactFromPlayer', (_, payload) => {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:chatReactFromPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:setModeratorFromPlayer', (_, payload) => {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:setModeratorFromPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:muteFromPlayer', (_, payload) => {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:muteFromPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:updateSettingsFromPlayer', (_, payload) => {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    state.mainWindow.webContents.send('lobby:updateSettingsFromPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:chatDeletedToPlayer', (_, payload) => {
+  if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
+    state.playerWindowRef.webContents.send('lobby:chatDeletedToPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:chatReactionToPlayer', (_, payload) => {
+  if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
+    state.playerWindowRef.webContents.send('lobby:chatReactionToPlayer', payload ?? null);
+  }
+});
+
+ipcMain.on('lobby:chatErrorToPlayer', (_, payload) => {
+  if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
+    state.playerWindowRef.webContents.send('lobby:chatErrorToPlayer', payload ?? null);
+  }
+});
+
 ipcMain.on('lobby:kickFromPlayer', (_, payload) => {
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     state.mainWindow.webContents.send('lobby:kickFromPlayer', payload ?? null);
