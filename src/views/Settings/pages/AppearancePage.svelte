@@ -66,7 +66,25 @@
   import UiV2AngleDial from '../../../components/uikit-v2/UiV2AngleDial.svelte';
   import UiV2ZoomScaleSlider from '../../../components/uikit-v2/UiV2ZoomScaleSlider.svelte';
   import UiV2ColorPicker from '../../../components/uikit-v2/UiV2ColorPicker.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import { iconMoreVertical, iconPalette, iconDownload, iconShare, iconTrash2, iconCheck, iconStar } from '../../../components/icons';
   import { DEFAULT_ZOOM, normalizeZoom, type ZoomLevel } from '../../../utils/zoom';
+  import {
+    uploadUserBackground,
+    removeUserBackground,
+    scheduleUserSyncPush,
+    listUserThemePresets,
+    saveUserThemePreset,
+    deleteUserThemePreset,
+    setPrimaryUserThemePreset,
+    shareUserThemePreset,
+    importUserThemePreset,
+    collectCurrentPresetPayload,
+    applyAppearancePreset,
+    MAX_THEME_PRESETS,
+    type UserThemePreset,
+  } from '../../../services/user-sync';
+  import { resolveAnixbackUploadUrl } from '../../../services/anixback-endpoint';
   import { isMac } from '../../../utils/platform';
   import { isMobileMode } from '../../../platform/mobile';
 
@@ -102,6 +120,112 @@
   let wallpaperPreviewUrl = $state<string | null>(null);
   let wallpaperBusy = $state(false);
   let wallpaperFileInput = $state<HTMLInputElement | null>(null);
+  let savedPresets = $state<UserThemePreset[]>([]);
+  let presetsLoading = $state(false);
+  let presetBusy = $state(false);
+  let presetNameInput = $state('');
+  let importCodeInput = $state('');
+  let presetStatus = $state<string | null>(null);
+  let presetStatusTimer: ReturnType<typeof setTimeout> | null = null;
+  let themeMenuOpen = $state(false);
+  let themeMenuX = $state(0);
+  let themeMenuY = $state(0);
+  let tileMenuOpen = $state(false);
+  let tileMenuX = $state(0);
+  let tileMenuY = $state(0);
+  let tileMenuItem = $state<UserThemePreset | null>(null);
+  let themeModal = $state<'create' | 'save' | 'import' | null>(null);
+
+  const themeHeaderMenuItems = $derived<UiV2PopupMenuItem[]>([
+    {
+      id: 'create',
+      label: 'Создать тему',
+      icon: iconPalette(15),
+      disabled: savedPresets.length >= MAX_THEME_PRESETS,
+    },
+    {
+      id: 'import',
+      label: 'Импортировать тему',
+      icon: iconDownload(15),
+      disabled: savedPresets.length >= MAX_THEME_PRESETS,
+    },
+  ]);
+
+  const tileContextMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    const isPrim = !!tileMenuItem?.is_primary;
+    return [
+      { id: 'apply', label: 'Применить', icon: iconCheck(15) },
+      { id: 'primary', label: isPrim ? 'Основная (активна)' : 'Сделать основной для всех устройств', icon: iconStar(15, isPrim), disabled: isPrim },
+      { id: 'share', label: 'Поделиться ссылкой', icon: iconShare(15) },
+      { id: 'delete', label: 'Удалить', icon: iconTrash2(15), danger: true, dividerBefore: true },
+    ];
+  });
+
+  function openThemeHeaderMenu(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    themeMenuX = r.right;
+    themeMenuY = r.bottom + 6;
+    themeMenuOpen = true;
+  }
+
+  function onThemeHeaderMenuSelect(id: string) {
+    themeMenuOpen = false;
+    if (id === 'create') {
+      themeModal = 'create';
+    } else if (id === 'import') {
+      importCodeInput = '';
+      themeModal = 'import';
+    }
+  }
+
+  function openTileMenu(e: MouseEvent, item: UserThemePreset) {
+    e.preventDefault();
+    e.stopPropagation();
+    tileMenuItem = item;
+    if (e.type === 'contextmenu') {
+      tileMenuX = e.clientX;
+      tileMenuY = e.clientY;
+    } else {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      tileMenuX = r.right;
+      tileMenuY = r.bottom + 4;
+    }
+    tileMenuOpen = true;
+  }
+
+  async function handleSetPrimaryPreset(item: UserThemePreset) {
+    presetBusy = true;
+    try {
+      const updated = await setPrimaryUserThemePreset(item.id);
+      if (updated) {
+        savedPresets = savedPresets.map((p) => ({
+          ...p,
+          is_primary: p.id === updated.id,
+        }));
+        await handleApplyPreset(updated);
+        showPresetStatus(`«${updated.name}» теперь основная на всех устройствах`);
+      } else {
+        showPresetStatus('Не удалось назначить основной темой');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
+  function onTileMenuSelect(id: string) {
+    const item = tileMenuItem;
+    tileMenuOpen = false;
+    if (!item) return;
+    if (id === 'apply') void handleApplyPreset(item);
+    else if (id === 'primary') void handleSetPrimaryPreset(item);
+    else if (id === 'share') void handleSharePreset(item);
+    else if (id === 'delete') void handleDeletePreset(item);
+  }
+
+  function openSaveThemeModal() {
+    presetNameInput = `Тема ${savedPresets.length + 1}`;
+    themeModal = 'save';
+  }
   let activePreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | 'pageWidth' | null>(null);
   let elevatedPreviewControl = $state<'angle' | 'opacity' | 'opacityEnd' | 'blur' | 'posY' | 'pageWidth' | null>(null);
   let elevateClearTimer: ReturnType<typeof setTimeout> | null = null;
@@ -290,6 +414,118 @@
     }
   }
 
+  function showPresetStatus(text: string) {
+    presetStatus = text;
+    if (presetStatusTimer) clearTimeout(presetStatusTimer);
+    presetStatusTimer = setTimeout(() => { presetStatus = null; presetStatusTimer = null; }, 2600);
+  }
+
+  async function refreshUserPresets() {
+    presetsLoading = true;
+    try {
+      const res = await listUserThemePresets();
+      savedPresets = res?.items ?? [];
+    } finally {
+      presetsLoading = false;
+    }
+  }
+
+  async function handleSavePreset() {
+    if (savedPresets.length >= MAX_THEME_PRESETS) {
+      showPresetStatus(`Можно сохранить не более ${MAX_THEME_PRESETS} тем`);
+      return;
+    }
+    presetBusy = true;
+    try {
+      const name = presetNameInput.trim() || `Тема ${savedPresets.length + 1}`;
+      const res = await saveUserThemePreset(name, collectCurrentPresetPayload());
+      if (res.ok && res.item) {
+        savedPresets = [...savedPresets, res.item];
+        presetNameInput = '';
+        themeModal = null;
+        showPresetStatus(`Сохранено: ${res.item.name}`);
+      } else if (res.error === 'limit_reached') {
+        showPresetStatus(`Лимит ${MAX_THEME_PRESETS} темы`);
+      } else {
+        showPresetStatus('Войдите в аккаунт для сохранения тем');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
+  async function handleApplyPreset(item: UserThemePreset) {
+    await applyAppearancePreset(item.preset);
+    activeThemeId = resolvedThemeId();
+    paletteColor = getThemePaletteColor();
+    transparentSidebar = getTransparentSidebar();
+    customBgEnabled = getCustomBgEnabled();
+    customBgOpacity = getCustomBgOpacity();
+    customBgOpacityEnd = getCustomBgOpacityEnd();
+    customBgBlur = getCustomBgBlur();
+    customBgLayout = getCustomBgLayout();
+    customBgGradient = getCustomBgGradient();
+    customBgGradientAngle = getCustomBgGradientAngle();
+    customBgPosY = getCustomBgPosY();
+    customBgPaletteColors = getCustomBgPaletteColors();
+    pageMaxWidthPx = getPageMaxWidthPx();
+    await refreshWallpaperPreview();
+    scheduleUserSyncPush({ appearance: true });
+    showPresetStatus(`Применена: ${item.name}`);
+  }
+
+  async function handleSharePreset(item: UserThemePreset) {
+    const res = await shareUserThemePreset(item.id);
+    if (!res) {
+      showPresetStatus('Не удалось создать ссылку');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(res.shareUrl);
+      showPresetStatus(`Ссылка скопирована: ${res.shareCode}`);
+    } catch {
+      showPresetStatus(`Код темы: ${res.shareCode}`);
+    }
+  }
+
+  async function handleDeletePreset(item: UserThemePreset) {
+    presetBusy = true;
+    try {
+      const ok = await deleteUserThemePreset(item.id);
+      if (ok) {
+        savedPresets = savedPresets.filter((p) => p.id !== item.id);
+        showPresetStatus('Тема удалена');
+      } else {
+        showPresetStatus('Не удалось удалить тему');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
+  async function handleImportPreset() {
+    const raw = importCodeInput.trim();
+    if (!raw) return;
+    presetBusy = true;
+    try {
+      const res = await importUserThemePreset(raw);
+      if (res.ok && res.item) {
+        savedPresets = [...savedPresets, res.item];
+        importCodeInput = '';
+        themeModal = null;
+        showPresetStatus(`Импортирована: ${res.item.name}`);
+      } else if (res.error === 'limit_reached') {
+        showPresetStatus(`Лимит ${MAX_THEME_PRESETS} темы — удалите одну`);
+      } else if (res.error === 'not_found') {
+        showPresetStatus('Тема по этому коду не найдена');
+      } else {
+        showPresetStatus('Не удалось импортировать тему');
+      }
+    } finally {
+      presetBusy = false;
+    }
+  }
+
   async function applyWallpaperFile(file: File | null | undefined) {
     if (!file || !file.type.startsWith('image/')) return;
     wallpaperBusy = true;
@@ -303,6 +539,10 @@
       if (wasUsingWallpaperColor && palette[0] && !isAmoledTheme) {
         paletteColor = applyUserPaletteColor(palette[0]);
       }
+      void uploadUserBackground(file).then((url) => {
+        if (url) showPresetStatus('Фон синхронизирован с аккаунтом');
+      });
+      scheduleUserSyncPush({ appearance: true });
     } finally {
       wallpaperBusy = false;
     }
@@ -337,6 +577,7 @@
       if (wasUsingWallpaperColor) {
         paletteColor = applyUserPaletteColor('');
       }
+      void removeUserBackground();
       await refreshWallpaperPreview();
     } finally {
       wallpaperBusy = false;
@@ -370,7 +611,10 @@
 
   onMount(() => {
     activeThemeId = resolvedThemeId();
-    if (!touchOnly) void refreshWallpaperPreview();
+    if (!touchOnly) {
+      void refreshWallpaperPreview();
+    }
+    void refreshUserPresets();
     void window.electron?.getSettings?.().then((settings) => {
       uiZoom = normalizeZoom(settings?.uiZoom ?? DEFAULT_ZOOM);
       zoomLoaded = true;
@@ -394,7 +638,130 @@
 </script>
 
 <div class="uiv2-settings uiv2-settings--appearance">
-  <!-- Тема — то, что меняют чаще всего, поэтому первой -->
+  <section class="uiv2-settings__block">
+    <div class="tg-themes-head">
+      <div class="tg-themes-head__left">
+        <h3 class="uiv2-settings__title">Пользовательские темы</h3>
+        <span class="tg-themes-count">{savedPresets.length}/{MAX_THEME_PRESETS}</span>
+      </div>
+      <button
+        type="button"
+        class="tg-themes-more"
+        aria-label="Действия с темами"
+        title="Создать или импортировать тему"
+        onclick={openThemeHeaderMenu}
+      >
+        {@html iconMoreVertical(16)}
+      </button>
+    </div>
+
+    <div class="uiv2-settings__group uiv2-settings__group--pad tg-themes-card" class:tg-themes-card--empty={!presetsLoading && savedPresets.length === 0}>
+      {#if presetStatus}
+        <div class="user-presets-status" role="status">{presetStatus}</div>
+      {/if}
+
+      {#if !presetsLoading && savedPresets.length === 0}
+        <div class="tg-themes-empty">
+          <p class="tg-themes-empty__text">
+            Сохраните текущее оформление (цвет, тему и фон), чтобы оно работало на ПК, вебе, мобилке и ТВ.
+          </p>
+          <div class="tg-themes-empty__actions">
+            <button
+              type="button"
+              class="tg-modal__btn tg-modal__btn--primary"
+              onclick={() => { themeModal = 'create'; }}
+            >
+              Создать тему
+            </button>
+            <button
+              type="button"
+              class="tg-modal__btn"
+              onclick={() => { importCodeInput = ''; themeModal = 'import'; }}
+            >
+              Импорт по коду
+            </button>
+          </div>
+        </div>
+      {:else}
+        <div class="tg-themes-strip">
+          {#if presetsLoading}
+            <div class="tg-theme-item tg-theme-item--skeleton" aria-hidden="true">
+              <div class="tg-theme-thumb"></div>
+              <span class="tg-theme-name"></span>
+            </div>
+            <div class="tg-theme-item tg-theme-item--skeleton" aria-hidden="true">
+              <div class="tg-theme-thumb"></div>
+              <span class="tg-theme-name"></span>
+            </div>
+          {:else}
+            {#each savedPresets as item (item.id)}
+              {@const bgImg = item.preset.customBgUrl ? resolveAnixbackUploadUrl(item.preset.customBgUrl) : ''}
+              {@const swatch = item.preset.paletteColor || '#e35454'}
+              {@const isLight = item.preset.themeId === 'light'}
+              {@const isCurrent = item.preset.themeId === activeThemeId && (item.preset.paletteColor || '') === (paletteColor || '')}
+              <div class="tg-theme-item" class:tg-theme-item--active={isCurrent}>
+                <button
+                  type="button"
+                  class="tg-theme-thumb"
+                  class:tg-theme-thumb--light={isLight}
+                  style={`--tg-accent: ${swatch};`}
+                  onclick={() => { void handleApplyPreset(item); }}
+                  oncontextmenu={(e) => openTileMenu(e, item)}
+                  title={`${item.name}${item.is_primary ? ' · Основная' : ''} (ПКМ/меню — действия)`}
+                >
+                  {#if bgImg}
+                    <img src={bgImg} alt="" class="tg-theme-thumb__bg" loading="lazy" />
+                    <span class="tg-theme-thumb__scrim" aria-hidden="true"></span>
+                  {/if}
+                  {#if item.is_primary}
+                    <span class="tg-theme-primary-badge" title="Основная на всех устройствах">
+                      {@html iconStar(10, true)}
+                    </span>
+                  {/if}
+                  <span class="tg-theme-bubbles" aria-hidden="true">
+                    <i class="tg-theme-bubble tg-theme-bubble--in"></i>
+                    <i class="tg-theme-bubble tg-theme-bubble--out"></i>
+                  </span>
+                  <span class="tg-theme-radio" class:tg-theme-radio--on={isCurrent} aria-hidden="true">
+                    {#if isCurrent}<i></i>{/if}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="tg-theme-tile-menu"
+                  aria-label="Меню темы"
+                  title="Меню темы"
+                  onclick={(e) => openTileMenu(e, item)}
+                >
+                  {@html iconMoreVertical(12)}
+                </button>
+                <span class="tg-theme-name" title={item.name}>{item.name}</span>
+              </div>
+            {/each}
+
+            {#if savedPresets.length < MAX_THEME_PRESETS}
+              <button
+                type="button"
+                class="tg-theme-item tg-theme-item--add"
+                style={`--tg-accent: ${paletteColor || 'var(--color-accent)'};`}
+                onclick={() => { themeModal = 'create'; }}
+                title="Создать новую тему на основе текущей"
+              >
+                <span class="tg-theme-thumb tg-theme-thumb--add">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 6v12M6 12h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span class="tg-theme-name">Создать</span>
+              </button>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </section>
+
+  <!-- Тема — то, что меняют чаще всего, поэтому сразу после пользовательских -->
   <section class="uiv2-settings__block">
     <div class="uiv2-settings__group">
       <UiV2Select
@@ -815,6 +1182,107 @@
   </section>
 </div>
 
+<UiV2PopupMenu
+  open={themeMenuOpen}
+  x={themeMenuX}
+  y={themeMenuY}
+  placement="bottom-end"
+  items={themeHeaderMenuItems}
+  onClose={() => { themeMenuOpen = false; }}
+  onSelect={onThemeHeaderMenuSelect}
+/>
+
+<UiV2PopupMenu
+  open={tileMenuOpen}
+  x={tileMenuX}
+  y={tileMenuY}
+  placement="bottom-end"
+  items={tileContextMenuItems}
+  onClose={() => { tileMenuOpen = false; }}
+  onSelect={onTileMenuSelect}
+/>
+
+{#if themeModal}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="tg-modal-backdrop" onclick={() => { themeModal = null; }}>
+    <div class="tg-modal" role="dialog" tabindex="-1" aria-modal="true" onclick={(e) => e.stopPropagation()}>
+      {#if themeModal === 'create'}
+        <h4 class="tg-modal__title">Создать тему</h4>
+        <p class="tg-modal__text">
+          По умолчанию тема будет создана на основе вашей текущей палитры, акцента и фона. Вы также можете импортировать готовую тему по коду или ссылке.
+        </p>
+        <button
+          type="button"
+          class="tg-modal__link"
+          onclick={() => { importCodeInput = ''; themeModal = 'import'; }}
+        >
+          Импортировать готовую тему
+        </button>
+        <div class="tg-modal__actions">
+          <button type="button" class="tg-modal__btn" onclick={() => { themeModal = null; }}>Отмена</button>
+          <button type="button" class="tg-modal__btn tg-modal__btn--primary" onclick={openSaveThemeModal}>Создать</button>
+        </div>
+      {:else if themeModal === 'save'}
+        <h4 class="tg-modal__title">Сохранить тему</h4>
+        <label class="tg-modal__field">
+          <span class="tg-modal__label">Название темы</span>
+          <input
+            type="text"
+            class="tg-modal__input"
+            placeholder="Например: Ночной изумруд"
+            maxlength="48"
+            bind:value={presetNameInput}
+            onkeydown={(e) => { if (e.key === 'Enter') void handleSavePreset(); }}
+          />
+        </label>
+        <p class="tg-modal__subtext">
+          После сохранения вы сможете получить короткую ссылку для отправки друзьям через меню темы. Тема привязывается к аккаунту ({savedPresets.length}/{MAX_THEME_PRESETS}).
+        </p>
+        <div class="tg-modal__bg-row">
+          <div class="tg-modal__bg-thumb" style={`--tg-accent: ${paletteColor || 'var(--color-accent)'};`}>
+            {#if wallpaperPreviewUrl && customBgEnabled}
+              <img src={wallpaperPreviewUrl} alt="" />
+            {/if}
+          </div>
+          <div class="tg-modal__bg-info">
+            <span class="tg-modal__bg-title">Фоновое изображение</span>
+            <span class="tg-modal__bg-desc">{wallpaperPreviewUrl && customBgEnabled ? 'Текущий фон будет загружен в тему' : 'Без фоновой картинки'}</span>
+            <button type="button" class="tg-modal__link tg-modal__link--sm" onclick={() => wallpaperFileInput?.click()}>
+              Выбрать файл
+            </button>
+          </div>
+        </div>
+        <div class="tg-modal__actions">
+          <button type="button" class="tg-modal__btn" onclick={() => { themeModal = null; }}>Отмена</button>
+          <button type="button" class="tg-modal__btn tg-modal__btn--primary" disabled={presetBusy} onclick={() => { void handleSavePreset(); }}>
+            {presetBusy ? 'Сохранение…' : 'Сохранить'}
+          </button>
+        </div>
+      {:else if themeModal === 'import'}
+        <h4 class="tg-modal__title">Импортировать тему</h4>
+        <p class="tg-modal__text">Вставьте код темы или ссылку вида <code>anixapp.com/theme/...</code></p>
+        <label class="tg-modal__field">
+          <span class="tg-modal__label">Код или ссылка</span>
+          <input
+            type="text"
+            class="tg-modal__input"
+            placeholder="Код темы"
+            bind:value={importCodeInput}
+            onkeydown={(e) => { if (e.key === 'Enter') void handleImportPreset(); }}
+          />
+        </label>
+        <div class="tg-modal__actions">
+          <button type="button" class="tg-modal__btn" onclick={() => { themeModal = null; }}>Отмена</button>
+          <button type="button" class="tg-modal__btn tg-modal__btn--primary" disabled={presetBusy || !importCodeInput.trim()} onclick={() => { void handleImportPreset(); }}>
+            {presetBusy ? 'Импорт…' : 'Импортировать'}
+          </button>
+        </div>
+      {/if}
+    </div>
+  </div>
+{/if}
+
 <style lang="scss">
   .theme-palette-card {
     display: flex;
@@ -1083,5 +1551,516 @@
     font-size: 0.78rem;
     font-weight: 500;
     color: var(--color-text-muted);
+  }
+
+  .tg-themes-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.85rem 1rem;
+    border-radius: 16px;
+    background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
+
+    &--empty {
+      gap: 0.5rem;
+    }
+  }
+
+  .tg-themes-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+  }
+
+  .tg-themes-empty__text {
+    margin: 0;
+    flex: 1 1 210px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  .tg-themes-empty__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .tg-theme-primary-badge {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.58);
+    color: #facc15;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tg-themes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.2rem;
+  }
+
+  .tg-themes-head__left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .tg-themes-count {
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
+    color: var(--color-text-muted);
+    font-size: 0.69rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tg-themes-more {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-text) 10%, transparent);
+      color: var(--color-text);
+    }
+  }
+
+  .tg-themes-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  @media (max-width: 480px) {
+    .tg-themes-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tg-theme-tile-menu {
+      opacity: 1;
+    }
+  }
+
+  .tg-theme-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.38rem;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+
+    &:hover .tg-theme-tile-menu {
+      opacity: 1;
+    }
+
+    &--add {
+      cursor: pointer;
+
+      &:hover .tg-theme-thumb--add {
+        color: var(--color-text);
+        background: color-mix(in srgb, var(--tg-accent) 14%, transparent);
+        box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tg-accent) 50%, transparent);
+      }
+
+      &:hover .tg-theme-name {
+        color: var(--color-text);
+      }
+    }
+
+    &--skeleton {
+      animation: preset-pulse 1.5s ease-in-out infinite;
+    }
+  }
+
+  .tg-theme-thumb {
+    position: relative;
+    width: 100%;
+    height: 78px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    background:
+      radial-gradient(ellipse 90% 80% at 80% 10%, color-mix(in srgb, var(--tg-accent) 26%, transparent), transparent 65%),
+      #14161a;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 8%, transparent);
+    transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
+
+    &:hover {
+      filter: brightness(1.06);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &--light {
+      background:
+        radial-gradient(ellipse 90% 80% at 80% 10%, color-mix(in srgb, var(--tg-accent) 22%, transparent), transparent 65%),
+        #eceef2;
+    }
+
+    &--add {
+      background: color-mix(in srgb, var(--color-text) 4.5%, transparent);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-text) 12%, transparent);
+      color: var(--color-text-muted);
+      justify-content: center;
+
+      svg {
+        width: 24px;
+        height: 24px;
+      }
+    }
+  }
+
+  .tg-theme-item--active .tg-theme-thumb {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+
+  .tg-theme-thumb__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.85;
+  }
+
+  .tg-theme-thumb__scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.5) 100%);
+    pointer-events: none;
+  }
+
+  .tg-theme-bubbles {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 8px 0;
+    box-sizing: border-box;
+  }
+
+  .tg-theme-bubble {
+    display: block;
+    height: 14px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(4px);
+
+    &--in {
+      width: 60%;
+      align-self: flex-start;
+    }
+
+    &--out {
+      width: 64%;
+      align-self: flex-end;
+      background: color-mix(in srgb, var(--tg-accent) 42%, rgba(255, 255, 255, 0.12));
+    }
+  }
+
+  .tg-theme-thumb--light .tg-theme-bubble--in {
+    background: rgba(0, 0, 0, 0.1);
+  }
+
+  .tg-theme-radio {
+    position: relative;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+    margin-bottom: 9px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.82);
+    background: rgba(0, 0, 0, 0.25);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, background 0.15s ease;
+
+    &--on {
+      border-color: var(--color-accent);
+      background: rgba(0, 0, 0, 0.4);
+
+      i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--color-accent);
+      }
+    }
+  }
+
+  .tg-theme-tile-menu {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 2;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(12, 12, 16, 0.65);
+    color: rgba(255, 255, 255, 0.9);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.14s ease, background 0.14s ease;
+
+    &:hover {
+      background: rgba(12, 12, 16, 0.9);
+    }
+  }
+
+  .tg-theme-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--color-text);
+    text-align: center;
+  }
+
+  .user-presets-status {
+    padding: 0.46rem 0.72rem;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
+  }
+
+  @keyframes preset-pulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.85; }
+  }
+
+  .tg-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .tg-modal {
+    width: min(380px, 100%);
+    padding: 1.2rem 1.25rem 1.05rem;
+    border-radius: 18px;
+    background: var(--color-surface);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .tg-modal__title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    color: var(--color-text);
+  }
+
+  .tg-modal__text {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+
+    code {
+      padding: 0.1rem 0.35rem;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--color-text) 8%, transparent);
+      color: var(--color-text);
+      font-size: 0.78rem;
+    }
+  }
+
+  .tg-modal__subtext {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.42;
+    color: var(--color-text-muted);
+  }
+
+  .tg-modal__link {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: color-mix(in srgb, var(--color-accent) 82%, #fff);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &--sm {
+      font-size: 0.78rem;
+    }
+  }
+
+  .tg-modal__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+  }
+
+  .tg-modal__label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--color-accent) 76%, var(--color-text));
+  }
+
+  .tg-modal__input {
+    height: 2.35rem;
+    padding: 0 0.85rem;
+    border: 0;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.84rem;
+    outline: none;
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+
+    &:focus {
+      background: color-mix(in srgb, var(--color-text) 9%, transparent);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 70%, transparent);
+    }
+  }
+
+  .tg-modal__bg-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .tg-modal__bg-thumb {
+    width: 60px;
+    height: 60px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 90% 80% at 80% 10%, color-mix(in srgb, var(--tg-accent) 28%, transparent), transparent 70%),
+      color-mix(in srgb, var(--color-bg) 90%, var(--tg-accent));
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  }
+
+  .tg-modal__bg-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+    min-width: 0;
+  }
+
+  .tg-modal__bg-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .tg-modal__bg-desc {
+    font-size: 0.74rem;
+    color: var(--color-text-muted);
+  }
+
+  .tg-modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .tg-modal__btn {
+    height: 2.2rem;
+    padding: 0 0.95rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-text) 8%, transparent);
+      color: var(--color-text);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &--primary {
+      background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+      color: color-mix(in srgb, var(--color-accent) 76%, #fff);
+
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--color-accent) 34%, transparent);
+        color: #fff;
+      }
+    }
   }
 </style>

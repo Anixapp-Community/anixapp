@@ -82,6 +82,7 @@
   import Downloads from './views/Downloads.svelte';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
+  import { pullUserSyncSettings } from './services/user-sync';
   import SupportModal from './components/SupportModal.svelte';
   import SupportPromo from './components/SupportPromo.svelte';
 
@@ -98,6 +99,11 @@
   import ControllerHintsBar from './components/ControllerHintsBar.svelte';
 
   initTheme();
+  $effect(() => {
+    if ($isAuthenticated) {
+      void pullUserSyncSettings();
+    }
+  });
 
   // ── Routing state ─────────────────────────────────────────────────────────
   let path = $state(getPath());

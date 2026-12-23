@@ -12,10 +12,6 @@
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
   import { openProfilePanel } from '../../../stores/profile-panel';
   import {
-    FLUO_NAME_COLORS,
-    FLUO_EMOTES,
-    buildRoomInviteUrl,
-    extractEmoteQuery,
     extractMentionQuery,
     hasExternalLink,
     isCapsHeavy,
@@ -23,9 +19,12 @@
     messageMentionsUser,
     playMentionPing,
     saveFluoChatPrefs,
+    type Favorite7tvItem,
+    type FavoriteGifItem,
     type FluoChatPrefs,
   } from './fluo-chat/chat-prefs';
-  import { loadSevenTvGlobalEmotes, formatSevenTvToken, type SevenTvEmote } from './fluo-chat/chat-providers';
+  import { loadSevenTvGlobalEmotes, type SevenTvEmote } from './fluo-chat/chat-providers';
+  import { buildRoomInviteUrl } from './fluo-chat/chat-prefs';
   import FluoChatHeader from './fluo-chat/FluoChatHeader.svelte';
   import FluoChatMessages from './fluo-chat/FluoChatMessages.svelte';
   import FluoChatReply from './fluo-chat/FluoChatReply.svelte';
@@ -164,7 +163,6 @@
   });
 
   const mentionMatch = $derived(extractMentionQuery(draft, cursor));
-  const emoteMatch = $derived(!mentionMatch ? extractEmoteQuery(draft, cursor) : null);
 
   const autocompleteOptions = $derived.by((): MentionOption[] => {
     if (mentionMatch) {
@@ -182,18 +180,6 @@
             subtitle: r === 'host' ? 'Ведущий' : r === 'mod' ? 'Модератор' : undefined,
           };
         });
-    }
-    if (emoteMatch) {
-      const q = emoteMatch.query;
-      return FLUO_EMOTES
-        .filter((e) => e.code.includes(q) || e.keywords.includes(q))
-        .slice(0, 6)
-        .map((e) => ({
-          kind: 'emote' as const,
-          id: `e:${e.code}`,
-          code: e.code,
-          char: e.char,
-        }));
     }
     return [];
   });
@@ -216,6 +202,15 @@
       items.push({ id: 'delete', label: 'Удалить сообщение', icon: iconTrash2(15), danger: true, dividerBefore: true });
     }
     return items;
+  });
+
+  $effect(() => {
+    const onSynced = (e: Event) => {
+      const next = (e as CustomEvent<FluoChatPrefs>).detail;
+      if (next && typeof next === 'object') prefs = next;
+    };
+    window.addEventListener('anix:fluoChatPrefsSynced', onSynced);
+    return () => window.removeEventListener('anix:fluoChatPrefsSynced', onSynced);
   });
 
   $effect(() => {
@@ -270,6 +265,7 @@
   function updatePrefs(patch: Partial<FluoChatPrefs>) {
     prefs = { ...prefs, ...patch };
     saveFluoChatPrefs(prefs);
+    void import('../../../services/user-sync').then((m) => m.scheduleUserSyncPush({ chatPrefs: prefs }));
   }
 
   async function copyText(text: string, label = 'Скопировано') {
@@ -293,30 +289,32 @@
   function handlePickAutocomplete(opt: MentionOption) {
     if (opt.kind === 'user' && mentionMatch) {
       insertAtCursor(`@${opt.login} `, mentionMatch.start);
-    } else if (opt.kind === 'emote' && emoteMatch) {
-      recordEmote(opt.char);
-      insertAtCursor(`${opt.char} `, emoteMatch.start);
     }
     activeAcIndex = 0;
   }
 
-  function recordEmote(char: string) {
-    if (!char || /^[a-zA-Z0-9_.-]+$/.test(char)) return;
-    const recent = [char, ...prefs.recentEmotes.filter((c) => c !== char)].slice(0, 18);
-    const counts = { ...prefs.emoteCounts, [char]: (prefs.emoteCounts[char] ?? 0) + 1 };
-    updatePrefs({ recentEmotes: recent, emoteCounts: counts });
-  }
-
   function record7tvEmote(emote: SevenTvEmote) {
-    const entry = { id: emote.id, name: emote.name, url: emote.url, animated: emote.animated };
-    const recent7tv = [entry, ...prefs.recent7tv.filter((x) => x.id !== emote.id)].slice(0, 18);
+    const entry: Favorite7tvItem = { id: emote.id, name: emote.name, url: emote.url, animated: emote.animated };
+    const recent7tv = [entry, ...prefs.recent7tv.filter((x) => x.id !== emote.id)].slice(0, 24);
     updatePrefs({ recent7tv });
   }
 
-  function toggleFavoriteEmote(char: string) {
-    const exists = prefs.favoriteEmotes.includes(char);
-    const favs = exists ? prefs.favoriteEmotes.filter((c) => c !== char) : [char, ...prefs.favoriteEmotes].slice(0, 48);
-    updatePrefs({ favoriteEmotes: favs });
+  function toggleFavorite7tv(emote: Favorite7tvItem) {
+    const exists = prefs.favorite7tv.some((x) => x.id === emote.id);
+    const favorite7tv = exists
+      ? prefs.favorite7tv.filter((x) => x.id !== emote.id)
+      : [emote, ...prefs.favorite7tv].slice(0, 96);
+    updatePrefs({ favorite7tv });
+    showToast(exists ? 'Убрано из избранного' : 'Добавлено в избранное');
+  }
+
+  function toggleFavoriteGif(gif: FavoriteGifItem) {
+    const exists = prefs.favoriteGifs.some((x) => x.id === gif.id);
+    const favoriteGifs = exists
+      ? prefs.favoriteGifs.filter((x) => x.id !== gif.id)
+      : [gif, ...prefs.favoriteGifs].slice(0, 64);
+    updatePrefs({ favoriteGifs });
+    showToast(exists ? 'GIF убрана из избранного' : 'GIF добавлена в избранное');
   }
 
   function submitMessage() {
@@ -536,16 +534,15 @@
       {#if emotesOpen}
         <FluoChatEmotes
           {prefs}
-          onpickEmote={(char) => { recordEmote(char); insertAtCursor(`${char} `); }}
           onpick7tv={(emote) => {
             record7tvEmote(emote);
-            insertAtCursor(`${formatSevenTvToken(emote.id)} `);
+            composerRef?.insert7tvEmote(emote.id, emote.name, emote.url);
           }}
-          onpickGif={(url) => {
+          onpickGif={(gif) => {
             if (!chatEnabled || iAmMuted) return;
             onsend({
               text: '',
-              gifUrl: url,
+              gifUrl: gif.url,
               replyTo: replyTo?.id,
               color: prefs.nameColorIndex >= 0 ? prefs.nameColorIndex : undefined,
             });
@@ -553,7 +550,8 @@
             unreadDividerId = null;
             messagesRef?.scrollToBottom();
           }}
-          ontoggleFavorite={toggleFavoriteEmote}
+          ontoggleFavorite7tv={toggleFavorite7tv}
+          ontoggleFavoriteGif={toggleFavoriteGif}
           onclose={() => { emotesOpen = false; }}
         />
       {/if}

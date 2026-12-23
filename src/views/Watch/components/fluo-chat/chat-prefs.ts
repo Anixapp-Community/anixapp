@@ -16,6 +16,20 @@ export type FluoChatDensity = 'compact' | 'comfortable';
 export type FluoChatReplyMode = 'expanded' | 'compact';
 export type FluoChatPauseMode = 'off' | 'scroll' | 'hover';
 
+export interface Favorite7tvItem {
+  id: string;
+  name: string;
+  url: string;
+  animated?: boolean;
+}
+
+export interface FavoriteGifItem {
+  id: string;
+  title: string;
+  url: string;
+  previewUrl: string;
+}
+
 export interface FluoChatPrefs {
   fontSize: number;
   density: FluoChatDensity;
@@ -35,7 +49,9 @@ export interface FluoChatPrefs {
   hideCaps: boolean;
   soundMentions: boolean;
   recentEmotes: string[];
-  recent7tv: Array<{ id: string; name: string; url: string; animated?: boolean }>;
+  recent7tv: Favorite7tvItem[];
+  favorite7tv: Favorite7tvItem[];
+  favoriteGifs: FavoriteGifItem[];
   favoriteEmotes: string[];
   emoteCounts: Record<string, number>;
   blockedUsers: Array<{ key: string; login: string }>;
@@ -68,6 +84,8 @@ export const DEFAULT_FLUO_CHAT_PREFS: FluoChatPrefs = {
   soundMentions: false,
   recentEmotes: [],
   recent7tv: [],
+  favorite7tv: [],
+  favoriteGifs: [],
   favoriteEmotes: [],
   emoteCounts: {},
   blockedUsers: [],
@@ -91,7 +109,13 @@ export function loadFluoChatPrefs(): FluoChatPrefs {
           ? p.recentEmotes.filter((x) => typeof x === 'string' && !/^[a-zA-Z0-9_.-]+$/.test(x)).slice(0, 18)
           : [],
         recent7tv: Array.isArray(p.recent7tv)
-          ? p.recent7tv.filter((x) => x && typeof x.id === 'string' && typeof x.url === 'string').slice(0, 18)
+          ? p.recent7tv.filter((x) => x && typeof x.id === 'string' && typeof x.url === 'string').slice(0, 24)
+          : [],
+        favorite7tv: Array.isArray(p.favorite7tv)
+          ? p.favorite7tv.filter((x) => x && typeof x.id === 'string' && typeof x.url === 'string').slice(0, 96)
+          : [],
+        favoriteGifs: Array.isArray(p.favoriteGifs)
+          ? p.favoriteGifs.filter((x) => x && typeof x.id === 'string' && typeof x.url === 'string').slice(0, 64)
           : [],
         favoriteEmotes: Array.isArray(p.favoriteEmotes)
           ? p.favoriteEmotes.filter((x) => typeof x === 'string' && !/^[a-zA-Z0-9_.-]+$/.test(x)).slice(0, 48)
