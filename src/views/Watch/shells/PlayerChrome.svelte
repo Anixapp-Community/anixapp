@@ -11,6 +11,7 @@
   import { createClickOrDblclick } from '../_clickGate';
 
   export interface PlayerChromeProps {
+    playbackLocked?: boolean;
     overlayVisible: boolean;
     releaseId: number;
     ep: number;
@@ -133,6 +134,7 @@
 
 <div class="watch-page__gui-overlay">
   <TopBar
+    playbackLocked={props.playbackLocked}
     releaseId={props.releaseId}
     ep={props.ep}
     title={props.title}
@@ -174,6 +176,7 @@
 
   {@render lobby?.()}
 
+  {#if !props.playbackLocked}
   <CenterPlay
     paused={props.paused}
     overlayVisible={props.overlayVisible}
@@ -183,8 +186,10 @@
     onnext={props.hasNextEp ? props.onnextEp : undefined}
   />
 
+  {/if}
   <div class="watch-page__bottom-controls">
     <ActionsBar
+      playbackLocked={props.playbackLocked}
       paused={props.paused}
       muted={props.muted}
       volume={props.volume}
@@ -229,6 +234,7 @@
       onseekForward={props.onseekForward}
       onseekRewind={props.onseekRewind}
     />
+    {#if !props.playbackLocked}
     <ControlsBar
       currentTime={props.currentTime}
       totalTime={props.totalTime}
@@ -248,5 +254,6 @@
       onskipMark={props.onskipMark}
       onwatchSkip={props.onwatchSkip}
     />
+    {/if}
   </div>
 </div>

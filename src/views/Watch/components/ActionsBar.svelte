@@ -30,6 +30,7 @@
     isFullscreen: boolean;
     pipActive?: boolean;
     popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
+    playbackLocked?: boolean;
     useVideo: boolean;
     gpuAvailable: boolean;
     upscaleEnabled: boolean;
@@ -70,7 +71,7 @@
   }
 
   let {
-    paused, muted, volume, isFullscreen, pipActive = false, popoverType, useVideo,
+    playbackLocked = false, paused, muted, volume, isFullscreen, pipActive = false, popoverType, useVideo,
     gpuAvailable, upscaleEnabled, upscaleType, upscaleIntensity, upscaleTargetRes,
     playbackRate, aspectRatio, surroundMode, eqGains, eqLevel, availableQualities, currentQuality,
     speedLocked = false, currentTime, totalTime, seekSeconds, rewindSeconds,
@@ -152,6 +153,7 @@
 
 <div class="watch-page__btn-row">
   <div class="watch-page__btns-left">
+    {#if !playbackLocked}
     <UiV2Tooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
       <UiV2RoundButton
         size="md"
@@ -163,6 +165,7 @@
       </UiV2RoundButton>
     </UiV2Tooltip>
 
+    {/if}
     {#if !tvMode && !isAndroidMobile}
       <div class="watch-page__vol-wrap" use:stopPlayerToggle>
         <UiV2Tooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
@@ -192,7 +195,7 @@
       </div>
     {/if}
 
-    {#if useVideo}
+    {#if useVideo && !playbackLocked}
       <UiV2Tooltip text={`Назад на ${seekSeconds} с`} placement="top" showDelay={80}>
         <UiV2RoundButton
           size="md"

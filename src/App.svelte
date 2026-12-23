@@ -35,7 +35,6 @@
     createLobbyRoomAndOpenPlayer,
     joinLobbyRoomAndOpenPlayer,
     leaveLobbyRoomFromUi,
-    getLobbyProfile,
     pushLobbySessionToPlayer,
   } from './utils/lobby-player';
   import { initTooltipSystem } from './utils/body-tooltip';
@@ -537,6 +536,7 @@
         if (!window.electron) {
           window.dispatchEvent(new CustomEvent('lobby:participantsList', { detail }));
         }
+        if (e.detail?.latencyOnly) return;
         pushLobbySessionToPlayer();
         const parts = getCurrentParticipants();
         discordUpdate({ type: 'partyInfo', partyId: getCurrentRoomId() ?? undefined, partySize: parts.length, partyMax: Math.max(parts.length, 10), joinSecret: getCurrentRoomCode() ?? undefined });
@@ -544,6 +544,7 @@
 
       ['lobby:chat', ((e: CustomEvent) => {
         const msg = e.detail;
+        if (msg) lastChatHistoryForPlayer = [...(lastChatHistoryForPlayer ?? []), msg].slice(-200);
         if (msg && window.electron?.sendLobbyChatToPlayer) {
           window.electron.sendLobbyChatToPlayer(msg);
         }
@@ -601,9 +602,10 @@
       }) as EventListener],
 
       ['lobby:chatFromPlayer', ((e: CustomEvent) => {
-        const text = String(e.detail ?? '');
-        const profile = getLobbyProfile();
-        sendLobbyChat({ text, login: profile.login, avatar: profile.avatar });
+        const payload = typeof e.detail === 'string' ? { text: e.detail } : e.detail;
+        if (typeof payload?.text === 'string') {
+          sendLobbyChat({ text: payload.text, replyTo: payload.replyTo, color: payload.color });
+        }
       }) as EventListener],
 
       ['lobby:kickFromPlayer', ((e: CustomEvent) => {
@@ -718,7 +720,7 @@
           window.electron.sendLobbyWaitingOverlayToPlayer(
             detail.waitingLogin
               ? { mode: 'peer', login: detail.waitingLogin, avatar: detail.waitingAvatar ?? null }
-              : { mode: 'localBuffering', label: 'Синхронизация…' },
+              : { mode: 'localBuffering' },
           );
         }
       }) as EventListener],

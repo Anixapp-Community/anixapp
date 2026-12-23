@@ -33,6 +33,7 @@
     popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
     popoverLoading: boolean;
     lastEpisodeTypeUpdateId: number | null;
+    playbackLocked?: boolean;
     inLobby: boolean;
     sidebarOpen?: boolean;
     onopenSeries: () => void;
@@ -53,7 +54,7 @@
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
-    inLobby, sidebarOpen = false, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
+    playbackLocked = false, inLobby, sidebarOpen = false, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
     onselectEp, onselectDub, onselectSource, onselectDownloadedDub,
     ontogglePinDub, onclosePopover,
   }: Props = $props();
@@ -195,6 +196,7 @@
       {/if}
       <h1 class="watch-page__title">{title}</h1>
     </div>
+    {#if !playbackLocked}
     <div class="watch-page__selects">
       <div
         bind:this={dubbingAnchor}
@@ -249,6 +251,7 @@
         </UiV2Button>
       </div>
     </div>
+    {/if}
   </div>
 
   <div class="watch-page__top-actions">
@@ -296,7 +299,7 @@
 </div>
 
 <DubbingPopover
-  open={popoverType === 'dubbing'}
+  open={!playbackLocked && popoverType === 'dubbing'}
   x={dubbingX}
   y={dubbingY}
   anchor={dubbingAnchor}
@@ -316,7 +319,7 @@
 />
 
 <SourcesPopover
-  open={popoverType === 'source'}
+  open={!playbackLocked && popoverType === 'source'}
   x={sourceX}
   y={sourceY}
   anchor={sourceAnchor}
@@ -331,7 +334,7 @@
 
 <EpisodesPopover
   {releaseId}
-  open={popoverType === 'series'}
+  open={!playbackLocked && popoverType === 'series'}
   x={seriesX}
   y={seriesY}
   anchor={seriesAnchor}

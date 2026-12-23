@@ -13,9 +13,13 @@ function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
   const text = typeof r.text === 'string' ? r.text.slice(0, 500) : '';
   if (!id || !text) return null;
   const ts = Number(r.ts);
+  const reply = r.reply as Record<string, unknown> | undefined;
   return {
     id,
     text,
+    color: typeof r.color === 'number' && Number.isInteger(r.color) ? r.color : undefined,
+    reply: reply && typeof reply.id === 'string' && typeof reply.login === 'string' && typeof reply.text === 'string'
+      ? { id: reply.id, login: reply.login.slice(0, 64), text: reply.text.slice(0, 100) } : undefined,
     login: typeof r.login === 'string' && r.login ? r.login : 'Участник',
     avatar: typeof r.avatar === 'string' ? r.avatar : null,
     ts: Number.isFinite(ts) && Math.abs(ts) <= MAX_DATE_MS ? ts : Date.now(),

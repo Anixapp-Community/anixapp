@@ -144,7 +144,7 @@ export function voteOnProposal(proposalId: string, accept: boolean): void {
   voteFluoProposal(proposalId, accept);
 }
 
-export function sendLobbyChat(payload: { text: string; login?: string; avatar?: string | null }): void {
+export function sendLobbyChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number }): void {
   sendFluoChat(payload);
 }
 

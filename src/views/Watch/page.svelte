@@ -91,7 +91,7 @@
     pickAdaptiveQuality,
     pickLowestQuality,
   } from '../../utils/adaptive-quality';
-  import { getLobbyProfile, leaveLobbyRoomFromUi, joinLobbyRoomAndOpenPlayer } from '../../utils/lobby-player';
+  import { leaveLobbyRoomFromUi, joinLobbyRoomAndOpenPlayer } from '../../utils/lobby-player';
   import { resolveFirstAvailableEpisode } from '../../utils/episodeSource';
 
   let { onback }: { onback?: () => void } = $props();
@@ -148,7 +148,7 @@
     return Number.isFinite(n) && n > 0 ? n : null;
   }
 
-  function episodeIndex(value: string | number | null | undefined): number | null {
+  function episodeIndex(value: unknown): number | null {
     const n = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10);
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
@@ -346,6 +346,7 @@
   }
 
   function seekBySeconds(delta: number, opts?: { showOverlay?: boolean }) {
+    if (!canControlRoom()) return;
     if (!videoEl || !player.useVideo || isNaN(videoEl.duration) || videoEl.duration <= 0) return;
     const dur = videoEl.duration;
     const baseTime = seekAccumTarget !== null ? seekAccumTarget : (Number.isFinite(player.currentTime) ? player.currentTime : videoEl.currentTime);
@@ -1168,7 +1169,7 @@
     if (!video || !canvas) return;
     // Пока нет стабильных кадров — не трогаем UI (иначе чёрный canvas мигает поверх видео).
     if (video.videoWidth < 2 || video.videoHeight < 2) return;
-    if (video.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) return;
+    if (video.readyState < video.HAVE_CURRENT_DATA) return;
 
     // Уже активен с тем же mode/target/aspect/буфером — не рестартим (пауза/play).
     const wantH = anime4kTargetHeight(player.upscaleTargetRes);
@@ -1224,7 +1225,7 @@
       upscaleRestartTimer = 0;
       if (!player.upscaleEnabled || !isGpuAvailable() || !player.useVideo) return;
       const v = videoEl;
-      if (!v || v.seeking || v.videoWidth < 2 || v.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) {
+      if (!v || v.seeking || v.videoWidth < 2 || v.readyState < v.HAVE_CURRENT_DATA) {
         if (upscaleRestartTries++ < 50) {
           upscaleRestartTimer = window.setTimeout(attempt, 100);
         }
@@ -1846,7 +1847,7 @@
     if (!api.getDubbers) return null;
     try {
       const dubRes = await api.getDubbers(rId);
-      const list = sortDubbersPinnedFirst(
+      const list = sortDubbersPinnedFirst<DubberItem>(
         (dubRes?.types ?? []).filter((d: DubberItem) => !isDubberBlacklisted(d.name) && d.id !== currentDubberId),
       );
       for (const dub of list) {
@@ -2334,6 +2335,7 @@
   }
 
   function goToEpisode(ep: number, opts?: { initialPaused?: boolean }) {
+    if (!canControlRoom()) return;
     popoverType = null;
     if (isLocalPlaybackMode) {
       const dl = localScopeEpisodes.find((d) => d.episodePosition === ep)
@@ -2379,6 +2381,7 @@
     episodeOverride?: number,
     initialPausedOverride?: boolean,
   ) {
+    if (!canControlRoom()) return;
     popoverType = null;
     localPlaybackPath = '';
     const inLobby = inLobbyRoom();
@@ -2565,6 +2568,7 @@
   }
 
   async function openSourcePopover() {
+    if (!canControlRoom()) return;
     if (popoverType === 'source') return;
     popoverType = 'source';
     if (isLocalPlaybackMode) {
@@ -2598,7 +2602,10 @@
       dubberSources = [];
       return;
     }
-    const sources = await listPlayableDubberSources(rId, dubId);
+    const sources: SourceItem[] = (await listPlayableDubberSources(rId, dubId)).map(s => ({
+      ...s,
+      quality: typeof s.quality === 'string' || typeof s.quality === 'number' ? s.quality : undefined,
+    }));
     if (!isCurrent()) return;
     if (popoverType === 'source') popoverLoading = false;
     sourceStatusScope = scope;
@@ -2628,6 +2635,7 @@
   }, () => dubberSources.length > 0);
 
   async function selectSource(src: SourceItem) {
+    if (!canControlRoom()) return;
     if (isLocalPlaybackMode) {
       void selectDownloadedSource(src.name);
       return;
@@ -2653,6 +2661,7 @@
   }
 
   async function openSeriesPopover() {
+    if (!canControlRoom()) return;
     if (popoverType === 'series') return;
     popoverType = 'series';
     popoverLoading = !episodes.length;
@@ -2668,6 +2677,7 @@
   }
 
   async function openDubbingPopover() {
+    if (!canControlRoom()) return;
     if (popoverType === 'dubbing') return;
     popoverType = 'dubbing';
 
@@ -2759,6 +2769,7 @@
   });
 
   async function selectDubber(dubber: DubberItem) {
+    if (!canControlRoom()) return;
     const wasLocalPlayback = isLocalPlaybackMode;
     if (String(dubber.id) === watchState.dubberId && !wasLocalPlayback) return;
     try {
@@ -2818,14 +2829,27 @@
   }
 
   // ── Player controls ────────────────────────────────────────────────────────
+  const roomGuest = $derived(inLobby && (!lobby.myPeerId || lobby.myPeerId !== lobby.hostPeerId));
+  const playbackLocked = $derived(roomGuest && lobby.controlMode === 'host');
+
+  function canControlRoom() {
+    if (!inLobbyRoom()) return true;
+    if (lobbyBarrierPending) return false;
+    if (lobby.controlMode !== 'host' || (lobby.myPeerId && lobby.myPeerId === lobby.hostPeerId)) return true;
+    showOsd('Управление доступно только ведущему', { warn: true });
+    return false;
+  }
+
   function togglePlay() {
+    if (!canControlRoom()) return;
     if (!videoEl) return;
     const willPlay = videoEl.paused;
     if (inLobbyRoom()) {
       isApplyingSync = true;
       preventAutoPause = true;
-      if (willPlay) fluo.play({ origin: 'user' });
-      else fluo.pause({ origin: 'user' });
+      // sendToLobby отправляет команду один раз и для встроенного плеера, и для Electron.
+      if (willPlay) fluo.play({ origin: 'sync' });
+      else fluo.pause({ origin: 'sync' });
       player.paused = !willPlay;
       // Electron: fluo.sync на main без <video> — команды в комнату только через IPC.
       sendToLobby(willPlay ? 'play' : 'pause');
@@ -2843,6 +2867,7 @@
   }
 
   function onSeek(e: MouseEvent) {
+    if (!canControlRoom()) return;
     const el = e.currentTarget as HTMLElement;
     const pct = (e.clientX - el.getBoundingClientRect().left) / el.offsetWidth;
     if (videoEl && !isNaN(videoEl.duration)) {
@@ -2850,7 +2875,7 @@
       player.currentTime = targetTime;
       if (inLobbyRoom()) {
         isApplyingSync = true;
-        fluo.setProgress(targetTime, { origin: 'user' });
+        fluo.setProgress(targetTime, { origin: 'system' });
         sendToLobby('seek', targetTime);
         if (applySyncTimer) clearTimeout(applySyncTimer);
         applySyncTimer = window.setTimeout(() => { isApplyingSync = false; applySyncTimer = null; }, 350);
@@ -3247,7 +3272,7 @@
   }
 
   function onPlayerWheel(e: WheelEvent) {
-    if (!player.useVideo || pipActive || player.popoverType) return;
+    if (!player.useVideo || pipActive || popoverType) return;
     if (e.ctrlKey || e.metaKey) return;
     const targetEl = e.target instanceof Element ? e.target : null;
     const overVolume = !!targetEl?.closest('.watch-page__vol-wrap');
@@ -3258,7 +3283,7 @@
   }
 
   function onPlayerTouchStart(e: TouchEvent) {
-    if (!player.useVideo || pipActive || player.popoverType || e.touches.length !== 1) {
+    if (!player.useVideo || pipActive || popoverType || e.touches.length !== 1) {
       touchGesture = null;
       return;
     }
@@ -3330,12 +3355,10 @@
     const g = touchGesture;
     touchGesture = null;
     if (g.mode === 'seek' && g.pendingSeekTime != null && videoEl) {
-      if (inLobbyRoom() && !canLobbyLocalCommand()) {
-        showOsd('Перемотка доступна только хосту', { warn: true });
-      } else {
+      if (canControlRoom()) {
         videoEl.currentTime = g.pendingSeekTime;
         if (inLobbyRoom()) sendToLobby('seek', g.pendingSeekTime);
-        updateProgressDisplay();
+        seedPlayerTimeFromVideo();
       }
     }
     if (g.mode !== 'none') {
@@ -3869,6 +3892,7 @@
   }
 
   function skipMediaMark(kind: SkipMarkKind, remember = true) {
+    if (inLobbyRoom() && lobby.controlMode === 'host' && lobby.myPeerId !== lobby.hostPeerId) return;
     const goNext = kind === 'ending' ? skipToNextEpisode : null;
     skipDismissedKind = kind;
     skipCountdownPct = 0;
@@ -3938,6 +3962,7 @@
   });
 
   function onKeyDown(e: KeyboardEvent) {
+    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log')) return;
     if (isTypingTarget(e.target)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
@@ -4081,7 +4106,7 @@
       toggleFullscreen({ osd: true });
       ce.preventDefault();
     } else if (action === 'episodes') {
-      popoverType = popoverType === 'episodes' ? null : 'episodes';
+      popoverType = popoverType === 'series' ? null : 'series';
       showAndSchedule();
       ce.preventDefault();
     }
@@ -4091,6 +4116,7 @@
     if (!hotkeys.ctrlWheelSpeed) return;
     if (!e.ctrlKey && !e.metaKey) return;
     if (!player.useVideo || player.loadState !== 'ready') return;
+    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log')) return;
     if (isTypingTarget(e.target)) return;
     e.preventDefault();
     if (inLobbyRoom()) {
@@ -4603,7 +4629,7 @@
     try {
       const cached = await window.electron?.readDownloadSkipMarks?.(filePath);
       if (gen !== localSkipFetchGen || localPlaybackPath !== filePath) return;
-      if (cached) setSkipMarks(cached, { carry: true });
+      if (cached) setSkipMarks({ opening: cached.opening ?? null, ending: cached.ending ?? null }, { carry: true });
 
       const embed = await resolveEpisodeEmbedForSkip(rId, ep);
       if (gen !== localSkipFetchGen || localPlaybackPath !== filePath) return;
@@ -4899,7 +4925,7 @@
       const isCurrent = () => initialLoadGen === episodeLoadGen;
       try {
         let ep = episodeIndex(watchState.ep) ?? 1;
-        let episode: { url: string; iframe?: boolean; qualityMap?: Record<string, string>; currentQuality?: string } | null = null;
+        let episode: { url: string; name?: string; iframe?: boolean; qualityMap?: Record<string, string>; currentQuality?: string } | null = null;
 
         const direct = await (window as any).anixApi.release.getEpisode(rId, sId, ep);
         if (direct?.episode?.url) {
@@ -5001,8 +5027,8 @@
       }) as EventListener],
 
       ['lobby:wsJoined', (() => {
+        if (!inLobby) sidebarOpen = true;
         inLobby = true;
-        sidebarOpen = true;
         soloEmptyIdle = false;
         if (!watchState.releaseId && !isLocalPlaybackMode) {
           lobbyIdleMode = true;
@@ -5285,7 +5311,19 @@
       }) as EventListener],
 
       ['lobby:syncState', ((e: CustomEvent) => {
-        const d = e.detail as { blocked?: boolean; awaiting?: boolean } | null;
+        const d = e.detail as {
+          blocked?: boolean; awaiting?: boolean; position?: number; paused?: boolean;
+          releaseId?: string; ep?: string; roomCode?: string;
+        } | null;
+        if (typeof d?.position === 'number') {
+          if (!inLobbyRoom() || d.roomCode !== lobby.roomCode || d.releaseId !== watchState.releaseId
+            || Number(d.ep) !== watchState.ep || localMediaSwap || lobbyBarrierPending || isApplyingSync
+            || !videoEl || videoEl.hidden || videoEl.seeking || videoEl.readyState < 2 || videoEl.ended) return;
+          if (Math.abs(videoEl.currentTime - d.position) > 0.85 || videoEl.paused !== d.paused) {
+            applyRemotePlaybackSync({ currentTime: d.position, paused: d.paused, action: 'seek' });
+          }
+          return;
+        }
         lobbySyncAwaiting = !!d?.awaiting;
         if (!d?.blocked && !d?.awaiting) {
           lobbyBarrierPending = false;
@@ -5374,7 +5412,8 @@
         const next = !!session?.inLobby;
         inLobby = next;
         if (next) {
-          sidebarOpen = true;
+          if (lobby.roomCode && lobby.roomCode !== session?.roomCode) lobby.resetRoom();
+          if (!wasInLobby) sidebarOpen = true;
           chooserOpen = false;
           soloEmptyIdle = false;
           lobby.roomCode = String(session?.roomCode ?? '');
@@ -5516,6 +5555,7 @@
   });
 
   const chromeProps = $derived({
+    playbackLocked,
     releaseId: Number(watchState.releaseId),
     overlayVisible: player.overlayVisible,
     ep: watchState.ep,
@@ -5785,7 +5825,7 @@
           <div class="watch-page__lobby-idle" role="status">
             {#if inLobbyRoom() || lobbyIdleMode}
               <p class="watch-page__lobby-idle-title">Совместный просмотр</p>
-              <p class="watch-page__lobby-idle-hint">Выберите аниме в приложении — оно откроется у всех в комнате</p>
+              <p class="watch-page__lobby-idle-hint">{roomGuest && lobby.animeSelectMode === 'host' ? 'Ждём, пока ведущий выберет аниме' : lobby.animeSelectMode === 'vote' && lobby.participants.length > 1 ? 'Предложите аниме в приложении для голосования' : 'Выберите аниме в приложении — оно откроется у всех в комнате'}</p>
             {:else}
               <p class="watch-page__lobby-idle-title">Просмотр аниме</p>
               <p class="watch-page__lobby-idle-hint">Выберите аниме в приложении</p>
@@ -5824,7 +5864,9 @@
             {player.errorText || 'Не удалось загрузить видео'}
           </p>
           <p class="watch-page__player-error-hint">
-            {#if playbackAlt}
+            {#if playbackLocked}
+              Попробуйте снова или попросите ведущего сменить источник
+            {:else if playbackAlt}
               {#if inLobby}
                 {playbackAlt.sameDubber
                   ? `Есть та же серия на ${playbackAlt.sourceName} — переключит у всех в комнате`
@@ -5847,7 +5889,7 @@
               variant="chrome"
               onclick={retryCurrentPlayback}
             />
-            {#if playbackAlt}
+            {#if playbackAlt && !playbackLocked}
               <UiV2Button
                 label={playbackAltLabel(playbackAlt)}
                 size="md"
@@ -5939,6 +5981,7 @@
     </div>
 
     {#if inLobby}
+      {#key lobby.roomCode}
       <LobbySidebar
         roomCode={lobby.roomCode}
         participants={lobby.participants}
@@ -5953,14 +5996,14 @@
           if (window.electron?.lobbyLeaveFromPlayer) window.electron.lobbyLeaveFromPlayer();
           else void leaveLobbyRoomFromUi();
         }}
-        onsend={(text) => {
+        oncollapse={() => { sidebarOpen = false; actionLogOpen = false; showAndSchedule(); void tick().then(() => document.querySelector<HTMLElement>('.watch-page__lobby-btn')?.focus()); }}
+        onsend={(message) => {
           if (!lobby.chatEnabled) return;
           if (window.electron?.lobbyChatFromPlayer) {
-            window.electron.lobbyChatFromPlayer(text);
+            window.electron.lobbyChatFromPlayer(message);
             return;
           }
-          const profile = getLobbyProfile();
-          sendLobbyChat({ text, login: profile.login, avatar: profile.avatar });
+          sendLobbyChat(message);
         }}
         onkick={(peerId) => {
           if (window.electron?.lobbyKickFromPlayer) {
@@ -5977,6 +6020,7 @@
           window.dispatchEvent(new CustomEvent('lobby:transferHostFromPlayer', { detail: { peerId } }));
         }}
       />
+      {/key}
       {#if actionLogOpen && sidebarOpen}
         <LobbyActionLogPanel onclose={() => { actionLogOpen = false; }} />
       {/if}

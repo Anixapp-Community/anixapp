@@ -290,6 +290,7 @@ function isPlayerOverlayVisible(): boolean {
   const watchEl = document.querySelector('.watch-page');
   if (!watchEl) return false;
   if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
+  if (document.activeElement?.closest('.watch-lobby-sidebar, .watch-lobby-log')) return true;
   return !watchEl.classList.contains('watch-page--chrome-hidden');
 }
 
@@ -1443,6 +1444,17 @@ export function dispatchControllerAction(
 }
 
 export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boolean {
+  if (document.activeElement?.closest('.watch-lobby-sidebar') && !document.querySelector('.uiv2-popup-menu')) {
+    if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.tvEditing === 'true') {
+      (document.activeElement as HTMLInputElement).readOnly = true;
+      delete document.activeElement.dataset.tvEditing;
+      document.activeElement.dataset.tvBrowse = 'true';
+      hideTvKeyboard();
+    } else {
+      window.dispatchEvent(new CustomEvent('fluo:chatBack'));
+    }
+    return true;
+  }
   if (isPlayerActive()) {
     if (dispatchControllerAction('back', source)) return true;
   }

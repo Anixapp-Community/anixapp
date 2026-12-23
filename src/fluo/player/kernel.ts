@@ -129,6 +129,10 @@ export class FluoPlayer {
     return !this.state.paused;
   }
 
+  hasVideo(): boolean {
+    return !!this.video?.isConnected;
+  }
+
   getProgress(): number {
     this.syncFromVideo();
     return this.state.currentTime;

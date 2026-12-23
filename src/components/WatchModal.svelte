@@ -435,11 +435,28 @@
     showConfirm = true;
   }
 
-  function isInLobbyWithOthers(): boolean {
-    const roomId = getCurrentRoomId();
-    if (!roomId) return false;
-    return getCurrentParticipants().length > 1;
+  function roomAction(id: number) {
+    if (!getCurrentRoomId()) return 'play';
+    const settings = getFluoRoomSettings();
+    const host = !!getLobbyMyPeerId() && getLobbyMyPeerId() === getLobbyHostPeerId();
+    if (String(getLastPlayback()?.releaseId ?? '') === String(id)) {
+      return !host && fluoPlaybackControlMode(settings) === 'host' ? 'locked' : 'play';
+    }
+    if (isFluoAnimeVoteEnabled(settings, getCurrentParticipants().length)) return 'vote';
+    return !host && fluoAnimeSelectModeOf(settings) === 'host' ? 'locked' : 'play';
   }
+
+  let permissionRevision = $state(0);
+  const roomPermission = $derived.by(() => {
+    void permissionRevision;
+    return roomAction(releaseId);
+  });
+  onMount(() => {
+    const refresh = () => { permissionRevision++; };
+    const events = ['fluo:session', 'fluo:joined', 'lobby:barrierSync', 'lobby:syncResume'];
+    for (const event of events) window.addEventListener(event, refresh);
+    return () => { for (const event of events) window.removeEventListener(event, refresh); };
+  });
 
   function isEpisodeWatched(ep: Episode): boolean {
     return ep.is_watched === true || ep.isWatched === true;
@@ -1002,54 +1019,24 @@
       else void startDesktopEpisode(prefs.kind, epPosition);
     };
 
-    if (isInLobbyWithOthers()) {
-      const currentPlayback = getLastPlayback();
-      const prevRid = String(currentPlayback?.releaseId ?? '').trim();
-      const isDifferentAnime = !prevRid || prevRid !== String(releaseId);
-      const settings = getFluoRoomSettings();
-      const iAmHost = !!getLobbyMyPeerId() && getLobbyMyPeerId() === getLobbyHostPeerId();
-      if (isDifferentAnime) {
-        if (isFluoAnimeVoteEnabled(settings, getCurrentParticipants().length)) {
-        openConfirm({
-          title: `Предложить «${releaseTitle}»?`,
-          text: 'Все участники увидят предложение сменить аниме. Продолжить?',
-          yesLabel: 'Предложить',
-          onYes: () => {
-            proposeAnimeChange(params);
-            const waiting = { type: 'waiting' as const, newPlayback: { title: releaseTitle, ep: params.ep } };
-            window.electron?.sendProposalToPlayer?.(waiting);
-            if (!window.electron) {
-              window.dispatchEvent(new CustomEvent('lobby:proposal', { detail: waiting }));
-            }
-            close();
-          },
-        });
-        return;
-        }
-        if (fluoAnimeSelectModeOf(settings) === 'host' && !iAmHost) {
-          openConfirm({
-            title: 'Выбор аниме',
-            text: 'В этой комнате тайтл выбирает только хост.',
-            yesLabel: 'Понятно',
-            hideCancel: true,
-            onYes: () => {},
-          });
-          return;
-        }
-        doOpenPlayer();
-        return;
-      }
-      if (fluoPlaybackControlMode(settings) === 'host' && !iAmHost) {
-        openConfirm({
-          title: 'Управление плеером',
-          text: 'Серии, озвучку и перемотку в этой комнате меняет только хост.',
-          yesLabel: 'Понятно',
-          hideCancel: true,
-          onYes: () => {},
-        });
-        return;
-      }
-      doOpenPlayer();
+    const action = roomAction(releaseId);
+    if (action === 'locked') return;
+    if (action === 'vote') {
+      openConfirm({
+        title: `Предложить «${releaseTitle}»?`,
+        text: 'Все участники увидят предложение сменить аниме. Продолжить?',
+        yesLabel: 'Предложить',
+        onYes: () => {
+          if (roomAction(releaseId) !== 'vote') return;
+          proposeAnimeChange(params);
+          const waiting = { type: 'waiting' as const, newPlayback: { title: releaseTitle, ep: params.ep } };
+          window.electron?.sendProposalToPlayer?.(waiting);
+          if (!window.electron) {
+            window.dispatchEvent(new CustomEvent('lobby:proposal', { detail: waiting }));
+          }
+          close();
+        },
+      });
       return;
     }
     doOpenPlayer();
@@ -1334,6 +1321,9 @@
       </div>
     </div>
 
+    {#if roomPermission === 'locked' && modalView !== 'updates'}
+      <p class="watch-modal__subtitle" role="status">В этой комнате выбор доступен только ведущему</p>
+    {/if}
     <div class="watch-modal__body">
       {#if modalView === 'updates'}
         <div class="watch-modal__updates-scroll" bind:this={updatesScrollRoot}>
@@ -1440,7 +1430,7 @@
 
               {#if isTv}
                 <div class="watch-modal__tv-actions">
-                  {#if nextEpisode}
+                  {#if nextEpisode && roomPermission !== 'locked'}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
                     <button
                       type="button"
@@ -1473,7 +1463,7 @@
                 </div>
               {:else if isMobile || (compactControls.current && !showPlayerChoice)}
                 <div class="watch-modal__m-actions">
-                  {#if nextEpisode}
+                  {#if nextEpisode && roomPermission !== 'locked'}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
                     <div class="watch-modal__m-primary">
                       <UiV2Button
@@ -1511,7 +1501,7 @@
                   {#if showPlayerChoice}
                     <UiV2Button label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
                   {/if}
-                  {#if nextEpisode}
+                  {#if nextEpisode && roomPermission !== 'locked'}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
                     <UiV2Button
                       variant="primary"
@@ -1610,10 +1600,11 @@
                     <button
                       type="button"
                       class="watch-modal__episode-main"
+                      disabled={roomPermission === 'locked'}
                       use:touchLongPress={isMobile ? () => void toggleEpisodeWatched(ep) : null}
                       onclick={() => handleEpisodePlay(ep.position)}
                     >
-                      {#if nextEpisodePos === ep.position || cover}
+                      {#if roomPermission !== 'locked' && (nextEpisodePos === ep.position || cover)}
                         <span class="watch-modal__episode-play" aria-hidden="true">{@html iconPlay(16)}</span>
                       {/if}
                       {#if isFillerEpisode(releaseTitle, ep)}

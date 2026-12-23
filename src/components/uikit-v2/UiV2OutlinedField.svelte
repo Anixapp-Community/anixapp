@@ -8,7 +8,7 @@
     label: string;
     value?: string;
     type?: 'text' | 'email' | 'password' | 'url' | 'search';
-    autocomplete?: string;
+    autocomplete?: import('svelte/elements').HTMLInputAttributes['autocomplete'];
     inputmode?: 'text' | 'email' | 'numeric' | 'tel' | 'url' | 'search' | 'none' | 'decimal';
     name?: string;
     maxlength?: number;
@@ -27,6 +27,7 @@
     id?: string;
     class?: string;
     oninput?: (e: Event) => void;
+    onkeydown?: (e: KeyboardEvent) => void;
   };
 
   let {
@@ -49,6 +50,7 @@
     id = `uiv2-field-${Math.random().toString(36).slice(2, 9)}`,
     class: className = '',
     oninput,
+    onkeydown,
     tvImeLock = false,
   }: Props = $props();
 
@@ -143,6 +145,7 @@
         onblur={onInputBlur}
         oninvalid={onInvalid}
         oninput={oninput}
+        {onkeydown}
       ></textarea>
     {:else}
       <input
@@ -167,6 +170,7 @@
         onblur={onInputBlur}
         oninvalid={onInvalid}
         oninput={oninput}
+        {onkeydown}
       />
     {/if}
     <label class="uiv2-outlined-field__label" for={id}>{label}</label>

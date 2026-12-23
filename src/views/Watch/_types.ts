@@ -47,6 +47,8 @@ export interface SourceItem {
 }
 
 export interface LobbyParticipant {
+  rttMs?: number;
+  id?: string | number | null;
   login:   string;
   avatar?: string | null;
   peerId?: string | null;
@@ -62,12 +64,15 @@ export interface ProposalData {
 }
 
 export interface LobbyActivityEntry {
+  peerId?: string | null;
   type:    string;
   login:   string;
   avatar?: string | null;
 }
 
 export interface LobbyChatMessage {
+  reply?: { id: string; login: string; text: string };
+  color?: number;
   id: string;
   text: string;
   login: string;

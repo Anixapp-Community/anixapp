@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTvMode } from '../platform/tv';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { FluoAnimeSelectMode, FluoControlMode, FluoCreateRoomOptions, FluoRoomVisibility } from '../fluo/types';
@@ -45,7 +46,9 @@
 
   const shownHint = $derived(localHint || hint);
 
+  const tv = isTvMode();
   async function submit() {
+    if (busy) return;
     if (visibility === 'closed' && !password.trim()) {
       localHint = 'Укажите пароль для закрытой комнаты';
       return;
@@ -72,10 +75,10 @@
   aria-modal="true"
   aria-label="Создать комнату"
   tabindex="-1"
-  transition:fade={{ duration: 150 }}
+  transition:fade={{ duration: tv ? 0 : 150 }}
   onclick={(e) => { if (e.target === e.currentTarget) onClose(); }}
 >
-  <div class="fluo-create-modal" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
+  <div class="fluo-create-modal" class:tv transition:fly={{ y: 12, duration: tv ? 0 : 200, easing: cubicOut }}>
     <div class="fluo-create-modal__head">
       <h2>Создать комнату</h2>
       <button type="button" class="fluo-create-modal__close" aria-label="Закрыть" onclick={onClose}>
@@ -174,6 +177,13 @@
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+
+  .fluo-create-modal.tv {
+    background: var(--uiv2-panel-bg, #181a20);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .fluo-create-modal__head {

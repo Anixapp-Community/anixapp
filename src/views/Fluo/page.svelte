@@ -480,7 +480,7 @@
   }
 
   function onCardKeydown(e: KeyboardEvent, room: FluoRoomListItem) {
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (!e.isComposing && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       onRoomActivate(room);
     }
@@ -493,6 +493,7 @@
   }
 
   async function handleQuickJoin(codeOverride?: string) {
+    if (joinBusy || createBusy || passwordBusy) return;
     const code = (codeOverride ?? joinCode).trim().toUpperCase();
     if (!code) {
       joinHint = 'Введите код комнаты';
@@ -549,6 +550,7 @@
   }
 
   async function submitCreate(options: FluoCreateRoomOptions) {
+    if (joinBusy || createBusy || passwordBusy) return;
     createBusy = true;
     createHint = '';
     try {
@@ -563,6 +565,7 @@
   }
 
   function onRoomActivate(room: FluoRoomListItem) {
+    if (joinBusy || createBusy || passwordBusy) return;
     if (room.visibility === 'closed') {
       passwordRoom = room;
       passwordValue = '';
@@ -570,7 +573,8 @@
       passwordOpen = true;
       return;
     }
-    void joinRoom(room.code);
+    joinBusy = true;
+    void joinRoom(room.code).finally(() => { joinBusy = false; });
   }
 
   async function joinRoom(code: string, password?: string) {
@@ -599,7 +603,7 @@
   }
 
   async function submitPassword() {
-    if (!passwordRoom) return;
+    if (!passwordRoom || passwordBusy || !passwordValue.trim()) return;
     passwordBusy = true;
     passwordHint = '';
     try {
@@ -630,7 +634,7 @@
           class="fluo-page__code"
           oninput={() => { joinHint = ''; joinHintError = false; }}
           onkeydown={(e) => {
-            if (e.key === 'Enter') {
+            if (!e.isComposing && e.key === 'Enter') {
               e.preventDefault();
               void handleQuickJoin();
             }
@@ -677,12 +681,12 @@
     <div class="fluo-page__state fluo-page__state--loading" aria-busy="true" aria-live="polite" in:fade={{ duration: 140 }}>
       <div
         class="fluo-page__skeleton-grid"
-        class:fluo-page__skeleton-grid--list={cardLayout === 'list'}
+        class:fluo-page__skeleton-grid--list={cardLayout === 'wide'}
         use:segmentedGrid={{ active: true, centerFew: false }}
         aria-hidden="true"
       >
         {#each [1, 2, 3, 4] as n (n)}
-          <div class="fluo-skel" class:fluo-skel--list={cardLayout === 'list'}>
+          <div class="fluo-skel" class:fluo-skel--list={cardLayout === 'wide'}>
             <div class="fluo-skel__frame"></div>
             <div class="fluo-skel__body">
               <div class="fluo-skel__line fluo-skel__line--lg"></div>
@@ -738,8 +742,8 @@
   {:else}
     <ul
       class="fluo-page__grid"
-      class:fluo-page__grid--list={cardLayout === 'list'}
-      use:segmentedGrid={{ active: true, centerFew: cardLayout === 'grid' }}
+      class:fluo-page__grid--list={cardLayout === 'wide'}
+      use:segmentedGrid={{ active: true, centerFew: cardLayout === 'mini' }}
       role="list"
     >
       {#each filteredRooms as room (room.roomId || room.code)}
@@ -751,7 +755,7 @@
         >
           <div
             class="fluo-room"
-            class:fluo-room--list={cardLayout === 'list'}
+            class:fluo-room--list={cardLayout === 'wide'}
             role="button"
             tabindex="0"
             aria-label={`Войти в ${displayName(room)}`}
@@ -892,8 +896,8 @@
   open={sortMenuOpen}
   x={sortMenuX}
   y={sortMenuY}
-  align="right"
-  anchorEl={sortMenuAnchor}
+  dropdown
+  anchor={sortMenuAnchor}
   items={sortMenuItems}
   onSelect={handleSortSelect}
   onClose={() => { sortMenuOpen = false; }}
@@ -946,7 +950,7 @@
           error={joinHintError}
           oninput={() => { joinHint = ''; joinHintError = false; }}
           onkeydown={(e) => {
-            if (e.key === 'Enter') {
+            if (!e.isComposing && e.key === 'Enter') {
               e.preventDefault();
               void handleQuickJoin();
             }
@@ -996,7 +1000,7 @@
           bind:value={passwordValue}
           maxlength={64}
           onkeydown={(e) => {
-            if (e.key === 'Enter' && passwordValue.trim() && !passwordBusy) {
+            if (!e.isComposing && e.key === 'Enter' && passwordValue.trim() && !passwordBusy) {
               e.preventDefault();
               void submitPassword();
             }

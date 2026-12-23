@@ -467,6 +467,11 @@ declare global {
         hostPeerId?: string | null;
         myPeerId?: string | null;
       }) => void;
+      sendLobbySyncResumeToPlayer?: () => void;
+      sendLobbySyncStateToPlayer?: (state: { blocked: boolean; awaiting: boolean } | {
+        position: number; paused: boolean; releaseId: string; ep: string; roomCode: string | null;
+      }) => void;
+      sendLobbyBarrierSyncToPlayer?: (payload: Record<string, unknown> | null) => void;
       sendLobbyChatToPlayer?: (msg: Record<string, unknown>) => void;
       sendLobbyChatHistoryToPlayer?: (messages: unknown[]) => void;
       sendLobbyChooserErrorToPlayer?: (msg: string) => void;
@@ -476,7 +481,7 @@ declare global {
       } | Record<string, unknown> | null) => void;
       lobbyJoinFromPlayer?: (code: string) => void;
       lobbyLeaveFromPlayer?: () => void;
-      lobbyChatFromPlayer?: (text: string) => void;
+      lobbyChatFromPlayer?: (message: string | { text: string; replyTo?: string; color?: number }) => void;
       lobbyKickFromPlayer?: (peerId: string) => void;
       lobbyTransferHostFromPlayer?: (peerId: string) => void;
       lobbyRequestSession?: () => void;

@@ -35,7 +35,7 @@ export { FluoJoinError };
 
 type QueuedCmd =
   | { type: 'play' | 'pause' | 'seek' | 'changeEpisode'; content: FluoContent; currentTime: number; paused: boolean; duration?: number }
-  | { type: 'chat'; text: string; login: string; avatar?: string | null }
+  | { type: 'chat'; text: string; replyTo?: string; color?: number }
   | { type: 'propose'; content: Partial<FluoContent> }
   | { type: 'vote'; proposalId: string; accept: boolean };
 
@@ -51,7 +51,6 @@ let activeWs: WebSocket | null = null;
 let intentionalClose = false;
 let reconnectAttempts = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let rttMs = 40;
 let softRateTimer: ReturnType<typeof setTimeout> | null = null;
 let driftTimer: ReturnType<typeof setInterval> | null = null;
 let pendingOutbound: QueuedCmd[] = [];
@@ -93,16 +92,16 @@ function contentFromState(): FluoContent | null {
   return s.content;
 }
 
-function emitParticipants(): void {
+function emitParticipants(latencyOnly = false): void {
   const hostSig = hostPeerId ?? '';
-  const sig = `${hostSig}|${participants.map((p) => String(p.peerId ?? p.id)).sort().join(',')}`;
+  const sig = `${hostSig}|${participants.map((p) => String(p.peerId ?? p.id) + ':' + (p.rttMs ?? '')).sort().join(',')}`;
   if (sig === lastPartySignature) return;
   lastPartySignature = sig;
   window.dispatchEvent(new CustomEvent('fluo:participants', {
     detail: { participants: participants.slice(), hostPeerId },
   }));
   window.dispatchEvent(new CustomEvent('lobby:participantsChanged', {
-    detail: { participants: participants.slice(), hostPeerId },
+    detail: { participants: participants.slice(), hostPeerId, latencyOnly },
   }));
 }
 
@@ -174,12 +173,12 @@ export function computeFluoPosition(c: FluoClockState, now = fluoServerNow()): n
 }
 
 function computePosition(c: FluoClockState, now = fluoServerNow()): number {
-  return computeFluoPosition(c, now + rttMs / 2);
+  // fluoServerNow уже учитывает задержку сети по времени ping/pong.
+  return computeFluoPosition(c, now);
 }
 
 function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
   const prev = clock;
-  clock = c;
   const target = computePosition(c);
   const seq = typeof c.seq === 'number' ? c.seq : 0;
   const pausedChanged = lastEmittedPaused === null || lastEmittedPaused !== c.paused;
@@ -200,10 +199,8 @@ function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
   if (!forceHard && seq > 0 && seq < lastAppliedSeq) {
     return;
   }
+  clock = c;
   const needsIpc = forceHard || seqAdvanced || pausedChanged || contentChanged || roomBarrier;
-  if (!needsIpc && !forceHard) {
-    return;
-  }
 
   if (seqAdvanced) lastAppliedSeq = seq;
   lastEmittedPaused = c.paused;
@@ -233,11 +230,7 @@ function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
   }
 
   const player = getFluoPlayer();
-  const hasLocalVideo = typeof document !== 'undefined'
-    && !!document.querySelector('video.watch-page__video, .watch-page video, video');
-  if (!hasLocalVideo) {
-    return;
-  }
+  if (!player.hasVideo()) return;
 
   const local = player.getProgress();
   const drift = Math.abs(local - target);
@@ -256,7 +249,7 @@ function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
   }
 
   // Мягкий тик без hard: только rate, без seek/play echo.
-  if (!forceHard && !pausedChanged && !contentChanged && drift < HARD_SEEK) {
+  if (!forceHard && !pausedChanged && !contentChanged && drift < HARD_SEEK && player.getState().paused === c.paused) {
     if (softRate != null) player.setRate(softRate, { origin: 'sync' });
     return;
   }
@@ -275,11 +268,7 @@ function startDriftLoop(): void {
   driftTimer = setInterval(() => {
     if (!clock || !roomId || roomBarrier) return;
     if (Date.now() < localControlUntil) return;
-    try {
-      if (!document.querySelector('video')) return;
-    } catch {
-      return;
-    }
+    if (!getFluoPlayer().hasVideo()) return;
     applyClockToPlayer(clock, false);
   }, 1000);
 }
@@ -362,7 +351,7 @@ function shouldSuppressJoinRewind(
   currentTime: number,
   content: FluoContent,
 ): boolean {
-  if (Date.now() >= joinGraceUntil || !clock?.content) return false;
+  if (action === 'seek' || Date.now() >= joinGraceUntil || !clock?.content) return false;
   const sameEpisode = String(clock.content.releaseId) === String(content.releaseId)
     && String(clock.content.ep) === String(content.ep);
   if (!sameEpisode) return false;
@@ -375,7 +364,7 @@ function flushOutbound(): void {
   const q = pendingOutbound.splice(0);
   for (const cmd of q) {
     if (cmd.type === 'chat') {
-      sendWs({ type: 'chat', text: cmd.text, login: cmd.login, avatar: cmd.avatar ?? null });
+      sendWs({ ...cmd });
     } else if (cmd.type === 'propose') {
       sendWs({ type: 'propose_change', payload: cmd.content });
     } else if (cmd.type === 'vote') {
@@ -452,7 +441,7 @@ function safeChatTs(raw: unknown): number {
 
 /** Подгрузить историю чата комнаты при join. */
 function emitChatHistoryFromJoin(raw: unknown): void {
-  if (!Array.isArray(raw) || raw.length === 0) return;
+  if (!Array.isArray(raw)) return;
   const messages = raw
     .map((item) => {
       if (!item || typeof item !== 'object') return null;
@@ -466,6 +455,7 @@ function emitChatHistoryFromJoin(raw: unknown): void {
         text: text.slice(0, 500),
         login: String(m.login ?? 'Участник'),
         avatar: typeof m.avatar === 'string' ? m.avatar : null,
+        reply: m.reply, color: m.color,
         ts: safeChatTs(m.ts),
         peerId: from || null,
         self: !!(myPeerId && from && from === myPeerId),
@@ -474,7 +464,6 @@ function emitChatHistoryFromJoin(raw: unknown): void {
     .filter((m): m is NonNullable<typeof m> => !!m)
     .sort((a, b) => a.ts - b.ts);
 
-  if (!messages.length) return;
   window.dispatchEvent(new CustomEvent('lobby:chatHistory', { detail: { messages } }));
   logFluoAction({
     origin: 'server',
@@ -498,7 +487,6 @@ function handleMessage(raw: string): void {
     const t0 = Number(msg.clientTs);
     const t1 = Number(msg.t0);
     const t2 = typeof msg.t2 === 'number' ? Number(msg.t2) : t1;
-    rttMs = Math.max(0, t3 - t0);
     const sample = fluoClockSample(t0, t1, t2, t3);
     if (!sample) return;
     const prevOffset = serverClockOffset.offsetMs();
@@ -524,7 +512,20 @@ function handleMessage(raw: string): void {
     return;
   }
 
+  if (type === 'error') {
+    logFluoAction({ origin: 'server', action: 'ws.error', detail: { message: msg.message } });
+    leaveFluoLocal(true);
+    return;
+  }
+
   if (type === 'joined') {
+    reconnectAttempts = 0;
+    const wasWaiting = roomBarrier;
+    roomBarrier = msg.barrier === true;
+    if (wasWaiting && !roomBarrier) {
+      window.dispatchEvent(new CustomEvent('lobby:syncResume'));
+      window.dispatchEvent(new CustomEvent('lobby:playerWaitingOverlay', { detail: null }));
+    }
     if (Array.isArray(msg.participants)) {
       participants = msg.participants as FluoParticipant[];
     }
@@ -537,7 +538,7 @@ function handleMessage(raw: string): void {
     if (c && c.content) {
       // Серверный clock с настоящим t0 — живая позиция для догона.
       clock = c;
-      lastAppliedSeq = Math.max(lastAppliedSeq, c.seq ?? 0);
+      lastAppliedSeq = c.seq ?? 0;
       applyClockToPlayer(c, true);
       logFluoAction({
         origin: 'server',
@@ -560,16 +561,14 @@ function handleMessage(raw: string): void {
     logFluoAction({ origin: 'server', action: 'ws.joined', detail: { participants: participants.length } });
     flushOutbound();
     startDriftLoop();
+    const joinedSocket = activeWs;
     // Повторный catch-up: окно плеера могло открыться чуть позже joined.
     window.setTimeout(() => {
-      if (clock?.content) applyClockToPlayer(clock, true);
+      if (joinedSocket === activeWs && clock?.content && !roomBarrier && Date.now() >= localControlUntil) applyClockToPlayer(clock, true);
     }, 600);
     window.setTimeout(() => {
-      if (clock?.content) applyClockToPlayer(clock, true);
+      if (joinedSocket === activeWs && clock?.content && !roomBarrier && Date.now() >= localControlUntil) applyClockToPlayer(clock, true);
     }, 1600);
-    // Повторная доставка истории чата в плеер (Electron race)
-    window.setTimeout(() => emitChatHistoryFromJoin(msg.chatHistory), 500);
-    window.setTimeout(() => emitChatHistoryFromJoin(msg.chatHistory), 1400);
     return;
   }
 
@@ -578,6 +577,12 @@ function handleMessage(raw: string): void {
     if (!c) return;
     // snapshot — мягко; clock (команда) — жёстко
     applyClockToPlayer(c, type === 'clock');
+    // В Electron часы и видео живут в разных окнах. Передаём позицию без открытия плеера.
+    if (type === 'snapshot' && c === clock && c.content && !roomBarrier && Date.now() >= localControlUntil) {
+      window.electron?.sendLobbySyncStateToPlayer?.({
+        position: computePosition(c), paused: c.paused, releaseId: c.content.releaseId, ep: c.content.ep, roomCode,
+      });
+    }
     return;
   }
 
@@ -639,12 +644,19 @@ function handleMessage(raw: string): void {
     const c = msg.clock as FluoClockState | undefined;
     if (c) {
       clock = c;
-      lastAppliedSeq = Math.max(lastAppliedSeq, c.seq ?? 0);
+      lastAppliedSeq = c.seq ?? 0;
       applyClockToPlayer(c, true);
     }
     logFluoAction({ origin: 'server', action: 'barrier.end', via: 'ws' });
     window.dispatchEvent(new CustomEvent('lobby:syncResume'));
     window.dispatchEvent(new CustomEvent('lobby:playerWaitingOverlay', { detail: null }));
+    return;
+  }
+
+  if (type === 'latency' && Array.isArray(msg.participants)) {
+    const delays = new Map((msg.participants as FluoParticipant[]).map(p => [p.peerId, p.rttMs]));
+    participants = participants.map(p => ({ ...p, rttMs: delays.get(p.peerId) }));
+    emitParticipants(true);
     return;
   }
 
@@ -694,16 +706,16 @@ function handleMessage(raw: string): void {
 
   if (type === 'chat' && typeof msg.text === 'string') {
     const from = String(msg.fromPeerId ?? '');
-    if (myPeerId && from === myPeerId) return;
     window.dispatchEvent(new CustomEvent('lobby:chat', {
       detail: {
         id: String(msg.id ?? `${from}-${Date.now()}`),
         text: String(msg.text).slice(0, 500),
         login: String(msg.login ?? 'Участник'),
         avatar: typeof msg.avatar === 'string' ? msg.avatar : null,
+        reply: msg.reply, color: msg.color,
         ts: safeChatTs(msg.ts),
         peerId: from || null,
-        self: false,
+        self: !!myPeerId && from === myPeerId,
       },
     }));
     return;
@@ -762,6 +774,7 @@ function scheduleReconnect(): void {
   reconnectAttempts++;
   if (reconnectAttempts > MAX_RECONNECT) {
     logFluoAction({ origin: 'system', action: 'ws.giveup' });
+    leaveFluoLocal(true);
     return;
   }
   if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -790,7 +803,6 @@ function connectWs(rId: string): void {
 
   socket.onopen = () => {
     if (socket !== activeWs) return;
-    reconnectAttempts = 0;
     sendWs({
       type: 'join',
       roomId: rId,
@@ -808,7 +820,7 @@ function connectWs(rId: string): void {
     logFluoAction({ origin: 'system', action: 'ws.open', detail: { roomId: rId } });
   };
 
-  socket.onmessage = (e) => handleMessage(String(e.data));
+  socket.onmessage = (e) => { if (socket === activeWs) handleMessage(String(e.data)); };
   socket.onclose = () => {
     if (socket !== activeWs) return;
     activeWs = null;
@@ -891,6 +903,7 @@ export function setFluoRoom(
   },
 ): void {
   leaveFluoLocal(false);
+  reconnectAttempts = 0;
   roomId = id;
   roomCode = options?.roomCode ?? null;
   myPeerId = options?.myPeerId ?? null;
@@ -946,6 +959,7 @@ function leaveFluoLocal(emitLeft: boolean): void {
   if (softRateTimer) {
     clearTimeout(softRateTimer);
     softRateTimer = null;
+    getFluoPlayer().setRate(1, { origin: 'sync' });
   }
   if (activeWs) {
     try { activeWs.close(); } catch { /* ignore */ }
@@ -1030,26 +1044,13 @@ export function getLastFluoPlayback(): (FluoContent & { paused: boolean; current
   };
 }
 
-export function sendFluoChat(payload: { text: string; login?: string; avatar?: string | null }): void {
+export function sendFluoChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number }): void {
   if (!roomId || !roomSettings.chatEnabled) return;
   const text = String(payload.text ?? '').trim().slice(0, 500);
   if (!text) return;
-  const login = payload.login?.trim() || 'Участник';
-  const msg = {
-    id: `${myPeerId ?? 'local'}-${Date.now()}`,
-    text,
-    login,
-    avatar: payload.avatar ?? null,
-    ts: Date.now(),
-    peerId: myPeerId,
-    self: true,
-  };
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    pendingOutbound.push({ type: 'chat', text, login, avatar: payload.avatar });
-  } else {
-    sendWs({ type: 'chat', id: msg.id, text, login, avatar: msg.avatar, ts: msg.ts, fromPeerId: myPeerId });
-  }
-  window.dispatchEvent(new CustomEvent('lobby:chat', { detail: msg }));
+  const cmd: QueuedCmd = { type: 'chat', text, replyTo: payload.replyTo, color: payload.color };
+  if (!ws || ws.readyState !== WebSocket.OPEN) pendingOutbound.push(cmd);
+  else sendWs({ ...cmd });
 }
 
 export function proposeFluoAnimeChange(content: Partial<FluoContent>): void {
@@ -1073,6 +1074,7 @@ export function voteFluoProposal(proposalId: string, accept: boolean): void {
 export function sendFluoSyncReady(currentTime?: number): void {
   sendWs({
     type: 'sync_ready',
+    seq: clock?.seq,
     ...(typeof currentTime === 'number' && Number.isFinite(currentTime) ? { currentTime } : {}),
   });
 }
