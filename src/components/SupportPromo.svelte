@@ -1,27 +1,77 @@
 <script lang="ts">
   /**
-   * Одноразовое уведомление после входа: «можно поддержать проект и получить значок навсегда».
-   * Показывается рядом с алмазом в боковой панели (стрелка на него); без панели — в углу.
-   * Крестик / «Не сейчас» — больше не показывать; значок / «Подробнее» — модалка Anix+.
+   * Уведомление «можно поддержать проект и получить значок навсегда».
+   * - ПК / Web / Mobile: одноразовое, рядом с алмазом в боковой панели (или в углу).
+   * - Android TV / tv.anixapp.com: один раз в календарный день, над нижней панелью
+   *   подсказок пульта, с QR-кодом на https://anixapp.com/plus и авто-закрытием через 30 с.
    */
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { fade } from 'svelte/transition';
   import UiV2Button from './uikit-v2/UiV2Button.svelte';
   import { portal } from '../actions/portal';
+  import { isTvMode } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
-  import { isSupportPromoSeen, markSupportPromoSeen, openSupportModal } from '../stores/support-promo';
+  import {
+    SUPPORT_PAGE_URL,
+    isSupportPromoSeen,
+    isTvSupportPromoShownToday,
+    markSupportPromoSeen,
+    markTvSupportPromoShownToday,
+    openSupportModal,
+  } from '../stores/support-promo';
+  import { renderSVG } from '../vendor/uqr.mjs';
   import teer3 from '../assets/media/Teer 3.png';
 
   const SHOW_DELAY_MS = 4000;
+  const TV_AUTO_CLOSE_SEC = 30;
   const GAP = 12;
 
+  const tv = isTvMode();
+  const tvQrSvg = tv
+    ? renderSVG(SUPPORT_PAGE_URL, {
+        pixelSize: 4,
+        whiteColor: '#ffffff',
+        blackColor: '#111111',
+      })
+    : '';
+
   let visible = $state(false);
+  let tvSecondsLeft = $state(TV_AUTO_CLOSE_SEC);
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let tvCountdownTimer: ReturnType<typeof setInterval> | null = null;
   /** Anchored next to the sidebar diamond; null → fallback corner. */
   let anchor = $state<{ side: 'right' | 'left'; x: number; bottom: number; arrowBottom: number; maxWidth: number } | null>(null);
 
+  function shouldSkip(): boolean {
+    return tv ? isTvSupportPromoShownToday() : isSupportPromoSeen();
+  }
+
+  function stopTvCountdown() {
+    if (tvCountdownTimer) {
+      clearInterval(tvCountdownTimer);
+      tvCountdownTimer = null;
+    }
+  }
+
+  function startTvCountdown() {
+    stopTvCountdown();
+    tvSecondsLeft = TV_AUTO_CLOSE_SEC;
+    markTvSupportPromoShownToday();
+    tvCountdownTimer = setInterval(() => {
+      tvSecondsLeft -= 1;
+      if (tvSecondsLeft <= 0) {
+        stopTvCountdown();
+        visible = false;
+      }
+    }, 1000);
+  }
+
   function place() {
+    if (tv) {
+      anchor = null;
+      return;
+    }
     const btn = document.querySelector<HTMLElement>('.sidebar__link--support');
     const r = btn?.getBoundingClientRect();
     if (!r || r.width === 0) {
@@ -43,21 +93,25 @@
   }
 
   function schedule() {
-    if (visible || timer || isSupportPromoSeen() || !get(isAuthenticated)) return;
+    if (visible || timer || shouldSkip() || !get(isAuthenticated)) return;
     timer = setTimeout(() => {
       timer = null;
-      if (isSupportPromoSeen() || !get(isAuthenticated)) return;
+      if (shouldSkip() || !get(isAuthenticated)) return;
       place();
       visible = true;
+      if (tv) startTvCountdown();
     }, SHOW_DELAY_MS);
   }
 
   function dismiss() {
+    stopTvCountdown();
     visible = false;
-    markSupportPromoSeen();
+    if (tv) markTvSupportPromoShownToday();
+    else markSupportPromoSeen();
   }
 
   function details() {
+    stopTvCountdown();
     visible = false;
     openSupportModal();
   }
@@ -71,39 +125,71 @@
       unsub();
       window.removeEventListener('resize', onResize);
       if (timer) clearTimeout(timer);
+      stopTvCountdown();
     };
   });
 </script>
 
 {#if visible}
-  <aside
-    class="support-promo"
-    class:support-promo--anchored={!!anchor}
-    class:support-promo--left={anchor?.side === 'left'}
-    style:left={anchor?.side === 'right' ? `${anchor.x}px` : undefined}
-    style:right={anchor?.side === 'left' ? `${anchor.x}px` : undefined}
-    style:bottom={anchor ? `${anchor.bottom}px` : undefined}
-    style:--arrow-bottom={anchor ? `${anchor.arrowBottom}px` : undefined}
-    style:max-width={anchor ? `${anchor.maxWidth}px` : undefined}
-    aria-label="Поддержать AnixApp"
-    use:portal={{ lock: false }}
-    transition:fade={{ duration: 180 }}
-  >
-    <button type="button" class="support-promo__badge" aria-label="Подробнее о Supporter+" onclick={details}>
-      <img src={teer3} alt="" width="28" height="28" />
-    </button>
-    <div class="support-promo__body">
-      <p class="support-promo__title">Значок Supporter+ навсегда</p>
-      <p class="support-promo__text">Поддержите AnixApp — и у вашего ника появится значок, который увидят все.</p>
-      <div class="support-promo__actions">
-        <UiV2Button label="Подробнее" size="sm" variant="primary" onclick={details} />
-        <UiV2Button label="Не сейчас" size="sm" variant="ghost" onclick={dismiss} />
+  {#if tv}
+    <aside
+      class="support-promo support-promo--tv"
+      aria-label="Поддержать AnixApp"
+      use:portal={{ lock: false }}
+      transition:fade={{ duration: 220 }}
+    >
+      <div class="support-promo__tv-content">
+        <div class="support-promo__tv-head">
+          <span class="support-promo__badge support-promo__badge--static" aria-hidden="true">
+            <img src={teer3} alt="" width="24" height="24" />
+          </span>
+          <div class="support-promo__tv-titles">
+            <p class="support-promo__title">Значок Supporter+ навсегда</p>
+            <span class="support-promo__tv-url">anixapp.com/plus</span>
+          </div>
+        </div>
+        <p class="support-promo__text">
+          Поддержите AnixApp — и у вашего ника появится значок, который увидят все.
+        </p>
+        <p class="support-promo__tv-timer">Закроется через {tvSecondsLeft} с</p>
       </div>
-    </div>
-    <button type="button" class="support-promo__close" aria-label="Закрыть и больше не показывать" onclick={dismiss}>
-      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-    </button>
-  </aside>
+      <div class="support-promo__tv-qr" aria-label="QR-код на https://anixapp.com/plus">
+        {@html tvQrSvg}
+      </div>
+      <div class="support-promo__tv-progress" aria-hidden="true">
+        <span style:width={`${Math.max(0, (tvSecondsLeft / TV_AUTO_CLOSE_SEC) * 100)}%`}></span>
+      </div>
+    </aside>
+  {:else}
+    <aside
+      class="support-promo"
+      class:support-promo--anchored={!!anchor}
+      class:support-promo--left={anchor?.side === 'left'}
+      style:left={anchor?.side === 'right' ? `${anchor.x}px` : undefined}
+      style:right={anchor?.side === 'left' ? `${anchor.x}px` : undefined}
+      style:bottom={anchor ? `${anchor.bottom}px` : undefined}
+      style:--arrow-bottom={anchor ? `${anchor.arrowBottom}px` : undefined}
+      style:max-width={anchor ? `${anchor.maxWidth}px` : undefined}
+      aria-label="Поддержать AnixApp"
+      use:portal={{ lock: false }}
+      transition:fade={{ duration: 180 }}
+    >
+      <button type="button" class="support-promo__badge" aria-label="Подробнее о Supporter+" onclick={details}>
+        <img src={teer3} alt="" width="28" height="28" />
+      </button>
+      <div class="support-promo__body">
+        <p class="support-promo__title">Значок Supporter+ навсегда</p>
+        <p class="support-promo__text">Поддержите AnixApp — и у вашего ника появится значок, который увидят все.</p>
+        <div class="support-promo__actions">
+          <UiV2Button label="Подробнее" size="sm" variant="primary" onclick={details} />
+          <UiV2Button label="Не сейчас" size="sm" variant="ghost" onclick={dismiss} />
+        </div>
+      </div>
+      <button type="button" class="support-promo__close" aria-label="Закрыть и больше не показывать" onclick={dismiss}>
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </aside>
+  {/if}
 {/if}
 
 <style>
@@ -224,5 +310,105 @@
   .support-promo__close:focus-visible {
     outline: 2px solid var(--uikit-v2-accent);
     outline-offset: 2px;
+  }
+
+  /* ── ТВ-версия: карточка с QR-кодом над панелью подсказок пульта ─────────── */
+  .support-promo--tv {
+    right: 1.5rem;
+    bottom: calc(var(--controller-bar-h, 40px) + 1.25rem);
+    z-index: 12050;
+    align-items: center;
+    gap: 1rem;
+    width: min(calc(100vw - 3rem), 26.5rem);
+    padding: 0.95rem 1rem 1.05rem;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .support-promo__tv-content {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .support-promo__tv-head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .support-promo__badge--static {
+    width: 2.3rem;
+    height: 2.3rem;
+    border-radius: 10px;
+    cursor: default;
+  }
+
+  .support-promo__tv-titles {
+    min-width: 0;
+  }
+
+  .support-promo--tv .support-promo__title {
+    margin: 0;
+    font-size: 0.96rem;
+    line-height: 1.25;
+  }
+
+  .support-promo__tv-url {
+    display: inline-block;
+    margin-top: 0.12rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--uikit-v2-accent);
+    letter-spacing: 0.01em;
+  }
+
+  .support-promo--tv .support-promo__text {
+    margin: 0 0 0.5rem;
+    font-size: 0.82rem;
+    line-height: 1.38;
+  }
+
+  .support-promo__tv-timer {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--uiv2-fg-muted);
+  }
+
+  .support-promo__tv-qr {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    padding: 6px;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .support-promo__tv-qr :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .support-promo__tv-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+  }
+
+  .support-promo__tv-progress span {
+    display: block;
+    height: 100%;
+    background: var(--uikit-v2-accent);
+    transition: width 1s linear;
   }
 </style>

@@ -7,6 +7,7 @@ import { requestOpenExternal } from '../utils/external-link';
  */
 
 const PROMO_SEEN_KEY = 'anixapp.supportPromo.seen.v1';
+const TV_PROMO_DAY_KEY = 'anixapp.supportPromo.tvDay.v1';
 const MODAL_SEEN_KEY = 'anixapp.supportModal.seen.v1';
 
 /** Страница поддержки Supporter+ на сайте AnixApp. */
@@ -54,6 +55,30 @@ export function isSupportPromoSeen(): boolean {
 
 export function markSupportPromoSeen(): void {
   writeFlag(PROMO_SEEN_KEY);
+}
+
+function getLocalDayKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** ТВ-версия: показываем уведомление один раз в календарный день. */
+export function isTvSupportPromoShownToday(): boolean {
+  try {
+    return localStorage.getItem(TV_PROMO_DAY_KEY) === getLocalDayKey();
+  } catch {
+    return false;
+  }
+}
+
+export function markTvSupportPromoShownToday(): void {
+  try {
+    localStorage.setItem(TV_PROMO_DAY_KEY, getLocalDayKey());
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Supporter+ tier badges (teer-1…3) open the support page when clicked anywhere. */
