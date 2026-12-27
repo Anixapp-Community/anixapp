@@ -77,6 +77,43 @@ function preferNonEmpty(sources: DubberSourceRef[]): DubberSourceRef[] {
   return nonEmpty.length > 0 ? nonEmpty : sources;
 }
 
+/** Synchronously reads preloaded sources for a dubber (0ms, no spinner). */
+export function peekDubberSourcesCache(releaseId: number, dubberId: number): DubberSourceRef[] {
+  if (!Number.isFinite(releaseId) || releaseId <= 0 || !Number.isFinite(dubberId) || dubberId <= 0) {
+    return [];
+  }
+  const cached = sourcesCache.get(cacheKey(releaseId, dubberId));
+  if (!cached || Date.now() - cached.at >= TTL_MS) return [];
+  return cached.sources.filter((s) => !isUnusableSourceName(s.name));
+}
+
+/** Preloads `sources_map` returned by backend `/api/releases/:id/dubbers` so dubber badges & clicks are 0ms instant. */
+export function primeDubberSourcesCache(
+  releaseId: number,
+  sourcesMap: Record<string, Array<Record<string, unknown>>> | null | undefined,
+): void {
+  if (!sourcesMap || !Number.isFinite(releaseId) || releaseId <= 0) return;
+  const now = Date.now();
+  for (const [rawId, rawList] of Object.entries(sourcesMap)) {
+    const dubberId = Number(rawId);
+    if (!Number.isFinite(dubberId) || dubberId <= 0 || !Array.isArray(rawList)) continue;
+    const parsed = preferNonEmpty(
+      rawList
+        .map((s): DubberSourceRef | null => {
+          const src = asSource(s.id, s.name);
+          const count = episodeCount(s.episodes_count);
+          return src
+            ? { ...src, episodes_count: count ?? undefined, max_quality: s.max_quality as number | undefined, quality: s.quality }
+            : null;
+        })
+        .filter((s): s is DubberSourceRef => s != null),
+    );
+    if (parsed.length > 0) {
+      sourcesCache.set(cacheKey(releaseId, dubberId), { at: now, sources: parsed });
+    }
+  }
+}
+
 export function invalidateDubberSourcesCache(releaseId?: number): void {
   if (releaseId != null && Number.isFinite(releaseId) && releaseId > 0) {
     updatesCache.delete(releaseId);

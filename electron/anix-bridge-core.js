@@ -680,6 +680,50 @@ function createAnixBridgeCore(options = {}) {
     'anix:getDubbers': h(async (c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
+      const cache = (c._backendSourcesCache ??= new Map());
+      const inflightMap = (c._backendSourcesInflight ??= new Map());
+      if (officialOnly === 'preview') {
+        const hit = cache.get(id);
+        if (hit && Date.now() - hit.at < 120_000) return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
+        return { code: 0, types: [] };
+      }
+      if (officialOnly !== true) {
+        const hit = cache.get(id);
+        if (hit && Date.now() - hit.at < 120_000) return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
+        let pending = inflightMap.get(id);
+        if (!pending) {
+          pending = (async () => {
+            try {
+              const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
+              const res = await fetch(`${base}/api/releases/${id}/dubbers`, {
+                headers: { Accept: 'application/json' },
+                signal: AbortSignal.timeout(15_000),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data?.code === 0 && Array.isArray(data.types) && data.types.length > 0) {
+                  const sourcesMap = data.sources_map && typeof data.sources_map === 'object' ? data.sources_map : {};
+                  cache.set(id, {
+                    at: Date.now(),
+                    types: data.types,
+                    sourcesMap,
+                  });
+                  if (cache.size > 64) cache.delete(cache.keys().next().value);
+                  return { code: 0, types: data.types, sources_map: sourcesMap };
+                }
+              }
+            } catch {
+              /* fall back to local customSources */
+            }
+            return null;
+          })().finally(() => {
+            inflightMap.delete(id);
+          });
+          inflightMap.set(id, pending);
+        }
+        const remote = await pending;
+        if (remote) return remote;
+      }
       return (await getCustomSources()).getDubbers(c.getClient().endpoints.release, id, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
@@ -699,6 +743,27 @@ function createAnixBridgeCore(options = {}) {
       const id = toPositiveInt(releaseId);
       const dubId = toPositiveInt(dubberId);
       if (id == null || dubId == null) return { sources: [] };
+      if (officialOnly !== true) {
+        const hit = c._backendSourcesCache?.get(id);
+        const preloaded = hit && Date.now() - hit.at < 120_000 ? hit.sourcesMap[String(dubId)] : undefined;
+        if (Array.isArray(preloaded) && preloaded.length > 0) {
+          return { code: 0, sources: preloaded };
+        }
+        if (officialOnly === 'preview') return { code: 0, sources: [] };
+        try {
+          const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
+          const res = await fetch(`${base}/api/releases/${id}/dubbers/${dubId}/sources`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.code === 0 && Array.isArray(data.sources) && data.sources.length > 0) return data;
+          }
+        } catch {
+          /* fall back to local customSources */
+        }
+      }
       return (await getCustomSources()).getDubberSources(c.getClient().endpoints.release, id, dubId, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
     }),
     'anix:getEpisodes': h(async (c, releaseId, dubberId, sourceId, sort = 1) => {
@@ -706,6 +771,21 @@ function createAnixBridgeCore(options = {}) {
       const dubId = toPositiveInt(dubberId);
       const srcId = toPositiveInt(sourceId);
       if (id == null || dubId == null || srcId == null) return { episodes: [] };
+      if (srcId >= 100_000_010) {
+        try {
+          const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
+          const res = await fetch(`${base}/api/releases/${id}/dubbers/${dubId}/sources/${srcId}/episodes?sort=${sort === 2 ? 2 : 1}`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.code === 0 && Array.isArray(data.episodes) && data.episodes.length > 0) return data;
+          }
+        } catch {
+          /* fall back to local customSources */
+        }
+      }
       return (await getCustomSources()).getEpisodes(c.getClient().endpoints.release, id, dubId, srcId, sort);
     }),
     'anix:getEpisode': h(async (c, releaseId, sourceId, episodePosition, preferEmbed) => {
@@ -713,6 +793,21 @@ function createAnixBridgeCore(options = {}) {
       const srcId = toPositiveInt(sourceId);
       const ep = toNonNegativeInt(episodePosition);
       if (id == null || srcId == null || ep == null) return { episode: null };
+      if (srcId >= 100_000_010) {
+        try {
+          const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
+          const res = await fetch(`${base}/api/releases/${id}/sources/${srcId}/episode/${ep}?preferEmbed=${preferEmbed === true ? '1' : '0'}`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.code === 0 && data.episode) return data;
+          }
+        } catch {
+          /* fall back to local customSources */
+        }
+      }
       return (await getCustomSources()).getEpisode(c.getClient().endpoints.release, id, srcId, ep, preferEmbed === true);
     }),
     'anix:getEpisodeUpdates': h((c, releaseId, page = 0) => {

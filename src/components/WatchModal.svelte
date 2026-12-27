@@ -59,7 +59,7 @@
   } from '../utils/episode-display';
   import { isFillerEpisode } from '../utils/episode-filler';
   import { formatQualityHeight, qualityHeight, isDubberNovelty, readLastEpisodeTypeUpdateId, sortDubbersPinnedFirst } from '../utils/dubber-meta';
-  import { listPlayableDubberSources, NO_EPISODE_PICK_OTHER_DUB, sourcePlayerLabel } from '../utils/dubber-sources';
+  import { listPlayableDubberSources, NO_EPISODE_PICK_OTHER_DUB, peekDubberSourcesCache, primeDubberSourcesCache, sourcePlayerLabel } from '../utils/dubber-sources';
   import { isCustomSourceId, supportsSourceWebPlayer } from '../../electron/lib/custom-sources.mjs';
   import { checkEpisodeAvailability, sourceAvailabilityLabels, type SourceAvailability } from '../views/Watch/source-availability';
   import { isTvMode } from '../platform/tv';
@@ -144,6 +144,8 @@
   let sourcesLoading = $state(true);
   let sourcesError = $state('');
   let dubbers = $state<Dubber[]>([]);
+  let fullDubbersLoaded = $state(false);
+  let debugInfo = $state('');
   const countsComplete = new Set<number>();
   let sourceCounts = $state<Record<number, Record<string, number>>>({});
   let catalogQualities = $state<Record<number, number>>({});
@@ -169,9 +171,10 @@
   }
 
   $effect(() => {
-    if (modalView !== 'variants') return;
+    if (modalView !== 'variants' || !fullDubbersLoaded) return;
     const id = releaseId;
     const rows = dubbers.map((d) => d.id).filter((dubberId) => !countsComplete.has(dubberId));
+    if (!id || rows.length === 0) return;
     let active = true;
     let index = 0;
     async function loadCounts() {
@@ -870,7 +873,7 @@
         }
       } catch { /* keep the source selectable */ }
       if (isCurrent()) {
-        if (sourceReady(status)) verifiedSources.set(key, { status, expires: Date.now() + 60_000 });
+        if (sourceReady(status)) verifiedSources.set(key, { status, expires: Date.now() + 10 * 60_000 });
         const firstReady = sourceReady(status) && !Object.values(sourceAvailability).some(sourceReady);
         sourceAvailability[source.id] = status;
         if (firstReady && modalView === 'sources') focusTvModalContent();
@@ -886,13 +889,16 @@
     sourceAvailability = {};
     modalView = 'sources';
     selectedDubber = dubber;
-    sources = [];
     selectedSourceId = null;
     selectedEpisodePos = null;
     episodes = [];
     searchInput = '';
     episodesError = '';
-    episodesLoading = true;
+
+    const id = releaseId;
+    const preloaded = peekDubberSourcesCache(id, dubber.id) as Source[];
+    sources = preloaded.length ? [...preloaded] : [];
+    episodesLoading = preloaded.length === 0;
 
     const api = window.anixApi;
     if (!api) {
@@ -901,7 +907,6 @@
       return;
     }
 
-    const id = releaseId;
     const isCurrent = () => request === sourceListRequest && id === releaseId
       && (modalView === 'sources' || modalView === 'episodes');
     let complete = false;
@@ -920,7 +925,8 @@
         queueGeneration = sourceCheckGeneration;
         enqueue = createSourceQueue(dubber.id, queueGeneration, focusEpisode);
       }
-      enqueue(added);
+      // Run availability checks strictly AFTER the source cards have rendered.
+      if (added.length) queueMicrotask(() => { if (isCurrent()) enqueue(added); });
       const preferred = rows.find((source) => source.id === preferredSourceId);
       if (preferred && modalView === 'sources' && episodeRequest === initialEpisodeRequest) {
         preferredSourceId = undefined;
@@ -932,6 +938,20 @@
         if (isCurrent()) focusTvModalContent();
       }
     };
+
+    // If sources were already preloaded from backend sources_map, paint them immediately (0ms)
+    // and kick off background availability checks right after display.
+    if (preloaded.length > 0) {
+      for (const s of preloaded) sourceAvailability[s.id] = 'checking';
+      queueMicrotask(() => { if (isCurrent()) enqueue(preloaded); });
+      const preferred = preloaded.find((source) => source.id === preferredSourceId);
+      if (preferred && modalView === 'sources' && episodeRequest === initialEpisodeRequest) {
+        preferredSourceId = undefined;
+        await selectSource(preferred, false, focusEpisode);
+        return;
+      }
+      return;
+    }
 
     const full = listPlayableDubberSources(id, dubber.id);
     const stopPreview = previewWhileLoading(async () => {
@@ -1170,10 +1190,23 @@
       let restorePending = true;
       if (cached) variantFilter = cached.variantFilter;
 
-      const showDubbers = async (rows: Dubber[]) => {
+      const showDubbers = async (rows: Dubber[], sourcesMap?: Record<string, Source[]>) => {
         if (!active || id !== releaseId) return;
         const types = rows.filter((d) => !isDubberBlacklisted(String(d.name ?? '')));
         if (!types.length) return;
+        if (sourcesMap && typeof sourcesMap === 'object') {
+          primeDubberSourcesCache(id, sourcesMap as unknown as Record<string, Array<Record<string, unknown>>>);
+          for (const [rawDubId, srcRows] of Object.entries(sourcesMap)) {
+            const dubberId = Number(rawDubId);
+            if (!Number.isFinite(dubberId) || !Array.isArray(srcRows) || srcRows.length === 0) continue;
+            sourceCounts[dubberId] = countSources(srcRows);
+            catalogQualities[dubberId] = Math.max(
+              0,
+              ...srcRows.map((source) => Math.max(qualityHeight(source.max_quality), qualityHeight(source.quality))),
+            );
+            countsComplete.add(dubberId);
+          }
+        }
         const firstPaint = dubbers.length === 0;
         const pinned = new Map(dubbers.map((d) => [d.id, d.pinned]));
         dubbers = sortDubbersPinnedFirst(types.map((d) => pinned.has(d.id) ? { ...d, pinned: pinned.get(d.id) } : d));
@@ -1206,27 +1239,74 @@
         }
       };
 
+      const mountT0 = performance.now();
+      const setDebug = (raw: { _debug?: { via?: string; ms?: number; error?: string | null }; types?: unknown[]; sources_map?: Record<string, unknown[]> } | undefined, fallbackVia: string) => {
+        const d = raw?._debug;
+        const via = d?.via ?? fallbackVia;
+        const apiMs = d?.ms != null ? `${d.ms}мс` : `${Math.round(performance.now() - mountT0)}мс`;
+        const totalMs = Math.round(performance.now() - mountT0);
+        const dubN = raw?.types?.length ?? dubbers.length;
+        const srcN = raw?.sources_map ? Object.values(raw.sources_map).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0) : 0;
+        const errPart = d?.error ? ` · err: ${d.error}` : '';
+        debugInfo = `${via} · api ${apiMs} / UI ${totalMs}мс · ${dubN} озв. · ${srcN} ист.${errPart}`;
+      };
+
       let previewShown = false;
+      // Check in-memory prefetched cache immediately (0ms) before waiting for timers or network.
+      void api.release.getDubbers(id, 'preview').then(async (res) => {
+        if (complete || !active) return;
+        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
+        if (!rawRes?.types?.length) return;
+        previewShown = true;
+        await showDubbers(rawRes.types, rawRes.sources_map);
+        setDebug(rawRes, 'ram-preview');
+      }).catch(() => {});
+
       const stopPreview = previewWhileLoading(async () => {
         const res = await api.release.getDubbers(id, 'preview');
         if (complete || !active) return;
-        if (!res?.types?.length || (previewShown && res.types.length <= dubbers.length)) return;
+        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
+        if (!rawRes?.types?.length || (previewShown && rawRes.types.length <= dubbers.length)) return;
         previewShown = true;
-        await showDubbers(res?.types ?? []);
+        await showDubbers(rawRes.types, rawRes.sources_map);
+        setDebug(rawRes, 'ram-preview');
       }, () => active && !complete);
       const official = api.release.getDubbers(id, true)
-        .then((res) => !complete && !previewShown ? showDubbers(res?.types ?? []) : undefined)
+        .then(async (res) => {
+          if (!complete && !previewShown && res?.types?.length) {
+            await showDubbers(res.types);
+            setDebug({ types: res.types }, 'anixart-official');
+          }
+        })
         .catch(() => {});
       void api.release.getDubbers(id).then(async (res) => {
         if (!active || id !== releaseId) return;
         complete = true;
-        await showDubbers(res?.types ?? []);
+        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; partial?: boolean; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
+        await showDubbers(rawRes?.types ?? [], rawRes?.sources_map);
         if (!active || id !== releaseId) return;
+        setDebug(rawRes, 'getDubbers');
+        fullDubbersLoaded = true;
         sourcesLoading = false;
         if (dubbers.length === 0) sourcesError = 'Нет озвучек';
+        // If backend returned an instant official snapshot while collecting third-party providers
+        // in the background, silently pull the full enriched sources_map once ready (~2-3s).
+        if (rawRes?.partial) {
+          void (api.release.getDubbers as (id: number, mode?: boolean | 'preview' | 'wait') => Promise<unknown>)(id, 'wait')
+            .then(async (fullRes) => {
+              if (!active || id !== releaseId) return;
+              const full = fullRes as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
+              if (full?.types?.length) {
+                await showDubbers(full.types, full.sources_map);
+                setDebug(full, 'backend-wait');
+              }
+            })
+            .catch(() => {});
+        }
       }).catch(async () => {
         await official;
         if (!active || id !== releaseId) return;
+        fullDubbersLoaded = true;
         sourcesLoading = false;
         if (dubbers.length === 0) sourcesError = 'Ошибка загрузки';
       }).finally(stopPreview);
@@ -1279,7 +1359,12 @@
           {/if}
         </h2>
         {#if modalView === 'variants'}
-          <p class="watch-modal__subtitle">{releaseTitle}</p>
+          <p class="watch-modal__subtitle">
+            {releaseTitle}
+            {#if debugInfo}
+              <span style="margin-left: 8px; opacity: 0.6; font-size: 11px; font-family: monospace;">[{debugInfo}]</span>
+            {/if}
+          </p>
         {:else if modalView === 'sources' && selectedDubber}
           <p class="watch-modal__subtitle">{selectedDubber.name}</p>
         {:else if modalView === 'episodes' && selectedDubber}

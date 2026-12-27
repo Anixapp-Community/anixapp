@@ -425,6 +425,14 @@
     openWatchModal(releaseId, titleRu || title || titleOriginal || 'Без названия', continueTarget);
   }
 
+  // Prefetch dubbers + sources_map from anixback as soon as the release page opens,
+  // so clicking «Смотреть» renders all dubbers & provider badges instantaneously (0ms).
+  $effect(() => {
+    const target = id;
+    if (!target || !Number.isFinite(target) || target <= 0) return;
+    void window.anixApi?.release?.getDubbers?.(target).catch(() => {});
+  });
+
   /** Что пользователь смотрел последним; обновляется, когда закрылся плеер. */
   let continueTarget = $state<ContinueTarget | null>(null);
   $effect(() => {

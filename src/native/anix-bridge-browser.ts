@@ -7,6 +7,92 @@ import { ANIXART_UA, attachAnixErrorMessages, enrichAnixError } from './anix-err
 import { customSources } from './custom-sources';
 import { isCapacitorNative } from './anix-api-native';
 import { getFluoRoomId } from '../fluo/sync';
+import { getAnixbackOrigin } from '../services/anixback-endpoint';
+
+const backendDubbersCache = new Map<
+  number,
+  { at: number; types: unknown[]; sourcesMap: Record<string, unknown[]> }
+>();
+const backendDubbersInflight = new Map<
+  string,
+  Promise<{ code: number; types: unknown[]; sources_map?: Record<string, unknown[]>; partial?: boolean } | null>
+>();
+const BACKEND_DUBBERS_TTL_MS = 2 * 60_000;
+
+async function fetchBackendReleaseJson<T>(pathname: string, timeoutMs = 10_000): Promise<T | null> {
+  try {
+    const base = getAnixbackOrigin().replace(/\/+$/, '');
+    const res = await fetch(`${base}${pathname}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as T & { code?: number };
+    if (data && data.code === 0) return data;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBackendDubbers(id: number, wait = false): Promise<{
+  code: number;
+  types: unknown[];
+  sources_map?: Record<string, unknown[]>;
+  partial?: boolean;
+  _debug?: { via: string; ms: number; cached: boolean; error?: string | null };
+} | null> {
+  const t0 = performance.now();
+  const hit = backendDubbersCache.get(id);
+  if (hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS) {
+    return { code: 0, types: hit.types, sources_map: hit.sourcesMap, partial: false, _debug: { via: 'ram-cache', ms: 0, cached: true } };
+  }
+  const key = wait ? `${id}:wait` : String(id);
+  let task = backendDubbersInflight.get(key);
+  if (!task) {
+    const qs = wait ? '?wait=1' : '';
+    task = fetchBackendReleaseJson<{ code: number; types: unknown[]; sources_map?: Record<string, unknown[]>; partial?: boolean; cached?: boolean }>(
+      `/api/releases/${id}/dubbers${qs}`,
+      15_000,
+    )
+      .then((res) => {
+        if (res?.types?.length && res.partial !== true) {
+          backendDubbersCache.set(id, {
+            at: Date.now(),
+            types: res.types,
+            sourcesMap: res.sources_map && typeof res.sources_map === 'object' ? res.sources_map : {},
+          });
+          if (backendDubbersCache.size > 64) {
+            const first = backendDubbersCache.keys().next().value;
+            if (first !== undefined) backendDubbersCache.delete(first);
+          }
+        } else if (res?.partial === true && !wait) {
+          void fetchBackendDubbers(id, true).catch(() => {});
+        }
+        return res;
+      })
+      .finally(() => {
+        backendDubbersInflight.delete(key);
+      });
+    backendDubbersInflight.set(key, task);
+  }
+  const res = await task;
+  const ms = Math.round(performance.now() - t0);
+  return res?.types?.length
+    ? {
+        code: 0,
+        types: res.types,
+        sources_map: res.sources_map,
+        partial: res.partial === true,
+        _debug: {
+          via: (res as { cached?: boolean }).cached ? 'backend-cache' : res.partial ? 'backend-fast' : 'backend-live',
+          ms,
+          cached: (res as { cached?: boolean }).cached === true,
+        },
+      }
+    : null;
+}
 
 function sourceCatalogMode(officialOnly: unknown) {
   if (!isCapacitorNative() && !getFluoRoomId()) return true;
@@ -1057,31 +1143,69 @@ export function createBrowserAnixBridge() {
       if (id == null || cat == null) return { videos: [] };
       return c.getClient().endpoints.release.getVideoInCategory({ id, categoryId: cat, page });
     }),
-    'anix:getDubbers': h((c, releaseId, officialOnly) => {
+    'anix:getDubbers': h(async (c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
+      if (officialOnly === 'preview') {
+        const hit = backendDubbersCache.get(id);
+        if (hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS) {
+          return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
+        }
+        return { code: 0, types: [] };
+      }
+      if (officialOnly !== true) {
+        const remote = await fetchBackendDubbers(id, officialOnly === 'wait');
+        if (remote?.types?.length) return remote;
+      }
       return customSources.getDubbers(c.getClient().endpoints.release, id, sourceCatalogMode(officialOnly));
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => c.getClient().endpoints.type.pin(toPositiveInt(releaseId), toPositiveInt(typeId))),
     'anix:typeUnpin': h((c, releaseId, typeId) => c.getClient().endpoints.type.unpin(toPositiveInt(releaseId), toPositiveInt(typeId))),
-    'anix:getDubberSources': h((c, releaseId, dubberId, officialOnly) => {
+    'anix:getDubberSources': h(async (c, releaseId, dubberId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       const dub = toPositiveInt(dubberId);
       if (id == null || dub == null) return { sources: [] };
+      if (officialOnly !== true) {
+        const hit = backendDubbersCache.get(id);
+        const preloaded = hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS ? hit.sourcesMap[String(dub)] : undefined;
+        if (Array.isArray(preloaded) && preloaded.length > 0) {
+          return { code: 0, sources: preloaded };
+        }
+        if (officialOnly === 'preview') return { code: 0, sources: [] };
+        const remote = await fetchBackendReleaseJson<{ code: number; sources: unknown[] }>(
+          `/api/releases/${id}/dubbers/${dub}/sources`,
+          12_000,
+        );
+        if (remote?.sources?.length) return remote;
+      }
       return customSources.getDubberSources(c.getClient().endpoints.release, id, dub, sourceCatalogMode(officialOnly));
     }),
-    'anix:getEpisodes': h((c, releaseId, dubberId, sourceId, sort = 1) => {
+    'anix:getEpisodes': h(async (c, releaseId, dubberId, sourceId, sort = 1) => {
       const id = toPositiveInt(releaseId);
       const dub = toPositiveInt(dubberId);
       const source = toPositiveInt(sourceId);
       if (id == null || dub == null || source == null) return { episodes: [] };
+      if (source >= 100_000_010) {
+        const remote = await fetchBackendReleaseJson<{ code: number; episodes: unknown[] }>(
+          `/api/releases/${id}/dubbers/${dub}/sources/${source}/episodes?sort=${sort === 2 ? 2 : 1}`,
+          12_000,
+        );
+        if (remote?.episodes?.length) return remote;
+      }
       return customSources.getEpisodes(c.getClient().endpoints.release, id, dub, source, sort);
     }),
-    'anix:getEpisode': h((c, releaseId, sourceId, episodePosition, preferEmbed) => {
+    'anix:getEpisode': h(async (c, releaseId, sourceId, episodePosition, preferEmbed) => {
       const id = toPositiveInt(releaseId);
       const source = toPositiveInt(sourceId);
       if (id == null || source == null) return { episode: null };
+      if (source >= 100_000_010) {
+        const remote = await fetchBackendReleaseJson<{ code: number; episode: unknown }>(
+          `/api/releases/${id}/sources/${source}/episode/${encodeURIComponent(String(episodePosition))}?preferEmbed=${preferEmbed === true ? '1' : '0'}`,
+          12_000,
+        );
+        if (remote?.episode) return remote;
+      }
       return customSources.getEpisode(c.getClient().endpoints.release, id, source, episodePosition, preferEmbed === true);
     }),
     'anix:getEpisodeUpdates': h((c, releaseId, page = 0) =>
