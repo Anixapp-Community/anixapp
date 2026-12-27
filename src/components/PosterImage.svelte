@@ -146,6 +146,7 @@
       clearRetryTimer();
       hostIdx = 0;
       round = 0;
+      proxyFallbackTriggered = false;
       if (sourceChanged || !loaded) {
         loaded = false;
       }
@@ -193,9 +194,11 @@
 
   /** Если картинка не пришла за это время — считаем хост зависшим и идём дальше. */
   const LOAD_TIMEOUT_MS = 8000;
-  const ROUND_DELAY_MS = [1500, 5000, 15000, 30000];
+  const ROUND_DELAY_MS = [1500, 5000];
+  const MAX_ROUNDS = 2;
   let hostIdx = 0;
   let round = 0;
+  let proxyFallbackTriggered = false;
   let loadTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * Картинка подошла к экрану. Ленивая (`loading="lazy"`) до этого не грузится вовсе —
@@ -269,23 +272,37 @@
       failed = true;
       return;
     }
-    if (isImageProxyModeActive() && list[0]?.includes('/api/anixapp-proxy/image?') && !failedSrc.includes('/api/anixapp-proxy/image?')) {
+    if (
+      !proxyFallbackTriggered
+      && round === 0
+      && isImageProxyModeActive()
+      && list[0]?.includes('/api/anixapp-proxy/image?')
+      && !failedSrc.includes('/api/anixapp-proxy/image?')
+    ) {
+      proxyFallbackTriggered = true;
       hostIdx = 0;
       round = 0;
       tryCandidate(0);
       return;
     }
+    if (failedSrc.includes('/api/anixapp-proxy/image?')) {
+      proxyFallbackTriggered = true;
+    }
     hostIdx += 1;
     if (hostIdx >= list.length) {
-      // Прошли все хосты — следующий круг с растущей паузой. Заглушка видна, но попытки продолжаются.
       hostIdx = 0;
       round += 1;
       failed = true;
+      if (round >= MAX_ROUNDS) {
+        clearRetryTimer();
+        clearLoadTimer();
+        return;
+      }
       const delay = ROUND_DELAY_MS[Math.min(round - 1, ROUND_DELAY_MS.length - 1)];
       tryCandidate(delay);
       return;
     }
-    tryCandidate(150);
+    tryCandidate(200);
   }
 
   /** Таймаут — только для картинки у экрана; ленивую браузер начинает грузить сам, когда она подходит к нему. */
@@ -346,20 +363,27 @@
   }
 
   /** Сеть вернулась / приложение снова на экране — повторяем сразу, если картинка так и не загрузилась. */
-  function kick() {
+  function kick(resetRounds = false) {
     if (loaded || !normalizedSrc) return;
+    if (resetRounds) {
+      round = 0;
+      proxyFallbackTriggered = false;
+    } else if (round >= MAX_ROUNDS) {
+      return;
+    }
     hostIdx = 0;
     tryCandidate(0);
   }
 
   $effect(() => {
     if (deferred) return;
-    const onOnline = () => kick();
+    const onOnline = () => kick(true);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') kick();
+      if (document.visibilityState === 'visible') kick(false);
     };
     const offProxyMode = onImageProxyModeChange(() => {
-      if (loaded || !normalizedSrc) return;
+      if (loaded || !normalizedSrc || proxyFallbackTriggered) return;
+      proxyFallbackTriggered = true;
       hostIdx = 0;
       round = 0;
       tryCandidate(0);
