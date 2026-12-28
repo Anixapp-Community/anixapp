@@ -1438,7 +1438,18 @@ ipcMain.handle('episode-download:queue', async (_, payload) => {
   const deps = getDownloadQueueDeps();
 
   for (const item of items) {
-    const url = typeof item?.url === 'string' ? item.url : '';
+    let url = typeof item?.url === 'string' ? item.url : '';
+    // Скачивание серий всегда идёт напрямую через интернет пользователя, без AnixApp Proxy
+    try {
+      const parsed = new URL(url);
+      if (
+        parsed.pathname.includes('/api/anixapp-proxy/media')
+        || parsed.pathname.includes('/tv/media')
+      ) {
+        const directTarget = parsed.searchParams.get('u');
+        if (directTarget) url = directTarget;
+      }
+    } catch { /* keep */ }
     const organize = config.getDownloadOrganizeByTitle();
     const rawFolder = typeof item?.folder === 'string' ? item.folder : '';
     const subFolder = organize && rawFolder ? rawFolder : '';

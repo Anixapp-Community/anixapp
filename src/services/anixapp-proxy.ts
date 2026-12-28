@@ -146,7 +146,10 @@ export function getAnixAppProxySettings(): AnixAppProxySettings {
 
 export function isAnixAppProxySourcesEnabled(): boolean {
   const s = getAnixAppProxySettings();
-  return s.enabled && s.proxySources;
+  if (!s.enabled || !s.proxySources) return false;
+  // Прокси для видео/источников доступен только авторизованным пользователям
+  const { userId } = readUserMeta();
+  return userId != null && userId > 0;
 }
 
 export function isAnixAppProxyImagesEnabled(): boolean {

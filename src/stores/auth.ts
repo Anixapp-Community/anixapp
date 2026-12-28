@@ -76,6 +76,8 @@ export function requireAuth(): boolean {
 /** Разделы, которым нужен аккаунт (гости смотрят главную/каталог/релизы) */
 export function pathRequiresAuth(path: string): boolean {
   const p = (path.split('?')[0] || '/').replace(/\/+$/, '') || '/';
+  if (p === '/watch' || p.startsWith('/watch/')) return true;
+  if (p === '/player' || p.startsWith('/player/')) return true;
   if (p === '/bookmarks' || p.startsWith('/bookmarks/')) return true;
   if (p === '/notifications') return true;
   if (p === '/feed/write') return true;

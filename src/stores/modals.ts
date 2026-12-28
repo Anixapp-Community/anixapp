@@ -1,5 +1,6 @@
 import { get, writable } from 'svelte/store';
 import { openProfilePanel, closeProfilePanel } from './profile-panel';
+import { requireAuth } from './auth';
 
 export interface LobbyCurrentPlayback {
   releaseId: string;
@@ -94,6 +95,7 @@ export function takeWatchModalTarget(): WatchModalTarget | null {
 }
 
 export function openWatchModal(releaseId: number, releaseTitle: string, target?: WatchModalTarget | null): void {
+  if (!requireAuth()) return;
   watchModalTarget = target ?? null;
   watchModalReleaseId.set(releaseId);
   watchModalReleaseTitle.set(releaseTitle);
