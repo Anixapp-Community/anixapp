@@ -152,6 +152,18 @@ export function isAnixAppProxySourcesEnabled(): boolean {
   return userId != null && userId > 0;
 }
 
+/**
+ * Требуется ли авторизация для просмотра аниме / открытия плеера:
+ * - В веб-версии — всегда (видео идёт через AnixApp Proxy).
+ * - На ПК и Android — только если в настройках включён AnixApp Proxy для источников;
+ *   если прокси выключен, просмотр идёт напрямую через интернет пользователя и доступен без входа.
+ */
+export function isWatchAuthRequired(): boolean {
+  if (isWebPlatform()) return true;
+  const s = getAnixAppProxySettings();
+  return Boolean(s.enabled && s.proxySources);
+}
+
 export function isAnixAppProxyImagesEnabled(): boolean {
   const s = getAnixAppProxySettings();
   return s.enabled && (s.proxyImages ?? isWebPlatform());
