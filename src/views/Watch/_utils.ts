@@ -133,6 +133,17 @@ export function backupMediaProxyUrl(url: string, referer?: string): string | nul
   }
 }
 
+/**
+ * Хосты, которые сами отдают `Access-Control-Allow-Origin` для app.anixapp.com
+ * и при этом блокируют зарубежные прокси (EU Relay / VLESS) с HTTP 403.
+ * Их всегда играем напрямую с интернета пользователя (быстрее, без 403 и без расхода прокси-трафика).
+ * Если у конкретного провайдера они недоступны, сработает `backupMediaProxyUrl`.
+ */
+function isDirectCorsFriendlyMediaHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return /(?:^|\.)(libria\.fun|aniliberty\.top|anilibria\.(?:tv|top|wtf))$/i.test(h);
+}
+
 export function toCorsSafePlayUrl(url: string, referer?: string): string {
   const anixProxyOn = isAnixAppProxySourcesEnabled();
   // The Android media element cannot supply AnimeLib's required Referer.
@@ -154,6 +165,7 @@ export function toCorsSafePlayUrl(url: string, referer?: string): string {
     const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
     if (/^api\.anixapp\.com$/i.test(parsed.hostname)) return url;
+    if (isDirectCorsFriendlyMediaHost(parsed.hostname)) return parsed.href;
     // В браузере (не Electron) проксируем любые внешние медиа-CDN, чтобы CORS не блокировал не-Kodik источники.
     if (!inBrowserWithoutElectron() && !hostNeedsMediaProxy(parsed.hostname)) return url;
     const directSourceId = [
