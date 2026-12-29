@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { DubberItem, DownloadedEpisodeItem } from '../_types';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconDownload, iconMic, iconPin } from '../../../components/icons';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
+  import { iconDownload, iconMic, iconPin } from '../../../components/uikit-v3/icons';
   import { resolveCdnAssetUrl } from '../../../utils/posterUrl';
-  import { formatQualityHeight, qualityHeight, isDubberNovelty, sortDubbersPinnedFirst } from '../../../utils/dubber-meta';
+  import { formatQualityHeight, qualityHeight, isDubberNovelty, isSub, sortDubbersPinnedFirst } from '../../../utils/dubber-meta';
 
   interface Props {
     open: boolean;
@@ -38,7 +38,6 @@
     onselect, onselectDownloadedDub, ontogglePin, onclose,
   }: Props = $props();
 
-  const isSub = (d: DubberItem) => d.type === 1 || d.is_sub === true || /субтитр/i.test(d.name);
   const subtitles = $derived(sortDubbersPinnedFirst(dubbers.filter(isSub)));
   const voiceovers = $derived(sortDubbersPinnedFirst(dubbers.filter((d) => !isSub(d))));
 
@@ -64,41 +63,37 @@
     return iconMic(18);
   }
 
-  function dubLabel(dub: DubberItem): string {
-    const parts = [dub.name];
-    return parts.join(' · ');
-  }
-
   function epWord(n: number): string {
     return n % 100 >= 11 && n % 100 <= 14 ? 'серий'
       : n % 10 === 1 ? 'серия' : [2, 3, 4].includes(n % 10) ? 'серии' : 'серий';
   }
 
-  function dubItem(dub: DubberItem): UiV2PopupMenuItem {
+  function dubItem(dub: DubberItem): UiPopupMenuItem {
     const pinned = dub.pinned === true;
     const track = isSub(dub) ? 'субтитры' : 'озвучку';
+    const episodes = dub.episode_count ? `${dub.episode_count} ${epWord(dub.episode_count)}` : '';
+    const quality = formatQualityHeight(Math.max(qualityHeight(dub.quality), qualityHeight(dub.max_quality)));
     return {
       id: `dub:${dub.id}`,
-      label: dubLabel(dub),
-      subtitle: dub.episode_count ? `${dub.episode_count} ${epWord(dub.episode_count)}` : undefined,
+      label: dub.name,
+      subtitle: [episodes, quality].filter(Boolean).join(' · '),
       badgeText: isDubberNovelty(dub.id, lastEpisodeTypeUpdateId) ? 'Новинка' : undefined,
       badgeTone: 'accent',
-      valueText: formatQualityHeight(Math.max(qualityHeight(dub.quality), qualityHeight(dub.max_quality))) ?? undefined,
       type: 'radio',
       checked: String(dub.id) === currentDubberId && !currentDownloadedPath,
       icon: dubIcon(dub),
       // Не закрывать сразу: при недоступной озвучке остаёмся в меню + OSD
       keepOpen: true,
-      trailingIcon: ontogglePin ? iconPin(14) : (pinned ? iconPin(14) : undefined),
+      trailingIcon: ontogglePin || pinned ? iconPin(17) : undefined,
       trailingLabel: `${pinned ? 'Открепить' : 'Закрепить'} ${track}`,
       trailingActive: pinned,
     };
   }
 
-  const items = $derived.by((): UiV2PopupMenuItem[] => {
+  const items = $derived.by((): UiPopupMenuItem[] => {
     if (loading) return [];
 
-    const next: UiV2PopupMenuItem[] = [];
+    const next: UiPopupMenuItem[] = [];
 
     if (!hideDownloaded && localDubbers.length > 0) {
       next.push({ id: 'sec-downloaded', label: localOnly ? 'Локальные' : 'Скачанные', type: 'label' });
@@ -154,7 +149,7 @@
   }
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   mediaMenu="dubbing"
   {open}
   {x}

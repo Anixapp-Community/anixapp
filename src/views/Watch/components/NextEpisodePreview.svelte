@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { iconArrowRight } from '../../../components/uikit-v3/icons';
   import { isDashUrl, isHlsUrl } from '../_utils';
   import { detachHls, swapMediaSource } from '../core/hls-engine';
 
@@ -7,7 +8,7 @@
     visible: boolean;
     url: string;
     nextEp: number;
-    /** 0–100, заливка как на зелёной кнопке пропуска */
+    /** 0–100, заполнение до перехода к следующей серии */
     countdownPct?: number;
     mediaReady?: boolean;
     /** Интерфейс плеера виден — плашка выше контролов */
@@ -136,17 +137,12 @@
 </script>
 
 {#if url || visible}
-  <div
-    class="next-ep-preview"
-    class:next-ep-preview--visible={visible}
-    aria-hidden={!visible}
-  >
+  <div class="next-ep-preview" aria-hidden={!visible}>
     <button
       type="button"
       class="next-ep-preview__card"
       class:next-ep-preview__card--shown={visible}
       class:next-ep-preview__card--chrome-up={visible && chromeUp}
-      class:next-ep-preview__card--chrome-down={visible && !chromeUp}
       disabled={!visible}
       tabindex={visible ? 0 : -1}
       onclick={(e) => {
@@ -168,18 +164,11 @@
         ></video>
       {/if}
       {#if visible}
-        <div class="next-ep-preview__scrim" aria-hidden="true"></div>
-        <div
-          class="next-ep-preview__cta"
-          style:--cta-pct="{fillPct}"
-          aria-hidden="true"
-        >
-          <span class="next-ep-preview__cta-fill"></span>
-          <span class="next-ep-preview__cta-label">
-            Следующая {nextEp} серия
-            <span class="next-ep-preview__arrow">→</span>
-          </span>
-        </div>
+        <span class="next-ep-preview__cta" aria-hidden="true">
+          <span class="next-ep-preview__cta-fill" style:transform="scaleX({fillPct / 100})"></span>
+          Следующая {nextEp} серия
+          {@html iconArrowRight(16)}
+        </span>
       {/if}
     </button>
   </div>
@@ -188,97 +177,45 @@
 <style>
   .next-ep-preview {
     position: absolute;
-    inset: 0;
+    inset: var(--player-top) var(--player-right) var(--player-bottom) var(--player-left);
+    container: next-ep / size;
     z-index: 12;
     pointer-events: none;
   }
 
   .next-ep-preview__card {
-    --card-ease: cubic-bezier(0.22, 1, 0.36, 1);
-    --ep-accent: var(--uikit-v2-accent, var(--color-accent, #3b82f6));
     position: absolute;
-    right: clamp(0.75rem, 2.2vw, 1.5rem);
-    left: auto;
-    bottom: clamp(1rem, 2.8vh, 1.75rem);
-    width: clamp(176px, 28vw, 296px);
+    right: clamp(8px, 2.4cqw, 26px);
+    bottom: clamp(10px, 2.8cqh, 26px);
+    width: clamp(200px, 28cqw, 288px);
+    max-width: calc(100% - 16px);
     aspect-ratio: 16 / 9;
-    max-height: min(26vh, 11.5rem);
+    min-height: 44px;
+    max-height: 34cqh;
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--watch-radius);
     overflow: hidden;
     cursor: pointer;
-    background: var(--uikit-v2-surface, #141418);
-    opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.94);
-    pointer-events: none;
-    box-shadow: none;
-    will-change: transform, bottom, opacity, box-shadow;
-    transition:
-      opacity 0.38s var(--card-ease),
-      transform 0.48s var(--card-ease),
-      bottom 0.45s var(--card-ease),
-      box-shadow 0.35s ease,
-      filter 0.3s ease;
+    background: var(--watch-panel);
+    box-shadow: var(--watch-shadow);
+    color: var(--watch-ink);
+    font: inherit;
   }
 
-  .next-ep-preview__card--shown {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    pointer-events: auto;
-    box-shadow: 0 16px 40px color-mix(in srgb, #000 54%, transparent);
-  }
+  .next-ep-preview__card--shown { pointer-events: auto; }
+  .next-ep-preview__card--chrome-up { bottom: var(--player-clearance); }
+  .next-ep-preview__card:active .next-ep-preview__cta { background: var(--watch-raised); }
 
-  .next-ep-preview__card--chrome-down {
-    bottom: clamp(1rem, 2.8vh, 1.75rem);
-  }
-
-  .next-ep-preview__card--chrome-up {
-    bottom: calc(var(--player-clearance, 110px) + env(safe-area-inset-bottom));
-  }
-
-  .next-ep-preview__card--shown:hover {
-    transform: translate3d(0, -5px, 0) scale(1.035);
-    box-shadow:
-      0 22px 48px color-mix(in srgb, #000 58%, transparent),
-      0 0 28px color-mix(in srgb, var(--ep-accent) 24%, transparent);
-    filter: brightness(1.04);
-  }
-
-  .next-ep-preview__card--shown:hover .next-ep-preview__cta {
-    transform: translateY(-1px) scale(1.02);
-    box-shadow:
-      0 6px 18px color-mix(in srgb, #000 38%, transparent),
-      0 0 18px color-mix(in srgb, var(--ep-accent) 30%, transparent);
-  }
-
-  .next-ep-preview__card--shown:hover .next-ep-preview__video--ready {
-    transform: scale(1.04);
-  }
-
-  .next-ep-preview__card--shown:active {
-    transform: translate3d(0, -2px, 0) scale(1.01);
-    transition-duration: 0.16s;
-  }
-
+  /* Keep the preloaded video attached until the countdown begins. */
   .next-ep-preview__card:not(.next-ep-preview__card--shown) {
     position: fixed;
-    left: -9999px;
-    right: auto;
-    top: 0;
-    bottom: auto;
+    inset: 0 auto auto -9999px;
     width: 160px;
     height: 90px;
     max-height: none;
     opacity: 0;
-    transform: none;
-    will-change: auto;
-  }
-
-  .next-ep-preview__card:focus-visible {
-    outline: 2px solid color-mix(in srgb, #fff 70%, transparent);
-    outline-offset: 3px;
   }
 
   .next-ep-preview__video {
@@ -287,123 +224,70 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: #000;
     opacity: 0;
-    transform: scale(1);
-    transition:
-      opacity 0.35s ease,
-      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .next-ep-preview__video--ready {
-    opacity: 1;
-  }
+  .next-ep-preview__video--ready { opacity: 1; }
 
-  .next-ep-preview__scrim {
+  .next-ep-preview__card::before {
+    content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      180deg,
-      transparent 40%,
-      color-mix(in srgb, var(--uikit-v2-bg, #09090b) 56%, transparent) 78%,
-      color-mix(in srgb, var(--uikit-v2-bg, #09090b) 82%, transparent) 100%
-    );
-    pointer-events: none;
-    animation: next-ep-fade-in 0.35s ease both;
+    z-index: 1;
+    background: linear-gradient(transparent 35%, var(--watch-overlay));
   }
 
   .next-ep-preview__cta {
     position: absolute;
-    right: 0.55rem;
-    bottom: 0.55rem;
-    left: 0.55rem;
-    isolation: isolate;
+    inset: auto 8px 8px;
+    z-index: 2;
     overflow: hidden;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 2rem;
-    padding: 0 0.8rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-surface, #16161c) 72%, rgba(8, 8, 10, 0.72));
-    backdrop-filter: blur(14px) saturate(1.25);
-    -webkit-backdrop-filter: blur(14px) saturate(1.25);
-    color: #fff;
-    font-size: clamp(0.74rem, 1.35vw, 0.86rem);
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    box-shadow: 0 4px 14px color-mix(in srgb, #000 36%, transparent);
-    transform: translateY(0) scale(1);
-    transition:
-      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.3s ease;
-    animation: next-ep-fade-in 0.36s ease 0.06s both;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: var(--ui-radius-md);
+    background: var(--watch-float);
+    font-size: 0.84rem;
+    line-height: 1.25;
+    font-weight: 600;
+    text-wrap: balance;
   }
 
   .next-ep-preview__cta-fill {
     position: absolute;
     inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    background: linear-gradient(
-      90deg,
-      var(--ep-accent) 0%,
-      var(--ep-accent) max(0%, calc(var(--cta-pct) * 1% - 14px)),
-      color-mix(in srgb, var(--ep-accent) 76%, #fff 16%) calc(var(--cta-pct) * 1%),
-      color-mix(in srgb, var(--ep-accent) 26%, transparent) calc(var(--cta-pct) * 1% + 14px),
-      transparent calc(var(--cta-pct) * 1% + 28px)
-    );
-    transition: background 0.12s linear;
+    z-index: -1;
+    background: var(--watch-tint);
+    border-bottom: 3px solid var(--watch-active);
+    transform-origin: left;
   }
 
-  .next-ep-preview__cta-label {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    white-space: nowrap;
-    text-shadow: 0 1px 6px color-mix(in srgb, #000 40%, transparent);
+  @media (hover: hover) {
+    .next-ep-preview__card:hover .next-ep-preview__cta { background: var(--watch-raised); }
   }
 
-  .next-ep-preview__arrow {
-    font-size: 1.05em;
-    line-height: 1;
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  @media (prefers-reduced-motion: no-preference) {
+    .next-ep-preview__cta { transition: background-color var(--ui-duration) ease; }
+    .next-ep-preview__cta-fill { transition: transform 120ms linear; }
+    .next-ep-preview__video { transition: opacity 180ms ease; }
   }
 
-  .next-ep-preview__card--shown:hover .next-ep-preview__arrow {
-    transform: translateX(3px);
-  }
-
-  @keyframes next-ep-fade-in {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  @media (max-width: 720px) {
-    .next-ep-preview__card--shown,
-    .next-ep-preview__card {
-      width: clamp(164px, 44vw, 230px);
-      right: 0.65rem;
-      border-radius: 13px;
-    }
-
+  /* Leave the central play and skip controls reachable in a short player. */
+  @container next-ep (max-height: 510px) and (max-width: 610px) {
     .next-ep-preview__card--chrome-up {
-      bottom: calc(var(--player-clearance, 98px) + env(safe-area-inset-bottom));
+      width: clamp(88px, 50cqw - 92px, 200px);
+      bottom: clamp(64px, 40cqh, var(--player-clearance));
+      border-radius: var(--ui-radius-md);
     }
-
-    .next-ep-preview__card--chrome-down {
-      bottom: 0.85rem;
+    .next-ep-preview__card--chrome-up .next-ep-preview__cta {
+      inset: auto 3px 3px;
+      padding: 3px;
+      border-radius: var(--ui-radius-sm);
+      font-size: 0.75rem;
     }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .next-ep-preview__card,
-    .next-ep-preview__cta,
-    .next-ep-preview__video,
-    .next-ep-preview__arrow {
-      transition-duration: 0.01ms !important;
-    }
+    .next-ep-preview__card--chrome-up :global(svg) { display: none; }
   }
 </style>

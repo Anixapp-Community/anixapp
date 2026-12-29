@@ -1,0 +1,267 @@
+@use '../variables' as *;
+
+.ui-btn {
+  --ui-btn-icon: 1rem;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-chrome-shadow);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    opacity 0.16s ease;
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &--sm {
+    --ui-btn-icon: 0.875rem;
+    min-height: 1.75rem;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  &--md {
+    --ui-btn-icon: 1rem;
+    min-height: 2.15rem;
+    padding: 0 1rem;
+    font-size: 0.85rem;
+  }
+
+  &--lg {
+    --ui-btn-icon: 1.125rem;
+    min-height: 2.6rem;
+    padding: 0 1.25rem;
+    font-size: 0.95rem;
+  }
+
+  &--icon {
+    &.ui-btn--sm {
+      padding-left: 0.55rem;
+    }
+
+    &.ui-btn--md {
+      padding-left: 0.7rem;
+    }
+
+    &.ui-btn--lg {
+      padding-left: 0.85rem;
+    }
+  }
+
+  &--trailing {
+    &.ui-btn--sm {
+      padding-right: 0.5rem;
+    }
+
+    &.ui-btn--md {
+      padding-right: 0.65rem;
+    }
+
+    &.ui-btn--lg {
+      padding-right: 0.8rem;
+    }
+  }
+
+  &--chrome {
+    background: var(--ui-chrome-bg);
+    color: var(--ui-chrome-fg);
+
+    &:hover:not(:disabled) {
+      background: var(--ui-chrome-bg-hover);
+    }
+  }
+
+  &--primary {
+    background: var(--ui-accent, #{$color-accent});
+    color: var(--ui-chrome-on-accent-fg);
+    box-shadow: var(--ui-shadow);
+
+    &:hover:not(:disabled) {
+      background: var(--ui-accent-hover, #{$color-accent-hover});
+      color: var(--ui-on-accent-hover);
+    }
+  }
+
+  &--ghost {
+    background: transparent;
+    color: var(--ui-ghost-fg);
+    box-shadow: none;
+
+    &:hover:not(:disabled) {
+      background: var(--ui-hover-bg);
+      box-shadow: var(--ui-chrome-shadow);
+    }
+  }
+
+  &--danger {
+    background: var(--ui-danger-bg);
+    color: var(--ui-danger-fg);
+    box-shadow: var(--ui-chrome-shadow);
+
+    &:hover:not(:disabled) {
+      background: var(--ui-danger-bg-hover);
+    }
+  }
+
+  &--light {
+    background: color-mix(in srgb, var(--ui-text) 10%, var(--ui-surface-2));
+    color: var(--ui-text);
+    box-shadow: var(--ui-chrome-shadow);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--ui-text) 6%, var(--ui-surface-2));
+    }
+  }
+
+  &--block {
+    width: 100%;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.ui-btn__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--ui-btn-icon);
+  width: var(--ui-btn-icon);
+  height: var(--ui-btn-icon);
+  line-height: 0;
+  overflow: hidden;
+
+  svg {
+    display: block;
+    width: var(--ui-btn-icon);
+    height: var(--ui-btn-icon);
+    margin: 0;
+    flex-shrink: 0;
+  }
+}
+
+.ui-btn__label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  line-height: 1;
+}
+
+.ui-btn__trailing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 0.85em;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.1rem;
+  opacity: 0.72;
+  line-height: 0;
+
+  svg {
+    display: block;
+    width: 0.85em;
+    height: 0.85em;
+  }
+}
+
+.ui-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease, opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-chrome-bg-hover);
+  }
+
+  &:active:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 18%, var(--ui-chrome-bg));
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.32;
+    cursor: default;
+  }
+
+  svg {
+    display: block;
+  }
+
+  &--muted {
+    color: color-mix(in srgb, var(--ui-text) 38%, transparent);
+  }
+
+  &--social-discord {
+    color: #5865f2;
+  }
+
+  &--social-vk {
+    color: #0077ff;
+  }
+
+  &--social-tg {
+    color: #0088cc;
+  }
+
+  &--social-inst {
+    color: #e1306c;
+  }
+
+  &--sm {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  &--md {
+    width: 2.15rem;
+    height: 2.15rem;
+  }
+
+  &--lg {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  // В pill-bar стрелки по умолчанию свёрнуты, появляются на hover / alwaysShowArrows
+  .ui-breadcrumbs:not(.ui-breadcrumbs--arrows) & {
+    width: 0;
+    margin: 0;
+    opacity: 0;
+    transform: scale(0.8);
+    overflow: hidden;
+    pointer-events: none;
+    box-shadow: none;
+  }
+}

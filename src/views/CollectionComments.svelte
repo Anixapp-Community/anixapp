@@ -7,7 +7,7 @@
   import type { CommentData, CommentSort } from '../types/comment';
   import { COMMENT_SORT_DEFAULT } from '../types/comment';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
 
   interface Props {
@@ -120,7 +120,7 @@
     <div class="anix-comments--dock-layout anix-comments-page--dock-fallback">
       <div class="anix-comments__scroll-body">
         {@render pageHeader()}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage(0)} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void loadPage(0)} />
       </div>
     </div>
   {:else}

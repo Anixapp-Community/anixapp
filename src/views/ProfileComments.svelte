@@ -1,23 +1,23 @@
 <script lang="ts">
-  import UiV2BackBar from '../components/uikit-v2/UiV2BackBar.svelte';
+  import UiBackBar from '../components/uikit-v3/UiBackBar.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
-  import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import { navigate, goBack } from '../stores/navigation';
-  import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
-  import UiV2CommentThread, { type UiV2CommentNode } from '../components/uikit-v2/UiV2CommentThread.svelte';
-  import type { UiV2CommentComposerPayload } from '../components/uikit-v2/UiV2CommentComposer.svelte';
+  import UiTabs from '../components/uikit-v3/UiTabs.svelte';
+  import CommentThread, { type UiCommentNode } from '../components/comments/CommentThread.svelte';
+  import type { UiCommentComposerPayload } from '../components/comments/CommentEditor.svelte';
   import { handleUserProfileClick } from '../stores/user-profile';
   import { requireAuth } from '../stores/auth';
   import {
-    appendUiV2CommentReply,
-    commentDataToUiV2Node,
-    patchUiV2CommentNode,
-    setUiV2CommentReplies,
-    uiV2NodeToCommentData,
-  } from '../utils/comment-v2';
+    appendUiCommentReply,
+    commentDataToUiNode,
+    patchUiCommentNode,
+    setUiCommentReplies,
+    uiNodeToCommentData,
+  } from '../utils/comment-node';
   import { buildPosterUrl } from '../utils/posterUrl';
   import { resolveJacksonRefs, resolveJacksonRefsByKey } from '../utils/jackson-refs';
 
@@ -36,7 +36,7 @@
   import { BanActionError, handleBanCode, handleBanError, isBanActionError } from '../stores/ban-alert';
   import { formatAnixError } from '../native/anix-errors';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import CommentsSortButton from '../components/comments/CommentsSortButton.svelte';
   import { COMMENT_SORT_DEFAULT, type CommentSort, type CommentVoteValue } from '../types/comment';
@@ -75,13 +75,13 @@
   let totalCount = $state(0);
   let jacksonRoot = $state<Record<string, unknown> | null>(null);
   /** Ветки, голоса и ответы поверх загруженных страниц: id комментария → узел */
-  let patched = $state<Record<string, UiV2CommentNode>>({});
+  let patched = $state<Record<string, UiCommentNode>>({});
   let wrapEl: HTMLElement | undefined = $state();
 
   const selfId = Number((window as { __anixProfile?: { id?: number } }).__anixProfile?.id ?? 0) || null;
 
   /** Строка из ленты профиля → узел нового треда (подпись «к релизу / к коллекции / к статье» + название) */
-  function toNode(item: ProfileCommentPreviewItem): UiV2CommentNode {
+  function toNode(item: ProfileCommentPreviewItem): UiCommentNode {
     return {
       id: item.id,
       message: item.message,
@@ -113,20 +113,20 @@
   const nodes = $derived(items.map((item) => patched[String(item.id)] ?? toNode(item)));
   const itemById = $derived(new Map(items.map((item) => [String(item.id), item])));
 
-  function setNodes(next: UiV2CommentNode[]) {
-    const map: Record<string, UiV2CommentNode> = {};
+  function setNodes(next: UiCommentNode[]) {
+    const map: Record<string, UiCommentNode> = {};
     for (const n of next) map[String(n.id)] = n;
     patched = map;
   }
 
   /** Корневой комментарий ветки, в которой лежит узел */
-  function rootOf(id: number | string): UiV2CommentNode | null {
-    const has = (list: UiV2CommentNode[] | undefined): boolean =>
+  function rootOf(id: number | string): UiCommentNode | null {
+    const has = (list: UiCommentNode[] | undefined): boolean =>
       !!list?.some((n) => n.id === id || has(n.replies));
     return nodes.find((n) => n.id === id || has(n.replies)) ?? null;
   }
 
-  function openTarget(node: UiV2CommentNode) {
+  function openTarget(node: UiCommentNode) {
     const path = itemById.get(String(node.id))?.targetPath;
     if (path) navigate(path);
   }
@@ -147,12 +147,12 @@
     return { replies: art.commentReplies, vote: art.commentVote, add: art.commentAdd };
   }
 
-  async function handleVote(updated: UiV2CommentNode) {
+  async function handleVote(updated: UiCommentNode) {
     if (!requireAuth()) return;
     const api = apiFor(activeTab);
     const root = rootOf(updated.id);
     if (!api || !root) return;
-    const findIn = (list: UiV2CommentNode[]): UiV2CommentNode | null => {
+    const findIn = (list: UiCommentNode[]): UiCommentNode | null => {
       for (const n of list) {
         if (n.id === updated.id) return n;
         const f = n.replies ? findIn(n.replies) : null;
@@ -162,7 +162,7 @@
     };
     const prev = findIn([root]);
     if (!prev) return;
-    setNodes(patchUiV2CommentNode(nodes, updated.id, { userVote: updated.userVote, voteCount: updated.voteCount }));
+    setNodes(patchUiCommentNode(nodes, updated.id, { userVote: updated.userVote, voteCount: updated.voteCount }));
     try {
       await api.vote(Number(updated.id), apiVotePayload(
         (prev.userVote ?? 0) as CommentVoteValue,
@@ -170,23 +170,23 @@
       ));
     } catch (err) {
       handleBanError(err, 'votes');
-      setNodes(patchUiV2CommentNode(nodes, updated.id, { userVote: prev.userVote, voteCount: prev.voteCount }));
+      setNodes(patchUiCommentNode(nodes, updated.id, { userVote: prev.userVote, voteCount: prev.voteCount }));
     }
   }
 
-  async function loadReplies(node: UiV2CommentNode) {
+  async function loadReplies(node: UiCommentNode) {
     const api = apiFor(activeTab);
     if (!api) return;
     try {
       const data = await api.replies(Number(node.id), 0, 2);
-      const replies = normalizeCommentsFromResponse(data as Record<string, unknown>).map((c) => commentDataToUiV2Node(c));
-      setNodes(setUiV2CommentReplies(nodes, node.id, replies));
+      const replies = normalizeCommentsFromResponse(data as Record<string, unknown>).map((c) => commentDataToUiNode(c));
+      setNodes(setUiCommentReplies(nodes, node.id, replies));
     } catch {
       /* ignore */
     }
   }
 
-  async function submitReply(node: UiV2CommentNode, payload: UiV2CommentComposerPayload) {
+  async function submitReply(node: UiCommentNode, payload: UiCommentComposerPayload) {
     if (!requireAuth()) return;
     const api = apiFor(activeTab);
     const root = rootOf(node.id);
@@ -194,7 +194,7 @@
     if (!api || !root || !targetId) return;
     try {
       const res = await api.add(targetId, buildReleaseCommentAddBody(payload, {
-        replyTarget: uiV2NodeToCommentData(node),
+        replyTarget: uiNodeToCommentData(node),
         threadRootCommentId: Number(root.id),
       })) as { code?: number; comment?: Record<string, unknown> };
       if (res?.code != null && res.code !== 0) {
@@ -204,8 +204,8 @@
       }
       if (res?.comment) {
         const resolved = resolveJacksonRefs(res) as Record<string, unknown>;
-        const added = commentDataToUiV2Node(normalizeComment((resolved.comment ?? res.comment) as Record<string, unknown>, resolved));
-        setNodes(appendUiV2CommentReply(nodes, root.id, added));
+        const added = commentDataToUiNode(normalizeComment((resolved.comment ?? res.comment) as Record<string, unknown>, resolved));
+        setNodes(appendUiCommentReply(nodes, root.id, added));
       }
     } catch (err) {
       if (isBanActionError(err)) throw err;
@@ -299,7 +299,7 @@
   const peekTabs = $derived(tabNeighbors(COMMENT_TABS.map((t) => t.id), activeTab));
 
   $effect(() => {
-    if (!isMobileMode() || loadState !== 'ready') return;
+    if (!$mobileViewport || loadState !== 'ready') return;
     const { prev, next } = peekTabs;
     untrack(() => {
       if (prev) tabPrefetch.ensure(prev);
@@ -323,7 +323,7 @@
     patched = {};
     const scroller = wrapEl?.closest('.page__scroll');
     if (scroller) scroller.scrollTop = 0;
-    const seed = isMobileMode() ? tabPrefetch.get(tabId) : undefined;
+    const seed = $mobileViewport ? tabPrefetch.get(tabId) : undefined;
     totalCount = 0;
     if (seed?.length) {
       // У заранее загруженной вкладки нет общего числа — список показываем сразу, «N всего» догружаем
@@ -386,7 +386,7 @@
     <div class="profile-comments__sticky" class:profile-comments__sticky--page={!embedded}>
       {#if !embedded}
         <header class="profile-subpage__head">
-          <UiV2BackBar
+          <UiBackBar
             segments={[{ label: 'Комментарии', active: true }, { label: profileLogin }]}
             avatarUrl={profileAvatar ? buildPosterUrl(profileAvatar) : ''}
             onBack={goBack}
@@ -395,19 +395,19 @@
       {/if}
 
       <!-- Сортировка — круглой кнопкой в строке вкладок, «N всего» — счётчиком на активной вкладке -->
-      <UiV2Tabs tabs={commentTabs} activeId={activeTab} swipe={tabSwipe} onChange={onTabChange} class={embedded ? 'profile-comments__tabs' : 'profile-comments__tabs uiv2-tabs--static'}>
+      <UiTabs tabs={commentTabs} activeId={activeTab} swipe={tabSwipe} onChange={onTabChange} class={embedded ? 'profile-comments__tabs' : 'profile-comments__tabs ui-tabs--static'}>
         {#snippet leftActions()}
           <CommentsSortButton sort={sortByTab[activeTab]} onSortChange={onSortChange} />
         {/snippet}
-      </UiV2Tabs>
+      </UiTabs>
     </div>
 
     <div class="search-page__results">
-      <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+      <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: $mobileViewport, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
         {#if loadState === 'loading'}
           <div class="search-page__loading">Загрузка…</div>
         {:else if loadState === 'error'}
-          <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
+          <UiRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
         {:else if loadState === 'empty'}
           <p class="search-page__empty">Комментариев нет</p>
         {:else}
@@ -424,7 +424,7 @@
 </div>
 
 {#snippet commentList(list: ProfileCommentPreviewItem[])}
-  <UiV2CommentThread
+  <CommentThread
     nodes={list === items ? nodes : list.map((item) => toNode(item))}
     class="profile-comments__thread"
     reactionsSource={activeTab}

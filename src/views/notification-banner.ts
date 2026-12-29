@@ -1,5 +1,8 @@
+import { renderIcon } from '../components/uikit-v3/icons';
+import { uiDuration, uiMotionEnabled } from '../utils/ui-motion';
+
 /**
- * Окно-баннер — те же карточки UIKit V2 (`.uiv2-notif-toast`), что в превью.
+ * Окно-баннер — те же карточки UIKit v3 (`.ui-notif-toast`), что в превью.
  */
 
 export interface NotificationBannerItem {
@@ -128,11 +131,10 @@ function bgUrl(src: string): string {
 
 function makeClose(bridge: NotificationBannerBridge, id: string): HTMLElement {
   const close = document.createElement('span');
-  close.className = 'uiv2-notif-toast__close';
+  close.className = 'ui-notif-toast__close';
   close.setAttribute('role', 'button');
   close.setAttribute('aria-label', 'Закрыть уведомление');
-  close.innerHTML =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  close.innerHTML = renderIcon('x', 16);
   close.addEventListener('click', (e) => {
     e.stopPropagation();
     bridge.dismiss(id);
@@ -147,29 +149,29 @@ function appendKindBody(
   withTime?: string,
 ): void {
   const kindEl = document.createElement('span');
-  kindEl.className = 'uiv2-notif-toast__kind';
+  kindEl.className = 'ui-notif-toast__kind';
   kindEl.textContent = kindLabel;
   main.appendChild(kindEl);
 
   const body = document.createElement('span');
-  body.className = 'uiv2-notif-toast__body';
+  body.className = 'ui-notif-toast__body';
   body.innerHTML = bodyHtml;
   main.appendChild(body);
 
   if (withTime != null) {
     const time = document.createElement('span');
-    time.className = 'uiv2-notif-toast__time';
+    time.className = 'ui-notif-toast__time';
     time.textContent = withTime;
     main.appendChild(time);
   }
 }
 
 export function mountNotificationBanner(root: HTMLElement): void {
-  const bridge = window.notificationBanner;
-  if (!bridge) {
+  if (!window.notificationBanner) {
     root.textContent = 'Notification bridge недоступен.';
     return;
   }
+  const bridge = window.notificationBanner;
 
   document.documentElement.dataset.themeMode = 'dark';
   document.documentElement.style.colorScheme = 'dark';
@@ -219,14 +221,15 @@ export function mountNotificationBanner(root: HTMLElement): void {
     const style = normalizeStyle(item.style || currentStyle);
     const kind = kindKey(item.kind);
     const shell = document.createElement('div');
-    shell.className = 'uiv2-notif-toast-shell';
+    shell.className = 'ui-notif-toast-shell';
     shell.dataset.id = item.id;
     shell.dataset.kind = kind;
     shell.dataset.style = style;
 
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = `uiv2-notif-toast uiv2-notif-toast--${style}`;
+    el.className = `ui-notif-toast ui-notif-toast--${style}`;
+    el.dataset.ukv3 = 'NotificationToast';
     el.dataset.id = item.id;
     el.dataset.kind = kind;
     el.dataset.style = style;
@@ -241,17 +244,17 @@ export function mountNotificationBanner(root: HTMLElement): void {
       const layout = fullLayout(kind);
       el.dataset.layout = layout;
       shell.dataset.layout = layout;
-      el.classList.add(`uiv2-notif-toast--full-${layout}`);
+      el.classList.add(`ui-notif-toast--full-${layout}`);
 
       if (layout === 'media') {
         const media = document.createElement('span');
-        media.className = 'uiv2-notif-toast__media';
+        media.className = 'ui-notif-toast__media';
         if (image) media.style.backgroundImage = bgUrl(image);
         const scrim = document.createElement('span');
-        scrim.className = 'uiv2-notif-toast__scrim';
+        scrim.className = 'ui-notif-toast__scrim';
         scrim.setAttribute('aria-hidden', 'true');
         const main = document.createElement('span');
-        main.className = 'uiv2-notif-toast__main';
+        main.className = 'ui-notif-toast__main';
         appendKindBody(main, kindLabel, bodyHtml, timeStr);
         el.appendChild(media);
         el.appendChild(scrim);
@@ -259,22 +262,22 @@ export function mountNotificationBanner(root: HTMLElement): void {
       } else if (layout === 'badge') {
         /* Белая плитка + арт внутри (как large icon на Android) */
         const badge = document.createElement('span');
-        badge.className = 'uiv2-notif-toast__badge';
+        badge.className = 'ui-notif-toast__badge';
         const art = document.createElement('span');
-        art.className = 'uiv2-notif-toast__badge-art';
+        art.className = 'ui-notif-toast__badge-art';
         if (image) art.style.backgroundImage = bgUrl(image);
         badge.appendChild(art);
         const main = document.createElement('span');
-        main.className = 'uiv2-notif-toast__main';
+        main.className = 'ui-notif-toast__main';
         appendKindBody(main, kindLabel, bodyHtml, timeStr);
         el.appendChild(badge);
         el.appendChild(main);
       } else {
         const avatar = document.createElement('span');
-        avatar.className = 'uiv2-notif-toast__avatar';
+        avatar.className = 'ui-notif-toast__avatar';
         if (image) avatar.style.backgroundImage = bgUrl(image);
         const main = document.createElement('span');
-        main.className = 'uiv2-notif-toast__main';
+        main.className = 'ui-notif-toast__main';
         appendKindBody(main, kindLabel, bodyHtml, timeStr);
         el.appendChild(avatar);
         el.appendChild(main);
@@ -282,35 +285,35 @@ export function mountNotificationBanner(root: HTMLElement): void {
     } else if (style === 'compact') {
       if (image) {
         const wash = document.createElement('span');
-        wash.className = 'uiv2-notif-toast__wash';
+        wash.className = 'ui-notif-toast__wash';
         wash.style.backgroundImage = bgUrl(image);
         wash.setAttribute('aria-hidden', 'true');
         el.appendChild(wash);
       }
       const tint = document.createElement('span');
-      tint.className = 'uiv2-notif-toast__tint';
+      tint.className = 'ui-notif-toast__tint';
       tint.setAttribute('aria-hidden', 'true');
       el.appendChild(tint);
 
       /* Достижение: белая плитка + время, как на Android-референсе */
       if (kind === 'achievement') {
         const badge = document.createElement('span');
-        badge.className = 'uiv2-notif-toast__badge';
+        badge.className = 'ui-notif-toast__badge';
         const art = document.createElement('span');
-        art.className = 'uiv2-notif-toast__badge-art';
+        art.className = 'ui-notif-toast__badge-art';
         if (image) art.style.backgroundImage = bgUrl(image);
         badge.appendChild(art);
         const main = document.createElement('span');
-        main.className = 'uiv2-notif-toast__main';
+        main.className = 'ui-notif-toast__main';
         appendKindBody(main, kindLabel, bodyHtml, timeStr);
         el.appendChild(badge);
         el.appendChild(main);
       } else {
         const thumb = document.createElement('span');
-        thumb.className = 'uiv2-notif-toast__thumb';
+        thumb.className = 'ui-notif-toast__thumb';
         if (image) thumb.style.backgroundImage = bgUrl(image);
         const main = document.createElement('span');
-        main.className = 'uiv2-notif-toast__main';
+        main.className = 'ui-notif-toast__main';
         appendKindBody(main, kindLabel, bodyHtml);
         el.appendChild(thumb);
         el.appendChild(main);
@@ -318,18 +321,18 @@ export function mountNotificationBanner(root: HTMLElement): void {
     } else {
       if (image) {
         const wash = document.createElement('span');
-        wash.className = 'uiv2-notif-toast__wash';
+        wash.className = 'ui-notif-toast__wash';
         wash.style.backgroundImage = bgUrl(image);
         wash.setAttribute('aria-hidden', 'true');
         el.appendChild(wash);
       }
       const tint = document.createElement('span');
-      tint.className = 'uiv2-notif-toast__tint';
+      tint.className = 'ui-notif-toast__tint';
       tint.setAttribute('aria-hidden', 'true');
       el.appendChild(tint);
 
       const main = document.createElement('span');
-      main.className = 'uiv2-notif-toast__main';
+      main.className = 'ui-notif-toast__main';
       appendKindBody(main, kindLabel, bodyHtml);
       el.appendChild(main);
     }
@@ -354,16 +357,16 @@ export function mountNotificationBanner(root: HTMLElement): void {
 
   function patchItemContent(el: HTMLElement, item: NotificationBannerItem): void {
     const plain = toPlainText(item.body || '');
-    const kindEl = el.querySelector('.uiv2-notif-toast__kind');
-    const bodyEl = el.querySelector('.uiv2-notif-toast__body');
-    const timeEl = el.querySelector('.uiv2-notif-toast__time');
+    const kindEl = el.querySelector('.ui-notif-toast__kind');
+    const bodyEl = el.querySelector('.ui-notif-toast__body');
+    const timeEl = el.querySelector('.ui-notif-toast__time');
     if (kindEl && item.title) kindEl.textContent = item.title;
     if (bodyEl) bodyEl.innerHTML = toSafeBodyHtml(plain || item.title || 'AnixApp');
     if (timeEl) timeEl.textContent = formatTime(item.time);
     if (item.image) {
       const url = bgUrl(item.image);
       for (const node of el.querySelectorAll(
-        '.uiv2-notif-toast__media, .uiv2-notif-toast__avatar, .uiv2-notif-toast__badge-art, .uiv2-notif-toast__thumb, .uiv2-notif-toast__wash',
+        '.ui-notif-toast__media, .ui-notif-toast__avatar, .ui-notif-toast__badge-art, .ui-notif-toast__thumb, .ui-notif-toast__wash',
       ) as NodeListOf<HTMLElement>) {
         if (node.style.backgroundImage !== url) node.style.backgroundImage = url;
       }
@@ -374,7 +377,7 @@ export function mountNotificationBanner(root: HTMLElement): void {
     if (leaving.has(id) || stackExiting) return;
     leaving.add(id);
     const h = shell.getBoundingClientRect().height;
-    shell.classList.add('uiv2-notif-toast-shell--leaving');
+    shell.classList.add('ui-notif-toast-shell--leaving');
     shell.style.height = `${h}px`;
     shell.style.pointerEvents = 'none';
     void shell.offsetHeight;
@@ -392,7 +395,7 @@ export function mountNotificationBanner(root: HTMLElement): void {
         peakHeight = measureStackHeight();
         reportHeight({ allowShrink: true });
       }
-    }, LEAVE_MS);
+    }, uiDuration(LEAVE_MS));
   }
 
   function beginStackExit(): void {
@@ -409,10 +412,11 @@ export function mountNotificationBanner(root: HTMLElement): void {
       stack.classList.remove('nb-stack--exiting');
       stackExiting = false;
       peakHeight = STYLE_HEIGHT[currentStyle] + STACK_PADDING * 2;
-    }, 320);
+    }, uiDuration(320));
   }
 
   function flipMove(firstRects: Map<string, DOMRect>): void {
+    if (!uiMotionEnabled()) return;
     for (const [id, shell] of rendered) {
       if (leaving.has(id)) continue;
       const prev = firstRects.get(id);
@@ -421,7 +425,7 @@ export function mountNotificationBanner(root: HTMLElement): void {
       const dx = prev.left - next.left;
       const dy = prev.top - next.top;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-      shell.classList.add('uiv2-notif-toast-shell--moving');
+      shell.classList.add('ui-notif-toast-shell--moving');
       shell.style.transition = 'none';
       shell.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
       void shell.offsetWidth;
@@ -430,7 +434,7 @@ export function mountNotificationBanner(root: HTMLElement): void {
       const clear = () => {
         shell.style.transition = '';
         shell.style.transform = '';
-        shell.classList.remove('uiv2-notif-toast-shell--moving');
+        shell.classList.remove('ui-notif-toast-shell--moving');
         shell.removeEventListener('transitionend', clear);
       };
       shell.addEventListener('transitionend', clear);
@@ -485,9 +489,11 @@ export function mountNotificationBanner(root: HTMLElement): void {
       if (!el || leaving.has(item.id)) {
         if (leaving.has(item.id)) continue;
         el = buildItem(withStyle);
-        el.classList.add('uiv2-notif-toast-shell--entering');
+        if (uiMotionEnabled()) {
+          el.classList.add('ui-notif-toast-shell--entering');
+          newIds.push(item.id);
+        }
         rendered.set(item.id, el);
-        newIds.push(item.id);
       } else if (
         el.dataset.style !== currentStyle
         || el.dataset.kind !== kindKey(item.kind)
@@ -528,7 +534,7 @@ export function mountNotificationBanner(root: HTMLElement): void {
       const el = rendered.get(id);
       if (!el) continue;
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => el.classList.remove('uiv2-notif-toast-shell--entering'));
+        requestAnimationFrame(() => el.classList.remove('ui-notif-toast-shell--entering'));
       });
     }
   }

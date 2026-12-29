@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
   import UserAvatar from '../UserAvatar.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
   import type { FeedChannel } from '../../types/feed';
   import { channelAvatarUrl, channelSubscriberCount, formatCompactCount } from '../../utils/feed-article';
-  import { iconPencil, iconPlus, iconSearch } from '../icons';
+  import { iconPencil, iconPlus, iconSearch } from '../uikit-v3/icons';
 
   type Props = {
     open: boolean;
@@ -93,7 +94,7 @@
     role="dialog"
     aria-label="Мои каналы и блоги"
     style="left:{panelLeft}px;top:{panelTop}px;"
-    transition:fly={{ y: -8, duration: 170, easing: cubicOut }}
+    transition:fly={{ y: -8, duration: uiDuration(170), easing: cubicOut }}
   >
     <div class="feed-managed-pop__head">
       <div class="feed-managed-pop__title-row">
@@ -150,7 +151,7 @@
         {/if}
       </p>
     {:else}
-      <UiV2ScrollArea
+      <UiScrollArea
         class="feed-managed-pop__scroll"
         viewportClass="feed-managed-pop__viewport"
         axis="y"
@@ -200,7 +201,7 @@
             </li>
           {/each}
         </ul>
-      </UiV2ScrollArea>
+      </UiScrollArea>
     {/if}
   </div>
 {/if}

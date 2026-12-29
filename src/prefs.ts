@@ -111,13 +111,16 @@ const SCHEDULE_PANEL_WIDTH_KEY = 'anixapp.schedulePanelWidth';
 const PROFILE_PANEL_WIDTH_KEY = 'anixapp.profilePanelWidth';
 const SETTINGS_PANEL_WIDTH_KEY = 'anixapp.settingsPanelWidth';
 const COMMENTS_PANEL_WIDTH_KEY = 'anixapp.commentsPanelWidth';
+const WATCH_PANEL_WIDTH_KEY = 'anixapp.watchPanelWidth';
 
 /** Дефолты: 22rem / 26rem / 30rem при 16px root */
 export const DEFAULT_SCHEDULE_PANEL_WIDTH_PX = 352;
 export const DEFAULT_PROFILE_PANEL_WIDTH_PX = 416;
 export const DEFAULT_COMMENTS_PANEL_WIDTH_PX = 480;
+export const DEFAULT_WATCH_PANEL_WIDTH_PX = 620;
 export const SIDEBAR_PANEL_WIDTH_MIN_PX = 380;
 export const SIDEBAR_PANEL_WIDTH_MAX_PX = 720;
+export const WATCH_PANEL_WIDTH_MAX_PX = 1120;
 
 function readPanelWidthPx(key: string, fallback: number): number {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
@@ -181,6 +184,32 @@ export function setCommentsPanelWidthPx(widthPx: number): number {
   const next = clampSidebarPanelWidthPx(widthPx);
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return next;
   window.localStorage.setItem(COMMENTS_PANEL_WIDTH_KEY, String(next));
+  return next;
+}
+
+export function clampWatchPanelWidthPx(widthPx: number): number {
+  const max =
+    typeof window !== 'undefined'
+      ? Math.min(WATCH_PANEL_WIDTH_MAX_PX, Math.max(SIDEBAR_PANEL_WIDTH_MIN_PX, window.innerWidth - 96))
+      : WATCH_PANEL_WIDTH_MAX_PX;
+  return Math.round(Math.min(max, Math.max(SIDEBAR_PANEL_WIDTH_MIN_PX, widthPx)));
+}
+
+export function getWatchPanelWidthPx(): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return clampWatchPanelWidthPx(DEFAULT_WATCH_PANEL_WIDTH_PX);
+  }
+  const stored = window.localStorage.getItem(WATCH_PANEL_WIDTH_KEY);
+  if (stored == null || stored.trim() === '') return clampWatchPanelWidthPx(DEFAULT_WATCH_PANEL_WIDTH_PX);
+  const raw = Number(stored);
+  if (!Number.isFinite(raw)) return clampWatchPanelWidthPx(DEFAULT_WATCH_PANEL_WIDTH_PX);
+  return clampWatchPanelWidthPx(raw);
+}
+
+export function setWatchPanelWidthPx(widthPx: number): number {
+  const next = clampWatchPanelWidthPx(widthPx);
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return next;
+  window.localStorage.setItem(WATCH_PANEL_WIDTH_KEY, String(next));
   return next;
 }
 

@@ -1,0 +1,26 @@
+:is(html.tv-app, html.tv-mode, [data-ui-profile='tv']) {
+  --ui-target: 52px;
+  --ui-blur: 0px;
+  --ui-backdrop: none;
+  --ui-overlay-backdrop: none;
+  --ui-duration: 0ms;
+  --ui-shadow: none;
+  --ui-panel-shadow: none;
+
+  &, *, *::before, *::after, dialog::backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :is(.ui-btn, .ui-icon-btn, .ui-settings__row, .ui-select__trigger, .ui-popup-menu__item, .ui-setting-control, .ui-island-tabs__item, .ui-tabs__tab) {
+    font-size: 1.05rem;
+    min-height: var(--ui-target);
+  }
+  .ui-icon-btn { min-width: var(--ui-target); }
+}
+
+html :is([data-tv-focus='true'], [data-nav-focused='true']):focus-visible,
+html [data-tv-focus='true'] {
+  outline: 3px solid var(--ui-accent) !important;
+  outline-offset: -3px !important;
+  scroll-margin-block: 4.5rem;
+}

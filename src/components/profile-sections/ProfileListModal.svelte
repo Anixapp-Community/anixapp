@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   /**
    * «Показать все» витрины профиля на ПК: полный список (комментарии, видео) в окне поверх приложения.
    * Окно выносится в body: панель профиля лежит в слое с transform, и fixed внутри неё прилипал бы к панели.
@@ -8,7 +9,7 @@
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
-  import { iconX } from '../icons';
+  import { iconX } from '../uikit-v3/icons';
 
   interface Props {
     title: string;
@@ -27,16 +28,16 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
-  <div class="uiv2-choice-sheet__panel pp-list-modal" transition:scale={{ duration: 220, start: 0.96, easing: cubicOut }}>
+  <div class="ui-choice-sheet__panel pp-list-modal" transition:scale={{ duration: uiDuration(220), start: 0.96, easing: cubicOut }}>
     <header class="pp-list-modal__head">
       <h2 id={titleId} class="pp-list-modal__title">{title}</h2>
       <button type="button" class="pp-list-modal__close" aria-label="Закрыть" onclick={onClose}>
@@ -71,7 +72,7 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 1.15rem;
     font-weight: 700;
   }
@@ -84,20 +85,20 @@
     height: 2.25rem;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
-    color: var(--uikit-v2-text);
+    border-radius: var(--ui-radius-xl);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text);
     cursor: pointer;
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+      background: color-mix(in srgb, var(--ui-text) 14%, transparent);
     }
   }
 
   .pp-list-modal__body {
     /* Липкие вкладки и прочие «фоновые» плашки внутри — в цвет окна, а не страницы под ним */
-    --uikit-v2-bg: var(--uiv2-panel-bg);
+    --ui-canvas: var(--ui-panel-bg);
     flex: 1;
     min-height: 0;
     overflow-y: auto;

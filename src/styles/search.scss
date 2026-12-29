@@ -50,8 +50,8 @@
   gap: 0.7rem;
   min-height: 3.2rem;
   padding: 0.35rem 0.4rem 0.35rem 0.9rem;
-  border: 1px solid $color-border;
-  border-radius: 11px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   transition: border-color $transition, background $transition;
 
@@ -68,10 +68,10 @@
   right: 0;
   z-index: 50;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
 .search-page__suggest-head {
@@ -110,7 +110,7 @@
 }
 
 .search-page__suggest-scroll .page__scroll,
-.search-page__suggest-scroll .uiv2-scroll-area__viewport {
+.search-page__suggest-scroll .ui-scroll-area__viewport {
   max-height: 14rem;
 }
 
@@ -173,7 +173,7 @@
   min-height: 2.35rem;
   padding: 0 1.05rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: $color-accent;
   color: #fff;
   font: inherit;
@@ -221,8 +221,8 @@
   justify-content: center;
   gap: 0.45rem;
   padding: 2rem;
-  border: 1px dashed color-mix(in srgb, $color-border 75%, transparent);
-  border-radius: 11px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   color: $color-text-muted;
   text-align: center;
 }
@@ -308,7 +308,7 @@
 .search-page__profile-avatar {
   width: 36px;
   height: 36px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: $color-surface-hover;
   background-size: cover;
   background-position: center;
@@ -358,7 +358,7 @@
 .search-page__profile-online {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-success;
   flex-shrink: 0;
   margin-left: auto;
@@ -417,9 +417,9 @@
   height: 2.5rem;
   padding: 0 0.75rem 0 1rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--uiv2-chrome-active-bg);
-  color: var(--uiv2-chrome-active-fg);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-active-bg);
+  color: var(--ui-chrome-active-fg);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
@@ -480,6 +480,6 @@
 .search-v2__person-skeleton {
   width: 4.25rem;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--uiv2-hover-bg);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-hover-bg);
 }

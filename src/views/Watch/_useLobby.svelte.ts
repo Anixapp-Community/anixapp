@@ -27,7 +27,7 @@ function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
   const id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id) : '';
   const text = typeof r.text === 'string' ? r.text.slice(0, 500) : '';
   const gifUrl = chatGifUrl(r.gifUrl);
-  if (!id || (!text && !gifUrl)) return null;
+  if (!id || r.deleted === true || (!text && !gifUrl)) return null;
   const ts = Number(r.ts);
   const reply = r.reply as Record<string, unknown> | undefined;
   const profileId = typeof r.profileId === 'number' && Number.isFinite(r.profileId) && r.profileId > 0 ? r.profileId : null;

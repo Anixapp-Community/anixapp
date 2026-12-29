@@ -3,15 +3,15 @@
   import { navigate } from '../stores/navigation';
   import { requireAuth } from '../stores/auth';
   import { handleUserProfileClick } from '../stores/user-profile';
-  import UiV2CommentThread, {
-    type UiV2CommentNode,
-  } from '../components/uikit-v2/UiV2CommentThread.svelte';
-  import UiV2CommentComposer, {
-    type UiV2CommentComposerPayload,
-  } from '../components/uikit-v2/UiV2CommentComposer.svelte';
+  import CommentThread, {
+    type UiCommentNode,
+  } from '../components/comments/CommentThread.svelte';
+  import CommentEditor, {
+    type UiCommentComposerPayload,
+  } from '../components/comments/CommentEditor.svelte';
   import CommentsLoadSentinel from '../components/comments/CommentsLoadSentinel.svelte';
   import CommentsPageHeader from '../components/comments/CommentsPageHeader.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import {
     normalizeComment,
@@ -25,12 +25,12 @@
   import { formatAnixError } from '../native/anix-errors';
   import { resolveJacksonRefs } from '../utils/jackson-refs';
   import {
-    appendUiV2CommentReply,
-    commentDataToUiV2Node,
-    patchUiV2CommentNode,
-    setUiV2CommentReplies,
-    uiV2NodeToCommentData,
-  } from '../utils/comment-v2';
+    appendUiCommentReply,
+    commentDataToUiNode,
+    patchUiCommentNode,
+    setUiCommentReplies,
+    uiNodeToCommentData,
+  } from '../utils/comment-node';
   import type { CommentSort, CommentVoteValue } from '../types/comment';
   import { COMMENT_REPLIES_SORT_DEFAULT } from '../types/comment';
 
@@ -45,8 +45,8 @@
 
   let loadState = $state<LoadState>('loading');
   let errorMsg = $state('');
-  let parent = $state<UiV2CommentNode | null>(null);
-  let replyNodes = $state<UiV2CommentNode[]>([]);
+  let parent = $state<UiCommentNode | null>(null);
+  let replyNodes = $state<UiCommentNode[]>([]);
   let totalCount = $state(0);
   let page = $state(0);
   let hasMore = $state(false);
@@ -55,7 +55,7 @@
   let selfProfileId = $state<number | null>(null);
   let submitting = $state(false);
   let dockReplyLogin = $state<string | null>(null);
-  let dockReplyParent = $state<UiV2CommentNode | null>(null);
+  let dockReplyParent = $state<UiCommentNode | null>(null);
   let scrollRootEl = $state<HTMLElement | null>(null);
   let releaseTitle = $state('');
 
@@ -64,7 +64,7 @@
     try {
       const data = (await window.anixApi.comments.release.get(commentId)) as Record<string, unknown>;
       const resolved = resolveJacksonRefs(data) as Record<string, unknown>;
-      parent = commentDataToUiV2Node(normalizeComment(resolved, resolved));
+      parent = commentDataToUiNode(normalizeComment(resolved, resolved));
     } catch {
       parent = null;
     }
@@ -89,7 +89,7 @@
       };
 
       const chunk = normalizeCommentsFromResponse(data as Record<string, unknown>).map((c) =>
-        commentDataToUiV2Node(c),
+        commentDataToUiNode(c),
       );
       replyNodes = append ? [...replyNodes, ...chunk] : chunk;
       totalCount =
@@ -120,9 +120,11 @@
       selfProfileId = data?.profile?.id ?? null;
     });
     void window.anixApi?.release?.info(releaseId, false).then(
-      (data: { release?: { title_ru?: string; title_original?: string } }) => {
+      (data) => {
         const r = data.release;
-        releaseTitle = r?.title_ru || r?.title_original || '';
+        if (!r || typeof r !== 'object') return;
+        const title = ('title_ru' in r && r.title_ru) || ('title_original' in r && r.title_original);
+        releaseTitle = typeof title === 'string' ? title : '';
       },
     );
     void reloadAll();
@@ -133,7 +135,7 @@
     void loadReplies(0);
   }
 
-  function findInReplies(id: number | string): UiV2CommentNode | null {
+  function findInReplies(id: number | string): UiCommentNode | null {
     for (const n of replyNodes) {
       if (n.id === id) return n;
       if (n.replies?.length) {
@@ -144,7 +146,7 @@
     return null;
   }
 
-  function findInRepliesDeep(list: UiV2CommentNode[], id: number | string): UiV2CommentNode | null {
+  function findInRepliesDeep(list: UiCommentNode[], id: number | string): UiCommentNode | null {
     for (const n of list) {
       if (n.id === id) return n;
       if (n.replies?.length) {
@@ -155,7 +157,7 @@
     return null;
   }
 
-  function handleVote(updated: UiV2CommentNode) {
+  function handleVote(updated: UiCommentNode) {
     if (!requireAuth()) return;
     const isParent = parent?.id === updated.id;
     const prev = isParent ? parent : findInReplies(updated.id);
@@ -164,7 +166,7 @@
     if (isParent) {
       parent = { ...parent!, userVote: updated.userVote, voteCount: updated.voteCount };
     } else {
-      replyNodes = patchUiV2CommentNode(replyNodes, updated.id, {
+      replyNodes = patchUiCommentNode(replyNodes, updated.id, {
         userVote: updated.userVote,
         voteCount: updated.voteCount,
       });
@@ -181,7 +183,7 @@
       if (isParent) {
         parent = prev;
       } else {
-        replyNodes = patchUiV2CommentNode(replyNodes, updated.id, {
+        replyNodes = patchUiCommentNode(replyNodes, updated.id, {
           userVote: prev.userVote,
           voteCount: prev.voteCount,
         });
@@ -192,37 +194,37 @@
   function focusComposer() {
     queueMicrotask(() => {
       document
-        .querySelector<HTMLTextAreaElement>('#replies-composer textarea, #replies-composer [id^="uiv2-composer-"]')
+        .querySelector<HTMLTextAreaElement>('#replies-composer textarea, #replies-composer [id^="ui-composer-"]')
         ?.focus();
     });
   }
 
-  function handleReply(node: UiV2CommentNode) {
+  function handleReply(node: UiCommentNode) {
     if (!requireAuth()) return;
     dockReplyParent = node;
     dockReplyLogin = node.profile.login;
     focusComposer();
   }
 
-  async function loadNestedReplies(node: UiV2CommentNode) {
+  async function loadNestedReplies(node: UiCommentNode) {
     const id = typeof node.id === 'number' ? node.id : Number(node.id);
     if (!Number.isFinite(id) || !window.anixApi?.comments?.release?.replies) return;
     try {
       const data = await window.anixApi.comments.release.replies(id, 0, 2);
       const list = normalizeCommentsFromResponse(data as Record<string, unknown>).map((c) =>
-        commentDataToUiV2Node(c),
+        commentDataToUiNode(c),
       );
-      replyNodes = setUiV2CommentReplies(replyNodes, node.id, list);
+      replyNodes = setUiCommentReplies(replyNodes, node.id, list);
     } catch {
       /* ignore */
     }
   }
 
-  async function handleSubmit(payload: UiV2CommentComposerPayload) {
+  async function handleSubmit(payload: UiCommentComposerPayload) {
     if (!window.anixApi?.comments?.release) return;
     submitting = true;
     try {
-      const replyTarget = dockReplyParent ? uiV2NodeToCommentData(dockReplyParent) : null;
+      const replyTarget = dockReplyParent ? uiNodeToCommentData(dockReplyParent) : null;
       const res = (await window.anixApi.comments.release.add(
         releaseId,
         buildReleaseCommentAddBody(payload, {
@@ -240,9 +242,9 @@
       if (res.comment) {
         const resolvedAdd = resolveJacksonRefs(res) as Record<string, unknown>;
         const commentRaw = (resolvedAdd.comment ?? res.comment) as Record<string, unknown>;
-        const added = commentDataToUiV2Node(normalizeComment(commentRaw, resolvedAdd));
+        const added = commentDataToUiNode(normalizeComment(commentRaw, resolvedAdd));
         if (dockReplyParent && dockReplyParent.id !== parent?.id) {
-          replyNodes = appendUiV2CommentReply(replyNodes, dockReplyParent.id, added);
+          replyNodes = appendUiCommentReply(replyNodes, dockReplyParent.id, added);
         } else {
           replyNodes = [added, ...replyNodes];
         }
@@ -263,7 +265,7 @@
     }
   }
 
-  async function handleEdit(node: UiV2CommentNode, payload: UiV2CommentComposerPayload) {
+  async function handleEdit(node: UiCommentNode, payload: UiCommentComposerPayload) {
     if (!window.anixApi?.comments?.release?.edit) return;
     const isParent = parent?.id === node.id;
     const prev = isParent ? parent : findInReplies(node.id);
@@ -272,7 +274,7 @@
 
     const optimistic = { message: payload.message, isSpoiler: payload.isSpoiler, isEdited: true as const };
     if (isParent) parent = { ...parent!, ...optimistic };
-    else replyNodes = patchUiV2CommentNode(replyNodes, node.id, optimistic);
+    else replyNodes = patchUiCommentNode(replyNodes, node.id, optimistic);
 
     try {
       await window.anixApi.comments.release.edit(id, {
@@ -282,7 +284,7 @@
     } catch {
       if (isParent) parent = prev;
       else {
-        replyNodes = patchUiV2CommentNode(replyNodes, node.id, {
+        replyNodes = patchUiCommentNode(replyNodes, node.id, {
           message: prev.message,
           isSpoiler: prev.isSpoiler,
           isEdited: prev.isEdited,
@@ -291,7 +293,7 @@
     }
   }
 
-  async function handleDelete(node: UiV2CommentNode) {
+  async function handleDelete(node: UiCommentNode) {
     if (!window.anixApi?.comments?.release?.delete) return;
     const isParent = parent?.id === node.id;
     const prev = isParent ? parent : findInReplies(node.id);
@@ -299,14 +301,14 @@
     const id = typeof node.id === 'number' ? node.id : Number(node.id);
 
     if (isParent) parent = { ...parent!, isDeleted: true, message: '' };
-    else replyNodes = patchUiV2CommentNode(replyNodes, node.id, { isDeleted: true, message: '' });
+    else replyNodes = patchUiCommentNode(replyNodes, node.id, { isDeleted: true, message: '' });
 
     try {
       await window.anixApi.comments.release.delete(id);
     } catch {
       if (isParent) parent = prev;
       else {
-        replyNodes = patchUiV2CommentNode(replyNodes, node.id, {
+        replyNodes = patchUiCommentNode(replyNodes, node.id, {
           isDeleted: prev.isDeleted,
           message: prev.message,
         });
@@ -327,7 +329,7 @@
     }
   }
 
-  function openAuthor(node: UiV2CommentNode, e?: MouseEvent) {
+  function openAuthor(node: UiCommentNode, e?: MouseEvent) {
     if (node.profile.id) handleUserProfileClick(node.profile.id, e);
   }
 
@@ -365,11 +367,11 @@
       {#if loadState === 'loading' && !parent}
         <div class="anix-comments__empty">Загрузка…</div>
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void reloadAll()} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void reloadAll()} />
       {:else}
         {#if parent}
           <div class="anix-comments-replies-page__parent">
-            <UiV2CommentThread
+            <CommentThread
               nodes={[parent]}
               composerAppearance="release"
               {selfProfileId}
@@ -388,7 +390,7 @@
         {:else if replyNodes.length === 0}
           <div class="anix-comments__empty">Ответов пока нет</div>
         {:else}
-          <UiV2CommentThread
+          <CommentThread
             nodes={replyNodes}
             composerAppearance="release"
             {selfProfileId}
@@ -412,8 +414,8 @@
     </div>
 
     {#if loadState !== 'error'}
-      <div class="anix-comments__dock uiv2-comments-composer" id="replies-composer">
-        <UiV2CommentComposer
+      <div class="anix-comments__dock ui-comments-composer" id="replies-composer">
+        <CommentEditor
           appearance="release"
           busy={submitting}
           replyToLogin={dockReplyLogin}

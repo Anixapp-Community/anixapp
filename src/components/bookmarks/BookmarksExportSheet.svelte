@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2Toggle from '../uikit-v2/UiV2Toggle.svelte';
-  import UiV2SettingsRow from '../uikit-v2/UiV2SettingsRow.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiToggle from '../uikit-v3/UiToggle.svelte';
+  import UiSettingsRow from '../uikit-v3/UiSettingsRow.svelte';
   import { showToast } from '../../stores/toast';
   import {
     EXPORT_PROFILE_LISTS,
@@ -80,51 +81,51 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={() => !busy && onClose()}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form bm-sheet"
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    class="ui-choice-sheet__panel ui-choice-sheet__panel--form bm-sheet"
+    transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
   >
-    <h3 id={titleId} class="uiv2-choice-sheet__title">Экспорт закладок</h3>
+    <h3 id={titleId} class="ui-choice-sheet__title">Экспорт закладок</h3>
 
     <section class="bm-sheet__group">
       <h4 class="bm-sheet__label">Списки</h4>
       {#each EXPORT_PROFILE_LISTS as l (l.value)}
-        <UiV2SettingsRow title={l.label}>
-          <UiV2Toggle
+        <UiSettingsRow title={l.label}>
+          <UiToggle
             label={l.label}
             checked={lists.includes(l.value)}
             onChange={(on) => (lists = toggle(lists, l.value, on))}
           />
-        </UiV2SettingsRow>
+        </UiSettingsRow>
       {/each}
     </section>
 
     <section class="bm-sheet__group">
       <h4 class="bm-sheet__label">Формат</h4>
-      <ul class="uiv2-choice-sheet__list" role="radiogroup" aria-label="Формат">
+      <ul class="ui-choice-sheet__list" role="radiogroup" aria-label="Формат">
         {#each FORMATS as f (f.value)}
           <li>
             <button
               type="button"
-              class="uiv2-choice-sheet__option"
-              class:uiv2-choice-sheet__option--on={format === f.value}
+              class="ui-choice-sheet__option"
+              class:ui-choice-sheet__option--on={format === f.value}
               role="radio"
               aria-checked={format === f.value}
               onclick={() => (format = f.value)}
             >
-              <span class="uiv2-choice-sheet__radio" aria-hidden="true"></span>
-              <span class="uiv2-choice-sheet__body">
-                <span class="uiv2-choice-sheet__label">{f.label}</span>
-                <span class="uiv2-choice-sheet__description">{f.description}</span>
+              <span class="ui-choice-sheet__radio" aria-hidden="true"></span>
+              <span class="ui-choice-sheet__body">
+                <span class="ui-choice-sheet__label">{f.label}</span>
+                <span class="ui-choice-sheet__description">{f.description}</span>
               </span>
             </button>
           </li>
@@ -135,13 +136,13 @@
     <section class="bm-sheet__group">
       <h4 class="bm-sheet__label">Дополнительные данные</h4>
       {#each EXPORT_EXTRA_FIELDS as x (x.value)}
-        <UiV2SettingsRow title={x.label}>
-          <UiV2Toggle
+        <UiSettingsRow title={x.label}>
+          <UiToggle
             label={x.label}
             checked={extra.includes(x.value)}
             onChange={(on) => (extra = toggle(extra, x.value, on))}
           />
-        </UiV2SettingsRow>
+        </UiSettingsRow>
       {/each}
     </section>
 
@@ -166,8 +167,8 @@
     {/if}
 
     <div class="bm-sheet__actions">
-      <UiV2Button label="Отмена" variant="chrome" size="lg" disabled={busy} onclick={onClose} />
-      <UiV2Button
+      <UiButton label="Отмена" variant="chrome" size="lg" disabled={busy} onclick={onClose} />
+      <UiButton
         label={busy ? 'Выгружаем…' : 'Экспортировать'}
         variant="primary"
         size="lg"

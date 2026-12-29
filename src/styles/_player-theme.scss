@@ -1,0 +1,58 @@
+@use 'variables';
+
+// Меню и селекты могут переноситься в body или в полноэкранный контейнер.
+// Оставляем поверхности тёмными рядом с видео даже в светлой теме приложения.
+.watch-page,
+[data-media-menu],
+.lobby-create-portal,
+.lobby-create-options,
+body:has(.watch-page) .ui-tooltip {
+  color-scheme: dark;
+  --watch-base: color-mix(in srgb, var(--ui-tone-1) 6%, #17181b);
+  --watch-panel: color-mix(in srgb, var(--watch-base) 96%, white);
+  --watch-raised: color-mix(in srgb, var(--watch-base) 91%, white);
+  --watch-float: color-mix(in srgb, var(--watch-base) var(--ui-surface-opacity), transparent);
+  --watch-ink: var(--ui-on-image-fg);
+  --watch-muted: color-mix(in srgb, var(--watch-ink) 70%, var(--watch-base));
+  --watch-line: color-mix(in srgb, var(--watch-ink) 8%, transparent);
+  --watch-hover: var(--watch-line);
+  --watch-accent: var(--ui-accent);
+  --watch-on-accent: var(--ui-on-accent);
+  --watch-icon-on-accent: var(--watch-on-accent);
+  --watch-active: color-mix(in srgb, var(--watch-accent) 48%, white);
+  --watch-tint: color-mix(in srgb, var(--watch-accent) 18%, transparent);
+  --watch-danger: color-mix(in srgb, var(--ui-danger) 58%, white);
+  --watch-success: color-mix(in srgb, var(--color-success) 64%, white);
+  --watch-warning: color-mix(in srgb, var(--ui-status-medium, #f4c02a) 72%, white);
+  --watch-radius: var(--ui-radius-lg);
+  --watch-shadow: var(--ui-shadow);
+  --watch-overlay: color-mix(in srgb, var(--ui-ink) 56%, transparent);
+
+  // Внутренний контур не обрезается в прокручиваемых списках. У пульта
+  // своя сплошная подсветка в tv-and-input; не удваиваем её на кнопках.
+  :where(button, a, [role='button'], [role='slider'], [role='option'], input[type='range']):focus-visible {
+    outline: 2px solid var(--watch-active) !important;
+    outline-offset: -2px !important;
+  }
+}
+
+body:has(.watch-page) .ui-tooltip:not(.ui-tooltip--danger) {
+  background: var(--watch-panel);
+  color: var(--watch-ink);
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--watch-shadow);
+  backdrop-filter: none;
+}
+
+// Custom HUD, chat and episode animations also respect the effective TV/motion setting.
+// Keep transforms used for centering and seek progress; only suppress interpolation.
+:root[data-ui-motion='0'] :where(.watch-page, [data-media-menu], .watch-modal, .lobby-modal-panel, .lobby-create-portal, .player-titlebar) {
+  &, *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+// Оставляем место для двух строк внизу кадра только на дорожках с субтитрами.
+.watch-page--captions { --watch-captions-inset: 16cqh; }

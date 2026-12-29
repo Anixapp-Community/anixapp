@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { iconCheck, iconImage, iconRotateCcw } from '../components/icons';
+  import { iconCheck, iconImage, iconRotateCcw } from '../components/uikit-v3/icons';
   import CollectionReleaseList from '../components/collections/CollectionReleaseList.svelte';
   import CollectionReleaseSearch from '../components/collections/CollectionReleaseSearch.svelte';
-  import UiV2BackBar from '../components/uikit-v2/UiV2BackBar.svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
-  import UiV2OutlinedField from '../components/uikit-v2/UiV2OutlinedField.svelte';
-  import UiV2Select from '../components/uikit-v2/UiV2Select.svelte';
-  import UiV2SettingsRow from '../components/uikit-v2/UiV2SettingsRow.svelte';
-  import UiV2Skeleton from '../components/uikit-v2/UiV2Skeleton.svelte';
-  import UiV2Toggle from '../components/uikit-v2/UiV2Toggle.svelte';
+  import UiBackBar from '../components/uikit-v3/UiBackBar.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import UiCard from '../components/uikit-v3/UiCard.svelte';
+  import UiCallout from '../components/uikit-v3/UiCallout.svelte';
+  import UiInput from '../components/uikit-v3/UiInput.svelte';
+  import UiSelect from '../components/uikit-v3/UiSelect.svelte';
+  import UiSettingsRow from '../components/uikit-v3/UiSettingsRow.svelte';
+  import UiSkeleton from '../components/uikit-v3/UiSkeleton.svelte';
+  import UiTextarea from '../components/uikit-v3/UiTextarea.svelte';
+  import UiToggle from '../components/uikit-v3/UiToggle.svelte';
   import { navigate } from '../stores/navigation';
   import { showToast } from '../stores/toast';
   import { handleBanCode } from '../stores/ban-alert';
@@ -30,7 +32,7 @@
   } from '../utils/collection';
   import { COLLECTION_RULES_FORBIDDEN, COLLECTION_RULES_FOOTER } from '../utils/collectionRules';
   import { ensureProfileId } from '../utils/profile';
-  import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
+  import UiTooltip from '../components/uikit-v3/UiTooltip.svelte';
   import { releaseRawToStored } from '../utils/release-card';
   import { formatAnixError } from '../native/anix-errors';
 
@@ -182,8 +184,8 @@
   async function findNewCollectionId(collectionTitle: string): Promise<number | null> {
     try {
       const selfId = await ensureProfileId();
-      if (selfId == null) return null;
-      const res = (await window.anixApi.collection.profileCollections(selfId, 0)) as Record<string, unknown>;
+      if (selfId == null || !window.anixApi) return null;
+      const res = await window.anixApi.collection.profileCollections(selfId, 0);
       const content = Array.isArray(res?.content) ? (res.content as Record<string, unknown>[]) : [];
       const match = content.find((item) => String(item?.title ?? '') === collectionTitle);
       const foundId = Number(match?.id ?? 0);
@@ -301,53 +303,52 @@
 
 <div class="view collection-editor">
   <header class="collection-editor__head">
-    <UiV2BackBar segments={[{ label: pageTitle, active: true }]} onBack={goBack} />
-    <UiV2Button
+    <UiBackBar segments={[{ label: pageTitle, active: true }]} onBack={goBack} />
+    <UiButton
       label={isSaving ? 'Сохранение…' : 'Сохранить'}
       variant="primary"
       disabled={!canSave}
       onclick={() => void save()}
     >
       {#snippet icon()}{@html iconCheck(16)}{/snippet}
-    </UiV2Button>
+    </UiButton>
   </header>
 
   {#if isLoading}
     <div class="collection-editor__stack" aria-busy="true">
-      <UiV2Skeleton tag="div" class="collection-editor__cover-skeleton" rounded="lg" />
-      <UiV2Skeleton tag="div" class="collection-editor__rows-skeleton" rounded="lg" />
+      <UiSkeleton tag="div" class="collection-editor__cover-skeleton" rounded="lg" />
+      <UiSkeleton tag="div" class="collection-editor__rows-skeleton" rounded="lg" />
     </div>
   {:else if loadError}
-    <UiV2Card class="collection-editor__error">
+    <UiCard class="collection-editor__error">
       <p>{loadError}</p>
-      <UiV2Button label="Назад" onclick={goBack} />
-    </UiV2Card>
+      <UiButton label="Назад" onclick={goBack} />
+    </UiCard>
   {:else}
     <div class="collection-editor__stack">
-      <UiV2Card label="Оформление коллекции">
+      <UiCard label="Оформление коллекции">
         <div class="collection-editor__cover" class:collection-editor__cover--empty={!imagePreview}>
           {#if imagePreview}
             <img src={imagePreview} alt="" />
           {/if}
-          <UiV2Button
+          <UiButton
             label={imagePreview ? 'Заменить обложку' : 'Загрузить обложку'}
             size="sm"
             onclick={() => fileInput?.click()}
           >
             {#snippet icon()}{@html iconImage(16)}{/snippet}
-          </UiV2Button>
+          </UiButton>
           <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={onImageSelected} />
         </div>
 
         <div class="collection-editor__field">
-          <UiV2OutlinedField label="Название коллекции" maxlength={COLLECTION_TITLE_MAX} bind:value={title} />
+          <UiInput label="Название коллекции" maxlength={COLLECTION_TITLE_MAX} bind:value={title} />
           <span class="collection-editor__counter">{title.length}/{COLLECTION_TITLE_MAX}</span>
         </div>
 
         <div class="collection-editor__field">
-          <UiV2OutlinedField
+          <UiTextarea
             label="Описание"
-            multiline
             rows={4}
             maxlength={COLLECTION_DESCRIPTION_MAX}
             bind:value={description}
@@ -355,36 +356,36 @@
           <span class="collection-editor__counter">{description.length}/{COLLECTION_DESCRIPTION_MAX}</span>
         </div>
 
-        <UiV2SettingsRow title="Доступно только мне">
-          <UiV2Toggle label="Доступно только мне" checked={isPrivate} onChange={(next) => (isPrivate = next)} />
-        </UiV2SettingsRow>
+        <UiSettingsRow title="Доступно только мне">
+          <UiToggle label="Доступно только мне" checked={isPrivate} onChange={(next) => (isPrivate = next)} />
+        </UiSettingsRow>
 
-        <p class="collection-editor__rules">
-          Создавая коллекцию, Вы подтверждаете, что ознакомлены с
-          <UiV2Tooltip placement="top" interactive={true} showDelay={80} hideDelay={150}>
+        <UiCallout class="collection-editor__rules" tone="neutral">
+          Создавая коллекцию, вы подтверждаете, что ознакомлены с
+          <UiTooltip placement="top" interactive={true} showDelay={80} hideDelay={150}>
             <button type="button" class="collection-editor__rules-link">правилами</button>
             {#snippet content()}
-              <div class="uiv2-rules-popover">
-                <p class="uiv2-rules-popover__title">Правила</p>
-                <p class="uiv2-rules-popover__heading">Запрещено:</p>
-                <ul class="uiv2-rules-popover__list">
+              <div class="ui-rules-popover">
+                <p class="ui-rules-popover__title">Правила</p>
+                <p class="ui-rules-popover__heading">Запрещено:</p>
+                <ul class="ui-rules-popover__list">
                   {#each COLLECTION_RULES_FORBIDDEN as rule}
                     <li>{rule}</li>
                   {/each}
                 </ul>
-                <p class="uiv2-rules-popover__footer">{COLLECTION_RULES_FOOTER}</p>
+                <p class="ui-rules-popover__footer">{COLLECTION_RULES_FOOTER}</p>
               </div>
             {/snippet}
-          </UiV2Tooltip>
-        </p>
-      </UiV2Card>
+          </UiTooltip>
+        </UiCallout>
+      </UiCard>
 
-      <UiV2Card title="Тайтлы" pill={`${releases.length} из ${COLLECTION_RELEASES_MAX}`}>
+      <UiCard title="Тайтлы" pill={`${releases.length} из ${COLLECTION_RELEASES_MAX}`}>
         <CollectionReleaseSearch {selectedIds} full={isFull} onToggle={toggleRelease} />
 
         {#if releases.length > 1}
           <div class="collection-editor__sort">
-            <UiV2Select
+            <UiSelect
               class="popular-chip"
               panelClass="popular-chip__panel"
               ariaLabel="Сортировать тайтлы"
@@ -394,9 +395,9 @@
               onChange={applySort}
             />
             {#if appliedSort}
-              <UiV2Button label="Вернуть как было" size="sm" variant="ghost" onclick={undoSort}>
+              <UiButton label="Вернуть как было" size="sm" variant="ghost" onclick={undoSort}>
                 {#snippet icon()}{@html iconRotateCcw(14)}{/snippet}
-              </UiV2Button>
+              </UiButton>
             {/if}
           </div>
         {/if}
@@ -406,7 +407,7 @@
         {:else}
           <p class="collection-editor__empty">Найдите тайтл через поиск, и он появится здесь</p>
         {/if}
-      </UiV2Card>
+      </UiCard>
     </div>
   {/if}
 </div>

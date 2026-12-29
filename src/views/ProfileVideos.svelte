@@ -1,5 +1,5 @@
 <script lang="ts">
-  import UiV2BackBar from '../components/uikit-v2/UiV2BackBar.svelte';
+  import UiBackBar from '../components/uikit-v3/UiBackBar.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { navigate, goBack } from '../stores/navigation';
   import { normalizeVideo, type ReleaseVideoItem } from './Release/_videoUtils';
@@ -7,7 +7,7 @@
   import { resolveJacksonRefsByKey } from '../utils/jackson-refs';
   import { buildPosterUrl } from '../utils/posterUrl';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
 
   interface Props {
@@ -117,7 +117,7 @@
   <div class="profile-v2">
     {#if !embedded}
       <header class="profile-subpage__head">
-        <UiV2BackBar
+        <UiBackBar
           segments={[{ label: 'Видео', active: true }, { label: profileLogin }]}
           avatarUrl={profileAvatar ? buildPosterUrl(profileAvatar) : ''}
           onBack={goBack}
@@ -128,7 +128,7 @@
     {#if loadState === 'loading'}
       <div class="search-page__loading">Загрузка…</div>
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
+      <UiRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
     {:else if loadState === 'empty'}
       <p class="profile-v2__empty">Видео нет</p>
     {:else}

@@ -4,7 +4,7 @@
     iconChevronRight,
     iconList,
     iconListChecks,
-  } from './icons';
+  } from './uikit-v3/icons';
   import type { VoiceoverTypeOption } from '../utils/notification-preferences';
   import NotificationCheckboxDialog from './NotificationCheckboxDialog.svelte';
 
@@ -70,7 +70,7 @@
     onclick={handleOverlayClick}
   >
     <div
-      class="release-notify-modal uikit-v2"
+      class="release-notify-modal uikit-v3"
       role="dialog"
       aria-modal="true"
       aria-label="Уведомления о новых сериях"

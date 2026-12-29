@@ -2,10 +2,10 @@
   import { onMount, untrack } from 'svelte';
   import CommentsSection from './comments/CommentsSection.svelte';
   import CommentsSortField from './comments/CommentsSortField.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2CommentThreadSkeleton from './uikit-v2/UiV2CommentThreadSkeleton.svelte';
-  import { iconX } from './icons';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import CommentThreadSkeleton from './comments/CommentThreadSkeleton.svelte';
+  import { iconX } from './uikit-v3/icons';
   import { closeCommentsPanel, type CommentsPanelTarget } from '../stores/comments-panel';
   import { formatCommentsTotal, normalizeCommentsFromResponse } from '../utils/comment';
   import { headlineFromLoadError } from '../utils/content-load-error';
@@ -125,9 +125,9 @@
         <p class="comments-panel__subject">{title}</p>
       {/if}
     </div>
-    <UiV2RoundButton size="md" label="Закрыть" class="comments-panel__close" onclick={closeCommentsPanel}>
+    <UiIconButton size="md" label="Закрыть" class="comments-panel__close" onclick={closeCommentsPanel}>
       {@html iconX(17)}
-    </UiV2RoundButton>
+    </UiIconButton>
   </header>
 
   {#if loadState === 'loading' || (loadState === 'ready' && totalCount > 0)}
@@ -142,12 +142,12 @@
   <div class="comments-panel__body">
     {#if loadState === 'loading' && items.length === 0}
       <div class="comments-panel__state">
-        <UiV2CommentThreadSkeleton count={4} />
+        <CommentThreadSkeleton count={4} />
       </div>
     {:else if loadState === 'error'}
       <div class="comments-panel__state comments-panel__state--error">
         <p class="comments-panel__state-text">{errorMsg || 'Не удалось загрузить комментарии'}</p>
-        <UiV2Button label="Повторить" variant="chrome" size="sm" onclick={() => void loadPage(0)} />
+        <UiButton label="Повторить" variant="chrome" size="sm" onclick={() => void loadPage(0)} />
       </div>
     {:else}
       <CommentsSection

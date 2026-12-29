@@ -1,6 +1,6 @@
 <script lang="ts">
-  import UiV2ReleaseCarousel from '../uikit-v2/UiV2ReleaseCarousel.svelte';
-  import CollectionCard, { type CollectionCardData } from '../CollectionCard.svelte';
+  import ReleaseCarousel from '../anime/ReleaseCarousel.svelte';
+  import CollectionCard, { type CollectionCardData } from '../collections/CollectionCard.svelte';
 
   interface Props {
     items: CollectionCardData[];
@@ -11,12 +11,12 @@
 
 {#if items.length > 0}
   <div class="overview-collections-week">
-    <UiV2ReleaseCarousel measureKey={items.length}>
+    <ReleaseCarousel measureKey={items.length}>
       {#each items as item (item.id)}
         <div class="overview-collections-week__item">
           <CollectionCard data={item} />
         </div>
       {/each}
-    </UiV2ReleaseCarousel>
+    </ReleaseCarousel>
   </div>
 {/if}

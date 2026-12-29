@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import UiV2CommentComposer, {
-    type UiV2CommentComposerPayload,
-  } from '../uikit-v2/UiV2CommentComposer.svelte';
-  import UiV2CommentThread, {
-    type UiV2CommentNode,
-  } from '../uikit-v2/UiV2CommentThread.svelte';
+  import CommentEditor, {
+    type UiCommentComposerPayload,
+  } from '../comments/CommentEditor.svelte';
+  import CommentThread, {
+    type UiCommentNode,
+  } from '../comments/CommentThread.svelte';
   import { requireAuth } from '../../stores/auth';
   import { handleUserProfileClick } from '../../stores/user-profile';
   import {
@@ -20,14 +20,14 @@
   import { formatAnixError } from '../../native/anix-errors';
   import type { CommentVoteValue } from '../../types/comment';
   import {
-    appendUiV2CommentReply,
-    commentDataToUiV2Node,
-    patchUiV2CommentNode,
-    setUiV2CommentReplies,
-    uiV2NodeToCommentData,
-  } from '../../utils/comment-v2';
-  import { formatCommentsCountShort, uiV2NodeToFeedLastComment } from '../../utils/feed-top-comment';
-  import type { UiV2FeedPostLastComment } from '../uikit-v2/UiV2FeedPost.svelte';
+    appendUiCommentReply,
+    commentDataToUiNode,
+    patchUiCommentNode,
+    setUiCommentReplies,
+    uiNodeToCommentData,
+  } from '../../utils/comment-node';
+  import { formatCommentsCountShort, uiNodeToFeedLastComment } from '../../utils/feed-top-comment';
+  import type { UiFeedPostLastComment } from './FeedPost.svelte';
   import { resolveJacksonRefs } from '../../utils/jackson-refs';
 
   type Props = {
@@ -36,7 +36,7 @@
     focusComposer?: boolean;
     onCountChange?: (count: number) => void;
     /** Актуальный комментарий для превью в свёрнутом посте. */
-    onPreviewCommentChange?: (comment: UiV2FeedPostLastComment | null) => void;
+    onPreviewCommentChange?: (comment: UiFeedPostLastComment | null) => void;
     onClose?: () => void;
   };
 
@@ -49,7 +49,7 @@
     onClose,
   }: Props = $props();
 
-  let nodes = $state<UiV2CommentNode[]>([]);
+  let nodes = $state<UiCommentNode[]>([]);
   let loading = $state(true);
   let submitting = $state(false);
   let selfProfileId = $state<number | null>(null);
@@ -60,8 +60,8 @@
     knownTotal = Math.max(0, Number(totalCount) || 0);
   });
 
-  function emitPreview(list: UiV2CommentNode[] = nodes) {
-    const preview = uiV2NodeToFeedLastComment(list[0] ?? null);
+  function emitPreview(list: UiCommentNode[] = nodes) {
+    const preview = uiNodeToFeedLastComment(list[0] ?? null);
     onPreviewCommentChange?.(preview);
   }
 
@@ -69,7 +69,7 @@
   const MAX_COMMENT_PAGES = 20;
 
   /** Выше — больше плюсов; при равенстве — кто написал раньше. */
-  function sortByRating(list: UiV2CommentNode[]): UiV2CommentNode[] {
+  function sortByRating(list: UiCommentNode[]): UiCommentNode[] {
     return [...list].sort((a, b) => (
       (Number(b.voteCount) || 0) - (Number(a.voteCount) || 0)
       || (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0)
@@ -81,7 +81,7 @@
     try {
       const api = window.anixApi?.article;
       let apiTotal = 0;
-      const all: UiV2CommentNode[] = [];
+      const all: UiCommentNode[] = [];
       const seen = new Set<string>();
       if (api?.comments) {
         // Сортировка по рейтингу нужна по всему списку — собираем все страницы.
@@ -92,7 +92,7 @@
           if (page === 0) apiTotal = Number(rec.total_count) || 0;
           let added = 0;
           for (const c of list) {
-            const node = commentDataToUiV2Node(c);
+            const node = commentDataToUiNode(c);
             const key = String(node.id);
             if (seen.has(key)) continue;
             seen.add(key);
@@ -107,7 +107,7 @@
         const res = await api.commentsPopular(articleId);
         apiTotal = Number((res as { total_count?: number } | undefined)?.total_count) || 0;
         for (const c of normalizeCommentsFromResponse((res ?? {}) as Record<string, unknown>)) {
-          all.push(commentDataToUiV2Node(c));
+          all.push(commentDataToUiNode(c));
         }
       }
       nodes = sortByRating(all);
@@ -127,27 +127,27 @@
     }
   }
 
-  async function loadReplies(node: UiV2CommentNode) {
+  async function loadReplies(node: UiCommentNode) {
     const commentId = typeof node.id === 'number' ? node.id : Number(node.id);
     if (!Number.isFinite(commentId) || !window.anixApi?.article?.commentReplies) return;
     try {
       const data = await window.anixApi.article.commentReplies(commentId, 0, 2);
       const list = normalizeCommentsFromResponse(data as Record<string, unknown>);
-      const replies = list.map((c) => commentDataToUiV2Node(c));
-      nodes = setUiV2CommentReplies(nodes, node.id, replies);
+      const replies = list.map((c) => commentDataToUiNode(c));
+      nodes = setUiCommentReplies(nodes, node.id, replies);
     } catch {
       /* ignore */
     }
   }
 
   async function submitNew(
-    payload: UiV2CommentComposerPayload,
-    parent: UiV2CommentNode | null = null,
+    payload: UiCommentComposerPayload,
+    parent: UiCommentNode | null = null,
   ) {
     if (!requireAuth() || !window.anixApi?.article?.commentAdd) return;
     submitting = true;
     try {
-      const replyTarget = parent ? uiV2NodeToCommentData(parent) : null;
+      const replyTarget = parent ? uiNodeToCommentData(parent) : null;
       const res = (await window.anixApi.article.commentAdd(
         articleId,
         buildReleaseCommentAddBody(payload, { replyTarget }),
@@ -160,9 +160,9 @@
       if (res.comment) {
         const resolved = resolveJacksonRefs(res) as Record<string, unknown>;
         const raw = (resolved.comment ?? res.comment) as Record<string, unknown>;
-        const added = commentDataToUiV2Node(normalizeComment(raw, resolved));
+        const added = commentDataToUiNode(normalizeComment(raw, resolved));
         if (parent) {
-          nodes = appendUiV2CommentReply(nodes, parent.id, added);
+          nodes = appendUiCommentReply(nodes, parent.id, added);
           emitPreview(nodes);
         } else {
           nodes = [added, ...nodes];
@@ -186,20 +186,20 @@
     }
   }
 
-  async function submitTop(payload: UiV2CommentComposerPayload) {
+  async function submitTop(payload: UiCommentComposerPayload) {
     await submitNew(payload, null);
   }
 
-  async function submitReply(node: UiV2CommentNode, payload: UiV2CommentComposerPayload) {
+  async function submitReply(node: UiCommentNode, payload: UiCommentComposerPayload) {
     await submitNew(payload, node);
   }
 
-  function openAuthor(node: UiV2CommentNode) {
+  function openAuthor(node: UiCommentNode) {
     const id = Number(node.profile.id);
     if (id > 0) handleUserProfileClick(id);
   }
 
-  function findNode(list: UiV2CommentNode[], id: number | string): UiV2CommentNode | null {
+  function findNode(list: UiCommentNode[], id: number | string): UiCommentNode | null {
     for (const n of list) {
       if (n.id === id) return n;
       if (n.replies?.length) {
@@ -210,10 +210,10 @@
     return null;
   }
 
-  function handleVote(updated: UiV2CommentNode) {
+  function handleVote(updated: UiCommentNode) {
     if (!requireAuth()) return;
     const prev = findNode(nodes, updated.id);
-    nodes = patchUiV2CommentNode(nodes, updated.id, {
+    nodes = patchUiCommentNode(nodes, updated.id, {
       userVote: updated.userVote,
       voteCount: updated.voteCount,
     });
@@ -226,7 +226,7 @@
     );
     window.anixApi.article.commentVote(id, apiVote).catch((err) => {
       handleBanError(err, 'votes');
-      nodes = patchUiV2CommentNode(nodes, updated.id, {
+      nodes = patchUiCommentNode(nodes, updated.id, {
         userVote: prev.userVote,
         voteCount: prev.voteCount,
       });
@@ -234,13 +234,13 @@
     });
   }
 
-  async function handleEdit(node: UiV2CommentNode, payload: UiV2CommentComposerPayload) {
+  async function handleEdit(node: UiCommentNode, payload: UiCommentComposerPayload) {
     if (!requireAuth() || !window.anixApi?.article?.commentEdit) return;
     const prev = findNode(nodes, node.id);
     if (!prev) return;
     const id = typeof node.id === 'number' ? node.id : Number(node.id);
 
-    nodes = patchUiV2CommentNode(nodes, node.id, {
+    nodes = patchUiCommentNode(nodes, node.id, {
       message: payload.message,
       isSpoiler: payload.isSpoiler,
       isEdited: true,
@@ -254,7 +254,7 @@
       });
     } catch (err) {
       handleBanError(err, 'comments');
-      nodes = patchUiV2CommentNode(nodes, node.id, {
+      nodes = patchUiCommentNode(nodes, node.id, {
         message: prev.message,
         isSpoiler: prev.isSpoiler,
         isEdited: prev.isEdited,
@@ -263,13 +263,13 @@
     }
   }
 
-  async function handleDelete(node: UiV2CommentNode) {
+  async function handleDelete(node: UiCommentNode) {
     if (!requireAuth() || !window.anixApi?.article?.commentDelete) return;
     const prev = findNode(nodes, node.id);
     if (!prev) return;
     const id = typeof node.id === 'number' ? node.id : Number(node.id);
 
-    nodes = patchUiV2CommentNode(nodes, node.id, {
+    nodes = patchUiCommentNode(nodes, node.id, {
       isDeleted: true,
       message: '',
     });
@@ -281,7 +281,7 @@
       await window.anixApi.article.commentDelete(id);
     } catch (err) {
       handleBanError(err, 'comments');
-      nodes = patchUiV2CommentNode(nodes, node.id, {
+      nodes = patchUiCommentNode(nodes, node.id, {
         isDeleted: prev.isDeleted,
         message: prev.message,
       });
@@ -300,7 +300,7 @@
       queueMicrotask(() => {
         rootEl
           ?.querySelector<HTMLTextAreaElement>(
-            '#feed-article-comments-composer textarea, #feed-article-comments-composer [id^="uiv2-composer-"]',
+            '#feed-article-comments-composer textarea, #feed-article-comments-composer [id^="ui-composer-"]',
           )
           ?.focus();
       });
@@ -329,7 +329,7 @@
   </header>
 
   <div class="feed-article-comments__composer" id="feed-article-comments-composer">
-    <UiV2CommentComposer
+    <CommentEditor
       appearance="release"
       busy={submitting}
       requireLogin={true}
@@ -344,7 +344,7 @@
   {:else if nodes.length === 0}
     <p class="feed-article-comments__empty">Комментариев пока нет</p>
   {:else}
-    <UiV2CommentThread
+    <CommentThread
       {nodes}
       {selfProfileId}
       enableInlineReply={true}

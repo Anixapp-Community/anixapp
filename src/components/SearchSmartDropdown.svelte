@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { uiScrollBehavior } from '../platform/tv';
   import { tick } from 'svelte';
   import { fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../actions/portal';
-  import { uiv2CustomScroll } from '../actions/uiv2CustomScroll';
+  import { uiCustomScroll } from '../actions/uiCustomScroll';
   import { ALL_GENRES, STUDIOS } from '../data/filterOptions';
   import { RELEASE_SEARCH_BY_OPTIONS, type SearchTab } from '../search-controller';
   import { searchCatalog } from '../services/catalog-search';
@@ -16,8 +17,8 @@
     iconFilm,
     iconTags,
     iconX,
-  } from './icons';
-  import { shellIconSearch, shellIconSliders } from './shell-icons';
+  } from './uikit-v3/icons';
+  import { shellIconSearch, shellIconSliders } from './uikit-v3/icons';
 
   interface PhraseSuggestion {
     text: string;
@@ -469,20 +470,20 @@
     bind:this={dropEl}
     class="search-smart-drop"
     class:search-smart-drop--expanded={historyExpanded}
-    data-uiv2-popup-outside-host
+    data-ui-popup-outside-host
     use:portal
     style={`top:${dropTop}px;left:${dropLeft}px;width:${dropWidth}px;`}
     role="listbox"
     tabindex="-1"
     aria-label="Подсказки и история поиска"
     onpointerdown={(e) => e.preventDefault()}
-    in:fly={{ y: -8, duration: 200, easing: cubicOut }}
-    out:fly={{ y: -6, duration: 150, easing: cubicOut }}
+    in:fly={{ y: -8, duration: uiDuration(200), easing: cubicOut }}
+    out:fly={{ y: -6, duration: uiDuration(150), easing: cubicOut }}
   >
     {#if activeKeyfix}
       {@const kfIdx = 0}
       {@const isKfGhost = activeIndex >= 0 ? activeIndex === kfIdx : activeGhost.tag === 'keyfix'}
-      <div class="search-smart-drop__section" transition:slide={{ duration: 160, easing: cubicOut }}>
+      <div class="search-smart-drop__section" transition:slide={{ duration: uiDuration(160), easing: cubicOut }}>
         <div
           class="search-smart-drop__row search-smart-drop__row--keyfix"
           class:search-smart-drop__row--active={activeIndex === kfIdx}
@@ -506,7 +507,7 @@
     {/if}
 
     {#if matchingHistory.length > 0}
-      <div class="search-smart-drop__section" transition:slide={{ duration: 180, easing: cubicOut }}>
+      <div class="search-smart-drop__section" transition:slide={{ duration: uiDuration(180), easing: cubicOut }}>
         <div class="search-smart-drop__head">
           <span class="search-smart-drop__label">{trimmed ? 'Из истории' : 'История поиска'}</span>
           {#if !trimmed}
@@ -518,11 +519,11 @@
           {/if}
         </div>
         <div
-          class="search-smart-drop__scroll uiv2-scroll-area uiv2-scroll-area--y"
+          class="search-smart-drop__scroll ui-scroll-area ui-scroll-area--y"
           class:search-smart-drop__scroll--expanded={historyExpanded}
-          use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.search-smart-drop__scroll-viewport' }}
+          use:uiCustomScroll={{ axis: 'y', viewportSelector: '.search-smart-drop__scroll-viewport' }}
         >
-          <div class="search-smart-drop__scroll-viewport uiv2-scroll-area__viewport" data-uiv2-scroll>
+          <div class="search-smart-drop__scroll-viewport ui-scroll-area__viewport" data-ui-scroll>
             <div class="search-smart-drop__list">
               {#each matchingHistory as entry (`${entry.query}|${entry.filterSummary ?? ''}|${entry.searchBy ?? 0}`)}
                 {@const pills = filterPills(entry)}
@@ -539,7 +540,7 @@
                   onpointerenter={() => { activeIndex = idx; }}
                   onclick={() => onSelectHistory(entry)}
                   onkeydown={(e) => { if (e.key === 'Enter') onSelectHistory(entry); }}
-                  transition:slide={{ duration: 170, easing: cubicOut }}
+                  transition:slide={{ duration: uiDuration(170), easing: cubicOut }}
                 >
                   <span class="search-smart-drop__ico" aria-hidden="true">{@html iconClock(14)}</span>
                   <div class="search-smart-drop__main">
@@ -577,8 +578,8 @@
               {/each}
             </div>
           </div>
-          <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-            <div class="uiv2-scroll-area__v-thumb"></div>
+          <div class="ui-scroll-area__v-track" aria-hidden="true">
+            <div class="ui-scroll-area__v-thumb"></div>
           </div>
         </div>
 
@@ -605,7 +606,7 @@
     {/if}
 
     {#if trimmed && (phraseSuggestions.length > 0 || fetching)}
-      <div class="search-smart-drop__section" transition:slide={{ duration: 180, easing: cubicOut }}>
+      <div class="search-smart-drop__section" transition:slide={{ duration: uiDuration(180), easing: cubicOut }}>
         <div class="search-smart-drop__head">
           <span class="search-smart-drop__label">Подсказки</span>
           {#if fetching}
@@ -615,15 +616,15 @@
 
         {#if phraseSuggestions.length > 0}
           <div
-            class="search-smart-drop__drum uiv2-scroll-area uiv2-scroll-area--y"
+            class="search-smart-drop__drum ui-scroll-area ui-scroll-area--y"
             class:search-smart-drop__drum--fade-top={phraseTopFade}
             class:search-smart-drop__drum--fade-bottom={phraseBottomFade}
-            use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.search-smart-drop__drum-viewport' }}
+            use:uiCustomScroll={{ axis: 'y', viewportSelector: '.search-smart-drop__drum-viewport' }}
           >
             <div
               bind:this={phraseDrumEl}
-              class="search-smart-drop__drum-viewport uiv2-scroll-area__viewport"
-              data-uiv2-scroll
+              class="search-smart-drop__drum-viewport ui-scroll-area__viewport"
+              data-ui-scroll
               onscroll={updatePhraseDrumFades}
             >
               <div class="search-smart-drop__list">
@@ -671,8 +672,8 @@
                 {/each}
               </div>
             </div>
-            <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-              <div class="uiv2-scroll-area__v-thumb"></div>
+            <div class="ui-scroll-area__v-track" aria-hidden="true">
+              <div class="ui-scroll-area__v-thumb"></div>
             </div>
           </div>
           {#if phraseBottomFade}
@@ -683,7 +684,7 @@
               onclick={() => {
                 phraseDrumEl?.scrollBy({ top: 120, behavior: uiScrollBehavior() });
               }}
-              transition:slide={{ duration: 150, easing: cubicOut }}
+              transition:slide={{ duration: uiDuration(150), easing: cubicOut }}
             >
               <span class="search-smart-drop__drum-more-chev" aria-hidden="true">{@html iconChevronDown(14)}</span>
             </button>

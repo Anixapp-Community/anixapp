@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
   import UserBadge from '../UserBadge.svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import { iconChevronRight } from '../icons';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import { iconChevronRight } from '../uikit-v3/icons';
   import type { ApiBadge } from '../../types/api';
   import {
     BADGE_RARITY_LABEL,
@@ -56,18 +57,18 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form badge-sheet badge-sheet--{rarity.toLowerCase()}"
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    class="ui-choice-sheet__panel ui-choice-sheet__panel--form badge-sheet badge-sheet--{rarity.toLowerCase()}"
+    transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
   >
     <div class="badge-sheet__hero">
       <div class="badge-sheet__glow" aria-hidden="true"></div>
@@ -124,11 +125,11 @@
     {#if editable && owned}
       <div class="badge-sheet__actions">
         {#if selected}
-          <UiV2Button label="Снять" size="lg" block variant="chrome" disabled={busy} onclick={() => onUnselect?.()} />
+          <UiButton label="Снять" size="lg" block variant="chrome" disabled={busy} onclick={() => onUnselect?.()} />
         {:else}
-          <UiV2Button label="Установить" size="lg" block variant="primary" disabled={busy} onclick={() => onSelect?.(badge)} />
+          <UiButton label="Установить" size="lg" block variant="primary" disabled={busy} onclick={() => onSelect?.(badge)} />
         {/if}
-        <UiV2Button
+        <UiButton
           label={badge.is_showcased ? 'Открепить с витрины' : 'Закрепить на витрине'}
           size="lg"
           block
@@ -139,7 +140,7 @@
       </div>
     {/if}
 
-    <UiV2Button label="Закрыть" size="lg" block variant="ghost" onclick={onClose} />
+    <UiButton label="Закрыть" size="lg" block variant="ghost" onclick={onClose} />
   </div>
 </div>
 
@@ -169,7 +170,7 @@
   .badge-sheet__glow {
     position: absolute;
     inset: 0.5rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-xs);
     background: radial-gradient(circle, color-mix(in srgb, var(--badge-rarity) 38%, transparent), transparent 70%);
     filter: blur(10px);
   }
@@ -183,9 +184,9 @@
   .badge-sheet__rarity {
     align-self: center;
     padding: 0.18rem 0.6rem;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     background: color-mix(in srgb, var(--badge-rarity) 16%, transparent);
-    color: color-mix(in srgb, var(--badge-rarity) 85%, var(--uikit-v2-text));
+    color: color-mix(in srgb, var(--badge-rarity) 85%, var(--ui-text));
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.02em;
@@ -193,7 +194,7 @@
 
   .badge-sheet__name {
     margin: 0;
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.25;
@@ -201,7 +202,7 @@
 
   .badge-sheet__desc {
     margin: 0;
-    color: var(--uiv2-fg-soft);
+    color: var(--ui-fg-soft);
     font-size: 0.86rem;
     line-height: 1.4;
     white-space: pre-line;
@@ -216,15 +217,15 @@
 
   .badge-sheet__chip {
     padding: 0.25rem 0.55rem;
-    border-radius: 999px;
-    background: var(--uiv2-surface-raised);
-    color: var(--uiv2-fg-soft);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-raised);
+    color: var(--ui-fg-soft);
     font-size: 0.74rem;
   }
 
   .badge-sheet__chip--warn {
-    background: var(--uiv2-choice-warning-bg);
-    color: var(--uiv2-choice-warning-fg);
+    background: var(--ui-choice-warning-bg);
+    color: var(--ui-choice-warning-fg);
   }
 
   .badge-sheet__award {
@@ -237,7 +238,7 @@
   }
 
   .badge-sheet__award-label {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.74rem;
     font-weight: 600;
   }
@@ -249,8 +250,8 @@
     width: 100%;
     padding: 0.6rem 0.7rem;
     border: 0;
-    border-radius: 12px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-subtle);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -261,11 +262,11 @@
     transition: background-color 0.16s ease;
 
     &:hover {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent);
+      outline: 2px solid var(--ui-accent);
       outline-offset: 2px;
     }
   }
@@ -274,9 +275,9 @@
     flex-shrink: 0;
     width: 2.6rem;
     height: 3.6rem;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     object-fit: cover;
-    background: var(--uiv2-surface-raised);
+    background: var(--ui-surface-raised);
   }
 
   .badge-sheet__award-text {
@@ -288,20 +289,20 @@
   }
 
   .badge-sheet__award-title {
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 0.85rem;
     font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   .badge-sheet__award-detail {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.76rem;
   }
 
   .badge-sheet__award-chevron {
     flex-shrink: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     line-height: 0;
   }
 

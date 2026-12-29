@@ -167,44 +167,17 @@ async function resolveKodikEmbedUrl(embedUrl) {
   return url;
 }
 
-async function fetchKodikHtml(pageUrl) {
-  const headers = {
-    Referer: KODIK_PLAYER_ORIGIN,
-    Accept: 'text/html,application/xhtml+xml',
-  };
-  try {
-    return await fetchText(pageUrl, headers);
-  } catch {
-    const bareUrl = pageUrl.split('?')[0];
-    if (bareUrl && bareUrl !== pageUrl) {
-      return fetchText(bareUrl, headers).catch(() => '');
-    }
-    return '';
-  }
-}
-
 async function loadKodikPlayer(embedUrl) {
   const pageUrl = await resolveKodikEmbedUrl(embedUrl);
-  let videoInfo = parseKodikLinkFromUrl(pageUrl);
-  const htmlPromise = fetchKodikHtml(pageUrl).catch(() => '');
-  const ftorEarly = (videoInfo?.hash && videoInfo?.id && videoInfo?.type)
-    ? fetchKodikFtorLinks(pageUrl, videoInfo).catch(() => null)
-    : Promise.resolve(null);
-
-  const html = await htmlPromise;
-  const skip = parseKodikSkipButton(html);
-  if (!videoInfo?.hash || !videoInfo?.id || !videoInfo?.type) {
-    videoInfo = parseKodikEmbedHtml(html);
-  }
-  let links = await ftorEarly;
-  if (!links) {
-    try {
-      links = await fetchKodikFtorLinks(pageUrl, videoInfo || {});
-    } catch {
-      links = null;
-    }
-  }
-  return { links, skip };
+  const page = fetchText(pageUrl, {
+    Referer: KODIK_PLAYER_ORIGIN,
+    Accept: 'text/html,application/xhtml+xml',
+  }).catch(() => '');
+  // Start both requests in parallel when possible, but never replay a refusal.
+  const info = parseKodikLinkFromUrl(pageUrl);
+  const video = info?.hash && info.id && info.type ? info : parseKodikEmbedHtml(await page);
+  const links = await fetchKodikFtorLinks(pageUrl, video || {}).catch(() => null);
+  return { links, skip: parseKodikSkipButton(await page) };
 }
 
 async function getKodikDirectLinks(embedUrl) {

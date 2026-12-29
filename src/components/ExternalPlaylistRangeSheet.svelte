@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Выбор размера плейлиста для VLC/mpv на длинных тайтлах. */
-  import UiV2ChoiceSheet, { type UiV2ChoiceOption } from './uikit-v2/UiV2ChoiceSheet.svelte';
+  import UiChoiceSheet, { type UiChoiceOption } from './uikit-v3/UiChoiceSheet.svelte';
   import {
     describeExternalPlaylistWindow,
     type ExternalPlaylistWindow,
@@ -16,7 +16,7 @@
 
   let value = $state<ExternalPlaylistWindow>(50);
 
-  const options = $derived.by((): UiV2ChoiceOption[] => {
+  const options = $derived.by((): UiChoiceOption[] => {
     const windows: ExternalPlaylistWindow[] = [50, 100, 'all'];
     return windows.map((w) => {
       const d = describeExternalPlaylistWindow(positions, currentEp, w);
@@ -25,7 +25,7 @@
   });
 </script>
 
-<UiV2ChoiceSheet
+<UiChoiceSheet
   title="Сколько серий подготовить?"
   options={options}
   value={value === 'all' ? 'all' : String(value)}

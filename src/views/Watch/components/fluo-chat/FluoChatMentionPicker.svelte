@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { resolveCdnAssetUrl } from '../../../../utils/posterUrl';
-  import { resolveNameColor } from './chat-prefs';
+  import FluoAvatar from './FluoAvatar.svelte';
 
   export type MentionOption =
     | { kind: 'user'; id: string; login: string; avatar?: string | null; color?: number; subtitle?: string }
@@ -30,14 +29,8 @@
         onclick={() => onpick(opt)}
       >
         {#if opt.kind === 'user'}
-          {#if opt.avatar}
-            <img class="fc-autocomplete__avatar" src={resolveCdnAssetUrl(opt.avatar)} alt="" loading="lazy" />
-          {:else}
-            <span class="fc-autocomplete__avatar fc-autocomplete__avatar--fallback" style:background={resolveNameColor(opt.login, opt.color)}>
-              {(opt.login[0] ?? '?').toUpperCase()}
-            </span>
-          {/if}
-          <span class="fc-autocomplete__label" style:color={resolveNameColor(opt.login, opt.color)}>@{opt.login}</span>
+          <FluoAvatar login={opt.login} avatar={opt.avatar} color={opt.color} />
+          <span class="fc-autocomplete__label">@{opt.login}</span>
           {#if opt.subtitle}
             <span class="fc-autocomplete__meta">{opt.subtitle}</span>
           {/if}

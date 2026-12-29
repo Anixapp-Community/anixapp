@@ -120,21 +120,22 @@ export function pushFeedBrowseChannel(channel: FeedChannel | null | undefined): 
 
 export function pushFeedBrowsePost(article: FeedArticle | null | undefined): FeedBrowseHistoryItem[] {
   const id = Number(article?.id ?? 0);
-  if (!(id > 0)) return readList();
+  if (!article || !(id > 0)) return readList();
+  const { channel } = article;
   const headline = articleHeadline(article)?.trim();
   const preview = articlePreviewText(article)?.trim();
-  const channelTitle = article?.channel?.title?.trim();
+  const channelTitle = channel?.title?.trim();
   const title =
     (headline && headline.slice(0, 120))
     || (preview && preview.slice(0, 120))
     || (channelTitle ? `Пост · ${channelTitle}` : `Пост #${id}`);
-  const channelId = Number(article?.channel?.id ?? 0);
+  const channelId = Number(channel?.id ?? 0);
   return upsert({
     kind: 'post',
     id,
     title,
-    avatar: channelAvatarUrl(article?.channel?.avatar) || article?.channel?.avatar || null,
-    is_blog: !!article?.channel?.is_blog,
+    avatar: channelAvatarUrl(channel?.avatar) || channel?.avatar || null,
+    is_blog: !!channel?.is_blog,
     channelId: channelId > 0 ? channelId : undefined,
     at: Date.now(),
   });

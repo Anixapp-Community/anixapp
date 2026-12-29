@@ -3,6 +3,7 @@
   import { flip } from 'svelte/animate';
   import { fly, fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
+  import { uiDuration } from '../../utils/ui-motion';
   import { listFluoRooms, type FluoRoomListItem } from '../../fluo/rooms-api';
   import { subscribeFluoCatalog } from '../../fluo/catalog-ws';
   import type {
@@ -44,16 +45,16 @@
     iconUsers,
     iconVote,
     iconX,
-  } from '../../components/icons';
-  import { shellIconSearch } from '../../components/shell-icons';
-  import UiV2Button from '../../components/uikit-v2/UiV2Button.svelte';
+  } from '../../components/uikit-v3/icons';
+  import { shellIconSearch } from '../../components/uikit-v3/icons';
+  import UiButton from '../../components/uikit-v3/UiButton.svelte';
   import DiscoverHero from '../../components/DiscoverHero.svelte';
-  import UiV2OutlinedField from '../../components/uikit-v2/UiV2OutlinedField.svelte';
-  import UiV2PillField from '../../components/uikit-v2/UiV2PillField.svelte';
-  import UiV2Tooltip from '../../components/uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import UiInput from '../../components/uikit-v3/UiInput.svelte';
+  import UiSearchField from '../../components/uikit-v3/UiSearchField.svelte';
+  import UiTooltip from '../../components/uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../components/uikit-v3/UiPopupMenu.svelte';
   import FluoCreateRoomModal from '../../components/FluoCreateRoomModal.svelte';
-  import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../../components/uikit-v3/UiRetryOverlay.svelte';
 
   type FluoFilterTab = 'all' | 'public' | 'closed';
   type FluoSortMode = 'viewers' | 'playing' | 'newest';
@@ -144,7 +145,7 @@
     return sorted;
   });
 
-  const sortMenuItems = $derived<UiV2PopupMenuItem[]>([
+  const sortMenuItems = $derived<UiPopupMenuItem[]>([
     {
       id: 'viewers',
       label: 'По числу зрителей',
@@ -165,9 +166,9 @@
     },
   ]);
 
-  const ctxMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const ctxMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (!ctxRoom) return [];
-    const items: UiV2PopupMenuItem[] = [
+    const items: UiPopupMenuItem[] = [
       {
         id: 'join',
         label: ctxRoom.visibility === 'closed' ? 'Войти по паролю' : 'Войти в комнату',
@@ -473,11 +474,11 @@
     return Number.isFinite(n) ? `Серия ${n}` : `Серия ${ep}`;
   }
 
-  function progressPct(room: FluoRoomListItem): number {
+  function progressRatio(room: FluoRoomListItem): number {
     const dur = room.content?.duration ?? 0;
     const t = room.content?.currentTime ?? 0;
     if (!(dur > 0)) return 0;
-    return Math.max(0, Math.min(100, (t / dur) * 100));
+    return Math.max(0, Math.min(1, t / dur));
   }
 
   function onProfileClick(e: MouseEvent, profileId?: number | null) {
@@ -631,7 +632,7 @@
   {#if !desktopLayout}
     <DiscoverHero title="Fluo" subtitle="Комнаты совместного просмотра">
       <div class="fluo-page__toolbar" role="group" aria-label="Вход по коду комнаты">
-        <UiV2PillField
+        <UiSearchField
           label="Код комнаты"
           bind:value={joinCode}
           maxlength={12}
@@ -647,20 +648,20 @@
             }
           }}
         />
-        <UiV2Button
+        <UiButton
           label={joinBusy ? 'Вход…' : 'Войти'}
           variant="chrome"
           disabled={joinBusy || !joinCode.trim()}
           onclick={() => void handleQuickJoin()}
         />
-        <UiV2Button
+        <UiButton
           label="Создать комнату"
           variant="chrome"
           class="fluo-page__create"
           onclick={openCreate}
         >
           {#snippet icon()}{@html iconPlus(16)}{/snippet}
-        </UiV2Button>
+        </UiButton>
       </div>
     </DiscoverHero>
   {/if}
@@ -670,7 +671,7 @@
       class="fluo-page__banner"
       class:fluo-page__banner--error={joinHintError}
       role="status"
-      transition:fly={{ y: -8, duration: 180, easing: cubicOut }}
+      transition:fly={{ y: -8, duration: uiDuration(180), easing: cubicOut }}
     >
       <span class="fluo-page__banner-text">{joinHint}</span>
       <button
@@ -685,7 +686,7 @@
   {/if}
 
   {#if loadState === 'loading'}
-    <div class="fluo-page__state fluo-page__state--loading" aria-busy="true" aria-live="polite" in:fade={{ duration: 140 }}>
+    <div class="fluo-page__state fluo-page__state--loading" aria-busy="true" aria-live="polite" in:fade={{ duration: uiDuration(140) }}>
       <div
         class="fluo-page__skeleton-grid"
         class:fluo-page__skeleton-grid--list={cardLayout === 'wide'}
@@ -705,9 +706,9 @@
       </div>
     </div>
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void refreshRooms(true)} />
+    <UiRetryOverlay message={errorMsg} onRetry={() => void refreshRooms(true)} />
   {:else if rooms.length === 0}
-    <div class="search-state-stage" in:fade={{ duration: 160 }}>
+    <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
       <div class="search-state-card">
         <span class="search-state-card__icon" aria-hidden="true">{@html iconSignal(22)}</span>
         <p class="search-state-card__title">Пока нет активных комнат</p>
@@ -719,7 +720,7 @@
       </div>
     </div>
   {:else if filteredRooms.length === 0}
-    <div class="search-state-stage" in:fade={{ duration: 160 }}>
+    <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
       <div class="search-state-card">
         <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
         <p class="search-state-card__title">Ничего не найдено</p>
@@ -756,12 +757,13 @@
       {#each filteredRooms as room (room.roomId || room.code)}
         <li
           class="fluo-room-slot"
-          animate:flip={{ duration: 320, easing: cubicOut }}
-          in:fly={{ y: 14, duration: 260, easing: cubicOut }}
-          out:fade={{ duration: 150 }}
+          animate:flip={{ duration: uiDuration(320), easing: cubicOut }}
+          in:fly={{ y: 14, duration: uiDuration(260), easing: cubicOut }}
+          out:fade={{ duration: uiDuration(150) }}
         >
           <div
             class="fluo-room"
+            data-ukv3="FluoRoom"
             class:fluo-room--list={cardLayout === 'wide'}
             role="button"
             tabindex="0"
@@ -798,7 +800,7 @@
                   {fmtTime(room.content?.currentTime ?? 0)} / {fmtTime(room.content?.duration ?? 0)}
                 </span>
                 <div class="fluo-room__progress">
-                  <span class="fluo-room__progress-fill" style={`width: ${progressPct(room)}%`}></span>
+                  <span class="fluo-room__progress-fill" style:transform={`scaleX(${progressRatio(room)})`}></span>
                 </div>
               {/if}
             </div>
@@ -840,7 +842,7 @@
                   <div class="fluo-room__avatars">
                     {#each room.participants.slice(0, 5) as p, i (p.peerId ?? `${p.login}-${i}`)}
                       {@const pid = typeof p.profileId === 'number' ? p.profileId : null}
-                      <UiV2Tooltip text={p.login || 'Участник'} placement="top" showDelay={80}>
+                      <UiTooltip text={p.login || 'Участник'} placement="top" showDelay={80}>
                         {#if pid && pid > 0}
                           <button
                             type="button"
@@ -859,7 +861,7 @@
                         {:else}
                           <span class="fluo-room__avatar fluo-room__avatar--fallback">{(p.login || '?').slice(0, 1)}</span>
                         {/if}
-                      </UiV2Tooltip>
+                      </UiTooltip>
                     {/each}
                     {#if room.participantCount > 5}
                       <span class="fluo-room__avatar fluo-room__avatar--more">+{room.participantCount - 5}</span>
@@ -899,7 +901,7 @@
   {/if}
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={sortMenuOpen}
   x={sortMenuX}
   y={sortMenuY}
@@ -910,7 +912,7 @@
   onClose={() => { sortMenuOpen = false; }}
 />
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={!!ctxRoom}
   x={ctxX}
   y={ctxY}
@@ -936,10 +938,10 @@
     aria-modal="true"
     aria-label="Войти по коду комнаты"
     tabindex="-1"
-    transition:fade={{ duration: 150 }}
+    transition:fade={{ duration: uiDuration(150) }}
     onclick={(e) => { if (e.target === e.currentTarget) joinModalOpen = false; }}
   >
-    <div class="fluo-modal fluo-modal--sm" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
+    <div class="fluo-modal fluo-modal--sm" data-ukv3="FluoJoinModal" transition:fly={{ y: 12, duration: uiDuration(200), easing: cubicOut }}>
       <div class="fluo-modal__head">
         <h2>Войти по коду</h2>
         <button type="button" class="fluo-modal__close" aria-label="Закрыть" onclick={() => { joinModalOpen = false; }}>
@@ -948,7 +950,7 @@
       </div>
       <div class="fluo-modal__body">
         <p class="fluo-modal__lead">Введите код приглашения для подключения к приватной или открытой комнате</p>
-        <UiV2OutlinedField
+        <UiInput
           label="Код комнаты"
           bind:value={joinCode}
           maxlength={16}
@@ -968,8 +970,8 @@
         {/if}
       </div>
       <div class="fluo-modal__foot">
-        <UiV2Button label="Отмена" variant="ghost" disabled={joinBusy} onclick={() => { joinModalOpen = false; }} />
-        <UiV2Button
+        <UiButton label="Отмена" variant="ghost" disabled={joinBusy} onclick={() => { joinModalOpen = false; }} />
+        <UiButton
           label={joinBusy ? 'Вход…' : 'Войти'}
           variant="primary"
           disabled={joinBusy || !joinCode.trim()}
@@ -988,10 +990,10 @@
     aria-modal="true"
     aria-label="Пароль комнаты"
     tabindex="-1"
-    transition:fade={{ duration: 150 }}
+    transition:fade={{ duration: uiDuration(150) }}
     onclick={(e) => { if (e.target === e.currentTarget) passwordOpen = false; }}
   >
-    <div class="fluo-modal fluo-modal--sm" transition:fly={{ y: 12, duration: 200, easing: cubicOut }}>
+    <div class="fluo-modal fluo-modal--sm" data-ukv3="FluoPasswordModal" transition:fly={{ y: 12, duration: uiDuration(200), easing: cubicOut }}>
       <div class="fluo-modal__head">
         <h2>{displayName(passwordRoom)}</h2>
         <button type="button" class="fluo-modal__close" aria-label="Закрыть" onclick={() => { passwordOpen = false; }}>
@@ -1000,7 +1002,7 @@
       </div>
       <div class="fluo-modal__body">
         <p class="fluo-modal__lead">Комната защищена паролем — введите его для входа</p>
-        <UiV2OutlinedField
+        <UiInput
           label="Пароль"
           type="password"
           revealable
@@ -1018,8 +1020,8 @@
         {/if}
       </div>
       <div class="fluo-modal__foot">
-        <UiV2Button label="Отмена" variant="ghost" disabled={passwordBusy} onclick={() => { passwordOpen = false; }} />
-        <UiV2Button
+        <UiButton label="Отмена" variant="ghost" disabled={passwordBusy} onclick={() => { passwordOpen = false; }} />
+        <UiButton
           label={passwordBusy ? 'Вход…' : 'Войти'}
           variant="primary"
           disabled={passwordBusy || !passwordValue.trim()}
@@ -1064,15 +1066,15 @@
     gap: 0.75rem;
     padding: 0.7rem 0.95rem;
     margin-bottom: 0.85rem;
-    border-radius: 14px;
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.05));
-    color: var(--uiv2-fg-strong, var(--color-text, #fff));
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-subtle, rgba(255, 255, 255, 0.05));
+    color: var(--ui-fg-strong, var(--color-text, #fff));
     font-size: 0.85rem;
   }
 
   .fluo-page__banner--error {
-    background: color-mix(in srgb, var(--uikit-v2-danger, #f07178) 16%, var(--color-surface, #16181d));
-    color: color-mix(in srgb, var(--uikit-v2-danger, #f07178) 82%, #fff);
+    background: var(--ui-danger-bg);
+    color: var(--ui-danger-fg);
   }
 
   .fluo-page__banner-close {
@@ -1081,28 +1083,28 @@
     width: 26px;
     height: 26px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
     color: inherit;
     opacity: 0.75;
     cursor: pointer;
     flex-shrink: 0;
-    transition: background 0.14s ease, opacity 0.14s ease;
+    transition: background-color var(--ui-duration) var(--ui-ease), opacity var(--ui-duration) var(--ui-ease);
   }
 
   .fluo-page__banner-close:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--ui-hover-bg);
     opacity: 1;
   }
 
   .fluo-page__hint {
     margin: 0;
     font-size: 0.82rem;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.58));
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.58));
   }
 
   .fluo-page__hint--error {
-    color: var(--uikit-v2-danger, var(--color-error, #f07178));
+    color: var(--ui-danger, var(--color-error, #f07178));
   }
 
   /* ── Loading Skeleton ── */
@@ -1127,8 +1129,8 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 0.75rem;
-    border-radius: 6px;
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.04));
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-subtle, rgba(255, 255, 255, 0.04));
   }
 
   .fluo-skel--list {
@@ -1137,33 +1139,36 @@
   }
 
   :global(.layout--custom-bg-active) .fluo-skel {
-    background: color-mix(in srgb, var(--color-bg, #0d0e11) 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--ui-surface-1);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
-  .fluo-skel:global([data-seg-tl]) { border-top-left-radius: 20px; }
-  .fluo-skel:global([data-seg-tr]) { border-top-right-radius: 20px; }
-  .fluo-skel:global([data-seg-br]) { border-bottom-right-radius: 20px; }
-  .fluo-skel:global([data-seg-bl]) { border-bottom-left-radius: 20px; }
+  .fluo-skel:global([data-seg-tl]) { border-top-left-radius: var(--ui-radius-xl); }
+  .fluo-skel:global([data-seg-tr]) { border-top-right-radius: var(--ui-radius-xl); }
+  .fluo-skel:global([data-seg-br]) { border-bottom-right-radius: var(--ui-radius-xl); }
+  .fluo-skel:global([data-seg-bl]) { border-bottom-left-radius: var(--ui-radius-xl); }
 
   .fluo-skel__frame,
   .fluo-skel__line {
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: linear-gradient(
       90deg,
-      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06)) 0%,
-      var(--uiv2-skeleton-highlight, rgba(255, 255, 255, 0.11)) 50%,
-      var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06)) 100%
+      var(--ui-skeleton-base, rgba(255, 255, 255, 0.06)) 0%,
+      var(--ui-skeleton-highlight, rgba(255, 255, 255, 0.11)) 50%,
+      var(--ui-skeleton-base, rgba(255, 255, 255, 0.06)) 100%
     );
     background-size: 200% 100%;
+  }
+
+  :global(:root[data-ui-motion='1']) :is(.fluo-skel__frame, .fluo-skel__line) {
     animation: fluo-skel-shine 1.2s ease-in-out infinite;
   }
 
   .fluo-skel__frame {
     aspect-ratio: 16 / 9;
     width: 100%;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
   }
 
   .fluo-skel--list .fluo-skel__frame {
@@ -1182,7 +1187,7 @@
   .fluo-skel__line {
     height: 0.72rem;
     width: 68%;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
   }
 
   .fluo-skel__line--lg {
@@ -1222,14 +1227,14 @@
 
   .fluo-room-slot {
     min-width: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     overflow: hidden;
   }
 
-  .fluo-room-slot:global([data-seg-tl]) { border-top-left-radius: 20px; }
-  .fluo-room-slot:global([data-seg-tr]) { border-top-right-radius: 20px; }
-  .fluo-room-slot:global([data-seg-br]) { border-bottom-right-radius: 20px; }
-  .fluo-room-slot:global([data-seg-bl]) { border-bottom-left-radius: 20px; }
+  .fluo-room-slot:global([data-seg-tl]) { border-top-left-radius: var(--ui-radius-xl); }
+  .fluo-room-slot:global([data-seg-tr]) { border-top-right-radius: var(--ui-radius-xl); }
+  .fluo-room-slot:global([data-seg-br]) { border-bottom-right-radius: var(--ui-radius-xl); }
+  .fluo-room-slot:global([data-seg-bl]) { border-bottom-left-radius: var(--ui-radius-xl); }
 
   .fluo-room {
     display: flex;
@@ -1241,11 +1246,11 @@
     padding: 0.75rem;
     border: 0;
     border-radius: inherit;
-    background: var(--uiv2-surface-subtle, rgba(255, 255, 255, 0.04));
+    background: var(--ui-surface-subtle, rgba(255, 255, 255, 0.04));
     color: inherit;
     font: inherit;
     cursor: pointer;
-    transition: background 0.16s ease;
+    transition: background-color var(--ui-duration) var(--ui-ease);
   }
 
   .fluo-room--list {
@@ -1256,24 +1261,24 @@
   }
 
   :global(.layout--custom-bg-active) .fluo-room {
-    background: color-mix(in srgb, var(--color-bg, #0d0e11) 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--ui-surface-1);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-room:hover,
   .fluo-room:focus-visible {
-    background: var(--uiv2-hover-bg, rgba(255, 255, 255, 0.075));
+    background: var(--ui-hover-bg, rgba(255, 255, 255, 0.075));
     outline: none;
   }
 
   :global(.layout--custom-bg-active) .fluo-room:hover,
   :global(.layout--custom-bg-active) .fluo-room:focus-visible {
-    background: color-mix(in srgb, var(--color-bg, #0d0e11) 72%, rgba(255, 255, 255, 0.06));
+    background: var(--ui-surface-2);
   }
 
   .fluo-room:focus-visible {
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-accent, var(--color-accent)) 65%, transparent);
   }
 
   /* ── 16:9 Live Preview Frame ── */
@@ -1281,7 +1286,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     background: rgba(0, 0, 0, 0.42);
     display: grid;
@@ -1298,16 +1303,16 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--ui-duration) var(--ui-ease);
   }
 
-  .fluo-room:hover .fluo-room__frame img {
+  :global(:root[data-ui-motion='1']) .fluo-room:hover .fluo-room__frame img {
     transform: scale(1.03);
   }
 
   .fluo-room__frame-fallback {
     opacity: 0.38;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.55));
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.55));
   }
 
   .fluo-room__live,
@@ -1317,11 +1322,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    border-radius: 8px;
-    background: rgba(12, 14, 18, 0.72);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: rgba(255, 255, 255, 0.94);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-media-control-bg);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
+    color: var(--ui-on-image-fg);
     font-size: 0.7rem;
     font-weight: 600;
     line-height: 1;
@@ -1338,8 +1343,8 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--uikit-v2-accent, var(--color-accent));
-    box-shadow: 0 0 8px var(--uikit-v2-accent, var(--color-accent));
+    background: var(--ui-accent, var(--color-accent));
+    box-shadow: 0 0 8px var(--ui-accent, var(--color-accent));
   }
 
   .fluo-room__lock {
@@ -1372,9 +1377,10 @@
   .fluo-room__progress-fill {
     display: block;
     height: 100%;
-    background: var(--uikit-v2-accent, var(--color-accent));
-    box-shadow: 0 0 8px color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, transparent);
-    transition: width 0.35s linear;
+    background: var(--ui-accent, var(--color-accent));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--ui-accent, var(--color-accent)) 65%, transparent);
+    transform-origin: left center;
+    transition: transform var(--ui-duration) linear;
   }
 
   /* ── Card Body ── */
@@ -1414,7 +1420,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--uiv2-fg-strong, var(--color-text, #fff));
+    color: var(--ui-fg-strong, var(--color-text, #fff));
   }
 
   .fluo-room__badge {
@@ -1422,14 +1428,14 @@
     font-size: 0.68rem;
     font-weight: 600;
     padding: 0.18rem 0.45rem;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.68));
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-raised);
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.68));
   }
 
   .fluo-room__badge[data-vis='closed'] {
-    background: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 20%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-accent, var(--color-accent)) 65%, #fff);
+    background: color-mix(in srgb, var(--ui-accent, var(--color-accent)) 20%, transparent);
+    color: color-mix(in srgb, var(--ui-accent) 65%, var(--ui-text));
   }
 
   .fluo-room__count {
@@ -1438,9 +1444,9 @@
     align-items: center;
     gap: 0.28rem;
     padding: 0.2rem 0.48rem;
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--uiv2-fg-strong, rgba(255, 255, 255, 0.88));
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-raised);
+    color: var(--ui-fg-strong, rgba(255, 255, 255, 0.88));
     font-size: 0.74rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -1458,7 +1464,7 @@
     font-size: 0.88rem;
     font-weight: 550;
     line-height: 1.35;
-    color: var(--uiv2-fg, rgba(255, 255, 255, 0.86));
+    color: var(--ui-text);
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1469,7 +1475,7 @@
   .fluo-room__meta {
     margin: 0;
     font-size: 0.78rem;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.54));
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.54));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1499,10 +1505,9 @@
     height: 24px;
     border-radius: 50%;
     object-fit: cover;
-    box-shadow: 0 0 0 2px var(--color-bg, #111318);
     margin-left: -6px;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--uiv2-fg-strong, #fff);
+    background: var(--ui-tone-2);
+    color: var(--ui-fg-strong, #fff);
     font-size: 0.66rem;
     font-weight: 600;
     display: inline-grid;
@@ -1516,7 +1521,7 @@
 
   .fluo-room__avatar--more {
     font-size: 0.64rem;
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--ui-tone-3);
   }
 
   .fluo-room__avatar-btn {
@@ -1526,16 +1531,16 @@
     background: transparent;
     cursor: pointer;
     border-radius: 50%;
-    transition: transform 0.14s ease;
+    transition: transform var(--ui-duration) var(--ui-ease);
   }
 
-  .fluo-room__avatar-btn:hover {
+  :global(:root[data-ui-motion='1']) .fluo-room__avatar-btn:hover {
     transform: translateY(-1px) scale(1.06);
     z-index: 1;
   }
 
   .fluo-room__avatar-btn:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, var(--color-accent));
+    outline: 2px solid var(--ui-accent, var(--color-accent));
     outline-offset: 1px;
   }
 
@@ -1551,15 +1556,15 @@
     align-items: center;
     gap: 0.26rem;
     padding: 0.18rem 0.45rem;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.055);
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.62));
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.62));
     font-size: 0.72rem;
     line-height: 1.2;
     white-space: nowrap;
   }
 
-  /* ── Glass UI v2 Modals ── */
+  /* ── Вход в комнату ── */
   .fluo-modal-overlay {
     position: fixed;
     inset: 0;
@@ -1567,21 +1572,21 @@
     display: grid;
     place-items: center;
     padding: 1rem;
-    background: rgba(0, 0, 0, 0.56);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: var(--ui-overlay);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-modal {
     width: min(460px, 100%);
     max-height: min(88vh, 720px);
     overflow: auto;
-    border-radius: 20px;
+    border-radius: var(--ui-radius-xl);
     border: 0;
-    background: color-mix(in srgb, var(--uiv2-panel-bg, #181a20) 92%, transparent);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    background: var(--ui-panel-bg);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
+    box-shadow: var(--ui-panel-shadow);
   }
 
   .fluo-modal--sm {
@@ -1600,7 +1605,7 @@
     margin: 0;
     font-size: 1.08rem;
     font-weight: 650;
-    color: var(--uiv2-fg-strong, var(--color-text, #fff));
+    color: var(--ui-fg-strong, var(--color-text, #fff));
   }
 
   .fluo-modal__close {
@@ -1609,20 +1614,20 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.72));
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.72));
     cursor: pointer;
-    transition: background 0.14s ease, color 0.14s ease;
+    transition: background-color var(--ui-duration) var(--ui-ease), color var(--ui-duration) var(--ui-ease);
   }
 
   .fluo-modal__close:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: var(--uiv2-fg-strong, #fff);
+    background: var(--ui-hover-bg);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .fluo-modal__close:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, var(--color-accent));
+    outline: 2px solid var(--ui-accent, var(--color-accent));
     outline-offset: 1px;
   }
 
@@ -1637,7 +1642,7 @@
     margin: 0;
     font-size: 0.86rem;
     line-height: 1.45;
-    color: var(--uiv2-fg-muted, rgba(255, 255, 255, 0.58));
+    color: var(--ui-fg-muted, rgba(255, 255, 255, 0.58));
   }
 
   .fluo-modal__foot {

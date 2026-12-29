@@ -27,9 +27,23 @@ export function fitChatViewport(node: HTMLElement) {
   };
 }
 
+/** Only the active chat layer should respond to the remote/controller Back action. */
+export function chatBack(node: HTMLElement, back: () => void) {
+  function handle() {
+    if (node.contains(document.activeElement)) back();
+  }
+  window.addEventListener('fluo:chatBack', handle);
+  return { destroy: () => window.removeEventListener('fluo:chatBack', handle) };
+}
+
 /** Keep dialog focus inside the current player (including its fullscreen subtree). */
-export function focusPanel(node: HTMLElement) {
+export function focusPanel(node: HTMLElement, _page?: string | null) {
   const previous = document.activeElement;
+  const player = node.closest('.watch-page');
+  const focusFirst = () => {
+    const first = node.querySelector<HTMLElement>('[data-initial-focus]') ?? node.querySelector<HTMLElement>('button:enabled');
+    first?.focus({ preventScroll: true });
+  };
   const focusables = () => Array.from(node.querySelectorAll<HTMLElement>('button:enabled, input:enabled, a[href], [tabindex="0"]'));
   function onTab(event: KeyboardEvent) {
     if (event.key !== 'Tab') return;
@@ -45,11 +59,20 @@ export function focusPanel(node: HTMLElement) {
     }
   }
   node.addEventListener('keydown', onTab);
-  node.querySelector<HTMLElement>('button:enabled')?.focus({ preventScroll: true });
+  focusFirst();
   return {
+    update: focusFirst,
     destroy() {
       node.removeEventListener('keydown', onTab);
-      if (previous instanceof HTMLElement && node.contains(document.activeElement)) previous.focus({ preventScroll: true });
+      // Svelte may detach the focused element before destroying the action. Wait for
+      // the underlying view to lose inert, without stealing focus from a new panel.
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body && !node.contains(document.activeElement)) return;
+        // Opening the journal or room settings replaces the panel containing its trigger.
+        const target = previous instanceof HTMLElement && previous !== document.body && previous.isConnected
+          ? previous : player?.querySelector<HTMLElement>('.fc-header__settings');
+        target?.focus({ preventScroll: true });
+      });
     },
   };
 }

@@ -3,7 +3,7 @@
   import { get } from 'svelte/store';
   import { isAuthenticated } from '../../../stores/auth';
   import { handleUserProfileClick } from '../../../stores/user-profile';
-  import UiV2ReleaseFriends from '../../../components/uikit-v2/UiV2ReleaseFriends.svelte';
+  import ReleaseFriends from '../../../components/anime/ReleaseFriends.svelte';
   import {
     watchFriendsForRelease,
     type FriendReleaseMatch,
@@ -92,7 +92,7 @@
 
 {#if auth}
   <div class="release-page__section release-page__friends">
-    <UiV2ReleaseFriends
+    <ReleaseFriends
       friends={matches}
       {idle}
       {scanning}

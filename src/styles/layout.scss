@@ -120,8 +120,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: color-mix(in srgb, $color-surface 52%, $color-bg);
-    border-right: 1px solid color-mix(in srgb, $color-text 7%, transparent);
+    background: color-mix(in srgb, var(--ui-surface-1) 52%, var(--ui-canvas));
     opacity: 1;
     transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -147,9 +146,9 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: max(36px, var(--ui-target));
+  height: max(36px, var(--ui-target));
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   text-decoration: none;
   cursor: pointer;
@@ -175,7 +174,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
 
 .sidebar__brand,
 .sidebar__nav,
-.uiv2-sidenav,
+.ui-sidenav,
 .sidebar-continue,
 .sidebar-bulletin,
 .sidebar__bottom {
@@ -191,8 +190,8 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-/* ——— UiV2 sidenav: минималистичный rail + поповер «Ещё» с пинами ——— */
-.uiv2-sidenav {
+/* ——— Ui sidenav: минималистичный rail + поповер «Ещё» с пинами ——— */
+.ui-sidenav {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -202,31 +201,32 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   padding: 0.05rem 0;
 }
 
-.uiv2-sidenav__tip.uiv2-tooltip__trigger {
+.ui-sidenav__tip.ui-tooltip__trigger {
   display: flex;
   width: 100%;
   justify-content: center;
 }
 
-.uiv2-sidenav__tip--face.uiv2-tooltip__trigger {
+.ui-sidenav__tip--face.ui-tooltip__trigger {
   width: auto;
   flex: 0 0 auto;
 }
 
-.uiv2-sidenav__tab {
+.ui-sidenav__tab {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.375rem;
-  height: 2.375rem;
+  width: max(2.375rem, var(--ui-target));
+  height: max(2.375rem, var(--ui-target));
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: var(--shell-icon);
   text-decoration: none;
   cursor: pointer;
+  -webkit-app-region: no-drag;
   transition: color 0.16s ease, background 0.16s ease;
 
   svg {
@@ -262,14 +262,14 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   &--child {
     width: 2rem;
     height: 2rem;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
 
     svg {
       width: 1rem;
       height: 1rem;
     }
 
-    &.uiv2-sidenav__tab--active {
+    &.ui-sidenav__tab--active {
       color: var(--shell-icon-active);
       background: color-mix(in srgb, $color-text 13%, transparent);
     }
@@ -284,14 +284,14 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__pinned-group {
+.ui-sidenav__pinned-group {
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
 }
 
-.uiv2-sidenav__pinned-slot {
+.ui-sidenav__pinned-slot {
   width: 100%;
   padding: 0;
   margin: 0;
@@ -299,7 +299,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__pinned-inner {
+.ui-sidenav__pinned-inner {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -307,7 +307,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   padding-bottom: 0.25rem;
 }
 
-.uiv2-sidenav__divider {
+.ui-sidenav__divider {
   width: 1.25rem;
   height: 1px;
   margin: 0.25rem auto;
@@ -315,18 +315,18 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__more-popover {
+.ui-sidenav__more-popover {
   position: fixed;
   z-index: 12050;
   min-width: 14.5rem;
   padding: 0.35rem;
-  border-radius: 16px;
-  background: var(--uiv2-popup-bg);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-popup-bg);
   border: 0;
-  box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
-  -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  color: var(--uiv2-popup-fg);
+  box-shadow: var(--ui-popup-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  color: var(--ui-popup-fg);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -343,7 +343,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-@keyframes uiv2-more-pop-in {
+@keyframes ui-more-pop-in {
   from {
     opacity: 0;
     transform: translateX(-4px) scale(0.98);
@@ -354,40 +354,40 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__more-row {
+.ui-sidenav__more-row {
   display: flex;
   align-items: center;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   transition: background 0.12s ease, color 0.12s ease;
 
   &:hover {
-    background: var(--uiv2-popup-item-hover-bg);
+    background: var(--ui-popup-item-hover-bg);
 
-    .uiv2-sidenav__more-link,
-    .uiv2-sidenav__more-icon {
-      color: var(--uiv2-popup-fg-hover);
+    .ui-sidenav__more-link,
+    .ui-sidenav__more-icon {
+      color: var(--ui-popup-fg-hover);
     }
 
-    .uiv2-sidenav__more-pin {
+    .ui-sidenav__more-pin {
       opacity: 0.7;
     }
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uiv2-popup-item-hover-bg) 88%, transparent);
+    background: color-mix(in srgb, var(--ui-popup-item-hover-bg) 88%, transparent);
 
-    .uiv2-sidenav__more-link {
-      color: var(--uiv2-popup-checked-fg);
+    .ui-sidenav__more-link {
+      color: var(--ui-popup-checked-fg);
       font-weight: 600;
     }
 
-    .uiv2-sidenav__more-icon {
-      color: var(--uiv2-popup-checked-fg);
+    .ui-sidenav__more-icon {
+      color: var(--ui-popup-checked-fg);
     }
   }
 }
 
-.uiv2-sidenav__more-link {
+.ui-sidenav__more-link {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -396,9 +396,9 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   min-height: 2.5rem;
   padding: 0.4rem 0.5rem 0.4rem 0.65rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 450;
@@ -412,14 +412,14 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__more-icon {
+.ui-sidenav__more-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 1.375rem;
   height: 1.375rem;
   flex-shrink: 0;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   transition: color 0.12s ease;
 
   svg {
@@ -430,7 +430,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__more-label {
+.ui-sidenav__more-label {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -438,19 +438,19 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   white-space: nowrap;
 }
 
-.uiv2-sidenav__more-beta {
+.ui-sidenav__more-beta {
   flex-shrink: 0;
   font-size: 0.64rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   padding: 2px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent);
-  color: var(--uiv2-popup-fg-muted);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-popup-fg) 10%, transparent);
+  color: var(--ui-popup-fg-muted);
 }
 
-.uiv2-sidenav__more-pin {
+.ui-sidenav__more-pin {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -460,17 +460,17 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   margin-right: 0.3rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   opacity: 0;
   cursor: pointer;
   transition: opacity 0.14s ease, color 0.14s ease, background 0.14s ease;
 
   &:hover {
     opacity: 1 !important;
-    color: var(--uiv2-popup-fg-hover);
-    background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent);
+    color: var(--ui-popup-fg-hover);
+    background: color-mix(in srgb, var(--ui-popup-fg) 10%, transparent);
   }
 
   &:focus-visible {
@@ -481,7 +481,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
 
   &--active {
     opacity: 0.85;
-    color: var(--uiv2-popup-fg);
+    color: var(--ui-popup-fg);
   }
 }
 
@@ -502,527 +502,6 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-/* Левая панель и UiV2PopupMenu (класс .si-hover управляется initShellIconHover для плавного возврата) */
-.uiv2-sidenav__tab.si-hover .si--overview .si__needle,
-.uiv2-popup-menu__item.si-hover .si--overview .si__needle {
-  animation: si-compass-seek 1.6s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--aniai .si__spark,
-.uiv2-popup-menu__item.si-hover .si--aniai .si__spark {
-  animation: si-spark-pulse 1.5s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--fluo .si__core,
-.uiv2-popup-menu__item.si-hover .si--fluo .si__core {
-  animation: si-core-pulse 1.35s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--fluo .si__wave-1,
-.uiv2-popup-menu__item.si-hover .si--fluo .si__wave-1 {
-  animation: si-wave-pulse 1.35s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--fluo .si__wave-2,
-.uiv2-popup-menu__item.si-hover .si--fluo .si__wave-2 {
-  animation: si-wave-pulse 1.35s ease-in-out infinite 0.22s;
-}
-
-.uiv2-sidenav__tab.si-hover .si--feed .si__line-1,
-.uiv2-popup-menu__item.si-hover .si--feed .si__line-1 {
-  animation: si-line-glide 1.4s ease-in-out infinite 0ms;
-}
-
-.uiv2-sidenav__tab.si-hover .si--feed .si__line-2,
-.uiv2-popup-menu__item.si-hover .si--feed .si__line-2 {
-  animation: si-line-glide 1.4s ease-in-out infinite 160ms;
-}
-
-.uiv2-sidenav__tab.si-hover .si--feed .si__line-3,
-.uiv2-popup-menu__item.si-hover .si--feed .si__line-3 {
-  animation: si-line-glide 1.4s ease-in-out infinite 320ms;
-}
-
-.uiv2-sidenav__tab.si-hover .si--popular .si__flame,
-.uiv2-popup-menu__item.si-hover .si--popular .si__flame {
-  transform-origin: 50% 88%;
-  animation: si-flame-dance 1.15s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--collections .si__tile-tl,
-.uiv2-popup-menu__item.si-hover .si--collections .si__tile-tl {
-  animation: si-tile-tl 1.5s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--collections .si__tile-tr,
-.uiv2-popup-menu__item.si-hover .si--collections .si__tile-tr {
-  animation: si-tile-tr 1.5s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--collections .si__tile-bl,
-.uiv2-popup-menu__item.si-hover .si--collections .si__tile-bl {
-  animation: si-tile-bl 1.5s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--collections .si__tile-br,
-.uiv2-popup-menu__item.si-hover .si--collections .si__tile-br {
-  animation: si-tile-br 1.5s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--bookmarks .si__ribbon,
-.uiv2-popup-menu__item.si-hover .si--bookmarks .si__ribbon {
-  transform-origin: 50% 12%;
-  animation: si-ribbon-sway 1.35s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--downloads .si__arrow,
-.uiv2-popup-menu__item.si-hover .si--downloads .si__arrow,
-.titlebar__menu-item.si-hover .si--downloads .si__arrow,
-.sidebar__link.si-hover .si--downloads .si__arrow {
-  animation: si-download-flow 1.05s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--more .si__dot-1 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 0ms;
-}
-
-.uiv2-sidenav__tab.si-hover .si--more .si__dot-2 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 150ms;
-}
-
-.uiv2-sidenav__tab.si-hover .si--more .si__dot-3 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 300ms;
-}
-
-.uiv2-popup-menu__trailing.si-hover .si--pin {
-  animation: si-pin-wiggle 1.1s ease-in-out infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--edit .si__pen {
-  transform-origin: 20% 85%;
-  animation: si-edit-write 1.15s ease-in-out infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--switch .si__sw-top {
-  animation: si-nudge-right 1.1s ease-in-out infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--switch .si__sw-bot {
-  animation: si-nudge-left 1.1s ease-in-out infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--plus .si__plus-cross {
-  animation: si-plus-turn 1.4s ease-in-out infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--shield .si__shield-body {
-  animation: si-tilt-sway 1.45s ease-in-out infinite;
-}
-
-/* Верхняя шапка (TitleBar) */
-.titlebar__nav-btn.si-hover .si--back {
-  animation: si-nudge-left 1.05s ease-in-out infinite;
-}
-
-.titlebar__nav-btn.si-hover .si--forward {
-  animation: si-nudge-right 1.05s ease-in-out infinite;
-}
-
-.titlebar__nav-btn:not(.titlebar__nav-btn--refreshing).si-hover .si--refresh {
-  animation: si-spin-slow 1.6s linear infinite;
-}
-
-.titlebar__menu-item.si-hover .si--calendar,
-.sidebar__link.si-hover .si--calendar {
-  animation: si-tilt-sway 1.35s ease-in-out infinite;
-}
-
-.titlebar__menu-item.si-hover .si--bell .si__bell-body,
-.titlebar__release-btn.si-hover .si--bell .si__bell-body,
-.sidebar__link.si-hover .si--bell .si__bell-body {
-  transform-origin: 50% 12%;
-  animation: si-bell-cycle 1.5s ease-in-out infinite;
-}
-
-.titlebar__menu-item.si-hover .si--bell .si__bell-waves,
-.titlebar__release-btn.si-hover .si--bell .si__bell-waves,
-.sidebar__link.si-hover .si--bell .si__bell-waves {
-  animation: si-wave-pulse 1.5s ease-in-out infinite;
-}
-
-.titlebar__menu-item.si-hover .si--settings .si__gear,
-.uiv2-popup-menu__item.si-hover .si--settings .si__gear {
-  animation: si-spin-slow 3.2s linear infinite;
-}
-
-.titlebar__search-btn.si-hover .si--search .si__lens {
-  animation: si-search-scan 1.45s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--bookmarks .si__ribbon {
-  transform-origin: 50% 12%;
-  animation: si-ribbon-sway 1.35s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--comments .si__bubble {
-  animation: si-comment-tilt 1.45s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--comments .si__msg-1 {
-  animation: si-line-glide 1.3s ease-in-out infinite 0ms;
-}
-
-.titlebar__release-btn.si-hover .si--comments .si__msg-2 {
-  animation: si-line-glide 1.3s ease-in-out infinite 200ms;
-}
-
-.titlebar__release-btn.si-hover .si--collection-add .si__plus-cross {
-  animation: si-plus-turn 1.4s ease-in-out infinite;
-}
-
-.titlebar__release-more button.si-hover .si--more .si__dot-1 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 0ms;
-}
-
-.titlebar__release-more button.si-hover .si--more .si__dot-2 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 150ms;
-}
-
-.titlebar__release-more button.si-hover .si--more .si__dot-3 {
-  animation: si-dot-hop 1.05s ease-in-out infinite 300ms;
-}
-
-/* Статусы списка (в шапке релиза и в выпадающем меню) */
-.titlebar__release-btn.si-hover .si--status-watching .si__eye-pupil,
-.uiv2-popup-menu__item.si-hover .si--status-watching .si__eye-pupil {
-  animation: si-eye-look 1.65s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--status-planned .si__clock-min,
-.uiv2-popup-menu__item.si-hover .si--status-planned .si__clock-min,
-.uiv2-popup-menu__item.si-hover .si--changelog .si__clock-min,
-.sidebar__link.si-hover .si--changelog .si__clock-min {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  animation: si-spin-slow 2.2s linear infinite;
-}
-
-.titlebar__release-btn.si-hover .si--status-planned .si__clock-hr,
-.uiv2-popup-menu__item.si-hover .si--status-planned .si__clock-hr,
-.uiv2-popup-menu__item.si-hover .si--changelog .si__clock-hr,
-.sidebar__link.si-hover .si--changelog .si__clock-hr {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  animation: si-spin-slow 8.8s linear infinite;
-}
-
-.uiv2-popup-menu__item.si-hover .si--changelog .si__hist-arc,
-.sidebar__link.si-hover .si--changelog .si__hist-arc {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  animation: si-spin-slow 4.2s linear infinite;
-}
-
-.titlebar__release-btn.si-hover .si--status-completed .si__check,
-.uiv2-popup-menu__item.si-hover .si--status-completed .si__check {
-  animation: si-check-nod 1.25s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--status-on-hold .si__pause-l,
-.uiv2-popup-menu__item.si-hover .si--status-on-hold .si__pause-l {
-  animation: si-pause-bar 1.2s ease-in-out infinite 0ms;
-}
-
-.titlebar__release-btn.si-hover .si--status-on-hold .si__pause-r,
-.uiv2-popup-menu__item.si-hover .si--status-on-hold .si__pause-r {
-  animation: si-pause-bar 1.2s ease-in-out infinite 240ms;
-}
-
-.titlebar__release-btn.si-hover .si--status-dropped .si__cross-x,
-.uiv2-popup-menu__item.si-hover .si--status-dropped .si__cross-x {
-  animation: si-cross-rock 1.3s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--status-none .si__plus-cross,
-.uiv2-popup-menu__item.si-hover .si--status-none .si__plus-cross {
-  animation: si-plus-turn 1.4s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--home,
-.uiv2-popup-menu__item.si-hover .si--home {
-  animation: si-home-bounce 1.25s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--play .si__play-tri {
-  animation: si-nudge-right 1.15s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--lobby .si__person-main {
-  animation: si-home-bounce 1.25s ease-in-out infinite;
-}
-
-.uiv2-sidenav__tab.si-hover .si--lobby .si__person-sub {
-  animation: si-home-bounce 1.25s ease-in-out infinite 160ms;
-}
-
-.sidebar__link.si-hover .si--discord .si__discord-head {
-  animation: si-tilt-sway 1.4s ease-in-out infinite;
-}
-
-.sidebar__link.si-hover .si--discord .si__discord-eye {
-  animation: si-eye-look 1.6s ease-in-out infinite;
-}
-
-.sidebar__link.si-hover .si--telegram .si__plane {
-  animation: si-plane-glide 1.35s ease-in-out infinite;
-}
-
-.sidebar__link.si-hover .si--diamond .si__gem {
-  animation: si-diamond-shine 1.45s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--sliders .si__slider-top,
-.uiv2-popup-menu__item.si-hover .si--sliders .si__slider-top {
-  animation: si-slider-r 1.3s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--sliders .si__slider-mid,
-.uiv2-popup-menu__item.si-hover .si--sliders .si__slider-mid {
-  animation: si-slider-l 1.3s ease-in-out infinite;
-}
-
-.titlebar__release-btn.si-hover .si--sliders .si__slider-bot,
-.uiv2-popup-menu__item.si-hover .si--sliders .si__slider-bot {
-  animation: si-slider-r 1.3s ease-in-out infinite 160ms;
-}
-
-/* Кнопки композера комментариев: Спойлер / Правила */
-.uiv2-comment-composer__tool-btn.si-hover .si--spoiler .si__eye-pupil {
-  animation: si-eye-look 1.65s ease-in-out infinite;
-}
-
-.uiv2-comment-composer__tool-btn .si--rules .si__clip,
-.uiv2-comment-composer__tool-btn .si--rules path {
-  transform-box: fill-box;
-  transform-origin: left center;
-}
-
-.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-1 {
-  animation: si-rule-line 1.4s ease-in-out infinite;
-}
-
-.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-2 {
-  animation: si-rule-line 1.4s ease-in-out infinite 140ms;
-}
-
-.uiv2-comment-composer__tool-btn.si-hover .si--rules .si__rule-3 {
-  animation: si-rule-line 1.4s ease-in-out infinite 280ms;
-}
-
-@keyframes si-rule-line {
-  0%, 100% { transform: scaleX(1); opacity: 1; }
-  35% { transform: scaleX(0.45); opacity: 0.6; }
-  70% { transform: scaleX(1); opacity: 1; }
-}
-.uiv2-comment-composer__tool-btn .si--spoiler-off .si__slash {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.uiv2-comment-composer__tool-btn.si-hover .si--spoiler-off .si__slash {
-  animation: si-slash-sway 1.4s ease-in-out infinite;
-}
-
-@keyframes si-slash-sway {
-  0%, 100% { transform: rotate(0deg); }
-  35% { transform: rotate(-9deg); }
-  70% { transform: rotate(7deg); }
-}
-@keyframes si-home-bounce {
-  0%, 100% { transform: translateY(0); }
-  45% { transform: translateY(-1.5px); }
-}
-
-@keyframes si-slider-r {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(3.2px); }
-}
-
-@keyframes si-slider-l {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(-3.2px); }
-}
-
-@keyframes si-shuf-nudge {
-  0%, 100% { transform: translateX(0); }
-  45% { transform: translateX(1.6px); }
-}
-
-@keyframes si-edit-write {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  35% { transform: rotate(-10deg) translate(-0.8px, 0.5px); }
-  70% { transform: rotate(6deg) translate(0.8px, -0.4px); }
-}
-
-@keyframes si-plus-turn {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(90deg); }
-}
-
-@keyframes si-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
-}
-
-@keyframes si-compass-seek {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(38deg); }
-  75% { transform: rotate(-22deg); }
-}
-
-@keyframes si-spark-pulse {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(24deg) scale(1.08); }
-}
-
-@keyframes si-core-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.16); }
-}
-
-@keyframes si-wave-pulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.1); opacity: 0.65; }
-}
-
-@keyframes si-line-glide {
-  0%, 100% { transform: translateX(0); opacity: 1; }
-  50% { transform: translateX(1.4px); opacity: 0.6; }
-}
-
-@keyframes si-flame-dance {
-  0%, 100% { transform: rotate(0deg) scaleY(1); }
-  25% { transform: rotate(-6deg) scaleY(1.05); }
-  65% { transform: rotate(5deg) scaleY(0.97); }
-}
-
-@keyframes si-tile-tl {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(-0.8px, -0.8px); }
-}
-
-@keyframes si-tile-tr {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  50% { transform: translate(0.9px, -0.9px) rotate(12deg); }
-}
-
-@keyframes si-tile-bl {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(-0.8px, 0.8px); }
-}
-
-@keyframes si-tile-br {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(0.8px, 0.8px); }
-}
-
-@keyframes si-ribbon-sway {
-  0%, 100% { transform: rotate(0deg); }
-  30% { transform: rotate(-6deg); }
-  70% { transform: rotate(6deg); }
-}
-
-@keyframes si-download-flow {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(2.4px); }
-}
-
-@keyframes si-dot-hop {
-  0%, 100% { transform: translateY(0); }
-  40% { transform: translateY(-2.5px); }
-}
-
-@keyframes si-pin-wiggle {
-  0%, 100% { transform: rotate(0deg); }
-  35% { transform: rotate(-16deg); }
-  70% { transform: rotate(6deg); }
-}
-
-@keyframes si-nudge-left {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(-2.2px); }
-}
-
-@keyframes si-nudge-right {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(2.2px); }
-}
-
-@keyframes si-tilt-sway {
-  0%, 100% { transform: rotate(0deg); }
-  30% { transform: rotate(-7deg); }
-  70% { transform: rotate(7deg); }
-}
-
-@keyframes si-bell-cycle {
-  0%, 72%, 100% { transform: rotate(0deg); }
-  12% { transform: rotate(14deg); }
-  26% { transform: rotate(-12deg); }
-  40% { transform: rotate(9deg); }
-  54% { transform: rotate(-5deg); }
-}
-
-@keyframes si-spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes si-search-scan {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  30% { transform: rotate(-10deg) translate(-0.7px, -0.5px); }
-  70% { transform: rotate(8deg) translate(0.7px, 0.4px); }
-}
-
-@keyframes si-comment-tilt {
-  0%, 100% { transform: rotate(0deg); }
-  35% { transform: rotate(-6deg); }
-  70% { transform: rotate(5deg); }
-}
-
-@keyframes si-eye-look {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-1.7px); }
-  65% { transform: translateX(1.7px); }
-}
-
-@keyframes si-check-nod {
-  0%, 100% { transform: scale(1) rotate(0deg); }
-  35% { transform: scale(1.13) rotate(-6deg); }
-  65% { transform: scale(1.06) rotate(4deg); }
-}
-
-@keyframes si-pause-bar {
-  0%, 100% { transform: scaleY(1); opacity: 1; }
-  50% { transform: scaleY(0.72); opacity: 0.72; }
-}
-
-@keyframes si-cross-rock {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-14deg); }
-  75% { transform: rotate(14deg); }
-}
-
-@keyframes si-plane-glide {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  50% { transform: translate(1.6px, -1.4px) rotate(-5deg); }
-}
-
-@keyframes si-diamond-shine {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  35% { transform: translateY(-1.4px) rotate(-6deg); }
-  70% { transform: translateY(-1.4px) rotate(6deg); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .si,
   .si path,
@@ -1036,8 +515,8 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__beta,
-.uiv2-sidenav__note {
+.ui-sidenav__beta,
+.ui-sidenav__note {
   position: absolute;
   top: -1px;
   right: -2px;
@@ -1048,7 +527,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   min-width: 0.95rem;
   height: 0.95rem;
   padding: 0 0.18rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-accent;
   color: #fff;
   font-size: 0.55rem;
@@ -1056,33 +535,39 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   letter-spacing: 0.02em;
   line-height: 1;
   pointer-events: none;
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, $color-bg 85%, transparent);
+  box-shadow: none;
 }
 
-.uiv2-sidenav__note {
+.ui-sidenav__note {
   min-width: 1.05rem;
   font-size: 0.62rem;
 }
 
-.uiv2-sidenav--reduced,
-.uiv2-sidenav--reduced * {
-  transition-duration: 0.01ms !important;
-  transition-delay: 0s !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .uiv2-sidenav__tab {
+:root[data-ui-motion='0'] :is(.sidebar, .mobile-arc-nav, .mobile-arc-scrim,
+  .schedule-panel-shell, .schedule-panel-backdrop, .layout__custom-bg, .layout__main) {
+  &, &::before, &::after {
     transition: none !important;
   }
 }
 
-.sidebar__tooltip.uiv2-tooltip__trigger {
+:root[data-ui-motion='0'] :is(.sidebar, .mobile-arc-nav) * {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-sidenav__tab {
+    transition: none !important;
+  }
+}
+
+.sidebar__tooltip.ui-tooltip__trigger {
   display: flex;
   width: 100%;
   justify-content: center;
 }
 
-.sidebar__bottom .sidebar__tooltip.uiv2-tooltip__trigger {
+.sidebar__bottom .sidebar__tooltip.ui-tooltip__trigger {
   width: auto;
 }
 
@@ -1091,17 +576,18 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.375rem;
-  height: 2.375rem;
+  width: max(2.375rem, var(--ui-target));
+  height: max(2.375rem, var(--ui-target));
   padding: 0;
   font-size: 0;
   color: var(--shell-icon);
   text-decoration: none;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   transition: color 0.16s ease, background 0.16s ease;
   background: none;
   border: none;
   cursor: pointer;
+  -webkit-app-region: no-drag;
 
   .icon,
   svg {
@@ -1216,12 +702,12 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  width: 2.375rem;
-  height: 2.375rem;
+  width: max(2.375rem, var(--ui-target));
+  height: max(2.375rem, var(--ui-target));
   margin-top: 0.15rem;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: color-mix(in srgb, $color-text 70%, transparent);
   cursor: pointer;
@@ -1280,20 +766,20 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-/* Поповер меню профиля/настроек у аватарки слева снизу (стиль UiV2PopupMenu + обложка и бейджи) */
-.uiv2-sidenav__account-popover {
+/* Поповер меню профиля/настроек у аватарки слева снизу (стиль UiPopupMenu + обложка и бейджи) */
+.ui-sidenav__account-popover {
   position: fixed;
   z-index: 12050;
   width: 17rem;
   padding: 0;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   overflow: visible;
-  background: var(--uiv2-popup-bg);
+  background: var(--ui-popup-bg);
   border: 0;
-  box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
-  -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  color: var(--uiv2-popup-fg);
+  box-shadow: var(--ui-popup-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  color: var(--ui-popup-fg);
   display: flex;
   flex-direction: column;
   -webkit-app-region: no-drag;
@@ -1309,34 +795,34 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-popup-menu__panel--has-header {
+.ui-popup-menu__panel--has-header {
   padding-top: 0;
 }
 
-.uiv2-sidenav__account-card {
+.ui-sidenav__account-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   overflow: hidden;
-  border-bottom: 1px solid color-mix(in srgb, var(--uiv2-popup-fg) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-popup-fg) 8%, transparent);
   margin-bottom: 0.25rem;
 }
 
-.uiv2-menu-sheet .uiv2-sidenav__account-card {
-  border-radius: 22px 22px 0 0;
+.ui-menu-sheet .ui-sidenav__account-card {
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
   margin-bottom: 0;
 }
 
-.uiv2-menu-sheet .uiv2-sidenav__account-banner {
+.ui-menu-sheet .ui-sidenav__account-banner {
   height: 88px;
 }
 
-.uiv2-menu-sheet .uiv2-sidenav__account-card-body {
+.ui-menu-sheet .ui-sidenav__account-card-body {
   padding: 0 16px 12px;
 }
 
-.uiv2-sidenav__account-banner {
+.ui-sidenav__account-banner {
   position: relative;
   width: 100%;
   height: 74px;
@@ -1359,7 +845,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__account-card-body {
+.ui-sidenav__account-card-body {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1370,18 +856,18 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   margin-top: -26px;
   border: 0;
   background: transparent;
-  color: var(--uiv2-popup-fg);
+  color: var(--ui-popup-fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: opacity 0.14s ease;
 
-  &:hover .uiv2-sidenav__account-name {
-    color: var(--uiv2-popup-fg-hover);
+  &:hover .ui-sidenav__account-name {
+    color: var(--ui-popup-fg-hover);
   }
 }
 
-.uiv2-sidenav__account-avatar-lg {
+.ui-sidenav__account-avatar-lg {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1392,23 +878,23 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   background: color-mix(in srgb, $color-surface 95%, #000);
   background-size: cover;
   background-position: center;
-  color: var(--uiv2-popup-fg);
+  color: var(--ui-popup-fg);
   box-shadow: 0 0 0 3px color-mix(in srgb, $color-surface 92%, #000);
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__account-online {
+.ui-sidenav__account-online {
   position: absolute;
   right: 0;
   bottom: 0;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-xs);
   background: #3ba55d;
-  box-shadow: 0 0 0 2.5px color-mix(in srgb, $color-surface 92%, #000);
+  box-shadow: none;
 }
 
-.uiv2-sidenav__account-identity {
+.ui-sidenav__account-identity {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1416,7 +902,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   gap: 2px;
 }
 
-.uiv2-sidenav__account-name-row {
+.ui-sidenav__account-name-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1424,10 +910,10 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   min-width: 0;
 }
 
-.uiv2-sidenav__account-name {
+.ui-sidenav__account-name {
   font-size: 0.96rem;
   font-weight: 650;
-  color: var(--uiv2-popup-fg);
+  color: var(--ui-popup-fg);
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1435,7 +921,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   max-width: 100%;
 }
 
-.uiv2-sidenav__account-badge {
+.ui-sidenav__account-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1444,13 +930,13 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__account-badge-lottie {
+.ui-sidenav__account-badge-lottie {
   display: inline-block;
   width: 17px;
   height: 17px;
 }
 
-.uiv2-sidenav__account-badge-img {
+.ui-sidenav__account-badge-img {
   display: block;
   width: 17px;
   height: 17px;
@@ -1458,7 +944,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__account-verified {
+.ui-sidenav__account-verified {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1470,50 +956,50 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__account-sub {
+.ui-sidenav__account-sub {
   font-size: 0.76rem;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.uiv2-sidenav__account-list {
+.ui-sidenav__account-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 0.25rem 0.35rem 0.35rem;
-  border-top: 1px solid color-mix(in srgb, var(--uiv2-popup-fg) 8%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-popup-fg) 8%, transparent);
 }
 
-.uiv2-sidenav__account-sep {
+.ui-sidenav__account-sep {
   height: 1px;
   margin: 0.2rem 0.45rem;
-  background: color-mix(in srgb, var(--uiv2-popup-fg) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-popup-fg) 10%, transparent);
 }
 
-.uiv2-sidenav__account-chevron {
+.ui-sidenav__account-chevron {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   flex-shrink: 0;
   opacity: 0.75;
 }
 
-.uiv2-sidenav__accounts-sub {
+.ui-sidenav__accounts-sub {
   position: fixed;
   z-index: 12060;
   min-width: 14rem;
   max-width: 17rem;
   padding: 0.35rem;
-  border-radius: 16px;
-  background: var(--uiv2-popup-bg);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-popup-bg);
   border: 0;
-  box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
-  -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  color: var(--uiv2-popup-fg);
+  box-shadow: var(--ui-popup-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  color: var(--ui-popup-fg);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1530,21 +1016,21 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__account-mini-avatar {
+.ui-sidenav__account-mini-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--uiv2-popup-fg) 14%, transparent);
-  color: var(--uiv2-popup-fg);
+  background: color-mix(in srgb, var(--ui-popup-fg) 14%, transparent);
+  color: var(--ui-popup-fg);
   font-size: 0.72rem;
   font-weight: 650;
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__account-check {
+.ui-sidenav__account-check {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1552,7 +1038,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex-shrink: 0;
 }
 
-.uiv2-sidenav__account-item {
+.ui-sidenav__account-item {
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -1560,9 +1046,9 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   min-height: 2.35rem;
   padding: 0.4rem 0.65rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   font: inherit;
   font-size: 0.88rem;
   font-weight: 450;
@@ -1572,33 +1058,33 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   transition: background 0.12s ease, color 0.12s ease;
 
   &:hover {
-    background: var(--uiv2-popup-item-hover-bg);
-    color: var(--uiv2-popup-fg-hover);
+    background: var(--ui-popup-item-hover-bg);
+    color: var(--ui-popup-fg-hover);
 
-    .uiv2-sidenav__account-icon {
-      color: var(--uiv2-popup-fg-hover);
+    .ui-sidenav__account-icon {
+      color: var(--ui-popup-fg-hover);
     }
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uiv2-popup-item-hover-bg) 88%, transparent);
-    color: var(--uiv2-popup-checked-fg);
+    background: color-mix(in srgb, var(--ui-popup-item-hover-bg) 88%, transparent);
+    color: var(--ui-popup-checked-fg);
     font-weight: 600;
 
-    .uiv2-sidenav__account-icon {
-      color: var(--uiv2-popup-checked-fg);
+    .ui-sidenav__account-icon {
+      color: var(--ui-popup-checked-fg);
     }
   }
 }
 
-.uiv2-sidenav__account-icon {
+.ui-sidenav__account-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 1.25rem;
   height: 1.25rem;
   flex-shrink: 0;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   transition: color 0.12s ease;
 
   svg {
@@ -1608,7 +1094,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-.uiv2-sidenav__account-label {
+.ui-sidenav__account-label {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -1616,7 +1102,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   white-space: nowrap;
 }
 
-.uiv2-sidenav__account-new-dot {
+.ui-sidenav__account-new-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1656,7 +1142,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   right: 6px;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: #6fd6ff;
   box-shadow: 0 0 0 0 rgb(111 214 255 / 0.6);
   animation: sidebar-support-pulse 2s ease-out infinite;
@@ -1668,7 +1154,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
   70%,
   100% {
-    box-shadow: 0 0 0 7px rgb(111 214 255 / 0);
+    box-shadow: none;
   }
 }
 
@@ -1705,8 +1191,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   min-width: 0;
 }
 
-// Прозрачный сайдбар без фона и бордера (на странице тайтла или по настройке пользователя);
-// фон и бордер плавно возвращаются при открытии левых выдвижных панелей.
+// На странице релиза и по настройке пользователя подложка видна только с открытой шторкой.
 .layout--release-immersive,
 .layout--sidebar-transparent {
   &:not(.layout--drawer-open) .sidebar::before {
@@ -1714,16 +1199,14 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   }
 }
 
-// Прозрачный сайдбар поверх обоев/страницы релиза:
-// навигация и нижние кнопки лежат в непрозрачных капсулах цвета основного фона (--color-bg)
-// без теней и бордеров — на пустом фоне полностью сливаются, а поверх яркой картинки дают чёткий контраст
-.uiv2-sidenav,
+// Навигация сливается с пустым фоном, на обоях получает контрастные подложки.
+.ui-sidenav,
 .sidebar-continue,
 .sidebar-bulletin,
 .sidebar__bottom {
   width: 2.75rem;
   padding: 0.25rem 0;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   transition: background 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1793,13 +1276,13 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   z-index: 12050;
   width: 21.5rem;
   padding: 0.75rem;
-  border-radius: 16px;
-  background: var(--uiv2-popup-bg);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-popup-bg);
   border: 0;
-  box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.35);
-  -webkit-backdrop-filter: blur(28px) saturate(1.35);
-  color: var(--uiv2-popup-fg);
+  box-shadow: var(--ui-popup-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  color: var(--ui-popup-fg);
   font-family: $font-sans;
   -webkit-app-region: no-drag;
 
@@ -1807,10 +1290,10 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   &::before {
     content: '';
     position: absolute;
-    top: -6px;
-    bottom: -6px;
-    left: -18px;
-    width: 18px;
+    top: -14px;
+    bottom: -14px;
+    left: -34px;
+    width: 36px;
   }
 }
 
@@ -1826,8 +1309,8 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   height: 6.75rem;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: var(--uiv2-hover-bg) center / cover no-repeat;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-hover-bg) center / cover no-repeat;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
   cursor: pointer;
   transition: opacity 0.16s ease;
@@ -1856,7 +1339,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
 .sidebar-continue__kicker {
   font-size: 0.7rem;
   font-weight: 500;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   line-height: 1.2;
 }
 
@@ -1869,15 +1352,15 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   margin: -4px -4px -4px 0;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease;
 
   &:hover {
-    background: var(--uiv2-popup-item-hover-bg);
-    color: var(--uiv2-popup-fg-hover);
+    background: var(--ui-popup-item-hover-bg);
+    color: var(--ui-popup-fg-hover);
   }
 }
 
@@ -1885,7 +1368,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--uiv2-popup-fg);
+  color: var(--ui-popup-fg);
   font: inherit;
   font-size: 0.88rem;
   font-weight: 600;
@@ -1906,7 +1389,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
 .sidebar-continue__sub {
   overflow: hidden;
   font-size: 0.75rem;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1923,8 +1406,8 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   overflow: hidden;
   flex: 1 1 auto;
   height: 3.5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uiv2-popup-fg) 14%, transparent);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-popup-fg) 14%, transparent);
 
   > span {
     display: block;
@@ -1938,7 +1421,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   flex: none;
   font-size: 0.69rem;
   font-variant-numeric: tabular-nums;
-  color: var(--uiv2-popup-fg-muted);
+  color: var(--ui-popup-fg-muted);
 }
 
 .sidebar-continue__actions {
@@ -1955,7 +1438,7 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
   height: 30px;
   padding: 0 0.9rem;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: $color-accent;
   color: #fff;
   font: inherit;
@@ -1978,17 +1461,17 @@ html.has-update-bar #app > :not(.update-bottom-bar) {
 .layout--release-immersive:not(.layout--drawer-open),
 html.appearance-bg-preview .layout--custom-bg-active.layout--sidebar-transparent,
 html.appearance-bg-preview .layout--release-immersive {
-  .uiv2-sidenav,
+  .ui-sidenav,
   .sidebar-continue,
   .sidebar-bulletin,
   .sidebar__bottom {
     background: var(--shell-dock-bg);
-    backdrop-filter: blur(18px) saturate(1.2);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2);
-    box-shadow: none;
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
+    box-shadow: var(--ui-shadow);
   }
 
-  .uiv2-sidenav__tab,
+  .ui-sidenav__tab,
   .sidebar__link {
     color: var(--shell-icon);
 
@@ -2010,7 +1493,7 @@ html.appearance-bg-preview .layout--release-immersive {
     color: #6fd6ff;
   }
 
-  .uiv2-sidenav__tab--active,
+  .ui-sidenav__tab--active,
   .sidebar__link--active {
     color: var(--shell-icon-active);
     background: color-mix(in srgb, $color-text 14%, transparent);
@@ -2029,7 +1512,7 @@ html.appearance-bg-preview .layout--release-immersive {
 }
 
 .layout--custom-bg-active {
-  .uiv2-tabs {
+  .ui-tabs {
     background: transparent;
   }
 }
@@ -2131,13 +1614,13 @@ $titlebar-h: 40px;
   .schedule-panel-resize,
   .profile-panel__chrome,
   .profile-panel__friends-head,
-  .uiv2-scroll-area__v-track,
-  .uiv2-scroll-area__h-track {
+  .ui-scroll-area__v-track,
+  .ui-scroll-area__h-track {
     transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .uiv2-settings--appearance > *,
-  .uiv2-settings__block > *,
+  .ui-settings--appearance > *,
+  .ui-settings__block > *,
   .custom-bg-card,
   .custom-bg-card > *,
   .custom-bg-card__controls > * {
@@ -2153,11 +1636,11 @@ $titlebar-h: 40px;
   .bg-preview-item--elevated {
     position: relative;
     z-index: 20;
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
     background: color-mix(in srgb, $color-surface 82%, $color-bg);
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.48);
-    backdrop-filter: blur(22px) saturate(1.3);
-    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .custom-bg-card__preview-row.bg-preview-item--elevated {
@@ -2191,15 +1674,15 @@ html.appearance-bg-preview {
     .schedule-panel-resize,
     .profile-panel__chrome,
     .profile-panel__friends-head,
-    .uiv2-scroll-area__v-track,
-    .uiv2-scroll-area__h-track {
+    .ui-scroll-area__v-track,
+    .ui-scroll-area__h-track {
       opacity: 0 !important;
       pointer-events: none !important;
     }
   }
 
-  .uiv2-settings--appearance > :not(:has(.bg-preview-item--active)),
-  .uiv2-settings__block:has(.bg-preview-item--active) > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)),
+  .ui-settings--appearance > :not(:has(.bg-preview-item--active)),
+  .ui-settings__block:has(.bg-preview-item--active) > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)),
   .custom-bg-card:has(.bg-preview-item--active) > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)),
   .custom-bg-card__controls > :not(.bg-preview-item--active):not(:has(.bg-preview-item--active)) {
     opacity: 0 !important;
@@ -2220,8 +1703,8 @@ html.appearance-bg-preview {
     }
   }
 
-  .uiv2-tooltip,
-  .uiv2-tooltip__popup {
+  .ui-tooltip,
+  .ui-tooltip__popup {
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
@@ -2229,7 +1712,7 @@ html.appearance-bg-preview {
 }
 
 .schedule-panel-shell {
-  --schedule-panel-edge: color-mix(in srgb, #{$color-text} 22%, transparent);
+  --drawer-bg: color-mix(in srgb, color-mix(in srgb, var(--ui-tone-1) 56%, var(--ui-canvas)) var(--ui-surface-opacity), transparent);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2237,84 +1720,54 @@ html.appearance-bg-preview {
   height: 100%;
   min-height: 0;
   overflow: visible;
-  background: $color-bg;
-  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.35);
+  background: var(--drawer-bg);
+  box-shadow: var(--ui-panel-shadow);
   transform: translateX(calc(100% + #{$schedule-panel-gap}));
   transition: transform $schedule-duration $schedule-ease;
   pointer-events: none;
   -webkit-app-region: no-drag;
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 4;
-    width: 1px;
-    background: var(--schedule-panel-edge);
-    pointer-events: none;
-  }
-
-  &--comments {
-    --schedule-panel-edge: color-mix(in srgb, #{$color-text} 8%, transparent);
-    --drawer-bg: color-mix(in srgb, #{$color-surface} 62%, #{$color-bg});
+  &--comments,
+  &--left {
     background: transparent;
-    border-radius: 18px 0 0 18px;
     box-shadow: none;
 
     &::before {
       content: '';
       position: absolute;
       inset: 0;
-      width: auto;
       z-index: 0;
       border-radius: inherit;
       background: var(--drawer-bg);
-      border-left: 1px solid var(--schedule-panel-edge);
-      box-shadow: -20px 0 48px rgba(0, 0, 0, 0.52);
-      backdrop-filter: blur(28px) saturate(1.25);
-      -webkit-backdrop-filter: blur(28px) saturate(1.25);
+      box-shadow: var(--ui-panel-shadow);
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       pointer-events: none;
     }
 
     > .schedule-panel-shell__body {
       position: relative;
       z-index: 1;
+    }
+  }
+
+  &--comments {
+    border-radius: var(--ui-radius-xl) 0 0 var(--ui-radius-xl);
+
+    > .schedule-panel-shell__body {
       border-radius: inherit;
     }
   }
 
   &--left {
-    --schedule-panel-edge: color-mix(in srgb, #{$color-text} 8%, transparent);
-    --drawer-bg: color-mix(in srgb, #{$color-surface} 56%, #{$color-bg});
-    background: transparent;
-    border-radius: 0 18px 18px 0;
-    box-shadow: none;
+    border-radius: 0 var(--ui-radius-xl) var(--ui-radius-xl) 0;
     transform: none;
     transition: none;
     pointer-events: auto;
 
     &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      width: auto;
-      z-index: 0;
-      border-radius: inherit;
-      background: var(--drawer-bg);
-      border-right: 1px solid var(--schedule-panel-edge);
-      box-shadow: 20px 0 48px rgba(0, 0, 0, 0.52);
-      backdrop-filter: blur(28px) saturate(1.25);
-      -webkit-backdrop-filter: blur(28px) saturate(1.25);
       opacity: 1;
-      pointer-events: none;
       transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    > .schedule-panel-shell__body {
-      position: relative;
-      z-index: 1;
     }
 
     .schedule-panel-resize {
@@ -2339,13 +1792,13 @@ html.appearance-bg-preview {
 
     // Кнопки на сплошной плашке панели (Расписание, Уведомления, Настройки, внутренние экраны профиля):
     // лёгкие и безрамочные — они часть самой плашки, без лишних контейнеров и бордеров
-    .sidebar-schedule__head .uiv2-round-btn,
-    .notifications-drawer .notifications-modal__header-actions .uiv2-round-btn,
-    .profile-panel__chrome:not(.profile-panel__chrome--over-banner) .uiv2-round-btn,
-    .profile-panel__friends-head .uiv2-round-btn {
+    .sidebar-schedule__head .ui-icon-btn,
+    .notifications-drawer .notifications-modal__header-actions .ui-icon-btn,
+    .profile-panel__chrome:not(.profile-panel__chrome--over-banner) .ui-icon-btn,
+    .profile-panel__friends-head .ui-icon-btn {
       width: 32px;
       height: 32px;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       border: 0;
       background: transparent;
       box-shadow: none;
@@ -2395,13 +1848,13 @@ html.appearance-bg-preview {
       }
     }
 
-    .profile-panel__friends-head .uiv2-back-bar {
+    .profile-panel__friends-head .ui-back-bar {
       gap: 0.35rem;
     }
 
-    .profile-panel__friends-head .uiv2-back-bar__pill {
+    .profile-panel__friends-head .ui-back-bar__pill {
       height: 32px;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       border: 0;
       background: transparent;
       box-shadow: none;
@@ -2410,17 +1863,17 @@ html.appearance-bg-preview {
       box-sizing: border-box;
     }
 
-    .profile-panel__friends-head .uiv2-back-bar__track {
+    .profile-panel__friends-head .ui-back-bar__track {
       gap: 0.25rem;
       padding: 0 0.1rem;
     }
 
-    .profile-panel__friends-head .uiv2-back-bar__seg {
+    .profile-panel__friends-head .ui-back-bar__seg {
       height: 26px;
       display: inline-flex;
       align-items: center;
       padding: 0 0.6rem;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm);
     }
 
     .sidebar-schedule__title,
@@ -2460,7 +1913,7 @@ html.appearance-bg-preview {
         opacity: 1;
       }
 
-      .profile-panel__nav-slot .uiv2-pill-bar {
+      .profile-panel__nav-slot .ui-breadcrumbs {
         display: inline-flex;
         width: auto;
         max-width: 100%;
@@ -2468,7 +1921,7 @@ html.appearance-bg-preview {
         padding: 0;
         margin: 0;
         gap: 0.35rem;
-        border-radius: 9px;
+        border-radius: var(--ui-radius-sm);
         border: 0;
         background: transparent;
         box-shadow: none;
@@ -2476,16 +1929,16 @@ html.appearance-bg-preview {
         -webkit-backdrop-filter: none;
         box-sizing: border-box;
 
-        &:not(.uiv2-pill-bar--arrows) {
+        &:not(.ui-breadcrumbs--arrows) {
           gap: 0;
         }
       }
 
-      .uiv2-pill-bar .uiv2-round-btn,
-      .profile-panel__close .uiv2-round-btn {
+      .ui-breadcrumbs .ui-icon-btn,
+      .profile-panel__close .ui-icon-btn {
         width: 32px;
         height: 32px;
-        border-radius: 9px;
+        border-radius: var(--ui-radius-sm);
         border: 0;
         background: transparent;
         box-shadow: none;
@@ -2503,14 +1956,14 @@ html.appearance-bg-preview {
         }
       }
 
-      .uiv2-pill-bar:not(.uiv2-pill-bar--arrows) .uiv2-round-btn {
+      .ui-breadcrumbs:not(.ui-breadcrumbs--arrows) .ui-icon-btn {
         width: 0;
         opacity: 0;
       }
 
-      .uiv2-pill-bar__pill {
+      .ui-breadcrumbs__pill {
         height: 32px;
-        border-radius: 9px;
+        border-radius: var(--ui-radius-sm);
         border: 0;
         background: transparent;
         box-shadow: none;
@@ -2518,19 +1971,19 @@ html.appearance-bg-preview {
         -webkit-backdrop-filter: none;
       }
 
-      .uiv2-pill-bar__track {
+      .ui-breadcrumbs__track {
         gap: 0.25rem;
         padding: 0 0.1rem;
       }
 
-      .uiv2-pill-bar__crumb {
+      .ui-breadcrumbs__crumb {
         height: 26px;
         display: inline-flex;
         align-items: center;
         padding: 0 0.6rem;
-        border-radius: 8px;
+        border-radius: var(--ui-radius-sm);
 
-        &:not(.uiv2-pill-bar__crumb--active) {
+        &:not(.ui-breadcrumbs__crumb--active) {
           color: $color-text-muted;
 
           &:hover {
@@ -2553,9 +2006,9 @@ html.appearance-bg-preview {
     .sidebar-schedule__hint {
       margin: 0.25rem 0.9rem 0.5rem;
       padding: 0.65rem 0.8rem;
-      border-radius: 12px;
+      border-radius: var(--ui-radius-md);
       background: color-mix(in srgb, $color-text 5%, transparent);
-      border: 1px solid color-mix(in srgb, $color-text 7%, transparent);
+      border: none;
       font-size: 0.78rem;
       line-height: 1.4;
       color: $color-text-muted;
@@ -2573,7 +2026,7 @@ html.appearance-bg-preview {
     }
 
     .sidebar-schedule__card-poster {
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
     }
 
     .notifications-drawer {
@@ -2601,7 +2054,7 @@ html.appearance-bg-preview {
       }
 
       .notifications-modal__item {
-        border-radius: 12px;
+        border-radius: var(--ui-radius-md);
         border: 0;
         padding: 0.65rem 0.7rem;
         background: transparent;
@@ -2676,7 +2129,7 @@ html.appearance-bg-preview {
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, $color-accent 70%, white);
     outline-offset: 2px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-lg);
   }
 
   &--dragging .schedule-panel-resize__pill,
@@ -2698,8 +2151,8 @@ html.appearance-bg-preview {
   gap: 3px;
   width: 0.85rem;
   height: 2.15rem;
-  border-radius: 999px;
-  border: 1px solid var(--schedule-panel-edge, color-mix(in srgb, #{$color-text} 22%, transparent));
+  border-radius: var(--ui-radius-xs);
+  border: none;
   background: $color-bg;
   pointer-events: none;
   transition:
@@ -2817,8 +2270,8 @@ html.appearance-bg-preview {
     z-index: 1;
   }
 
-  .page.sidebar-schedule__page > .uiv2-scroll-area__v-track,
-  .page.sidebar-schedule__page > .uiv2-scroll-area__h-track {
+  .page.sidebar-schedule__page > .ui-scroll-area__v-track,
+  .page.sidebar-schedule__page > .ui-scroll-area__h-track {
     z-index: 2;
   }
 }
@@ -2864,7 +2317,7 @@ html.appearance-bg-preview {
   position: relative;
   margin-bottom: 0.85rem;
   padding: 0.65rem 2rem 0.65rem 0.75rem;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-surface-hover 80%, $color-bg);
   color: $color-text-muted;
   font-size: 0.78rem;
@@ -2886,7 +2339,7 @@ html.appearance-bg-preview {
   background: none;
   color: $color-text-muted;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--ui-radius-xs);
 
   &:hover {
     color: $color-text;
@@ -2907,8 +2360,8 @@ html.appearance-bg-preview {
 
 .sidebar-schedule__retry {
   padding: 0.45rem 0.85rem;
-  border: 1px solid $color-border;
-  border-radius: 8px;
+  border: none;
+  border-radius: var(--ui-radius-sm);
   background: $color-surface;
   color: $color-text;
   font: inherit;
@@ -2964,7 +2417,7 @@ html.appearance-bg-preview {
 .sidebar-schedule__poster {
   position: relative;
   aspect-ratio: 2 / 3;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
   background: $color-surface-hover;
   transition: opacity $transition;
@@ -3104,7 +2557,7 @@ html.appearance-bg-preview {
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-text 7%, transparent);
   color: color-mix(in srgb, $color-text 86%, transparent);
 }
@@ -3183,6 +2636,9 @@ html.appearance-bg-preview {
 }
 
 .layout--mobile {
+  --mobile-titlebar-height: 116px;
+  --mobile-winbar-extra: 0px;
+
   .layout__main {
     padding-left: 0;
 
@@ -3192,44 +2648,24 @@ html.appearance-bg-preview {
   }
 
   .content-panel__body .page {
-    --page-top-inset: calc(102px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    --page-left-inset: 0px;
+    --page-top-inset: calc(var(--mobile-titlebar-height) + var(--mobile-winbar-extra) + var(--safe-top, env(safe-area-inset-top, 0px)));
   }
 
   &:has(.titlebar--mobile-winbar) {
-    .content-panel__body .page {
-      --page-top-inset: calc(122px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    }
+    --mobile-winbar-extra: 20px;
   }
 
   &:has(.titlebar--mobile-searching) {
-    .content-panel__body .page {
-      --page-top-inset: calc(54px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    }
+    --mobile-titlebar-height: 64px;
 
-    .mobile-arc-nav,
-    .mobile-arc-scrim {
-      opacity: 0;
-      transform: translate3d(0, 120%, 0);
-      pointer-events: none;
-    }
-  }
-
-  &:has(.titlebar--mobile-winbar.titlebar--mobile-searching) {
-    .content-panel__body .page {
-      --page-top-inset: calc(74px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    .sidebar-column {
+      visibility: hidden;
     }
   }
 
   &:has(.titlebar--mobile-single-row) {
-    .content-panel__body .page {
-      --page-top-inset: calc(54px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    }
-  }
-
-  &:has(.titlebar--mobile-winbar.titlebar--mobile-single-row) {
-    .content-panel__body .page {
-      --page-top-inset: calc(74px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    }
+    --mobile-titlebar-height: 58px;
   }
 
   .sidebar-column {
@@ -3245,12 +2681,25 @@ html.appearance-bg-preview {
     z-index: 95;
   }
 
-  .page__scroll {
+  .content-panel__body > .page--padded:not(.page--chat) > .page__scroll {
+    padding-left: max(0.35rem, var(--safe-left, env(safe-area-inset-left, 0px)));
+    padding-right: max(0.35rem, var(--safe-right, env(safe-area-inset-right, 0px)));
+  }
+
+  .content-panel__body > .page > .page__scroll {
     padding-bottom: calc(130px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    scroll-padding-top: var(--page-top-inset);
+    scroll-padding-bottom: calc(114px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  .schedule-panel-backdrop--from-left {
+    left: 0;
   }
 
   .schedule-panel-wrap,
   .schedule-panel-wrap--left {
+    top: var(--ui-viewport-top);
+    max-height: var(--ui-viewport-height);
     left: 0;
     right: 0;
     padding-right: 0;
@@ -3260,7 +2709,8 @@ html.appearance-bg-preview {
   .schedule-panel-shell {
     width: 100vw !important;
     max-width: 100vw !important;
-    padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
+    padding: var(--safe-top, env(safe-area-inset-top, 0px)) var(--safe-right, env(safe-area-inset-right, 0px))
+      var(--safe-bottom, env(safe-area-inset-bottom, 0px)) var(--safe-left, env(safe-area-inset-left, 0px));
     border-radius: 0;
     border: 0;
   }
@@ -3276,7 +2726,7 @@ html.appearance-bg-preview {
   left: 0;
   right: 0;
   bottom: var(--shell-bottom);
-  height: calc(170px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  height: calc(clamp(116px, 30vh, 170px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 94;
   pointer-events: none;
   background: linear-gradient(
@@ -3301,9 +2751,7 @@ html.appearance-bg-preview {
   z-index: 104;
   border: 0;
   padding: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--ui-overlay);
   cursor: pointer;
 }
 
@@ -3311,6 +2759,7 @@ html.appearance-bg-preview {
   position: relative;
   z-index: 108;
   width: 100%;
+  max-height: calc(var(--ui-viewport-height) - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--shell-bottom));
   padding-bottom: calc(14px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   display: flex;
   flex-direction: column;
@@ -3343,11 +2792,11 @@ html.appearance-bg-preview {
 .mobile-arc-nav__deck {
   position: absolute;
   inset: 0;
-  border-radius: 22px 22px 0 0;
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
   pointer-events: none;
-  background: color-mix(in srgb, $color-surface 96%, $color-bg);
-  color: var(--sheet-text, var(--uiv2-popup-fg));
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.38);
+  background: var(--ui-surface-1);
+  color: var(--sheet-text, var(--ui-popup-fg));
+  box-shadow: var(--ui-panel-shadow);
 }
 
 .mobile-arc-nav__handle {
@@ -3357,9 +2806,12 @@ html.appearance-bg-preview {
   align-items: center;
   justify-content: center;
   width: 84px;
-  height: 18px;
-  padding-top: 0;
-  margin-top: -5px;
+  height: 44px;
+  padding: 10px 0 0;
+  margin-top: -22px;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -3378,12 +2830,12 @@ html.appearance-bg-preview {
 .mobile-arc-nav__handle-pill {
   width: 34px;
   height: 3.5px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-text 24%, transparent);
-  transition: width 0.18s ease, background-color 0.18s ease;
+  transition: transform 0.18s ease, background-color 0.18s ease;
 
   .mobile-arc-nav--dragging & {
-    width: 44px;
+    transform: scaleX(1.3);
     background: color-mix(in srgb, $color-text 44%, transparent);
   }
 }
@@ -3409,7 +2861,8 @@ html.appearance-bg-preview {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 2px 10px 10px;
+  padding: 2px max(10px, var(--safe-right, env(safe-area-inset-right, 0px)))
+    10px max(10px, var(--safe-left, env(safe-area-inset-left, 0px)));
   will-change: transform, opacity;
 }
 
@@ -3438,6 +2891,7 @@ html.appearance-bg-preview {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   touch-action: pan-y;
   display: flex;
   flex-direction: column;
@@ -3450,7 +2904,7 @@ html.appearance-bg-preview {
   gap: 4px;
   min-height: 48px;
   padding: 0 6px;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   transition: background-color 0.14s ease, transform 0.14s ease;
 
@@ -3468,12 +2922,12 @@ html.appearance-bg-preview {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border: 0;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: color-mix(in srgb, $color-text 36%, transparent);
   touch-action: none;
@@ -3494,7 +2948,7 @@ html.appearance-bg-preview {
   height: 44px;
   padding: 0 6px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: var(--sheet-text, $color-text);
   font: inherit;
@@ -3527,7 +2981,7 @@ html.appearance-bg-preview {
 
 .mobile-arc-sheet__beta {
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-text 10%, transparent);
   color: $color-text-muted;
   font-size: 0.68rem;
@@ -3539,12 +2993,12 @@ html.appearance-bg-preview {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border: 0;
   padding: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: color-mix(in srgb, $color-text 34%, transparent);
   cursor: pointer;
@@ -3566,6 +3020,12 @@ html.appearance-bg-preview {
   left: 50%;
   width: 72px;
   margin-left: -36px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  font: inherit;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3582,7 +3042,7 @@ html.appearance-bg-preview {
   justify-content: center;
   width: 42px;
   height: 42px;
-  border-radius: 13px;
+  border-radius: var(--ui-radius-lg);
   background: transparent;
   color: var(--shell-icon);
   transition: color 0.16s ease, background-color 0.16s ease;
@@ -3633,7 +3093,7 @@ html.appearance-bg-preview {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: $color-accent;
   color: #fff;
   font-size: 0.6rem;
@@ -3649,7 +3109,7 @@ html.appearance-bg-preview {
   z-index: 2;
   width: 14px;
   height: 14px;
-  border-radius: 5px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-accent 88%, #000);
   color: #fff;
   font-size: 0.56rem;
@@ -3658,72 +3118,12 @@ html.appearance-bg-preview {
   text-align: center;
 }
 
-/* ── Мобильное боковое меню профиля (выезжает справа по клику на аватар) ── */
-.mobile-menu-backdrop {
-  position: fixed;
-  inset: 0 0 var(--shell-bottom) 0;
-  z-index: 120;
-  border: 0;
-  padding: 0;
-  background: rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-}
-
-.mobile-menu-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: var(--shell-bottom);
-  z-index: 125;
+/* За доступность, safe area и прокрутку меню профиля отвечает UiDrawer. */
+dialog.mobile-menu-drawer[data-side='right'] {
   width: min(86vw, 330px);
-  padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
-  display: flex;
-  flex-direction: column;
-  background: color-mix(in srgb, $color-surface 96%, $color-bg);
-  border: 0;
-  border-radius: 22px 0 0 22px;
-  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.52);
-  overflow: hidden;
-  -webkit-app-region: no-drag;
 }
 
-.mobile-menu-drawer__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px 10px;
-  flex-shrink: 0;
-  -webkit-app-region: no-drag;
-}
-
-.mobile-menu-drawer__heading {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: $color-text;
-}
-
-.mobile-menu-drawer__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 10px;
-  background: color-mix(in srgb, $color-text 7%, transparent);
-  color: var(--shell-icon);
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-}
-
-.mobile-menu-drawer__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+.mobile-menu-drawer__content {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3737,7 +3137,7 @@ html.appearance-bg-preview {
   width: 100%;
   padding: 12px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, $color-text 5%, transparent);
   color: $color-text;
   text-align: left;
@@ -3808,7 +3208,7 @@ html.appearance-bg-preview {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, $color-text 4%, transparent);
 }
 
@@ -3817,10 +3217,10 @@ html.appearance-bg-preview {
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 42px;
+  min-height: max(44px, var(--ui-target));
   padding: 0 10px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: $color-text;
   font: inherit;
@@ -3869,7 +3269,7 @@ html.appearance-bg-preview {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: $color-accent;
   color: #fff;
   font-size: 0.7rem;

@@ -1,18 +1,19 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import CollectionCard from '../components/CollectionCard.svelte';
-  import type { CollectionCardData } from '../components/CollectionCard.svelte';
+  import CollectionCard from '../components/collections/CollectionCard.svelte';
+  import type { CollectionCardData } from '../components/collections/CollectionCard.svelte';
   import CollectionsSpotlight from '../components/collections/CollectionsSpotlight.svelte';
-  import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import CollectionCardSkeleton from '../components/collections/CollectionCardSkeleton.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
   import DiscoverHero from '../components/DiscoverHero.svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import UiV2SectionHeader from '../components/uikit-v2/UiV2SectionHeader.svelte';
-  import UiV2ReleaseCarousel from '../components/uikit-v2/UiV2ReleaseCarousel.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import UiV2PillField from '../components/uikit-v2/UiV2PillField.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import UiSectionHeader from '../components/uikit-v3/UiSectionHeader.svelte';
+  import ReleaseCarousel from '../components/anime/ReleaseCarousel.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
+  import UiSearchField from '../components/uikit-v3/UiSearchField.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import {
     iconArrowUpDown,
     iconChevronDown,
@@ -21,8 +22,8 @@
     iconSearch,
     iconSparkles,
     iconX,
-  } from '../components/icons';
-  import { shellIconSearch } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
+  import { shellIconSearch } from '../components/uikit-v3/icons';
   import { navigate } from '../stores/navigation';
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { ensureProfileId } from '../utils/profile';
@@ -129,7 +130,7 @@
   let dockSearchOpen = $state(false);
   let deskQuery = $state('');
 
-  const sortItems = $derived<UiV2PopupMenuItem[]>(
+  const sortItems = $derived<UiPopupMenuItem[]>(
     COLLECTION_HUB_SORT_OPTIONS.map((o) => ({
       id: String(o.value),
       label: o.label,
@@ -847,7 +848,7 @@
 {#snippet userSearch()}
   <div class="bm-tools" role="search">
     <div class="bm-tools__search">
-      <UiV2PillField
+      <UiSearchField
         size="md"
         type="search"
         label={ownerLogin ? `Поиск в коллекциях у ${ownerLogin}` : 'Поиск в коллекциях'}
@@ -857,7 +858,7 @@
         oninput={(e) => (deskQuery = (e.currentTarget as HTMLInputElement).value)}
       >
         {#snippet icon()}{@html iconSearch(16)}{/snippet}
-      </UiV2PillField>
+      </UiSearchField>
       {#if deskQuery}
         <button type="button" class="bm-tools__clear" aria-label="Очистить поиск" onclick={() => (deskQuery = '')}>
           {@html iconX(14)}
@@ -868,7 +869,7 @@
 {/snippet}
 
 {#snippet weekHeaderActions()}
-  <UiV2Button
+  <UiButton
     label="Создать"
     size="sm"
     variant="chrome"
@@ -876,22 +877,22 @@
     onclick={createCollection}
   >
     {#snippet icon()}{@html iconPlus(16)}{/snippet}
-  </UiV2Button>
+  </UiButton>
 {/snippet}
 
 {#snippet createTile()}
-  <div class="uiv2-collection uiv2-collection--poster collections-hub__create-card">
-    <span class="uiv2-collection__deck" aria-hidden="true">
-      <span class="uiv2-collection__sheet uiv2-collection__sheet--back"></span>
-      <span class="uiv2-collection__sheet uiv2-collection__sheet--mid"></span>
+  <div class="ui-collection ui-collection--poster collections-hub__create-card">
+    <span class="ui-collection__deck" aria-hidden="true">
+      <span class="ui-collection__sheet ui-collection__sheet--back"></span>
+      <span class="ui-collection__sheet ui-collection__sheet--mid"></span>
     </span>
-    <UiV2Button
+    <UiButton
       label="Создать коллекцию"
-      class="uiv2-collection__media uiv2-collection__media--poster collections-hub__create-tile"
+      class="ui-collection__media ui-collection__media--poster collections-hub__create-tile"
       onclick={createCollection}
     >
       {#snippet icon()}{@html iconPlus(18)}{/snippet}
-    </UiV2Button>
+    </UiButton>
   </div>
 {/snippet}
 
@@ -903,7 +904,7 @@
 >
   {#if !desktopLayout}
     {#if mode === 'mine'}
-      <UiV2SectionHeader title="Все созданные вами" />
+      <UiSectionHeader title="Все созданные вами" />
     {:else if !isHub}
       <DiscoverHero
         title={pageTitle}
@@ -917,12 +918,12 @@
 
     {#if showHubSections}
       <section class="collections-hub__section">
-        <UiV2SectionHeader
+        <UiSectionHeader
           title="Созданные вами"
           moreLabel={hubMine.length > 0 ? 'Показать все' : undefined}
           onShowAll={hubMine.length > 0 ? showAllMine : undefined}
         />
-        <UiV2ReleaseCarousel scrollbar={false} measureKey={hubMine.length}>
+        <ReleaseCarousel scrollbar={false} measureKey={hubMine.length}>
           <div class="collections-hub__rail-item collections-hub__rail-item--wide">
             {@render createTile()}
           </div>
@@ -931,34 +932,34 @@
               <CollectionCard data={item} layout="poster" variant="wide" />
             </div>
           {/each}
-        </UiV2ReleaseCarousel>
+        </ReleaseCarousel>
       </section>
     {/if}
 
     {#if showHubSections && hubState === 'ready'}
       {#if hubWeekly.length > 0}
         <section class="collections-hub__section">
-          <UiV2SectionHeader title="Популярные за неделю" />
-          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubWeekly.length}>
+          <UiSectionHeader title="Популярные за неделю" />
+          <ReleaseCarousel scrollbar={false} measureKey={hubWeekly.length}>
             {#each hubWeekly as item (item.id)}
               <div class="collections-hub__rail-item collections-hub__rail-item--wide">
                 <CollectionCard data={item} layout="poster" variant="wide" />
               </div>
             {/each}
-          </UiV2ReleaseCarousel>
+          </ReleaseCarousel>
         </section>
       {/if}
 
       {#if hubRecommended.length > 0}
         <section class="collections-hub__section">
-          <UiV2SectionHeader title="Под ваш вкус" />
-          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
+          <UiSectionHeader title="Под ваш вкус" />
+          <ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
             {#each hubRecommended as item (item.id)}
               <div class="collections-hub__rail-item collections-hub__rail-item--wide">
                 <CollectionCard data={item} layout="poster" variant="wide" />
               </div>
             {/each}
-          </UiV2ReleaseCarousel>
+          </ReleaseCarousel>
         </section>
       {/if}
     {/if}
@@ -967,7 +968,7 @@
   {#if desktopLayout && isHub && hubTab === 'recommended'}
     <!-- ── Вкладка «Под ваш вкус» ── -->
     {#if visibleRecommended.length === 0}
-      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
         <div class="search-state-card">
           <span class="search-state-card__icon" aria-hidden="true">
             {@html searchQuery ? shellIconSearch(22) : iconSparkles(22)}
@@ -1003,10 +1004,10 @@
     <!-- ── Вкладка «Мои коллекции» ── -->
     {#if myFullLoading && hubMine.length === 0}
       <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-        <UiV2CollectionCardSkeleton layout="poster" bare count={4} />
+        <CollectionCardSkeleton layout="poster" bare count={4} />
       </div>
     {:else if visibleMine.length === 0}
-      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
         <div class="search-state-card">
           <span class="search-state-card__icon" aria-hidden="true">
             {@html searchQuery ? shellIconSearch(22) : iconLayoutGrid(22)}
@@ -1073,18 +1074,18 @@
 
       {#if showHubSections && hubState === 'ready' && hubRecommended.length > 0}
         <section class="collections-hub__section">
-          <UiV2SectionHeader
+          <UiSectionHeader
             title="Под ваш вкус"
             moreLabel="Показать все"
             onShowAll={() => selectHubTab('recommended')}
           />
-          <UiV2ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
+          <ReleaseCarousel scrollbar={false} measureKey={hubRecommended.length}>
             {#each hubRecommended as item (item.id)}
               <div class="collections-hub__rail-item collections-hub__rail-item--wide">
                 <CollectionCard data={item} layout="poster" variant="wide" />
               </div>
             {/each}
-          </UiV2ReleaseCarousel>
+          </ReleaseCarousel>
         </section>
       {/if}
     {/if}
@@ -1115,7 +1116,7 @@
           <span class="collections-hub__sort-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
         </button>
       </div>
-      <UiV2PopupMenu
+      <UiPopupMenu
         open={sortOpen}
         dropdown
         anchor={sortBtn}
@@ -1129,12 +1130,12 @@
     {#if loadState === 'loading' && items.length === 0}
       <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
         {#if mode === 'mine' && !desktopLayout}{@render createTile()}{/if}
-        <UiV2CollectionCardSkeleton layout="poster" bare count={skeletonCount} />
+        <CollectionCardSkeleton layout="poster" bare count={skeletonCount} />
       </div>
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={retryLoad} />
+      <UiRetryOverlay message={errorMsg} onRetry={retryLoad} />
     {:else if loadState === 'empty'}
-      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
         <div class="search-state-card">
           <span class="search-state-card__icon" aria-hidden="true">{@html iconLayoutGrid(22)}</span>
           <p class="search-state-card__title">
@@ -1149,7 +1150,7 @@
         </div>
       </div>
     {:else if searchQuery && visibleItems.length === 0 && !isLoading}
-      <div class="search-state-stage" in:fade={{ duration: 160 }}>
+      <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
         <div class="search-state-card">
           <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
           <p class="search-state-card__title">Ничего не найдено</p>
@@ -1177,19 +1178,20 @@
       </div>
       {#if isLoading}
         <div class="collections-hub__grid" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-          <UiV2CollectionCardSkeleton layout="poster" bare count={3} />
+          <CollectionCardSkeleton layout="poster" bare count={3} />
         </div>
       {/if}
     {/if}
   {/if}
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={dockSortOpen}
   x={dockSortX}
   y={dockSortY}
   align="right"
-  anchorEl={dockSortAnchor}
+  placement="anchor"
+  anchor={dockSortAnchor}
   items={sortItems}
   onClose={() => { dockSortOpen = false; }}
   onCheckedChange={(id) => onSortMenuChange(id)}

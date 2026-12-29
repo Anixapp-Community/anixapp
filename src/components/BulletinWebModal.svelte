@@ -6,7 +6,7 @@
     iconExternalLink,
     iconRefreshCw,
     iconX,
-  } from './icons';
+  } from './uikit-v3/icons';
   import { openExternalInBrowser } from '../utils/external-link';
   import {
     bulletinDialogText,
@@ -473,7 +473,7 @@
     position: absolute;
     inset: 0;
     background: rgba(5, 5, 8, 0.78);
-    backdrop-filter: blur(10px);
+    backdrop-filter: var(--ui-backdrop);
     opacity: 0;
     transition: opacity 0.38s ease;
     pointer-events: none;
@@ -516,10 +516,13 @@
     position: fixed;
     z-index: 4;
     pointer-events: none;
-    border: 2px solid transparent;
+    border: none;
     background:
       linear-gradient(135deg, var(--bfs-start, #ff6b7a), var(--bfs-end, #ffe082)) border-box;
     -webkit-mask:
+      linear-gradient(#fff 0 0) padding-box,
+      linear-gradient(#fff 0 0);
+    mask:
       linear-gradient(#fff 0 0) padding-box,
       linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
@@ -760,7 +763,7 @@
   .bulletin-fs__hero-icon {
     width: 76px;
     height: 76px;
-    border-radius: 18px;
+    border-radius: var(--ui-radius-xl);
     object-fit: contain;
     filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
     margin-bottom: 1rem;
@@ -772,7 +775,7 @@
     width: 78px;
     height: 78px;
     padding: 2.5px;
-    border-radius: 22px;
+    border-radius: var(--ui-radius-xl);
     margin-bottom: 1rem;
     background: linear-gradient(
       135deg,
@@ -791,7 +794,7 @@
     place-items: center;
     width: 100%;
     height: 100%;
-    border-radius: 19.5px;
+    border-radius: var(--ui-radius-xl);
     overflow: hidden;
     background:
       radial-gradient(
@@ -924,7 +927,7 @@
     margin-top: 0.65rem;
     padding: 0.55rem 1.05rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: var(--bfs-end, #ffe082);
     color: #141416;
     font-family: inherit;
@@ -980,7 +983,7 @@
     height: 40px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
     color: #ffffffd9;
     cursor: pointer;
@@ -1051,7 +1054,7 @@
 
   :global(html.tv-mode) {
     .bulletin-fs__ctrl:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent, #e35454);
+      outline: 2px solid var(--ui-accent, #e35454);
       outline-offset: 2px;
     }
   }
@@ -1065,16 +1068,16 @@
     justify-content: center;
     padding: 1rem;
     background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    backdrop-filter: var(--ui-backdrop);
     -webkit-app-region: no-drag;
   }
 
   .bulletin-info-dialog {
     width: min(420px, 100%);
     padding: 1.25rem;
-    border-radius: 16px;
-    background: var(--uikit-v2-surface, #1c1c1f);
-    color: var(--uikit-v2-text, #f2f2f2);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-1, #1c1c1f);
+    color: var(--ui-text, #f2f2f2);
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
   }
 
@@ -1089,7 +1092,7 @@
     font-size: 0.88rem;
     line-height: 1.5;
     white-space: pre-wrap;
-    color: var(--uikit-v2-text-muted, rgba(255, 255, 255, 0.78));
+    color: var(--ui-muted);
   }
 
   .bulletin-info-dialog__foot {
@@ -1101,16 +1104,16 @@
   .bulletin-info-dialog__ok {
     padding: 0.5rem 1rem;
     border: 0;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 10%, transparent);
-    color: var(--uikit-v2-text, #f2f2f2);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #fff) 10%, transparent);
+    color: var(--ui-text, #f2f2f2);
     font-family: inherit;
     font-size: 0.86rem;
     font-weight: 600;
     cursor: pointer;
 
     &:hover {
-      background: color-mix(in srgb, var(--uikit-v2-text, #fff) 16%, transparent);
+      background: color-mix(in srgb, var(--ui-text, #fff) 16%, transparent);
     }
   }
 </style>

@@ -1,4 +1,4 @@
-﻿import { episodeMarks, normalizeSkipMarks } from './episode-marks.mjs';
+import { episodeMarks, normalizeSkipMarks } from './episode-marks.mjs';
 import { getSourceHeaders, isSourceEnabled } from './source-domains.mjs';
 import { domainMediaUrl as studioMediaUrl, episodePosition, secureUrl } from './providers/provider-utils.mjs';
 import { findAnimeGoForRelease, resolveAniboomStream } from './providers/animego.mjs';
@@ -123,6 +123,10 @@ function translationName(value) {
   return String(value ?? '').trim().replace(/^озвучка(?:\s*[:|–-]\s*|\s+)/i, '');
 }
 
+export function dubberKey(dubber) {
+  return translationKey(dubber?.name, dubber?.is_sub === true || dubber?.isSub === true);
+}
+
 function translationKey(value, subtitles = false) {
   const raw = translationName(value);
   const sub = subtitles || /^(субтитры?|subs?)\b|^субтитр|[|.(]\s*(?:субтитры?|subtitles?|subs?)\s*[)]?$/i.test(raw);
@@ -198,7 +202,7 @@ export function createCustomSources({
   function studioEpisodes(detail, studio, catalogId) {
     if (!detail) return [];
     const shikiId = detail.shikiId || catalogId;
-    return cached(`studio:${studio}:${shikiId ?? ''}:${detail.titleRu}:${detail.titleOrig}:${detail.year ?? ''}`, async () => {
+    return cached(`studio:${studio}:${shikiId ?? 0}:${detail.titleRu}:${detail.titleOrig}:${detail.year ?? ''}`, async () => {
       const titleMatches = (value) => [detail.titleRu, detail.titleOrig]
         .some((title) => title && normalize(title) === normalize(value));
       if (studio === 'AnimeVost') {
@@ -504,7 +508,7 @@ export function createCustomSources({
       dubberId < 1_000_000_000 ? cached(`types:${releaseId}`, () => release.getDubbers(releaseId)) : null,
     ]);
     const type = official?.types?.find((row) => Number(row.id) === dubberId);
-    const key = translationKey(type?.name, type?.is_sub === true || type?.isSub === true);
+    const key = dubberKey(type);
     if (!key && dubberId < 1_000_000_000) return null;
     const ep = list?.find((row) => row.position === Number(position));
     if (!ep) return null;
@@ -725,7 +729,7 @@ export function createCustomSources({
       videos, libData, vost, band, dream, animeGo, telegram, studio,
     } = externalState;
     const types = official?.types ?? [];
-    const known = new Set(types.map((item) => translationKey(item.name, item.is_sub === true || item.isSub === true)));
+    const known = new Set(types.map(dubberKey));
     const external = new Map();
     const catalogQualities = new Map();
     const recordQuality = (key, height) => {
@@ -800,7 +804,8 @@ export function createCustomSources({
       const height = catalogQualities.get(translationKey(item.name, item.is_sub === true || item.isSub === true || item.type === 1));
       return height ? { ...item, max_quality: Math.max(Number(item.max_quality) || 0, height) } : item;
     });
-    return { ...official, code: 0, types: [...enriched, ...additions] };
+    const failed = !Array.isArray(official?.types) || !!official.code;
+    return { ...official, ...(failed ? { official_failed: true } : {}), code: 0, types: [...enriched, ...additions] };
   }
 
   async function getSources(release, releaseId, dubberId, target = null) {
@@ -818,7 +823,7 @@ export function createCustomSources({
           : cached(`types:${releaseId}`, () => release.getDubbers(releaseId)),
       ]);
       const type = knownType || types?.types?.find((item) => Number(item.id) === dubberId);
-      const dub = translationKey(type?.name, type?.is_sub === true || type?.isSub === true);
+      const dub = dubberKey(type);
       if (!detail || (!dub && (!external || target == null))) return [];
       // A joining viewer has no discovery cache. Match the same stable translation
       // ID directly against the requested provider, even if discovery timed out.
@@ -1303,12 +1308,14 @@ export function createCustomSources({
         if (official.status === 'rejected') throw official.reason;
         return official.value;
       }
-      const baseline = official.status === 'fulfilled' ? official.value : null;
-      const existing = new Set((baseline?.sources ?? []).map(({ name }) => normalize(name)));
+      // When only a studio replied, collectors must not treat it as an official empty list.
+      const baseline = official.status === 'fulfilled' && !official.value?.code && Array.isArray(official.value?.sources)
+        ? official.value : { sources: [], official_failed: true };
+      const existing = new Set(baseline.sources.map(({ name }) => normalize(name)));
       return {
         ...baseline,
         code: 0,
-        sources: [...(baseline?.sources ?? []), ...extra.filter(({ name }) => !existing.has(normalize(name))).map(({ id, name, episodes }) =>
+        sources: [...baseline.sources, ...extra.filter(({ name }) => !existing.has(normalize(name))).map(({ id, name, episodes }) =>
           ({
             id, name, episodes_count: episodes.size,
             max_quality: Math.max(0, ...Array.from(episodes.values(), (episode) => maxQuality(episode.qualities))) || undefined,

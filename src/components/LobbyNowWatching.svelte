@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onMount, onDestroy } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -8,9 +9,9 @@
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import { navigate } from '../stores/navigation';
-  import { iconPlay } from './icons';
-  import { shellIconLobby } from './shell-icons';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import { iconPlay } from './uikit-v3/icons';
+  import { shellIconLobby } from './uikit-v3/icons';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
 
   let playback = $derived($lobbyCurrentPlayback);
   let playerOpen = $derived($isPlayerWindowOpen);
@@ -19,6 +20,7 @@
   let participants = $state<{ login: string; avatar?: string | null; peerId?: string | null }[]>([]);
 
   let btnEl = $state<HTMLButtonElement | null>(null);
+  let popoverEl = $state<HTMLDivElement | null>(null);
   let hoverOpen = $state(false);
   let anchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
   let openTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,8 +113,9 @@
     if (closeTimer) clearTimeout(closeTimer);
     closeTimer = setTimeout(() => {
       closeTimer = null;
+      if (btnEl?.matches(':hover') || popoverEl?.matches(':hover')) return;
       hoverOpen = false;
-    }, 150);
+    }, 260);
   }
 
   function keepOpen() {
@@ -176,8 +179,8 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="uiv2-sidenav__tab sidebar-continue__btn sidebar-lobby__btn"
-      class:uiv2-sidenav__tab--active={hoverOpen}
+      class="ui-sidenav__tab sidebar-continue__btn sidebar-lobby__btn"
+      class:ui-sidenav__tab--active={hoverOpen}
       class:sidebar-lobby__btn--live={watchingParticipants.length > 0}
       aria-label={`Лобби: ${playback.title}`}
       onpointerenter={scheduleOpen}
@@ -202,6 +205,7 @@
 
   {#if hoverOpen}
     <div
+      bind:this={popoverEl}
       use:portal
       class="sidebar-continue__popover sidebar-lobby__popover"
       style={`left:${anchor.x}px;top:${anchor.y}px`}
@@ -209,9 +213,10 @@
       aria-label="Совместный просмотр в лобби"
       tabindex="-1"
       onpointerenter={keepOpen}
+      onpointermove={keepOpen}
       onpointerleave={scheduleClose}
-      in:fly={{ x: -6, duration: 180, easing: cubicOut }}
-      out:fade={{ duration: 120 }}
+      in:fly={{ x: -6, duration: uiDuration(180), easing: cubicOut }}
+      out:fade={{ duration: uiDuration(120) }}
     >
       <div class="sidebar-lobby__card">
         <div class="sidebar-lobby__head">
@@ -222,7 +227,7 @@
             <span class="sidebar-lobby__live-dot"></span>
             <span class="sidebar-lobby__live-text">{liveLabel}</span>
           </span>
-          <UiV2Tooltip text="Покинуть лобби" placement="top">
+          <UiTooltip text="Покинуть лобби" placement="top">
             <button
               type="button"
               class="sidebar-lobby__leave"
@@ -235,7 +240,7 @@
                 <line x1="21" y1="12" x2="9" y2="12"/>
               </svg>
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
         </div>
 
         <button type="button" class="sidebar-continue__title sidebar-lobby__title" onclick={openRelease}>
@@ -253,7 +258,7 @@
         {#if avatarRows.length > 0}
           <div class="sidebar-lobby__avatars">
             {#each avatarRows as row (`${row.kind}:${row.p.peerId ?? ''}:${row.p.login}`)}
-              <UiV2Tooltip text={row.p.login} placement="bottom">
+              <UiTooltip text={row.p.login} placement="bottom">
                 <span
                   class="sidebar-lobby__avatar"
                   class:sidebar-lobby__avatar--watching={row.kind === 'watch'}
@@ -265,7 +270,7 @@
                     {row.p.login?.[0]?.toUpperCase() ?? '?'}
                   {/if}
                 </span>
-              </UiV2Tooltip>
+              </UiTooltip>
             {/each}
           </div>
         {/if}
@@ -305,7 +310,7 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--uikit-v2-accent, $color-accent);
+    background: var(--ui-accent, $color-accent);
     animation: lobby-dot-pulse 1.5s ease-in-out infinite;
 
     &--idle {
@@ -343,9 +348,9 @@
     gap: 0.38rem;
     min-width: 0;
     padding: 0.2rem 0.55rem;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-accent, $color-accent) 18%, transparent);
-    color: var(--uikit-v2-accent, $color-accent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-accent, $color-accent) 18%, transparent);
+    color: var(--ui-accent, $color-accent);
     font-size: 0.74rem;
     font-weight: 650;
 
@@ -360,7 +365,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--uikit-v2-accent, $color-accent);
+    background: var(--ui-accent, $color-accent);
     flex-shrink: 0;
     animation: lobby-dot-pulse 1.5s ease-in-out infinite;
   }
@@ -380,7 +385,7 @@
     height: 1.75rem;
     padding: 0;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
     color: var(--color-text-muted);
     cursor: pointer;
@@ -434,7 +439,7 @@
     }
 
     &--watching {
-      box-shadow: 0 0 0 1.5px var(--uikit-v2-accent, $color-accent);
+      box-shadow: 0 0 0 1.5px var(--ui-accent, $color-accent);
     }
 
     &--idle {
@@ -451,6 +456,6 @@
   .sidebar-lobby__join-btn {
     width: 100%;
     justify-content: center;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
   }
 </style>

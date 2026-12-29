@@ -1,18 +1,28 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { sourcePlayerLabel } from '../../../utils/dubber-sources';
-  import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, SourceItem } from '../_types';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
+  import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, PopoverType, SourceItem } from '../_types';
+  import type { ChatMode } from '../_chatMode';
+  import { chatOptions } from './ChatModeMenu.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
+  import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
   import { fade } from 'svelte/transition';
-  import { iconArrowLeft, iconChevronDown, iconMic, iconTv, iconListVideo, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
+  import { uiDuration } from '../../../utils/ui-motion';
+  import { iconArrowLeft, iconChevronDown, iconMic, iconTv, iconListVideo, iconLobbyCreate, iconLock } from '../../../components/uikit-v3/icons';
   import WindowControls from './WindowControls.svelte';
   import EpisodesPopover from './EpisodesPopover.svelte';
   import { isFillerEpisode } from '../../../utils/episode-filler';
   import DubbingPopover from './DubbingPopover.svelte';
   import SourcesPopover from './SourcesPopover.svelte';
   import { episodeHistoryLabel } from '../../../utils/episode-display';
+  import {
+    episodeMetaTitle,
+    fetchReleaseEpisodeMeta,
+    peekReleaseEpisodeMeta,
+    type EpisodeMeta,
+  } from '../../../services/episode-metadata';
   import { isTvMode } from '../../../platform/tv';
 
   interface Props {
@@ -31,17 +41,17 @@
     currentDownloadedPath: string;
     currentDubberId: string;
     currentSourceId: string;
-    popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
+    popoverType: PopoverType;
     popoverLoading: boolean;
     lastEpisodeTypeUpdateId: number | null;
     playbackLocked?: boolean;
     inLobby: boolean;
-    sidebarOpen?: boolean;
-    chatUnread?: number;
+    chatMode?: ChatMode;
+    chatMenuOpen?: boolean;
     onopenSeries: () => void;
     onopenDubbing: () => void;
     onopenSource: () => void;
-    onopenLobby?: () => void;
+    onopenLobby?: (event: MouseEvent) => void;
     onback?: () => void;
     onselectEp: (ep: number) => void;
     onselectDub: (dub: DubberItem) => void;
@@ -56,11 +66,12 @@
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
-    playbackLocked = false, inLobby, sidebarOpen = false, chatUnread = 0, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
+    playbackLocked = false, inLobby, chatMode = 'panel', chatMenuOpen, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
     onselectEp, onselectDub, onselectSource, onselectDownloadedDub,
     ontogglePinDub, onclosePopover,
   }: Props = $props();
 
+  let topBarEl = $state<HTMLDivElement | null>(null);
   let seriesAnchor = $state<HTMLDivElement | null>(null);
   let dubbingAnchor = $state<HTMLDivElement | null>(null);
   let sourceAnchor = $state<HTMLDivElement | null>(null);
@@ -83,12 +94,67 @@
     dragHovered = !overInteractive;
   }
 
+  $effect(() => {
+    if (!isElectronWindow || winFullscreen) dragHovered = false;
+  });
+
   onMount(() => {
     if (!isElectronWindow) return;
     const onPin = ((e: CustomEvent<boolean>) => { winPinned = e.detail === true; }) as EventListener;
+    // В Electron на Windows -webkit-app-region: drag перехватывает pointermove (HTCAPTION),
+    // поэтому отслеживаем вход в drag-зону через mouseleave документа и траекторию курсора.
+    let lastClientY = 9999;
+
+    const isInsideBarX = (x: number): boolean => {
+      if (!topBarEl) return false;
+      const rect = topBarEl.getBoundingClientRect();
+      return x >= rect.left + 1 && x <= rect.right - 1;
+    };
+
+    const isInsideDragZone = (x: number, y: number): boolean => {
+      if (!topBarEl) return false;
+      const rect = topBarEl.getBoundingClientRect();
+      return isInsideBarX(x) && y > rect.top + 2 && y <= rect.bottom + 14;
+    };
+
+    const onDocMouseLeave = (event: MouseEvent) => {
+      if (!topBarEl || winFullscreen) {
+        dragHovered = false;
+        return;
+      }
+      const rect = topBarEl.getBoundingClientRect();
+      const enteringFromBelow =
+        isInsideBarX(event.clientX)
+        && event.clientY > rect.top + 2
+        && (event.clientY <= rect.bottom + 16 || lastClientY <= rect.bottom + 44);
+      dragHovered = enteringFromBelow;
+    };
+
+    const onWindowMouseMove = (event: MouseEvent) => {
+      lastClientY = event.clientY;
+      if (!topBarEl || winFullscreen) {
+        if (dragHovered) dragHovered = false;
+        return;
+      }
+      const rect = topBarEl.getBoundingClientRect();
+      if (event.clientY > rect.bottom + 4 || event.clientX < rect.left || event.clientX > rect.right) {
+        if (dragHovered) dragHovered = false;
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const overInteractive = !!target?.closest(
+        'button, .watch-page__selects, .watch-page__top-actions, .watch-page__control-lock'
+      );
+      dragHovered = !overInteractive && isInsideDragZone(event.clientX, event.clientY);
+    };
+
     window.addEventListener('player-always-on-top', onPin);
+    document.addEventListener('mouseleave', onDocMouseLeave);
+    window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
     return () => {
       window.removeEventListener('player-always-on-top', onPin);
+      document.removeEventListener('mouseleave', onDocMouseLeave);
+      window.removeEventListener('mousemove', onWindowMouseMove);
     };
   });
 
@@ -138,12 +204,9 @@
     enterTrigger(type);
   }
 
-  const lobbyTip = $derived(
-    !inLobby ? 'Создать комнату' : sidebarOpen ? 'Свернуть панель' : chatUnread ? `Открыть чат · непрочитанных: ${chatUnread}` : 'Открыть чат',
-  );
-  const lobbyIcon = $derived(
-    !inLobby ? iconLobbyCreate(18) : sidebarOpen ? iconLobbyCollapse(18) : iconLobbyExpand(18),
-  );
+  const lobbyTip = $derived(inLobby ? chatOptions[chatMode].tip : 'Создать комнату');
+  const lobbyIcon = $derived(inLobby ? chatOptions[chatMode].icon : iconLobbyCreate(18));
+
   const episodeLabel = $derived.by(() => {
     if (localMode) {
       const dl = downloadedEpisodes.find((d) => d.filePath === currentDownloadedPath);
@@ -158,6 +221,31 @@
     const current = episodes.find((e) => e.position === ep);
     return episodeHistoryLabel(current ?? { position: ep, name: null }, episodes);
   });
+  let episodeMetaByNum = $state<Map<number, EpisodeMeta>>(new Map());
+
+  $effect(() => {
+    const id = releaseId;
+    if (localMode || !Number.isFinite(id) || id <= 0) {
+      episodeMetaByNum = new Map();
+      return;
+    }
+    const warm = peekReleaseEpisodeMeta(id);
+    if (warm) episodeMetaByNum = warm;
+    let alive = true;
+    void fetchReleaseEpisodeMeta(id).then((map) => {
+      if (alive && releaseId === id) episodeMetaByNum = map;
+    });
+    return () => { alive = false; };
+  });
+
+  const currentEpisodeMetaTitle = $derived.by(() => {
+    const fromMeta = episodeMetaTitle(episodeMetaByNum.get(ep));
+    if (fromMeta) return fromMeta;
+    const raw = episodes.find((e) => e.position === ep)?.name?.trim() ?? '';
+    if (!raw || /^\d+$/.test(raw) || /^(?:серия|эпизод|episode|ep\.?)\s*\d+$/i.test(raw)) return null;
+    return { text: raw, lang: 'ru' as const };
+  });
+
   const dubLabel = $derived(dubberName || (localMode ? 'Локальные' : 'Озвучка'));
   const sourceLabel = $derived.by(() => {
     if (localMode) return sourceName || 'Файл';
@@ -170,7 +258,9 @@
 </script>
 
 <div
+  bind:this={topBarEl}
   class="watch-page__top-bar"
+  class:watch-page__top-bar--draggable={isElectronWindow && !winFullscreen}
   class:watch-page__top-bar--drag-hover={dragHovered}
   role="banner"
   onpointermove={onTopBarMove}
@@ -181,116 +271,120 @@
     <span class="watch-page__grab-pill" aria-hidden="true"></span>
   {/if}
   <div class="watch-page__top-main">
-    <div class="watch-page__title-row">
+    <div class="watch-page__top-left-bar">
       {#if onback && !tvMode}
-        <UiV2RoundButton
+        <UiIconButton
           size="sm"
           label="Назад"
           class="watch-page__back-btn"
           onclick={(e) => { e.stopPropagation(); onback(); }}
         >
           {@html iconArrowLeft(18)}
-        </UiV2RoundButton>
+        </UiIconButton>
       {/if}
-      <h1 class="watch-page__title">{title}</h1>
-    </div>
-    {#if !playbackLocked}
-    <div class="watch-page__selects">
-      <div
-        bind:this={dubbingAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiV2Button
-          size="sm"
-          variant="chrome"
-          label={dubLabel}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'dubbing'}
-          onclick={(e) => toggleTrigger('dubbing', e)}
-        >
-          {#snippet icon()}{@html iconMic(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiV2Button>
-      </div>
+      {#if playbackLocked}
+        <span class="watch-page__control-lock" role="status" aria-label="Управляет ведущий">
+          {@html iconLock(15)} <span>Управляет ведущий</span>
+        </span>
+      {:else}
+        <div class="watch-page__selects">
+          <div
+            bind:this={dubbingAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={dubLabel}
+              title={dubberName ? `Озвучка: ${dubLabel}` : dubLabel}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'dubbing'}
+              onclick={(e) => toggleTrigger('dubbing', e)}
+            >
+              {#snippet icon()}{@html iconMic(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
 
-      <div
-        bind:this={sourceAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiV2Button
-          size="sm"
-          variant="chrome"
-          label={sourceLabel}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'source'}
-          onclick={(e) => toggleTrigger('source', e)}
-        >
-          {#snippet icon()}{@html iconTv(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiV2Button>
-      </div>
+          <div
+            bind:this={sourceAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={sourceLabel}
+              title={sourceLabel === 'Источник' ? sourceLabel : `Источник: ${sourceLabel}`}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'source'}
+              onclick={(e) => toggleTrigger('source', e)}
+            >
+              {#snippet icon()}{@html iconTv(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
 
-      <div
-        bind:this={seriesAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiV2Button
-          size="sm"
-          variant="chrome"
-          label={isFillerEpisode(title, episodes.find((episode) => episode.position === ep) ?? { position: ep })
-            ? `${episodeLabel} · Филлер`
-            : episodeLabel}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'series'}
-          onclick={(e) => toggleTrigger('series', e)}
-        >
-          {#snippet icon()}{@html iconListVideo(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiV2Button>
+          <div
+            bind:this={seriesAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={isFillerEpisode(title, episodes.find((episode) => episode.position === ep) ?? { position: ep })
+                ? `${episodeLabel} · Филлер`
+                : episodeLabel}
+              title={`Список серий: ${episodeLabel}`}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'series'}
+              onclick={(e) => toggleTrigger('series', e)}
+            >
+              {#snippet icon()}{@html iconListVideo(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
+        </div>
+      {/if}
+    </div>
+    <div class="watch-page__title-row">
+      <div class="watch-page__title-stack">
+        <h1 class="watch-page__title">{title}</h1>
+        {#if currentEpisodeMetaTitle}
+          <p class="watch-page__ep-title">{currentEpisodeMetaTitle.text}</p>
+        {/if}
       </div>
     </div>
-    {/if}
   </div>
 
   <div class="watch-page__top-actions">
-    {#if onopenLobby && (!localMode || inLobby) && !(inLobby && sidebarOpen)}
-      <UiV2Tooltip text={lobbyTip} placement="bottom" showDelay={80}>
-        <UiV2RoundButton
+    {#if onopenLobby && (!localMode || inLobby)}
+      <UiTooltip text={lobbyTip} placement="bottom" showDelay={80}>
+        <UiIconButton
           size="md"
           label={lobbyTip}
-          class={inLobby ? 'watch-page__lobby-btn watch-page__lobby-btn--on' : 'watch-page__lobby-btn'}
-          ariaExpanded={inLobby ? sidebarOpen : undefined}
-          onclick={(e) => { e.stopPropagation(); onopenLobby(); }}
+          class={inLobby && chatMode !== 'hidden' ? 'watch-page__lobby-btn watch-page__lobby-btn--on' : 'watch-page__lobby-btn'}
+          ariaHaspopup={inLobby ? 'menu' : undefined}
+          ariaExpanded={inLobby ? chatMenuOpen : undefined}
+          onclick={onopenLobby}
         >
-          <span class="watch-page__lobby-icon" in:fade={{ duration: 160 }}>
+          <span class="watch-page__lobby-icon" in:fade={{ duration: uiDuration(160) }}>
             {@html lobbyIcon}
-            {#if inLobby && chatUnread > 0}
-              <span class="room-unread" aria-hidden="true">{chatUnread > 99 ? '99+' : chatUnread}</span>
-            {/if}
           </span>
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+        </UiIconButton>
+      </UiTooltip>
     {/if}
 
     {#if isElectronWindow && !winFullscreen}
-      <UiV2Tooltip text={winPinned ? 'Открепить окно (P)' : 'Поверх всех окон (P)'} placement="bottom" showDelay={80}>
-        <UiV2RoundButton
+      <UiTooltip text={winPinned ? 'Открепить окно (P)' : 'Поверх всех окон (P)'} placement="bottom" showDelay={80}>
+        <UiIconButton
           size="md"
           label={winPinned ? 'Открепить окно' : 'Поверх всех окон'}
           class={winPinned ? 'watch-page__pin-btn watch-page__pin-btn--on' : 'watch-page__pin-btn'}
           onclick={toggleWinPin}
         >
-          {#if winPinned}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>
-            </svg>
-          {:else}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
-            </svg>
-          {/if}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+          <UiIcon name="pin" active={winPinned} size={16} />
+        </UiIconButton>
+      </UiTooltip>
 
       <WindowControls />
     {/if}
@@ -346,21 +440,3 @@
   onselect={(next) => { onselectEp(next); onclosePopover(); }}
   onclose={onclosePopover}
 />
-
-<style>
-  .watch-page__lobby-icon { position: relative; }
-  .room-unread {
-    position: absolute;
-    inset: -9px -10px auto auto;
-    min-width: 17px;
-    padding-inline: 4px;
-    box-sizing: border-box;
-    border-radius: 12px;
-    font: 650 11px/17px system-ui, sans-serif;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    color: #141221;
-    background: var(--color-accent, #c8b7ff);
-    box-shadow: 0 0 0 2px #191923;
-  }
-</style>

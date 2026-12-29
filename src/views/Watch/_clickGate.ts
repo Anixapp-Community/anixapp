@@ -1,6 +1,11 @@
 /** Как на YouTube: один клик — пауза, два — полный экран, без двойного play/pause. */
 const DEFAULT_DELAY_MS = 260;
 
+type PlayerClick = MouseEvent & {
+  pointerType?: string;
+  sourceCapabilities?: { firesTouchEvents: boolean } | null;
+};
+
 export type ClickOrDblclickHandlers = {
   onSingle: () => void;
   onDouble: () => void;
@@ -21,8 +26,9 @@ export function createClickOrDblclick(handlers: ClickOrDblclickHandlers) {
     set(next: ClickOrDblclickHandlers) {
       current = next;
     },
-    handle(event?: MouseEvent) {
-      if (event && event.button !== 0) return;
+    handle(event?: PlayerClick) {
+      // Touch is handled by the player gestures. Ignore compatibility clicks from WebViews.
+      if (event && (event.button !== 0 || event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents)) return;
       if (timer != null) {
         dispose();
         current.onDouble();

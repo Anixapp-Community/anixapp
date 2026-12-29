@@ -77,7 +77,7 @@
       if (found?.label) return found.label;
     }
     if (typeof document === 'undefined') return '';
-    const el = document.querySelector<HTMLElement>('.titlebar__page-tab-item--active');
+    const el = document.querySelector<HTMLElement>('.titlebar__page-tabs .ui-island-tabs__item--active');
     if (!el) return '';
     return (el.textContent || '').replace(/\s+/g, ' ').trim();
   }

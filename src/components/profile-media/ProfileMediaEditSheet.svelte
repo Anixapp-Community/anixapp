@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   /**
    * Смена фото профиля / обложки. Слева — предпросмотр той же разметкой, что шапка
    * профиля (и комментарий для аватара), справа — полотно: рамка кадра по центру,
@@ -24,10 +25,10 @@
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
   import UserBadge from '../UserBadge.svelte';
-  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal, iconX } from '../icons';
+  import { iconImage, iconMinus, iconPlus, iconMoreHorizontal, iconVerifiedSeal, iconX } from '../uikit-v3/icons';
   import { normalizeRoleColor, rolePillStyle } from '../../utils/profile-roles';
 
   interface Props {
@@ -322,28 +323,28 @@
 
 <svelte:window onkeydown={onWindowKeydown} onpaste={onWindowPaste} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={() => { if (!busy) onClose(); }}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel pp-media"
+    class="ui-choice-sheet__panel pp-media"
     style={previewW ? `--pp-preview-w:${previewW}px` : undefined}
     class:pp-media--drop={dropActive}
     role="presentation"
     ondragover={onDragOver}
     ondragleave={() => (dropActive = false)}
     ondrop={onDrop}
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
   >
     <!-- Предпросмотр: та же разметка, что у шапки профиля и комментария -->
     <aside class="pp-media__preview" aria-label="Предпросмотр">
-      <UiV2ScrollArea class="pp-media__preview-scroll">
+      <UiScrollArea class="pp-media__preview-scroll">
         <div class="profile-panel pp-media__profile">
           <section class="profile-panel__top">
             <div
@@ -407,15 +408,15 @@
 
           {#if isAvatar}
             <div class="pp-media__comments">
-              <article class="uiv2-comment">
-                <div class="uiv2-comment__avatar">
+              <article class="ui-comment">
+                <div class="ui-comment__avatar">
                   <span class="user-avatar pp-media__comment-avatar" style={previewAvatarStyle}></span>
                 </div>
-                <div class="uiv2-comment__main">
-                  <div class="uiv2-comment__head">
-                    <div class="uiv2-comment__head-start">
-                      <div class="uiv2-comment__head-line">
-                        <span class="uiv2-comment__author">
+                <div class="ui-comment__main">
+                  <div class="ui-comment__head">
+                    <div class="ui-comment__head-start">
+                      <div class="ui-comment__head-line">
+                        <span class="ui-comment__author">
                           {login}
                           {#if preview.badgeUrl}
                             <UserBadge
@@ -423,30 +424,30 @@
                               name={preview.badgeName}
                               size="sm"
                               showTooltip={false}
-                              class="uiv2-comment__badge"
+                              class="ui-comment__badge"
                             />
                           {/if}
                         </span>
                       </div>
-                      <span class="uiv2-comment__time">только что</span>
+                      <span class="ui-comment__time">только что</span>
                     </div>
-                    <span class="uiv2-comment__more-slot pp-media__comment-more" aria-hidden="true">
+                    <span class="ui-comment__more-slot pp-media__comment-more" aria-hidden="true">
                       {@html iconMoreHorizontal(16)}
                     </span>
                   </div>
-                  <div class="uiv2-comment__body">Так вас увидят в комментариях</div>
+                  <div class="ui-comment__body">Так вас увидят в комментариях</div>
                 </div>
               </article>
             </div>
           {/if}
         </div>
-      </UiV2ScrollArea>
+      </UiScrollArea>
     </aside>
 
     <!-- Полотно -->
     <div class="pp-media__editor">
       <div class="pp-media__head">
-        <h3 id={titleId} class="uiv2-choice-sheet__title pp-media__title">
+        <h3 id={titleId} class="ui-choice-sheet__title pp-media__title">
           {title || (isAvatar ? 'Фото профиля' : 'Обложка профиля')}
         </h3>
         <button
@@ -526,9 +527,9 @@
       <div class="pp-media__actions">
         <div class="pp-media__actions-start">
           {#if hasImage}
-            <UiV2Button label="Другое изображение" size="md" variant="chrome" disabled={busy} onclick={pickFile} />
+            <UiButton label="Другое изображение" size="md" variant="chrome" disabled={busy} onclick={pickFile} />
           {:else if canReset && onReset}
-            <UiV2Button
+            <UiButton
               label={isAvatar ? 'Сбросить фото' : 'Сбросить обложку'}
               size="md"
               variant="danger"
@@ -537,8 +538,8 @@
             />
           {/if}
         </div>
-        <UiV2Button label="Отмена" size="md" variant="chrome" disabled={busy} onclick={onClose} />
-        <UiV2Button
+        <UiButton label="Отмена" size="md" variant="chrome" disabled={busy} onclick={onClose} />
+        <UiButton
           label={busy ? 'Сохранение…' : 'Сохранить'}
           size="md"
           variant="primary"
@@ -567,13 +568,13 @@
     height: min(calc(100dvh - 2.5rem), 36rem);
     padding: 1rem;
     border: 0;
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--uikit-v2-surface, #161414) 94%, var(--uiv2-bg, #0d0c0c));
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+    border-radius: var(--ui-radius-xl);
+    background: color-mix(in srgb, var(--ui-surface-1) 94%, var(--ui-canvas));
+    box-shadow: var(--ui-panel-shadow);
     overflow: hidden;
 
     &--drop {
-      outline: 2px dashed color-mix(in srgb, var(--uikit-v2-accent) 72%, transparent);
+      outline: 2px dashed color-mix(in srgb, var(--ui-accent) 72%, transparent);
       outline-offset: -6px;
     }
 
@@ -602,8 +603,8 @@
     overflow: hidden;
     min-height: 0;
     border: 0;
-    border-radius: 16px;
-    background: var(--uiv2-bg, var(--color-bg));
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-canvas);
     box-shadow: none;
 
     :global(.pp-media__preview-scroll) {
@@ -616,7 +617,7 @@
 
     @media (max-width: 560px) {
       max-height: 12.25rem;
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
   }
 
@@ -629,8 +630,8 @@
     margin: 0.55rem 0.85rem 0;
     padding: 0 0.8rem;
     border: 0;
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+    border-radius: var(--ui-radius-lg);
+    background: color-mix(in srgb, var(--ui-text) 5%, transparent);
 
     @media (max-width: 780px) {
       display: none;
@@ -649,7 +650,7 @@
     justify-content: center;
     width: 2rem;
     height: 2rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .pp-media__editor {
@@ -684,15 +685,15 @@
     height: 30px;
     padding: 0;
     border: 0;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-    color: var(--uiv2-fg-muted);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+    color: var(--ui-fg-muted);
     cursor: pointer;
     transition: background-color 0.14s ease, color 0.14s ease;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
-      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+      color: var(--ui-text);
     }
 
     &:disabled {
@@ -708,13 +709,13 @@
     min-height: 11rem;
     overflow: hidden;
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
     background:
       repeating-conic-gradient(
-        color-mix(in srgb, var(--uikit-v2-text) 4%, transparent) 0% 25%,
+        color-mix(in srgb, var(--ui-text) 4%, transparent) 0% 25%,
         transparent 0% 50%
       ) 0 0 / 20px 20px,
-      color-mix(in srgb, var(--uikit-v2-text) 3%, var(--uiv2-bg, var(--color-bg)));
+      color-mix(in srgb, var(--ui-text) 3%, var(--ui-canvas));
     user-select: none;
     touch-action: none;
 
@@ -727,7 +728,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 70%, transparent);
+      outline: 2px solid color-mix(in srgb, var(--ui-accent) 70%, transparent);
       outline-offset: 2px;
     }
   }
@@ -740,14 +741,13 @@
 
   .pp-media__frame {
     position: absolute;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     box-shadow:
-      0 0 0 9999px rgba(0, 0, 0, 0.62),
-      inset 0 0 0 1.5px rgba(255, 255, 255, 0.88);
+      none;
     pointer-events: none;
 
     &--round {
-      border-radius: 50%;
+      border-radius: var(--ui-radius-sm);
     }
   }
 
@@ -763,14 +763,14 @@
     border: 0;
     border-radius: inherit;
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font: inherit;
     text-align: center;
     cursor: pointer;
     transition: background 0.16s ease;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+      background: color-mix(in srgb, var(--ui-text) 5%, transparent);
     }
   }
 
@@ -780,13 +780,13 @@
     width: 3rem;
     height: 3rem;
     margin-bottom: 0.15rem;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
-    color: var(--uikit-v2-text);
+    border-radius: var(--ui-radius-lg);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text);
   }
 
   .pp-media__drop-title {
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 0.95rem;
     font-weight: 650;
   }
@@ -812,8 +812,8 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.25rem 0.3rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text) 5%, transparent);
 
     &--off {
       opacity: 0.42;
@@ -829,14 +829,14 @@
     height: 1.9rem;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
-    color: var(--uikit-v2-text);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text);
     cursor: pointer;
     transition: background 0.15s ease, opacity 0.15s ease;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+      background: color-mix(in srgb, var(--ui-text) 14%, transparent);
     }
 
     &:disabled {
@@ -859,11 +859,11 @@
 
     &::-webkit-slider-runnable-track {
       height: 0.3rem;
-      border-radius: 999px;
+      border-radius: var(--ui-radius-xs);
       background: linear-gradient(
         to right,
-        var(--uikit-v2-accent, var(--uikit-v2-text)) var(--fill),
-        color-mix(in srgb, var(--uikit-v2-text) 14%, transparent) var(--fill)
+        var(--ui-accent, var(--ui-text)) var(--fill),
+        color-mix(in srgb, var(--ui-text) 14%, transparent) var(--fill)
       );
     }
 
@@ -872,7 +872,7 @@
       height: 0.95rem;
       margin-top: -0.325rem;
       border: 0;
-      border-radius: 50%;
+      border-radius: var(--ui-radius-xs);
       background: #fff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
       appearance: none;
@@ -885,9 +885,9 @@
     gap: 0.5rem;
     flex-wrap: wrap;
 
-    :global(.uiv2-btn) {
+    :global(.ui-btn) {
       border: 0;
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
       box-shadow: none;
     }
   }

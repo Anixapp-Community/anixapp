@@ -50,7 +50,7 @@
   } from './services/discord-presence';
   import { openProfilePanel, openProfileBadgePanel } from './stores/profile-panel';
   import { openCommentsPanel } from './stores/comments-panel';
-  import { openProfileFromPath } from './stores/user-profile';
+  import { isProfilePagePath, openProfileFromPath } from './stores/user-profile';
   import { initTvViewportScaling, isTvMode } from './platform/tv';
   import { initSpatialNavigation, handleBackAction } from './utils/spatial-nav';
   import { initGamepadInput } from './utils/gamepad-input';
@@ -97,7 +97,7 @@
   import WatchModal from './components/WatchModal.svelte';
   import BulletinWebModal from './components/BulletinWebModal.svelte';
   import { bulletinWebModal, closeBulletinWeb } from './stores/bulletins';
-  import UiV2ExternalLinkConfirm from './components/uikit-v2/UiV2ExternalLinkConfirm.svelte';
+  import ExternalLinkConfirm from './components/dialogs/ExternalLinkConfirm.svelte';
   import Toast from './components/Toast.svelte';
   import BanAlertDialog from './components/BanAlertDialog.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -187,11 +187,13 @@
     queueMicrotask(() => { if (/^\/downloads(?:\/|$)/.test(getPath())) replacePath('/'); });
   });
 
-  // Старый полноэкранный профиль: открыть панель и уйти с маршрута
+  // На холодном старте Layout подписывается на открытие панели только после авторизации.
   $effect(() => {
     const route = path;
-    if (!openProfileFromPath(route)) return;
-    queueMicrotask(() => replacePath('/'));
+    if (!isProfilePagePath(route) || !$authReady || $appScreen !== 'main' || $loginPromptOpen) return;
+    queueMicrotask(() => {
+      if (getPath() === route && openProfileFromPath(route)) replacePath('/');
+    });
   });
 
   // /article/:id больше нет — открываем запись в ленте
@@ -1076,10 +1078,8 @@
       {:else}
         {@render deferredView(() => import('./views/Downloads.svelte'))}
       {/if}
-    {:else if path === '/uikit'}
-      {@render deferredView(() => import('./views/Uikit.svelte'))}
-    {:else if path === '/uikit-v2'}
-      {@render deferredView(() => import('./views/UikitV2.svelte'))}
+    {:else if path === '/uikit-v3'}
+      {@render deferredView(() => import('./views/uikit-v3/page.svelte'))}
     {:else}
       <Home />
     {/if}
@@ -1117,14 +1117,14 @@
     {/key}
   </Layout>
 
-  {#if $watchModalOpen}
+  {#if $watchModalOpen && isTvMode()}
     <WatchModal
       releaseId={$watchModalReleaseId}
       releaseTitle={$watchModalReleaseTitle}
       onClose={() => watchModalOpen.set(false)}
     />
   {/if}
-  <UiV2ExternalLinkConfirm />
+  <ExternalLinkConfirm />
   <BulletinWebModal
     open={$bulletinWebModal.open}
     url={$bulletinWebModal.url}

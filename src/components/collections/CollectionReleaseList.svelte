@@ -7,8 +7,8 @@
   import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade } from 'svelte/transition';
-  import { iconGripVertical, iconX } from '../icons';
-  import UiV2RoundButton from '../uikit-v2/UiV2RoundButton.svelte';
+  import { iconGripVertical, iconX } from '../uikit-v3/icons';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
   import { toPosterDisplayUrl } from '../../utils/posterUrl';
   import {
     mapReleaseRawToCard,
@@ -268,14 +268,14 @@
           <p class="collection-editor__row-desc">{card.description}</p>
         {/if}
       </div>
-      <UiV2RoundButton
+      <UiIconButton
         size="sm"
         class="collection-editor__row-remove"
         label={`Убрать «${title}» из коллекции`}
         onclick={() => onRemove(Number(raw.id))}
       >
         {@html iconX(16)}
-      </UiV2RoundButton>
+      </UiIconButton>
     </li>
   {/each}
 </ul>

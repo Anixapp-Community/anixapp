@@ -1,5 +1,5 @@
 import { buildCollectionUrl, buildPosterUrl, resolveCdnAssetUrl } from './posterUrl';
-import type { CollectionCardData } from '../components/CollectionCard.svelte';
+import type { CollectionCardData } from '../components/collections/types';
 
 export const COLLECTION_SORT_OPTIONS = [
   { value: 1, label: 'Лидеры рейтинга' },

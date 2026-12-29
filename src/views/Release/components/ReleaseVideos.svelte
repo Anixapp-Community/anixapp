@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import ReleaseCarouselNav from './ReleaseCarouselNav.svelte';
   import InlineVideoPlayer from '../../../components/video/InlineVideoPlayer.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
   import {
     formatVideoDate,
     normalizeStreamingPlatforms,
@@ -26,7 +26,7 @@
     iconPlus,
     iconTrash2,
     iconX,
-  } from '../../../components/icons';
+  } from '../../../components/uikit-v3/icons';
 
   interface Props {
     releaseId: number;
@@ -50,7 +50,7 @@
   const thumbAttempted = new Set<number>();
   let favoriteBusyId = $state<number | null>(null);
 
-  // Контекстное меню видео (UiV2PopupMenu)
+  // Контекстное меню видео (UiPopupMenu)
   let menuVideo = $state<ReleaseVideoItem | null>(null);
   let menuAnchor = $state<HTMLElement | null>(null);
   let menuCoords = $state<{ x: number; y: number } | null>(null);
@@ -108,11 +108,11 @@
     const catName = v.category?.name || activeCategoryName;
     return [meta, releaseTitle, catName].filter(Boolean);
   });
-  const menuItems = $derived.by<UiV2PopupMenuItem[]>(() => {
+  const menuItems = $derived.by<UiPopupMenuItem[]>(() => {
     const v = menuVideo;
     if (!v) return [];
 
-    const items: UiV2PopupMenuItem[] = [
+    const items: UiPopupMenuItem[] = [
       {
         id: 'video-play',
         label: 'Смотреть здесь',
@@ -636,7 +636,7 @@
       </div>
     {/if}
 
-    <UiV2PopupMenu
+    <UiPopupMenu
       open={Boolean(menuVideo)}
       anchor={menuAnchor}
       x={menuCoords?.x ?? 0}

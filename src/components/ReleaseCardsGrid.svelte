@@ -3,7 +3,7 @@
   import { getCardLayout } from '../prefs';
   import type { ReleaseCardData } from '../types/release';
   import { segmentedGrid } from '../utils/segmented-grid';
-  import ReleaseCardUiV2 from './ReleaseCardUiV2.svelte';
+  import ReleaseCard from './anime/ReleaseCard.svelte';
 
   export type GridLayoutMode = 'auto' | 'wide' | 'mini';
 
@@ -91,7 +91,7 @@
 
 <div class={rootClass} use:segmentedGrid={effectiveLayout === 'mini'}>
   {#each uniqueItems as entry (entry.key)}
-    <ReleaseCardUiV2
+    <ReleaseCard
       data={entry.item}
       variant={effectiveLayout === 'mini' ? 'vertical' : 'horizontal'}
       cardVariant={variant}

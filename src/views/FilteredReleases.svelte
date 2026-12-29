@@ -5,9 +5,9 @@
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
-  import { iconFilm, iconX } from '../components/icons';
-  import { shellIconSliders } from '../components/shell-icons';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
+  import { iconFilm, iconX } from '../components/uikit-v3/icons';
+  import { shellIconSliders } from '../components/uikit-v3/icons';
   import { isMobileMode } from '../platform/mobile';
   import { titlebarPageDock, titlebarSearchFilterAction } from '../stores/titlebar-page-dock';
   import type { ReleaseCardData } from '../types/release';
@@ -207,7 +207,7 @@
       {#if loadState === 'loading'}
         <div class="bookmarks__grid"><ReleaseCardsGridSkeleton /></div>
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={restart} />
+        <UiRetryOverlay message={errorMsg} onRetry={restart} />
       {:else if loadState === 'empty'}
         <div class="discover-empty">
           <span class="discover-empty__icon" aria-hidden="true">{@html iconFilm(26)}</span>
@@ -265,9 +265,9 @@
     height: 1.9rem;
     padding: 0 0.65rem;
     border: 0;
-    border-radius: 8px;
-    background: var(--uiv2-surface-subtle);
-    color: var(--uikit-v2-text);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-text);
     font: inherit;
     font-size: 0.78rem;
     font-weight: 550;
@@ -277,16 +277,16 @@
 
   .filtered-catalog__active-pill:hover,
   .filtered-catalog__reset-btn:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
   .filtered-catalog__active-ic {
     display: inline-flex;
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
   }
 
   .filtered-catalog__reset-btn {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .filtered-catalog__sr-heading {

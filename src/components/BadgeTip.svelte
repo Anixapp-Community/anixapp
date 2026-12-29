@@ -4,7 +4,7 @@
    * (Anixart — `url`, Lottie тоже; AnixApp/anixback — готовый `imageSrc`).
    */
   import type { Snippet } from 'svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
   import UserBadge from './UserBadge.svelte';
 
   type Props = {
@@ -31,13 +31,13 @@
   </span>
 {/snippet}
 
-<UiV2Tooltip content={preview} placement="top" showDelay={180} class="badge-tip-trigger">
+<UiTooltip content={preview} placement="top" showDelay={180} class="badge-tip-trigger">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span class="badge-tip-hover" onmouseenter={onhover}>{@render children()}</span>
-</UiV2Tooltip>
+</UiTooltip>
 
 <style>
-  :global(.badge-tip-trigger.uiv2-tooltip__trigger) {
+  :global(.badge-tip-trigger.ui-tooltip__trigger) {
     flex-shrink: 0;
     align-items: center;
     vertical-align: middle;

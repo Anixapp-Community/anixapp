@@ -1,10 +1,10 @@
 <script lang="ts">
   /** Поиск тайтлов для редактора коллекции: каталог AnixApp, при его недоступности — поиск Anixart. */
   import { onDestroy } from 'svelte';
-  import { iconCheck, iconPlus, iconSearch } from '../icons';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2PillField from '../uikit-v2/UiV2PillField.svelte';
-  import UiV2Skeleton from '../uikit-v2/UiV2Skeleton.svelte';
+  import { iconCheck, iconPlus, iconSearch } from '../uikit-v3/icons';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiSearchField from '../uikit-v3/UiSearchField.svelte';
+  import UiSkeleton from '../uikit-v3/UiSkeleton.svelte';
   import { searchCatalog } from '../../services/catalog-search';
   import { toPosterDisplayUrl } from '../../utils/posterUrl';
   import { mapReleaseRawToCard, releaseCardMeta, releaseCardTitle } from '../../utils/release-card';
@@ -99,7 +99,7 @@
 </script>
 
 <div class="collection-search">
-  <UiV2PillField
+  <UiSearchField
     label="Найти тайтл и добавить в коллекцию"
     type="search"
     autocomplete="off"
@@ -109,24 +109,24 @@
     onkeydown={onKeydown}
   >
     {#snippet icon()}{@html iconSearch(16)}{/snippet}
-  </UiV2PillField>
+  </UiSearchField>
 
   {#if status !== 'idle'}
     <div class="collection-search__panel" aria-busy={status === 'loading'}>
       {#if status === 'loading'}
         {#each [0, 1, 2] as i (i)}
           <div class="collection-search__row" aria-hidden="true">
-            <UiV2Skeleton class="collection-search__poster" />
+            <UiSkeleton class="collection-search__poster" />
             <span class="collection-search__body">
-              <UiV2Skeleton class="collection-search__line" />
-              <UiV2Skeleton class="collection-search__line collection-search__line--short" />
+              <UiSkeleton class="collection-search__line" />
+              <UiSkeleton class="collection-search__line collection-search__line--short" />
             </span>
           </div>
         {/each}
       {:else if status === 'error'}
         <div class="collection-search__empty">
           <p>Не удалось выполнить поиск</p>
-          <UiV2Button label="Повторить" size="sm" onclick={startSearch} />
+          <UiButton label="Повторить" size="sm" onclick={startSearch} />
         </div>
       {:else if status === 'empty'}
         <p class="collection-search__empty">Ничего не найдено</p>
@@ -160,7 +160,7 @@
         {/each}
         {#if hasMore}
           <div class="collection-search__more">
-            <UiV2Button
+            <UiButton
               label={loadingMore ? 'Загрузка…' : 'Показать ещё'}
               size="sm"
               variant="ghost"

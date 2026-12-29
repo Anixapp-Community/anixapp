@@ -1,0 +1,192 @@
+// Theme inputs live in _variables and are updated by the existing theme service.
+:root {
+  --ui-app-accent: var(--color-accent);
+  --ui-surface-opacity: 100%;
+  --ui-blur: 0px;
+  --ui-radius-scale: 1;
+  --ui-radius-xs: min(9px, calc(6px * var(--ui-radius-scale)));
+  --ui-radius-sm: min(12px, calc(8px * var(--ui-radius-scale)));
+  --ui-radius-md: min(15px, calc(11px * var(--ui-radius-scale)));
+  --ui-radius-lg: min(20px, calc(16px * var(--ui-radius-scale)));
+  --ui-radius-xl: min(24px, calc(20px * var(--ui-radius-scale)));
+  --ui-target: 34px;
+  --ui-font: var(--font-sans);
+  --ui-mono: 'Cascadia Code', Consolas, Monaco, monospace;
+  --ui-duration: 210ms;
+  --ui-ease: cubic-bezier(.22, 1, .36, 1);
+  --ui-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ui-viewport-height: 100dvh;
+  --ui-viewport-top: 0px;
+  --ui-ink: rgb(9 10 14);
+  --ui-on-image-fg: rgb(252 252 253);
+  --ui-on-image-fg-muted: color-mix(in srgb, var(--ui-on-image-fg) 82%, transparent);
+  --ui-on-image-shadow: 0 1px 10px rgb(0 0 0 / 62%);
+  --ui-media-control-bg: color-mix(in srgb, var(--ui-ink) 78%, transparent);
+  --ui-media-control-bg-hover: color-mix(in srgb, var(--ui-ink) 90%, transparent);
+  --ui-media-control-fg: var(--ui-on-image-fg);
+  --ui-media-control-shadow: 0 4px 14px rgb(0 0 0 / 38%);
+  --ui-scroll-offset: 4px;
+  --ui-scroll-track-size: 8px;
+  --ui-retry-knob: 2.9rem;
+  --ui-status-good: #3ddc84;
+  --ui-status-medium: #f4c02a;
+  --ui-status-bad: #f97316;
+  --badge-rarity-common: #aaa;
+  --badge-rarity-uncommon: #84c89e;
+  --badge-rarity-rare: #91b9f8;
+  --badge-rarity-epic: #c69ae8;
+  --badge-rarity-legendary: #e6bb6e;
+}
+
+// Recompute at local theme boundaries as well: CSS custom properties inherit
+// computed values, not expressions that refer to the descendant's palette.
+:root, [data-ui-profile], [data-ui-theme] {
+  --ui-canvas: var(--color-bg);
+  --ui-text: var(--color-text);
+  --ui-muted: var(--color-text-muted);
+  --ui-accent: var(--color-accent);
+  --ui-accent-hover: var(--color-accent-hover);
+  --ui-danger: var(--color-error);
+  --ui-success: var(--color-success);
+  --ui-on-accent: #fff;
+  --ui-on-accent-hover: var(--ui-on-accent);
+  --ui-tone-1: var(--color-surface);
+  --ui-tone-2: color-mix(in srgb, var(--ui-tone-1), var(--ui-text) 6%);
+  --ui-tone-3: color-mix(in srgb, var(--ui-tone-1), var(--ui-text) 13%);
+  @for $i from 1 through 3 {
+    --ui-surface-#{$i}: color-mix(in srgb, var(--ui-tone-#{$i}) var(--ui-surface-opacity), transparent);
+  }
+  --ui-tint: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-tone-3));
+  --ui-divider: color-mix(in srgb, var(--ui-text) 14%, transparent);
+  --ui-backdrop: blur(var(--ui-blur));
+  --ui-overlay-backdrop: blur(var(--ui-blur));
+  --ui-shadow: none;
+  --ui-overlay: color-mix(in srgb, var(--ui-ink) 62%, transparent);
+  --ui-panel-bg: var(--ui-surface-1);
+  --ui-panel-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+  --ui-card-bg: var(--ui-surface-2);
+  --ui-surface-subtle: color-mix(in srgb, var(--ui-text) 4%, transparent);
+  --ui-surface-raised: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  --ui-border-subtle: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  --ui-border-strong: color-mix(in srgb, var(--ui-text) 35%, transparent);
+  --ui-hover-bg: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  --ui-hover-subtle: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  --ui-selected-bg: color-mix(in srgb, var(--ui-text) 12%, transparent);
+  --ui-fg-muted: color-mix(in srgb, var(--ui-muted) 85%, var(--ui-text));
+  --ui-fg-soft: color-mix(in srgb, var(--ui-text) 78%, transparent);
+  --ui-fg-strong: var(--ui-text);
+  --ui-ghost-fg: color-mix(in srgb, var(--ui-text) 88%, transparent);
+  --ui-chrome-bg: var(--ui-surface-2);
+  --ui-chrome-bg-hover: var(--ui-surface-3);
+  --ui-chrome-fg: var(--ui-text);
+  --ui-chrome-fg-muted: var(--ui-muted);
+  --ui-chrome-fg-hover: var(--ui-text);
+  --ui-chrome-active-bg: var(--ui-tint);
+  --ui-chrome-active-fg: var(--ui-accent);
+  --ui-chrome-separator: var(--ui-divider);
+  --ui-chrome-shadow: none;
+  --ui-chrome-on-accent-fg: var(--ui-on-accent);
+  --ui-skeleton-base: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  --ui-skeleton-highlight: var(--ui-divider);
+  --ui-scroll-thumb: color-mix(in srgb, var(--ui-text) 24%, transparent);
+  --ui-scroll-thumb-hover: color-mix(in srgb, var(--ui-text) 38%, transparent);
+  --ui-scroll-thumb-active: var(--ui-accent);
+  --ui-choice-hover: var(--ui-hover-subtle);
+  --ui-choice-on-bg: var(--ui-tint);
+  --ui-choice-radio-dot: var(--ui-accent);
+  --ui-choice-warning-bg: var(--ui-danger-bg);
+  --ui-choice-warning-fg: var(--ui-danger-fg);
+  --ui-danger-bg: color-mix(in srgb, var(--ui-danger) 12%, transparent);
+  --ui-danger-bg-hover: color-mix(in srgb, var(--ui-danger) 20%, transparent);
+  --ui-danger-fg: color-mix(in srgb, var(--ui-danger) 78%, var(--ui-text));
+  --ui-popup-bg: var(--ui-surface-2);
+  --ui-popup-fg: var(--ui-text);
+  --ui-popup-fg-muted: var(--ui-fg-muted);
+  --ui-popup-fg-hover: var(--ui-text);
+  --ui-popup-item-hover-bg: var(--ui-hover-bg);
+  --ui-popup-checked-fg: var(--ui-fg-strong);
+  --ui-popup-danger-fg: var(--ui-danger-fg);
+  --ui-popup-danger-hover-bg: var(--ui-danger-bg-hover);
+  --ui-popup-danger-hover-fg: var(--ui-danger-fg);
+  --ui-popup-thumb-bg: var(--ui-ghost-fg);
+  --ui-popup-shadow: var(--ui-panel-shadow);
+  --ui-tooltip-bg: var(--ui-tone-3);
+  --ui-tooltip-fg: var(--ui-text);
+  --ui-status-offline: var(--ui-danger);
+  --ui-retry-warn-fg: color-mix(in srgb, var(--ui-status-medium) 72%, var(--ui-text));
+  --ui-retry-warn-bg: color-mix(in srgb, var(--ui-status-medium) 12%, var(--ui-tone-1));
+  --ui-retry-danger-fg: var(--ui-danger-fg);
+  --ui-retry-danger-bg: color-mix(in srgb, var(--ui-danger) 12%, var(--ui-tone-1));
+
+  // Invert text/icon color only on genuinely bright/pastel accents (Y > 0.42).
+  // Medium-bright saturated blues/greens/reds keep crisp white text.
+  @supports (color: color(from red xyz x y z)) and (opacity: sign(1)) {
+    --ui-contrast-channel: max(0, sign(.42 - y));
+    @each $state in accent, accent-hover {
+      --ui-on-#{$state}: color(from var(--ui-#{$state}) xyz calc(.9505 * var(--ui-contrast-channel)) var(--ui-contrast-channel) calc(1.089 * var(--ui-contrast-channel)));
+    }
+  }
+}
+
+:root {
+  --shell-icon: color-mix(in srgb, var(--ui-muted) 88%, var(--ui-text));
+  --shell-icon-hover: color-mix(in srgb, var(--ui-text) 78%, var(--ui-on-image-fg));
+  --shell-icon-active: color-mix(in srgb, var(--ui-text) 72%, var(--ui-on-image-fg));
+  --shell-dock-bg: var(--ui-surface-1);
+  --pp-divider: var(--ui-divider);
+  --pp-hover: var(--ui-hover-bg);
+  --pp-surface: var(--ui-surface-subtle);
+  --pp-surface-hover: var(--ui-surface-raised);
+  --pp-border: var(--ui-border-subtle);
+  --pp-border-strong: var(--ui-border-strong);
+  --pp-fg-muted: var(--ui-fg-muted);
+  --pp-fg-soft: var(--ui-fg-soft);
+  --pp-fg-strong: var(--ui-fg-strong);
+  --pp-btn-bg: var(--ui-surface-2);
+  --pp-btn-fg: var(--ui-text);
+  --pp-btn-bg-hover: var(--ui-surface-3);
+  --pp-donut-track: var(--ui-surface-raised);
+  --pp-chart-bar: color-mix(in srgb, var(--ui-text) 22%, transparent);
+  --pp-chart-bar-active: color-mix(in srgb, var(--ui-accent) 72%, transparent);
+  --pp-on-themed-fg: rgb(255 255 255 / 90%);
+  --pp-on-themed-fg-muted: rgb(255 255 255 / 48%);
+  --pp-on-themed-fg-soft: rgb(255 255 255 / 78%);
+}
+
+:root[data-theme-mode='light'] {
+  --shell-icon-hover: var(--ui-text);
+  --shell-icon-active: var(--ui-ink);
+  --ui-overlay: color-mix(in srgb, var(--ui-ink) 36%, transparent);
+  --ui-panel-shadow: 0 10px 28px rgb(0 0 0 / 12%);
+  --badge-rarity-common: #6b6b6b;
+  --badge-rarity-uncommon: #27734b;
+  --badge-rarity-rare: #3869b1;
+  --badge-rarity-epic: #8549ac;
+  --badge-rarity-legendary: #8b621d;
+}
+
+// A 0px backdrop-filter still creates a containing block and a GPU compositing layer.
+// Disable backdrop blur whenever surfaces are fully opaque or blur is 0.
+:root:is([data-ui-blur='0'], [data-ui-opaque='1']) {
+  &, :is([data-ui-profile], [data-ui-theme]) {
+    --ui-backdrop: none;
+  }
+
+  :is([data-ukv3], .ui-tabs__nav, .ui-select__field) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+:root[data-ui-blur='0'] {
+  &, :is([data-ui-profile], [data-ui-theme]) {
+    --ui-blur: 0px;
+    --ui-backdrop: none;
+    --ui-overlay-backdrop: none;
+  }
+
+  dialog::backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

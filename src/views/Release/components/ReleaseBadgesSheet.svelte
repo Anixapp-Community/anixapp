@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
   /**
    * Значки релиза (ReleaseBadgesFragment): сетка значков, неполученные скрыты под спойлером,
    * переключатель «Раскрыть / Скрыть неполученные», лист значка с установкой и витриной.
@@ -7,12 +8,12 @@
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../../utils/drawer-transition';
   import { portal } from '../../../actions/portal';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Skeleton from '../../../components/uikit-v2/UiV2Skeleton.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
+  import UiSkeleton from '../../../components/uikit-v3/UiSkeleton.svelte';
   import BadgeTile from '../../../components/profile-badges/BadgeTile.svelte';
   import BadgeDetailSheet from '../../../components/profile-badges/BadgeDetailSheet.svelte';
-  import { iconEye, iconEyeOff, iconX } from '../../../components/icons';
+  import { iconEye, iconEyeOff, iconX } from '../../../components/uikit-v3/icons';
   import type { ApiBadge } from '../../../types/api';
   import { resolveJacksonRefs } from '../../../utils/jackson-refs';
   import { rememberRecentBadge } from '../../../utils/badge-collection';
@@ -186,34 +187,34 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet uiv2-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet ui-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form release-badges"
+    class="ui-choice-sheet__panel ui-choice-sheet__panel--form release-badges"
     transition:rightDrawerOrScale
   >
     <header class="release-badges__head">
-      <h3 id={titleId} class="uiv2-choice-sheet__title">Значки</h3>
+      <h3 id={titleId} class="ui-choice-sheet__title">Значки</h3>
       {#if count > 0}
-        <span class="uiv2-card__pill">{loadState === 'ready' && items.length ? `${ownedCount} из ${count}` : count}</span>
+        <span class="ui-card__pill">{loadState === 'ready' && items.length ? `${ownedCount} из ${count}` : count}</span>
       {/if}
       <div class="release-badges__head-actions">
         {#if hasUnearned}
-          <UiV2RoundButton
+          <UiIconButton
             size="sm"
             class="release-badges__toggle"
             label={showUnearned ? 'Скрыть неполученные значки' : 'Раскрыть неполученные значки'}
             onclick={toggleUnearned}
           >
             {@html showUnearned ? iconEyeOff(17) : iconEye(17)}
-          </UiV2RoundButton>
+          </UiIconButton>
         {/if}
         <button type="button" class="release-badges__close" aria-label="Закрыть" onclick={onClose}>
           {@html iconX(17)}
@@ -230,13 +231,13 @@
       {#if loadState === 'loading'}
         <div class="release-badges__grid" aria-busy="true">
           {#each Array(6) as _, i (i)}
-            <UiV2Skeleton class="release-badges__skeleton" />
+            <UiSkeleton class="release-badges__skeleton" />
           {/each}
         </div>
       {:else if loadState === 'error'}
         <div class="release-badges__empty">
           <p class="release-badges__empty-title">Не удалось загрузить значки</p>
-          <UiV2Button label="Повторить" variant="chrome" onclick={retry} />
+          <UiButton label="Повторить" variant="chrome" onclick={retry} />
         </div>
       {:else if items.length === 0}
         <div class="release-badges__empty">
@@ -261,7 +262,7 @@
     </div>
 
     <div class="release-badges__close-mobile">
-      <UiV2Button label="Закрыть" size="lg" block variant="chrome" onclick={onClose} />
+      <UiButton label="Закрыть" size="lg" block variant="chrome" onclick={onClose} />
     </div>
   </div>
 </div>
@@ -303,7 +304,7 @@
 
   .release-badges__hint {
     margin: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.78rem;
     line-height: 1.45;
   }
@@ -325,7 +326,7 @@
     :global(.release-badges__skeleton) {
       display: block;
       height: 8.25rem;
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
   }
 
@@ -340,7 +341,7 @@
 
   .release-badges__empty-title {
     margin: 0;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 0.95rem;
     font-weight: 600;
   }
@@ -348,7 +349,7 @@
   .release-badges__empty-text,
   .release-badges__more {
     margin: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.8rem;
     text-align: center;
   }

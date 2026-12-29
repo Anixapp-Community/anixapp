@@ -3,7 +3,7 @@
   import FeedArticleComposer, {
     type FeedComposerChannel,
   } from '../components/feed/FeedArticleComposer.svelte';
-  import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
+  import UiTooltip from '../components/uikit-v3/UiTooltip.svelte';
   import { showToast } from '../stores/toast';
   import { isAuthenticated } from '../stores/auth';
   import type { FeedArticle } from '../types/feed';
@@ -158,30 +158,30 @@
     </div>
     <div class="titlebar__space" aria-hidden="true"></div>
     <div class="titlebar__controls">
-      <UiV2Tooltip text="Свернуть">
+      <UiTooltip text="Свернуть">
         <button
           type="button"
           class="titlebar__btn titlebar__btn--min"
           aria-label="Свернуть"
           onclick={() => window.electron?.minimizeToolWindow?.()}
         ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text="Развернуть">
+      </UiTooltip>
+      <UiTooltip text="Развернуть">
         <button
           type="button"
           class="titlebar__btn titlebar__btn--max"
           aria-label="Развернуть"
           onclick={() => window.electron?.toggleMaximizeToolWindow?.()}
         ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text="Закрыть">
+      </UiTooltip>
+      <UiTooltip text="Закрыть">
         <button
           type="button"
           class="titlebar__btn titlebar__btn--close"
           aria-label="Закрыть"
           onclick={() => window.dispatchEvent(new CustomEvent('anix:composer-request-close'))}
         ></button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   </header>
 

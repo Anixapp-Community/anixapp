@@ -339,8 +339,8 @@ test('Auto fits real device pixels, ignores a manual cap, and updates when the w
   controller.update(opts, 0);
   await wait(() => frames.size);
   await frame();
-  assert.deepEqual([host.style.width, host.style.height], ['800px', '450px']);
-  assert.deepEqual([host.firstChild.width, host.firstChild.height], [2400, 1350]);
+  assert.deepEqual([host.style.width, host.style.height], ['', '']);
+  assert.deepEqual([host.firstChild.width, host.firstChild.height], [2560, 1440]);
   controller.update({ ...opts, model: 'm' }, 0);
   await wait(() => frames.size);
   assert.equal(host.firstChild.height, 1080);
@@ -389,8 +389,8 @@ test('manual override runs a heavy mobile model without changing the safe profil
   controller.update({ ...opts, model: 'auto', unlocked: true }, 0);
   await wait(() => frames.size);
   await frame();
-  assert.equal(upscaleStatus.active, 'm');
-  assert.ok(!devices.at(-1).prepared.includes('high'));
+  assert.equal(upscaleStatus.active, 'high');
+  assert.ok(devices.at(-1).prepared.includes('high'));
 });
 
 test('manual override cannot request a graph that exceeds the mobile memory budget', async t => {

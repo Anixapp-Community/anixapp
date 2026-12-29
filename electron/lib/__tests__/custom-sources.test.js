@@ -11,6 +11,20 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+it('Kodik does not replay a refused page without its query or request a paused endpoint twice', async t => {
+  const { getDirectVideoLink } = require('../../kodik-direct');
+  const page = 'https://kodikplayer.com/seria/1/abcde/720p?episode=1';
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input);
+    calls.push(url.pathname + (url.pathname === '/ftor' ? '' : url.search));
+    if (url.pathname === '/ftor') return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+    return new Response(null, { status: 403 });
+  });
+  assert.equal((await getDirectVideoLink(page)).directUrl, null);
+  assert.deepEqual(calls, ['/seria/1/abcde/720p?episode=1', '/ftor']);
+});
+
 it('shares official catalog requests and returns them while external discovery is pending', async () => {
   const { createCustomSources } = await import('../custom-sources.mjs');
   const info = Promise.withResolvers();
@@ -430,12 +444,14 @@ describe('AnimeLib custom source integration', () => {
 
   it('adds studio sources to an existing dub and exposes a new studio dub', async () => {
     const { createCustomSources } = await import('../custom-sources.mjs');
+    let playlists = 0;
     const fetcher = async (input) => {
       const url = new URL(input);
       if (url.hostname === 'api.animevost.org' && url.pathname === '/v1/search') {
         return jsonResponse({ data: [{ id: 123, title: 'Sousou no Frieren [1-28 из 28]', year: '2023' }] });
       }
       if (url.hostname === 'api.animevost.org' && url.pathname === '/v1/playlist') {
+        playlists++;
         return jsonResponse([{ name: '1 episode', std: 'https://media.animevost.org/1.mp4' }]);
       }
       if (url.hostname === 'sb.sameband.studio') {
@@ -455,6 +471,7 @@ describe('AnimeLib custom source integration', () => {
     assert.deepEqual(types.map(({ name }) => name), ['AnimeVost', 'Studio Band']);
     const vost = await custom.getDubberSources(release, 1, 10);
     assert.deepEqual(vost.sources.map(({ name }) => name), ['Kodik', 'AnimeVost']);
+    assert.equal(playlists, 1, 'discovery and sources share a playlist even without a Shikimori ID');
     const band = await custom.getDubberSources(release, 1, types[1].id);
     assert.equal(band.sources[0].max_quality, 720);
     const participant = createCustomSources({ fetcher, prepareStream: sourceStreamUrl });

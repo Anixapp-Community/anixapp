@@ -1,13 +1,25 @@
+<script module lang="ts">
+  import type { LobbyChatMessage, LobbyRole } from '../../_types';
+  import {
+    iconClock, iconInfo, iconListVideo, iconLogOut, iconMoreVertical, iconPause, iconPlay, iconReply,
+    iconSettings, iconShieldCheck, iconSmile, iconStar, iconUserPlus, iconUserX, iconVolumeX,
+  } from '../../../../components/uikit-v3/icons';
+
+  const systemIcons: Record<NonNullable<LobbyChatMessage['systemKind']>, string> = {
+    join: iconUserPlus(15), leave: iconLogOut(15), kick: iconUserX(15), mute: iconVolumeX(15),
+    host: iconStar(15, false), mod: iconShieldCheck(15), settings: iconSettings(15),
+    episode: iconListVideo(15), play: iconPlay(15), pause: iconPause(15), seek: iconClock(15),
+  };
+</script>
+
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import FluoAvatar from './FluoAvatar.svelte';
   import FluoBadge from './FluoBadge.svelte';
-  import type { LobbyChatMessage, LobbyRole } from '../../_types';
+  import FluoRole from './FluoRole.svelte';
   import type { FluoChatPrefs } from './chat-prefs';
-  import { messageMentionsUser, parseChatTextParts, resolveNameColor } from './chat-prefs';
-  import { getSevenTvEmoteMap, sevenTvUrlById } from './chat-providers';
-  import { iconReply, iconSmile, iconStar, iconShieldCheck, iconMoreVertical, iconPlay, iconPause } from '../../../../components/icons';
-  import { requestOpenExternal } from '../../../../utils/external-link';
+  import { messageMentionsUser, resolveNameColor } from './chat-prefs';
+  import FluoChatText from './FluoChatText.svelte';
 
   type Props = {
     msg: LobbyChatMessage;
@@ -52,7 +64,6 @@
   const nameColor = $derived(
     prefs.highContrastNames ? resolveNameColor(msg.login, msg.color, prefs.highContrastNames) : undefined,
   );
-  const parts = $derived(parseChatTextParts(msg.text));
   onDestroy(cancelLongPress);
 
   function startLongPress(e: TouchEvent) {
@@ -86,23 +97,16 @@
     e.stopPropagation();
     onopenProfile(msg);
   }
-
-  function handleLinkClick(e: MouseEvent, url: string) {
-    e.preventDefault();
-    e.stopPropagation();
-    requestOpenExternal(url);
-  }
 </script>
 
 {#if msg.system}
   {#if prefs.showSystemMessages}
     <div class="fc-sys" data-message={msg.id}>
+      <span class="fc-sys__icon">{@html msg.systemKind ? systemIcons[msg.systemKind] : iconInfo(15)}</span>
+      <span>{msg.text}</span>
       {#if prefs.showTimestamps && timeText}
         <time class="fc-time">{timeText}</time>
       {/if}
-      {#if msg.systemKind === 'play'}{@html iconPlay(11)}
-      {:else if msg.systemKind === 'pause'}{@html iconPause(11)}{/if}
-      <span>{msg.text}</span>
     </div>
   {/if}
 {:else}
@@ -135,10 +139,7 @@
             <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
           {/if}
           {#if prefs.showBadges && (role === 'host' || role === 'mod')}
-            <span class={`fc-badge fc-badge--${role}`}>
-              {@html role === 'host' ? iconStar(11, false) : iconShieldCheck(11)}
-              {role === 'host' ? 'Ведущий' : 'Модератор'}
-            </span>
+            <FluoRole {role} />
           {/if}
           {#if prefs.showTimestamps && timeText}
             <time class="fc-time" datetime={new Date(msg.ts).toISOString()}>{timeText}</time>
@@ -153,59 +154,15 @@
           disabled={!replyReachable}
           onclick={() => msg.reply && onjumpReply(msg.reply.id)}
         >
-          <span class="fc-msg__reply-arrow" aria-hidden="true">↳</span>
-          <span class="fc-msg__reply-author">@{msg.reply.login}</span>
+          {@html iconReply(14)}
+          <span class="fc-msg__reply-author">@{msg.reply.login}{prefs.replyMode === 'expanded' ? ':' : ''}</span>
           {#if prefs.replyMode === 'expanded'}
-            <span class="fc-msg__reply-text">: {msg.reply.text}</span>
+            <span class="fc-msg__reply-text">{msg.reply.text}</span>
           {/if}
         </button>
       {/if}
 
-      {#if !(msg.gifUrl && prefs.showGifs && msg.text === 'GIF')}
-        <span class="fc-msg__text">
-          {#each parts as part, index (index)}
-            {#if part.kind === 'link'}
-              <a
-                class="fc-msg__link"
-                href={part.value}
-                rel="noopener noreferrer"
-                onclick={(e) => handleLinkClick(e, part.value)}
-              >{part.value}</a>
-            {:else if part.kind === 'mention'}
-              <span class="fc-msg__mention">{part.value}</span>
-            {:else}
-              {@const tokens = part.value.split(/(\s+|\[7tv:[A-Za-z0-9]{16,36}\])/)}
-              {#each tokens as tok, tokenIndex (tokenIndex)}
-                {@const idMatch = /^\[7tv:([A-Za-z0-9]{16,36})\]$/.exec(tok)}
-                {#if idMatch}
-                  <img class="fc-7tv-emote" src={sevenTvUrlById(idMatch[1]!)} alt="7TV" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-                {:else}
-                  {@const emote = prefs.showEmoteAnimations !== false ? getSevenTvEmoteMap().get(tok) : undefined}
-                  {#if emote}
-                    <img class="fc-7tv-emote" src={emote.url} alt={emote.name} title={emote.name} loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-                  {:else}
-                    {tok}
-                  {/if}
-                {/if}
-              {/each}
-            {/if}
-          {/each}
-        </span>
-      {/if}
-
-      {#if msg.gifUrl && prefs.showGifs}
-        <div class="fc-msg__gif-wrap">
-          <img
-            class="fc-msg__gif"
-            class:fc-msg__gif--static={!prefs.showGifAnimations}
-            src={msg.gifUrl}
-            alt="GIF"
-            loading="lazy"
-            decoding="async"
-            referrerpolicy="no-referrer"
-          />
-        </div>
-      {/if}
+      <FluoChatText {msg} {prefs} />
     </div>
 
     {#if msg.reactions?.length}
@@ -234,15 +191,15 @@
             const anchor = e.currentTarget;
             const rect = anchor.getBoundingClientRect();
             oncontextmenu?.(msg, rect.right, rect.bottom, anchor);
-          }}>{@html iconSmile(16)}</button>
+          }}>{@html iconSmile(18)}</button>
         <button type="button" class="fc-msg__act-btn" title="Ответить" aria-label={`Ответить ${msg.login}`}
-          onclick={() => onreply(msg)}>{@html iconReply(16)}</button>
+          onclick={() => onreply(msg)}>{@html iconReply(18)}</button>
       {/if}
       <button type="button" class="fc-msg__act-btn fc-msg__act-btn--more" title="Ещё" aria-label="Меню сообщения"
         onclick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           oncontextmenu?.(msg, rect.right, rect.bottom);
-        }}>{@html iconMoreVertical(16)}</button>
+        }}>{@html iconMoreVertical(18)}</button>
     </div>
   </div>
 {/if}

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { canDownloadTitles } from '../../../platform/downloads';
   import { onMount } from 'svelte';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
-  import { iconCheck, iconPlus } from '../../../components/icons';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsRow from '../../../components/uikit-v3/UiSettingsRow.svelte';
+  import { iconCheck, iconPlus } from '../../../components/uikit-v3/icons';
   import {
     type DiscordRpcPageSettings,
     type DiscordRpcSettings,
@@ -83,7 +83,7 @@
     if (!window.electron?.getSettings) return;
     hasElectron = true;
     const raw = await window.electron.getSettings();
-    settings = normalizeDiscordRpcSettings(raw as unknown as Record<string, unknown>);
+    settings = normalizeDiscordRpcSettings(raw);
     loaded = true;
   }
 
@@ -123,23 +123,23 @@
   onMount(() => void loadSettings());
 </script>
 
-<div class="uiv2-settings">
+<div class="ui-settings">
   {#if !hasElectron}
-    <p class="uiv2-settings__status">Статус Discord работает только в десктоп-приложении AnixApp.</p>
+    <p class="ui-settings__status">Статус Discord работает только в десктоп-приложении AnixApp.</p>
   {:else if !loaded}
-    <p class="uiv2-settings__status">Загрузка…</p>
+    <p class="ui-settings__status">Загрузка…</p>
   {:else}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Основное</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Основное</h3>
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="Статус в Discord"
           description="Показывать в профиле Discord, чем вы заняты в AnixApp. Нужен запущенный Discord на этом ПК."
           checked={settings.discordRpcEnabled}
           onChange={(checked) => save({ discordRpcEnabled: checked })}
         />
 
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Где вы в приложении"
           description="Показывать текущий раздел в статусе. Если выключить — в Discord будет просто «AnixApp · В приложении»."
           checked={settings.discordRpcShowBrowsing}
@@ -149,9 +149,9 @@
       </div>
     </section>
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Разделы приложения</h3>
-      <p class="uiv2-settings__desc">
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Разделы приложения</h3>
+      <p class="ui-settings__desc">
         Выберите экраны, для которых Discord будет показывать отдельный статус. Неактивные разделы отображаются как «в приложении».
       </p>
       <div class="discord-page-groups">
@@ -193,10 +193,10 @@
       </div>
     </section>
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Плеер и лобби</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Плеер и лобби</h3>
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="Текущая серия"
           description="Название аниме и номер серии, пока идёт воспроизведение в плеере."
           checked={settings.discordRpcShowWatching}
@@ -204,7 +204,7 @@
           onChange={(checked) => save({ discordRpcShowWatching: checked })}
         />
 
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Полоса прогресса"
           description="Таймер серии в Discord во время воспроизведения."
           checked={settings.discordRpcShowProgress}
@@ -212,7 +212,7 @@
           onChange={(checked) => save({ discordRpcShowProgress: checked })}
         />
 
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Озвучка и плеер"
           description="Студия озвучки или источник видео в подписи к статусу."
           checked={settings.discordRpcShowDubber}
@@ -220,7 +220,7 @@
           onChange={(checked) => save({ discordRpcShowDubber: checked })}
         />
 
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Обложки и аватары"
           description="Постер аниме или аватар профиля вместо логотипа AnixApp."
           checked={settings.discordRpcShowImages}
@@ -228,7 +228,7 @@
           onChange={(checked) => save({ discordRpcShowImages: checked })}
         />
 
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Приглашение в лобби"
           description="Кнопка «Присоединиться» в Discord, когда вы в лобби совместного просмотра."
           checked={settings.discordRpcShowParty}
@@ -236,7 +236,7 @@
           onChange={(checked) => save({ discordRpcShowParty: checked })}
         />
 
-        <p class="uiv2-settings__note">
+        <p class="ui-settings__note">
           Друзья увидят кнопку «Присоединиться» только если вы уже в лобби и эта опция включена.
         </p>
       </div>
@@ -254,8 +254,8 @@
     display: grid;
     gap: 0.5rem;
     padding: 0.65rem;
-    border-radius: var(--settings-radius, 0.65rem);
-    background: var(--uiv2-card-bg);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-card-bg);
   }
 
   .discord-page-group__header,
@@ -277,18 +277,18 @@
 
   .discord-page-group__header h4 span {
     padding: 0.15rem 0.35rem;
-    border-radius: 0.3rem;
-    background: var(--uiv2-chrome-bg);
-    color: var(--uiv2-fg-muted);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-chrome-bg);
+    color: var(--ui-fg-muted);
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;
   }
 
   .discord-page-group__action,
   .discord-page-option {
-    border: 1px solid transparent;
-    border-radius: 0.45rem;
-    color: var(--uikit-v2-text);
+    border: none;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text);
     font: inherit;
     cursor: pointer;
   }
@@ -297,7 +297,7 @@
     min-height: 1.75rem;
     padding: 0.2rem 0.45rem;
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.75rem;
   }
 
@@ -314,7 +314,7 @@
     min-width: 0;
     min-height: 2.35rem;
     padding: 0.4rem 0.5rem;
-    background: var(--uiv2-chrome-bg);
+    background: var(--ui-chrome-bg);
     font-size: 0.8125rem;
     text-align: start;
   }
@@ -326,32 +326,32 @@
   .discord-page-option small {
     display: block;
     margin-top: 0.15rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.72rem;
   }
 
   .discord-page-option__icon {
     display: flex;
     flex-shrink: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .discord-page-option[aria-pressed='true'] {
-    background: var(--settings-selected-bg, var(--uiv2-chrome-active-bg));
+    background: var(--settings-selected-bg, var(--ui-chrome-active-bg));
   }
 
   .discord-page-option[aria-pressed='true'] .discord-page-option__icon {
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
   }
 
   .discord-page-group__action:hover:not(:disabled),
   .discord-page-option:hover:not(:disabled) {
-    border-color: var(--uiv2-border-subtle);
+    border-color: var(--ui-border-subtle);
   }
 
   .discord-page-group__action:focus-visible,
   .discord-page-option:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent);
+    outline: 2px solid var(--ui-accent);
     outline-offset: -2px;
   }
 

@@ -9,6 +9,25 @@
   import { mediaIdentity } from '../views/Watch/core/room-playback';
   import { selectLobbyMedia } from '../utils/lobby-player';
   import { showToast } from '../stores/toast';
+  import { resolveOfficialHistorySourceId } from '../utils/official-history-source';
+  import {
+    episodeMetaMatchesQuery,
+    episodeMetaTitle,
+    fetchReleaseEpisodeMeta,
+    formatEpisodeDate,
+    formatEpisodeDuration,
+    peekReleaseEpisodeMeta,
+    type EpisodeMeta,
+  } from '../services/episode-metadata';
+  import EpisodeInfoPopover from './EpisodeInfoPopover.svelte';
+  import SidebarPanelResizeHandle from './SidebarPanelResizeHandle.svelte';
+  import {
+    clampWatchPanelWidthPx,
+    getWatchPanelWidthPx,
+    setWatchPanelWidthPx,
+    SIDEBAR_PANEL_WIDTH_MIN_PX,
+    WATCH_PANEL_WIDTH_MAX_PX,
+  } from '../prefs';
   import DesktopPlayerChooser from './DesktopPlayerChooser.svelte';
   import ExternalPlaylistRangeSheet from './ExternalPlaylistRangeSheet.svelte';
   import ExternalPlaylistProgressOverlay from './ExternalPlaylistProgressOverlay.svelte';
@@ -44,13 +63,15 @@
     iconCheck,
     iconRefreshCw,
     iconChevronLeft,
+    iconChevronRight,
+    iconArrowUpDown,
     iconEye,
     iconX,
     iconPin,
     iconMoreHorizontal,
     iconPlay,
     iconEyeOff,
-  } from './icons';
+  } from './uikit-v3/icons';
   import {
     episodeDisplayNumber,
     episodeListDisplayNumbers,
@@ -63,14 +84,15 @@
   import { listPlayableDubberSources, NO_EPISODE_PICK_OTHER_DUB, peekDubberSourcesCache, primeDubberSourcesCache, sourcePlayerLabel } from '../utils/dubber-sources';
   import { isCustomSourceId, supportsSourceWebPlayer } from '../../electron/lib/custom-sources.mjs';
   import { checkEpisodeAvailability, sourceAvailabilityLabels, type SourceAvailability } from '../views/Watch/source-availability';
-  import { isTvMode } from '../platform/tv';
+  import { isTvMode, uiScrollBehavior } from '../platform/tv';
   import { releaseMedia, watchReleaseMedia } from '../services/release-media';
   import { fetchWatchProgress, isResumable, type WatchProgress } from '../services/watch-progress';
   import { fmtTime } from '../views/Watch/_utils';
   import { touchLongPress } from '../actions/touchLongPress';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import { canDownloadTitles } from '../platform/downloads';
   import { downloadsAvailable, episodeKey, listDownloads, onDownloadEvent, playOffline, type DownloadItem } from '../native/anix-downloads';
   import DesktopDownloadModal from './DesktopDownloadModal.svelte';
@@ -79,9 +101,11 @@
     releaseId: number;
     releaseTitle: string;
     onClose: () => void;
+    /** Внутри правой выдвижной панели UiSidePanel (как CommentsPanel). */
+    drawer?: boolean;
   }
 
-  const { releaseId, releaseTitle, onClose }: Props = $props();
+  const { releaseId, releaseTitle, onClose, drawer = false }: Props = $props();
 
   interface Dubber {
     id: number;
@@ -247,21 +271,78 @@
   const backIconSvg = iconChevronLeft(20);
   const eyeIconSvg = iconEye(15);
   const closeIconSvg = iconX(16);
+  const moreIconSvg = iconMoreHorizontal(16);
+  let episodeMetaByNum = $state<Map<number, EpisodeMeta>>(new Map());
+  let infoEpisode = $state<Episode | null>(null);
+
+  $effect(() => {
+    const id = releaseId;
+    if (!Number.isFinite(id) || id <= 0) {
+      episodeMetaByNum = new Map();
+      return;
+    }
+    const warm = peekReleaseEpisodeMeta(id);
+    if (warm) episodeMetaByNum = warm;
+    let alive = true;
+    void fetchReleaseEpisodeMeta(id).then((map) => {
+      if (alive && releaseId === id) episodeMetaByNum = map;
+    });
+    return () => { alive = false; };
+  });
+
+  const EPISODE_PAGE_SIZE = 24;
+  let reverseOrder = $state(false);
+  let episodePage = $state(0);
+  let episodesMenuAnchor = $state<HTMLElement | null>(null);
+  let lastAutoPageKey = '';
 
   const selectedSource = $derived(sources.find((s) => s.id === selectedSourceId) ?? null);
+  const orderedEpisodes = $derived(reverseOrder ? [...episodes].reverse() : episodes);
+  const episodePages = $derived.by(() => {
+    const pages: Array<{ index: number; label: string; startPos: number; endPos: number; items: Episode[] }> = [];
+    for (let i = 0; i < orderedEpisodes.length; i += EPISODE_PAGE_SIZE) {
+      const items = orderedEpisodes.slice(i, i + EPISODE_PAGE_SIZE);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const firstLabel = String(episodeDisplayNumber(first, episodes) ?? first.position);
+      const lastLabel = String(episodeDisplayNumber(last, episodes) ?? last.position);
+      pages.push({
+        index: pages.length,
+        label: firstLabel === lastLabel ? firstLabel : `${firstLabel}–${lastLabel}`,
+        startPos: first.position,
+        endPos: last.position,
+        items,
+      });
+    }
+    return pages;
+  });
+
   const filteredEpisodes = $derived.by(() => {
     const q = searchInput.trim();
-    if (!q) return episodes;
-    return episodes.filter((ep) => {
+    if (!q) {
+      if (orderedEpisodes.length <= EPISODE_PAGE_SIZE) return orderedEpisodes;
+      const safePage = Math.min(episodePage, Math.max(0, episodePages.length - 1));
+      return episodePages[safePage]?.items ?? orderedEpisodes;
+    }
+    const ql = q.toLowerCase();
+    return orderedEpisodes.filter((ep) => {
       const display = episodeDisplayNumber(ep, episodes);
       const displayStr = display == null ? '' : String(display);
       return (
         (displayStr && displayStr.includes(q))
         || String(ep.position).includes(q)
-        || ep.name?.toLowerCase().includes(q.toLowerCase())
+        || ep.name?.toLowerCase().includes(ql)
+        || episodeMetaMatchesQuery(episodeMetaByNum.get(ep.position), q)
       );
     });
   });
+
+  function goToEpisodePage(nextPage: number) {
+    const clamped = Math.min(Math.max(0, episodePages.length - 1), Math.max(0, nextPage));
+    episodePage = clamped;
+    const scroller = episodesListEl?.closest<HTMLElement>('[data-page-scroll]');
+    if (scroller) scroller.scrollTo({ top: 0, behavior: uiScrollBehavior() });
+  }
   /** TV: пульт и разметка «под 10 футов» (сетки, крупные плитки, без мелких кнопок). */
   const isTv = isTvMode();
   const canQueueDownloads = canDownloadTitles();
@@ -346,6 +427,19 @@
     return (next ?? last).position;
   });
   const nextEpisode = $derived(episodes.find((ep) => ep.position === nextEpisodePos) ?? null);
+
+  $effect(() => {
+    const key = `${selectedSourceId ?? 0}:${episodes.length}:${reverseOrder ? 1 : 0}`;
+    if (key === lastAutoPageKey) return;
+    lastAutoPageKey = key;
+    if (orderedEpisodes.length <= EPISODE_PAGE_SIZE) {
+      episodePage = 0;
+      return;
+    }
+    const targetPos = resumeEpisode?.position ?? nextEpisode?.position ?? episodes[0]?.position;
+    const idx = targetPos == null ? 0 : orderedEpisodes.findIndex((ep) => ep.position === targetPos);
+    episodePage = idx >= 0 ? Math.floor(idx / EPISODE_PAGE_SIZE) : 0;
+  });
   const filteredDubbers = $derived.by(() => {
     const list =
       variantFilter === 'voice' ? dubbers.filter((d) => !isSubDubber(d))
@@ -459,10 +553,17 @@
   });
   onMount(() => {
     const refresh = () => { permissionRevision++; };
+    const handleResize = () => { panelWidthPx = clampWatchPanelWidthPx(panelWidthPx); };
     const events = ['fluo:session', 'fluo:joined', 'lobby:barrierSync', 'lobby:syncResume'];
     for (const event of events) window.addEventListener(event, refresh);
-    return () => { for (const event of events) window.removeEventListener(event, refresh); };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      for (const event of events) window.removeEventListener(event, refresh);
+      window.removeEventListener('resize', handleResize);
+    };
   });
+
+  let panelWidthPx = $state(getWatchPanelWidthPx());
 
   function isEpisodeWatched(ep: Episode): boolean {
     return ep.is_watched === true || ep.isWatched === true;
@@ -707,8 +808,14 @@
 
   /** Редкие действия с сериями в меню. */
   let episodesMenuOpen = $state(false);
-  const episodesMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const items: UiV2PopupMenuItem[] = [];
+  const episodesMenuItems = $derived.by((): UiPopupMenuItem[] => {
+    const items: UiPopupMenuItem[] = [
+      {
+        id: 'sort',
+        label: reverseOrder ? 'Сначала первые серии' : 'Сначала новые серии',
+        icon: iconArrowUpDown(18),
+      },
+    ];
     if (showPlayerChoice) {
       items.push({ id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel });
     }
@@ -719,15 +826,22 @@
       items.push({ id: 'blur', label: 'Скрывать кадры серий', icon: iconEyeOff(20), type: 'toggle', checked: coverBlur });
     }
     items.push(
-      { id: 'mark', label: 'Отметить все', icon: checkIconSvg, dividerBefore: items.length > 0, disabled: actionBusy !== '' || remainingCount === 0 },
+      { id: 'mark', label: 'Отметить все', icon: checkIconSvg, dividerBefore: true, disabled: actionBusy !== '' || remainingCount === 0 },
       { id: 'unmark', label: 'Снять отметки', icon: closeIconSvg, disabled: actionBusy !== '' || watchedCount === 0 },
     );
     return items;
   });
 
   function onEpisodesMenu(id: string) {
-    if (id === 'player') chooserSettings = true;
-    else if (id === 'blur') toggleCoverBlur();
+    episodesMenuOpen = false;
+    episodesMenuAnchor = null;
+    if (id === 'sort') {
+      reverseOrder = !reverseOrder;
+      episodePage = 0;
+    } else if (id === 'player') {
+      if (isMobile) chooserSettings = true;
+      else desktopChooserSettings = true;
+    } else if (id === 'blur') toggleCoverBlur();
     else if (id === 'mark') confirmSetAllWatched(true);
     else if (id === 'unmark') confirmSetAllWatched(false);
     else if (id === 'desktop-download' && canQueueDownloads) desktopDlOpen = true;
@@ -786,7 +900,7 @@
     if (!episodesListEl) return;
     const target = episodesListEl.querySelector<HTMLElement>(`.watch-modal__episode-card[data-position="${position}"]`);
     if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: isTv ? 'auto' : 'smooth' });
+    target.scrollIntoView({ block: 'center', behavior: uiScrollBehavior() });
     target.classList.add('watch-modal__episode-card--highlight');
     window.setTimeout(() => target.classList.remove('watch-modal__episode-card--highlight'), 1200);
   }
@@ -1080,7 +1194,12 @@
     if (!prev || isEpisodeWatched(prev)) return;
     setEpisodeWatchedLocal(position, true);
     try {
-      await window.anixApi?.history?.markWatched?.(releaseId, selectedSource.id, position);
+      const targetSourceId = await resolveOfficialHistorySourceId(releaseId, selectedSource.id, {
+        dubberName: selectedDubber?.name,
+        ep: position,
+      });
+      if (targetSourceId == null) return;
+      await window.anixApi?.history?.markWatched?.(releaseId, targetSourceId, position);
     } catch {
       setEpisodeWatchedLocal(position, false);
     }
@@ -1094,8 +1213,13 @@
     actionBusy = key;
     setEpisodeWatchedLocal(ep.position, next);
     try {
-      if (next) await window.anixApi?.history?.markWatched?.(releaseId, selectedSource.id, ep.position);
-      else await window.anixApi?.history?.unmarkWatched?.(releaseId, selectedSource.id, ep.position);
+      const targetSourceId = await resolveOfficialHistorySourceId(releaseId, selectedSource.id, {
+        dubberName: selectedDubber?.name,
+        ep: ep.position,
+      });
+      if (targetSourceId == null) return;
+      if (next) await window.anixApi?.history?.markWatched?.(releaseId, targetSourceId, ep.position);
+      else await window.anixApi?.history?.unmarkWatched?.(releaseId, targetSourceId, ep.position);
     } catch {
       setEpisodeWatchedLocal(ep.position, !next);
     } finally {
@@ -1111,9 +1235,15 @@
     episodes = episodes.map((ep) => ({ ...ep, is_watched: watched, isWatched: watched }));
 
     try {
+      const maxEp = previous.reduce((max, ep) => Math.max(max, Number(ep.position) || 0), 0);
+      const targetSourceId = await resolveOfficialHistorySourceId(releaseId, selectedSource.id, {
+        dubberName: selectedDubber?.name,
+        ep: maxEp,
+      });
+      if (targetSourceId == null) return;
       const apiCall = watched ? window.anixApi?.history?.markWatched : window.anixApi?.history?.unmarkWatched;
       for (const ep of previous) {
-        await apiCall?.(releaseId, selectedSource.id, ep.position);
+        await apiCall?.(releaseId, targetSourceId, ep.position);
       }
     } catch {
       episodes = previous;
@@ -1185,12 +1315,33 @@
   }
 
   function close() {
-    document.body.style.overflow = '';
+    if (!drawer) document.body.style.overflow = '';
     onClose();
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') close();
+    if (e.defaultPrevented) return;
+    if (modalView === 'episodes' && !searchInput.trim() && episodePages.length > 1) {
+      const target = e.target as HTMLElement | null;
+      const inField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (!inField) {
+        if (e.key === 'PageDown' || e.key === 'ChannelDown' || e.key === ']') {
+          e.preventDefault();
+          goToEpisodePage(episodePage + 1);
+          return;
+        }
+        if (e.key === 'PageUp' || e.key === 'ChannelUp' || e.key === '[') {
+          e.preventDefault();
+          goToEpisodePage(episodePage - 1);
+          return;
+        }
+      }
+    }
+    if (e.key !== 'Escape') return;
+    // Let the player chooser or a nested menu consume the first Escape.
+    if (document.querySelector('dialog[open], .ui-popup-menu, .ui-menu-sheet__panel, .ui-select__panel')) return;
+    if (drawer) e.preventDefault();
+    close();
   }
 
   onMount(() => {
@@ -1202,7 +1353,7 @@
       void onDownloadEvent(update).then(stop => { if (disposed) stop(); else stopDlWatch = stop; }).catch(() => {});
       update();
     }
-    document.body.style.overflow = 'hidden';
+    if (!drawer) document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeydown);
     focusTvModalContent();
 
@@ -1333,16 +1484,14 @@
       searchInput,
       selectedEpisodePos,
     });
-    document.body.style.overflow = '';
+    if (!drawer) document.body.style.overflow = '';
     document.removeEventListener('keydown', handleKeydown);
   });
 
 </script>
 
-<div class="watch-modal watch-modal--desktop" class:watch-modal--tv={isTv} role="dialog" aria-modal="true">
-  <button type="button" class="watch-modal__backdrop" aria-label="Закрыть" onclick={close}></button>
-
-  <div class="watch-modal__panel">
+{#snippet watchSurface()}
+  <div class="watch-modal__surface">
     <div class="watch-modal__head">
       {#if modalView !== 'variants' || isMobile}
         <button type="button" class="watch-modal__head-back" aria-label="Назад" onclick={backFromNestedView}>
@@ -1421,12 +1570,13 @@
               {#each updates as update, i (`${update.last_episode_update_name}-${update.last_episode_source_update_id}-${update.last_episode_update_date}-${i}`)}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                 <article class="watch-modal__update-row" tabindex={isTv ? 0 : undefined}>
-                  <span class="watch-modal__update-marker" aria-hidden="true"></span>
-                  <div class="watch-modal__update-content">
-                    <p>
-                      {updateEpisodeLabel(update)}, вариант {updateVariantLabel(update)}, источник {updateSourceLabel(update)}
-                    </p>
-                    <time>{formatUpdateTimestamp(update.last_episode_update_date)}</time>
+                  <div class="watch-modal__update-top">
+                    <span class="watch-modal__update-ep">{updateEpisodeLabel(update)}</span>
+                    <time class="watch-modal__update-time">{formatUpdateTimestamp(update.last_episode_update_date)}</time>
+                  </div>
+                  <div class="watch-modal__update-pills">
+                    <span class="watch-modal__update-pill">{updateVariantLabel(update)}</span>
+                    <span class="watch-modal__update-pill watch-modal__update-pill--source">{updateSourceLabel(update)}</span>
                   </div>
                 </article>
               {/each}
@@ -1457,7 +1607,7 @@
         {:else if episodesError}
           <div class="watch-modal__loading watch-modal__loading--center">{episodesError}</div>
         {:else}
-          <div class="watch-modal__source-scroll" data-uiv2-scroll>
+          <div class="watch-modal__source-scroll" data-ui-scroll>
           <div class="watch-modal__variant-list watch-modal__source-grid" aria-label="Источники">
             {#each sources as source (source.id)}
               {@const status = sourceAvailability[source.id] ?? 'checking'}
@@ -1489,9 +1639,9 @@
               </button>
               {#if warned}
                 <span class="watch-modal__source-warning">
-                  <UiV2Tooltip text="Alloha ограничивает частоту запросов. Из-за этого возможны сбои воспроизведения.">
+                  <UiTooltip text="Alloha ограничивает частоту запросов. Из-за этого возможны сбои воспроизведения.">
                     <button type="button" aria-label="Alloha ограничивает частоту запросов. Возможны сбои воспроизведения.">!</button>
-                  </UiV2Tooltip>
+                  </UiTooltip>
                 </span>
               {/if}
               </div>
@@ -1508,121 +1658,136 @@
           <Page noPadding extraClass="watch-modal__page page--scroll-area">
             <div class="watch-modal__episodes-view">
               <div class="watch-modal__episodes-bar">
-                  {#if !isTv}
-                    <span class="watch-modal__desk-progress">{#if isMobile}{watchedCount} / {episodes.length}{:else}Просмотрено {watchedCount} из {episodes.length}{/if}</span>
-                  {/if}
-
-
-              {#if isTv}
-                <div class="watch-modal__tv-actions">
-                  {#if nextEpisode && roomPermission !== 'locked'}
-                    {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
-                    <button
-                      type="button"
-                      class="watch-modal__tv-action watch-modal__tv-action--primary"
-                      onclick={() => handleEpisodePlay(nextEpisode.position)}
-                    >
-                      {lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}
-                    </button>
-                  {/if}
-                  <button type="button" class="watch-modal__tv-action" onclick={() => confirmSetAllWatched(true)} disabled={actionBusy !== '' || remainingCount === 0}>
-                    Отметить все
-                  </button>
-                  <button type="button" class="watch-modal__tv-action" onclick={() => confirmSetAllWatched(false)} disabled={actionBusy !== '' || watchedCount === 0}>
-                    Снять отметки
-                  </button>
-                  {#if hasCovers || coversWaiting}
+                {#if isTv}
+                  <div class="watch-modal__tv-actions">
+                    {#if nextEpisode && roomPermission !== 'locked'}
+                      {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
+                      <button
+                        type="button"
+                        class="watch-modal__tv-action watch-modal__tv-action--primary"
+                        onclick={() => handleEpisodePlay(nextEpisode.position)}
+                      >
+                        {lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}
+                      </button>
+                    {/if}
                     <button
                       type="button"
                       class="watch-modal__tv-action"
-                      aria-pressed={coverBlur}
-                      onclick={toggleCoverBlur}
+                      aria-haspopup="menu"
+                      aria-expanded={episodesMenuOpen}
+                      onclick={() => { episodesMenuOpen = true; }}
                     >
-                      {coverBlur ? 'Показать кадры' : 'Скрыть кадры'}
+                      Ещё
                     </button>
-                  {/if}
-                  <span class="watch-modal__tv-progress">
-                    Просмотрено {watchedCount} из {episodes.length}
-                    <span class="watch-modal__tv-hint">Удерживайте OK на серии — отметить</span>
-                  </span>
-                </div>
-              {:else if isMobile || (compactControls.current && !showPlayerChoice)}
-                <div class="watch-modal__m-actions">
-                  {#if nextEpisode && roomPermission !== 'locked'}
-                    {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
-                    <div class="watch-modal__m-primary">
-                      <UiV2Button
+                    <span class="watch-modal__tv-progress">
+                      Просмотрено {watchedCount} из {episodes.length}
+                      <span class="watch-modal__tv-hint">{#if episodePages.length > 1}Стр. {episodePage + 1} из {episodePages.length} · {/if}Удерживайте OK — отметить</span>
+                    </span>
+                  </div>
+                  <UiPopupMenu
+                    sheet
+                    open={episodesMenuOpen}
+                    x={0}
+                    y={0}
+                    items={episodesMenuItems}
+                    onClose={() => { episodesMenuOpen = false; }}
+                    onSelect={onEpisodesMenu}
+                  />
+                {:else}
+                  <div class="watch-modal__ep-primary-row">
+                    {#if nextEpisode && roomPermission !== 'locked'}
+                      {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
+                      <UiButton
                         variant="primary"
+                        class="watch-modal__ep-continue"
                         label="{lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}"
                         onclick={() => handleEpisodePlay(nextEpisode.position)}
                       />
+                    {/if}
+                    <div class="watch-modal__ep-quick">
+                      <UiIconButton
+                        label={reverseOrder ? 'Сначала первые серии' : 'Сначала новые серии'}
+                        title={reverseOrder ? 'Сначала первые серии' : 'Сначала новые серии'}
+                        ariaPressed={reverseOrder}
+                        onclick={() => { reverseOrder = !reverseOrder; episodePage = 0; }}
+                      >
+                        {@html iconArrowUpDown(17)}
+                      </UiIconButton>
+                      <UiIconButton
+                        label="Действия с сериями"
+                        title="Ещё"
+                        ariaHaspopup="menu"
+                        ariaExpanded={episodesMenuOpen}
+                        onclick={(e) => {
+                          episodesMenuAnchor = e.currentTarget as HTMLElement;
+                          episodesMenuOpen = !episodesMenuOpen;
+                        }}
+                      >
+                        {@html iconMoreHorizontal(18)}
+                      </UiIconButton>
                     </div>
-                  {/if}
-                  <label class="watch-modal__desk-search">
-                    <span class="watch-modal__episodes-search-icon" aria-hidden="true">{@html searchIconSvg}</span>
-                    <input
-                      type="search"
-                      class="watch-modal__episodes-search-input"
-                      placeholder="Найти серию"
-                      bind:value={searchInput}
-                      onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearchEpisode(); } }}
-                    />
-                  </label>
-                  <button type="button" class="watch-modal__m-more" aria-label="Ещё" onclick={() => (episodesMenuOpen = true)}>
-                    {@html iconMoreHorizontal(20)}
-                  </button>
-                </div>
-                <UiV2PopupMenu
-                  sheet
-                  open={episodesMenuOpen}
-                  x={0}
-                  y={0}
-                  items={episodesMenuItems}
-                  onClose={() => { episodesMenuOpen = false; }}
-                  onSelect={onEpisodesMenu}
-                />
-              {:else}
-                <div class="watch-modal__desk-actions">
-                  {#if showPlayerChoice}
-                    <UiV2Button label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
-                  {/if}
-                  {#if nextEpisode && roomPermission !== 'locked'}
-                    {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
-                    <UiV2Button
-                      variant="primary"
-                      label="{lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}"
-                      onclick={() => handleEpisodePlay(nextEpisode.position)}
-                    />
-                  {/if}
-                  <UiV2Button label="Отметить все" onclick={() => confirmSetAllWatched(true)} disabled={actionBusy !== '' || remainingCount === 0} />
-                  <UiV2Button label="Снять отметки" onclick={() => confirmSetAllWatched(false)} disabled={actionBusy !== '' || watchedCount === 0} />
-                  {#if canQueueDownloads}
-                    <UiV2Button label="Скачать" ariaHaspopup="dialog" onclick={() => (desktopDlOpen = true)} disabled={!selectedSource || episodes.length === 0}>
-                      {#snippet icon()}{@html downloadIconSvg}{/snippet}
-                    </UiV2Button>
-                  {/if}
-                  <div class="watch-modal__desk-end">
-                  {#if hasCovers || coversWaiting}
-                    <UiV2Button
-                      label={coverBlur ? 'Убрать блюр' : 'Включить блюр'}
-                      title={coverBlur ? 'Показать кадры непросмотренных серий' : 'Скрыть кадры непросмотренных серий'}
-                      ariaPressed={coverBlur}
-                      onclick={toggleCoverBlur}
-                    />
-                  {/if}
-                  <label class="watch-modal__desk-search">
-                    <span class="watch-modal__episodes-search-icon" aria-hidden="true">{@html searchIconSvg}</span>
-                    <input
-                      type="search"
-                      class="watch-modal__episodes-search-input"
-                      placeholder="Найти серию"
-                      bind:value={searchInput}
-                      onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearchEpisode(); } }}
-                    />
-                  </label>
                   </div>
-                </div>
-              {/if}
+                  <div class="watch-modal__ep-search-row">
+                    <label class="watch-modal__desk-search">
+                      <span class="watch-modal__episodes-search-icon" aria-hidden="true">{@html searchIconSvg}</span>
+                      <input
+                        type="search"
+                        class="watch-modal__episodes-search-input"
+                        placeholder="Номер или название серии"
+                        bind:value={searchInput}
+                        onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearchEpisode(); } }}
+                      />
+                    </label>
+                    <span class="watch-modal__ep-progress">{watchedCount} / {episodes.length}</span>
+                  </div>
+                  <UiPopupMenu
+                    sheet={isMobile}
+                    dropdown={!isMobile}
+                    anchor={episodesMenuAnchor}
+                    open={episodesMenuOpen}
+                    x={0}
+                    y={0}
+                    items={episodesMenuItems}
+                    onClose={() => { episodesMenuOpen = false; episodesMenuAnchor = null; }}
+                    onSelect={onEpisodesMenu}
+                  />
+                {/if}
+
+                {#if !searchInput.trim() && episodePages.length > 1}
+                  <div class="watch-modal__pager" role="navigation" aria-label="Страницы серий">
+                    <button
+                      type="button"
+                      class="watch-modal__pager-btn"
+                      aria-label="Предыдущая страница серий"
+                      disabled={episodePage <= 0}
+                      onclick={() => goToEpisodePage(episodePage - 1)}
+                    >
+                      {@html iconChevronLeft(16)}
+                    </button>
+                    <div class="watch-modal__pager-pills">
+                      {#each episodePages as p (p.index)}
+                        <button
+                          type="button"
+                          class="watch-modal__pager-pill"
+                          class:watch-modal__pager-pill--active={p.index === episodePage}
+                          aria-current={p.index === episodePage ? 'page' : undefined}
+                          onclick={() => goToEpisodePage(p.index)}
+                        >
+                          {p.label}
+                        </button>
+                      {/each}
+                    </div>
+                    <button
+                      type="button"
+                      class="watch-modal__pager-btn"
+                      aria-label="Следующая страница серий"
+                      disabled={episodePage >= episodePages.length - 1}
+                      onclick={() => goToEpisodePage(episodePage + 1)}
+                    >
+                      {@html iconChevronRight(16)}
+                    </button>
+                  </div>
+                {/if}
               </div>
 
               {#if coversWaiting}
@@ -1652,6 +1817,11 @@
                   {@const coverMissing = !cover && coversMissing.has(ep.position)}
                   {@const coverPending = !cover && !coverMissing && coversWaiting}
                   {@const progress = progressByEpisode.get(ep.position)}
+                  {@const epMeta = episodeMetaByNum.get(ep.position)}
+                  {@const metaTitle = episodeMetaTitle(epMeta)}
+                  {@const metaDur = formatEpisodeDuration(epMeta?.duration_sec)}
+                  {@const metaDate = formatEpisodeDate(epMeta?.aired_at)}
+                  {@const epIsFiller = isFillerEpisode(releaseTitle, ep) || epMeta?.is_filler === true}
                   <article
                     class="watch-modal__episode-card"
                     class:watch-modal__episode-card--watched={watched}
@@ -1693,18 +1863,33 @@
                       {#if roomPermission !== 'locked' && (nextEpisodePos === ep.position || cover)}
                         <span class="watch-modal__episode-play" aria-hidden="true">{@html iconPlay(16)}</span>
                       {/if}
-                      {#if isFillerEpisode(releaseTitle, ep)}
+                      {#if epIsFiller}
                         <span class="watch-modal__episode-filler">Филлер</span>
                       {/if}
                       {#if unnumbered}
-                        <span class="watch-modal__episode-name watch-modal__episode-name--solo">
-                          {ep.name?.trim() || 'Смотреть онлайн'}
+                        <span class="watch-modal__episode-headrow">
+                          <span class="watch-modal__episode-name watch-modal__episode-name--solo">
+                            {metaTitle?.text || ep.name?.trim() || 'Смотреть онлайн'}
+                          </span>
+                          {#if progress}
+                            <span class="watch-modal__episode-time">{fmtTime(progress.position_sec)} / {fmtTime(progress.duration_sec)}</span>
+                          {/if}
                         </span>
                       {:else}
-                        <span class="watch-modal__episode-name">{episodeLabel(ep, displayNum)}</span>
+                        <span class="watch-modal__episode-headrow">
+                          <span class="watch-modal__episode-name">{episodeLabel(ep, displayNum)}</span>
+                          {#if progress}
+                            <span class="watch-modal__episode-time">{fmtTime(progress.position_sec)} / {fmtTime(progress.duration_sec)}</span>
+                          {/if}
+                        </span>
                       {/if}
-                      {#if progress}
-                        <span class="watch-modal__episode-time">{fmtTime(progress.position_sec)} / {fmtTime(progress.duration_sec)}</span>
+                      {#if metaTitle && !unnumbered}
+                        <span class="watch-modal__episode-title">
+                          {metaTitle.text}{#if metaTitle.lang === 'en'} <span class="watch-modal__episode-lang">EN</span>{/if}
+                        </span>
+                      {/if}
+                      {#if !cover && (metaDur || metaDate)}
+                        <span class="watch-modal__episode-submeta">{[metaDur, metaDate].filter(Boolean).join(' · ')}</span>
                       {/if}
                       {#if coverPending}
                         <span class="watch-modal__episode-pending">обложка добавляется…</span>
@@ -1720,43 +1905,85 @@
                         <span style:width="{(progress.position_sec / progress.duration_sec) * 100}%"></span>
                       </span>
                     {/if}
-                    {#if !isTv}
-                      <button
-                        type="button"
-                        class="watch-modal__episode-watch"
-                        class:watch-modal__episode-watch--on={watched}
-                        aria-pressed={watched}
-                        aria-label={watched ? 'Снять отметку' : 'Отметить просмотренной'}
-                        onclick={(e) => toggleEpisodeWatched(ep, e)}
-                      >
-                        {@html checkIconSvg}
-                      </button>
-                    {/if}
-                    {#if nativeDownloads}
-                    <span class="watch-modal__episode-actions">
-                      <button
-                        type="button"
-                        class="watch-modal__episode-mini"
-                        class:watch-modal__episode-mini--downloaded={downloaded}
-                        title={downloaded ? 'Смотреть офлайн' : 'Скачать серию'}
-                        disabled={!!dlItem && !downloaded && dlItem.state !== 'failed'}
-                        onclick={(e) => void downloadEpisode(ep, dlItem, e)}
-                      >
-                        {#if downloaded}
-                          {@html downloadedIconSvg}
-                        {:else if dlItem && (dlItem.state === 'downloading' || dlItem.state === 'queued' || dlItem.state === 'restarting')}
-                          <span class="watch-modal__dl-ring" style="--p:{Math.round(dlItem.percent)}" title={dlItem.state === 'queued' ? 'В очереди' : `${Math.round(dlItem.percent)}%`}></span>
-                        {:else if dlItem?.state === 'failed'}
-                          <span class="watch-modal__dl-fail" title="Ошибка — нажмите, чтобы повторить">!</span>
-                        {:else}
-                          {@html downloadIconSvg}
+                    {#if !isTv || nativeDownloads}
+                      <div class="watch-modal__episode-tools">
+                        {#if nativeDownloads}
+                          <span class="watch-modal__episode-actions">
+                            <button
+                              type="button"
+                              class="watch-modal__episode-mini"
+                              class:watch-modal__episode-mini--downloaded={downloaded}
+                              title={downloaded ? 'Смотреть офлайн' : 'Скачать серию'}
+                              disabled={!!dlItem && !downloaded && dlItem.state !== 'failed'}
+                              onclick={(e) => void downloadEpisode(ep, dlItem, e)}
+                            >
+                              {#if downloaded}
+                                {@html downloadedIconSvg}
+                              {:else if dlItem && (dlItem.state === 'downloading' || dlItem.state === 'queued' || dlItem.state === 'restarting')}
+                                <span class="watch-modal__dl-ring" style="--p:{Math.round(dlItem.percent)}" title={dlItem.state === 'queued' ? 'В очереди' : `${Math.round(dlItem.percent)}%`}></span>
+                              {:else if dlItem?.state === 'failed'}
+                                <span class="watch-modal__dl-fail" title="Ошибка — нажмите, чтобы повторить">!</span>
+                              {:else}
+                                {@html downloadIconSvg}
+                              {/if}
+                            </button>
+                          </span>
                         {/if}
-                      </button>
-                    </span>
+                        {#if !isTv}
+                          <button
+                            type="button"
+                            class="watch-modal__episode-more"
+                            class:watch-modal__episode-more--has-meta={!!epMeta}
+                            aria-label={`Информация о серии ${ep.position}`}
+                            title="Подробнее о серии"
+                            onclick={(e) => {
+                              e.stopPropagation();
+                              infoEpisode = ep;
+                            }}
+                          >
+                            {@html moreIconSvg}
+                          </button>
+                          <button
+                            type="button"
+                            class="watch-modal__episode-watch"
+                            class:watch-modal__episode-watch--on={watched}
+                            aria-pressed={watched}
+                            aria-label={watched ? 'Снять отметку' : 'Отметить просмотренной'}
+                            onclick={(e) => toggleEpisodeWatched(ep, e)}
+                          >
+                            {@html checkIconSvg}
+                          </button>
+                        {/if}
+                      </div>
                     {/if}
                   </article>
                 {/each}
               </div>
+              {#if !searchInput.trim() && episodePages.length > 1}
+                <div class="watch-modal__pager-foot" role="navigation" aria-label="Перелистывание серий">
+                  <button
+                    type="button"
+                    class="watch-modal__pager-foot-btn"
+                    disabled={episodePage <= 0}
+                    onclick={() => goToEpisodePage(episodePage - 1)}
+                  >
+                    {@html iconChevronLeft(16)}
+                    <span>Предыдущие</span>
+                  </button>
+                  <span class="watch-modal__pager-foot-label">
+                    Страница {episodePage + 1} из {episodePages.length}
+                  </span>
+                  <button
+                    type="button"
+                    class="watch-modal__pager-foot-btn"
+                    disabled={episodePage >= episodePages.length - 1}
+                    onclick={() => goToEpisodePage(episodePage + 1)}
+                  >
+                    <span>Следующие</span>
+                    {@html iconChevronRight(16)}
+                  </button>
+                </div>
+              {/if}
             </div>
           </Page>
         {/if}
@@ -1832,18 +2059,6 @@
                       {#if pinned}
                         <span class="watch-modal__variant-pinmark" aria-label="Закреплено">{@html iconPin(15)}</span>
                       {/if}
-                    {:else if !d.is_external}
-                    <button
-                      type="button"
-                      class="watch-modal__variant-pin"
-                      class:watch-modal__variant-pin--active={pinned}
-                      aria-label={pinLabel}
-                      title={pinLabel}
-                      disabled={pinningId === d.id}
-                      onclick={(e) => void togglePinDubber(d, e)}
-                    >
-                      {@html iconPin(15)}
-                    </button>
                     {/if}
 
                     {#if iconUrl}
@@ -1880,6 +2095,19 @@
                           {@html eyeIconSvg}
                           {fmtViewsShort(viewCount)}
                         </span>
+                        {#if !isTv && !isMobile}
+                          <button
+                            type="button"
+                            class="watch-modal__variant-pin"
+                            class:watch-modal__variant-pin--active={pinned}
+                            aria-label={pinLabel}
+                            title={pinLabel}
+                            disabled={pinningId === d.id}
+                            onclick={(e) => void togglePinDubber(d, e)}
+                          >
+                            {@html iconPin(15)}
+                          </button>
+                        {/if}
                       </span>
                     {/if}
                   </div>
@@ -1961,5 +2189,47 @@
         </div>
       </div>
     {/if}
+    {#if infoEpisode}
+      <EpisodeInfoPopover
+        open={true}
+        episodePosition={infoEpisode.position}
+        fallbackTitle={infoEpisode.name}
+        meta={episodeMetaByNum.get(infoEpisode.position)}
+        isFiller={isFillerEpisode(releaseTitle, infoEpisode)}
+        onPlay={() => {
+          const pos = infoEpisode?.position;
+          infoEpisode = null;
+          if (pos != null) handleEpisodePlay(pos);
+        }}
+        onClose={() => { infoEpisode = null; }}
+      />
+    {/if}
   </div>
-</div>
+{/snippet}
+
+{#if drawer}
+  <div class="watch-modal watch-modal--desktop watch-modal--drawer" data-ukv3="WatchModal" role="dialog" aria-label="Смотреть">
+    {@render watchSurface()}
+  </div>
+{:else}
+  <div class="watch-modal watch-modal--desktop" data-ukv3="WatchModal" class:watch-modal--tv={isTv} role="dialog" aria-modal="true">
+    <button type="button" class="watch-modal__backdrop" aria-label="Закрыть" onclick={close}></button>
+    <div
+      class="watch-modal__panel"
+      style={!isTv && !isMobile ? `width: min(${panelWidthPx}px, calc(100vw - 1rem))` : undefined}
+    >
+      {@render watchSurface()}
+      {#if !isTv && !isMobile}
+        <SidebarPanelResizeHandle
+          side="left"
+          widthPx={panelWidthPx}
+          minWidthPx={SIDEBAR_PANEL_WIDTH_MIN_PX}
+          maxWidthPx={WATCH_PANEL_WIDTH_MAX_PX}
+          label="Ширина панели просмотра"
+          onWidthChange={(w) => { panelWidthPx = w; }}
+          onWidthCommit={(w) => { panelWidthPx = setWatchPanelWidthPx(w); }}
+        />
+      {/if}
+    </div>
+  </div>
+{/if}

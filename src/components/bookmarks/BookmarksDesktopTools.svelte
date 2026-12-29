@@ -1,8 +1,8 @@
 <script lang="ts">
-  import UiV2PillField from '../uikit-v2/UiV2PillField.svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../uikit-v2/UiV2RoundButton.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiSearchField from '../uikit-v3/UiSearchField.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import {
     iconSearch,
     iconX,
@@ -10,7 +10,7 @@
     iconSlidersHorizontal,
     iconShuffle,
     iconChevronDown,
-  } from '../icons';
+  } from '../uikit-v3/icons';
   import { BOOKMARK_SORT_OPTIONS, type BookmarkSortOption } from '../../constants/bookmarkSort';
   import { BOOKMARK_ANNOUNCE_FILTERS, bookmarkAnnounceFilterLabel } from '../../constants/bookmarkFilter';
 
@@ -74,8 +74,8 @@
   );
 
   // Группы как в Anixart: «По добавлению» → новые/старые и т.д.
-  const sortItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const out: UiV2PopupMenuItem[] = [];
+  const sortItems = $derived.by((): UiPopupMenuItem[] => {
+    const out: UiPopupMenuItem[] = [];
     let prev = '';
     for (const o of options) {
       if (o.label !== prev) {
@@ -87,7 +87,7 @@
     return out;
   });
 
-  const filterItems = $derived<UiV2PopupMenuItem[]>(
+  const filterItems = $derived<UiPopupMenuItem[]>(
     BOOKMARK_ANNOUNCE_FILTERS.map((o) => ({
       id: `filter:${o.value}`,
       label: o.label,
@@ -128,7 +128,7 @@
 <div class="bm-tools" role="toolbar" aria-label="Действия списка">
   {#if !hideSearch}
   <div class="bm-tools__search">
-    <UiV2PillField
+    <UiSearchField
       size="md"
       type="search"
       label={searchPlaceholder}
@@ -139,7 +139,7 @@
       onkeydown={onSearchKeydown}
     >
       {#snippet icon()}{@html iconSearch(16)}{/snippet}
-    </UiV2PillField>
+    </UiSearchField>
     {#if searchValue}
       <button type="button" class="bm-tools__clear" aria-label="Очистить поиск" onclick={onSearchClear}>
         {@html iconX(14)}
@@ -153,7 +153,7 @@
   {/if}
 
   {#if showListControls}
-    <UiV2Button
+    <UiButton
       size="md"
       label={sortLabel}
       class="bm-tools__menu-btn"
@@ -163,10 +163,10 @@
     >
       {#snippet icon()}{@html iconArrowUpDown(16)}{/snippet}
       {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-    </UiV2Button>
+    </UiButton>
 
     {#if showFilter}
-      <UiV2Button
+      <UiButton
         size="md"
         label={bookmarkAnnounceFilterLabel(filter)}
         class="bm-tools__menu-btn {filter !== 0 ? 'bm-tools__menu-btn--active' : ''}"
@@ -176,18 +176,18 @@
       >
         {#snippet icon()}{@html iconSlidersHorizontal(16)}{/snippet}
         {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-      </UiV2Button>
+      </UiButton>
     {/if}
 
     {#if showRandom}
-      <UiV2RoundButton size="md" label="Случайный тайтл из списка" disabled={randomDisabled} onclick={onRandom}>
+      <UiIconButton size="md" label="Случайный тайтл из списка" disabled={randomDisabled} onclick={onRandom}>
         {@html iconShuffle(16)}
-      </UiV2RoundButton>
+      </UiIconButton>
     {/if}
   {/if}
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={menu !== null}
   x={menuX}
   y={menuY}

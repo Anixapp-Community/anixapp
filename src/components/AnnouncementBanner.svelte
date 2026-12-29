@@ -1,10 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import {
-    createIcons,
-    Info, Lightbulb, Zap, TriangleAlert, ShieldAlert,
-    ArrowUpRight, ThumbsUp, ThumbsDown, MessageCircle,
-  } from 'lucide';
+  import UiIcon from './uikit-v3/UiIcon.svelte';
+  import type { IconName } from './uikit-v3/icons';
   import { navigate } from '../stores/navigation';
   import type { Announcement } from '../services/announcements';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
@@ -15,7 +12,7 @@
   interface Props { announcement: Announcement; }
   let { announcement }: Props = $props();
 
-  const TYPE_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
+  const TYPE_CONFIG: Record<string, { label: string; color: string; icon: IconName }> = {
     NOTE:       { label: 'Заметка',        color: '#60a5fa', icon: 'info' },
     TIP:        { label: 'Совет',          color: '#4ade80', icon: 'lightbulb' },
     IMPORTANT:  { label: 'Важно',          color: '#a78bfa', icon: 'zap' },
@@ -112,22 +109,20 @@
     return text ? { kind: 'text', text } : null;
   });
 
-  let rootEl: HTMLElement;
   onMount(() => {
-    createIcons({ icons: { Info, Lightbulb, Zap, TriangleAlert, ShieldAlert, ArrowUpRight, ThumbsUp, ThumbsDown, MessageCircle }, root: rootEl });
     loadReactions();
     resolveCommenters();
   });
 </script>
 
-<div class="ann" style="--c:{cfg.color}" bind:this={rootEl}>
+<div class="ann" style="--c:{cfg.color}" data-ukv3="AnnouncementBanner">
   <div class="ann__stripe"></div>
 
   <div class="ann__body" class:ann__body--no-bar={!showCommentsBar}>
 
     <!-- Type badge -->
     <div class="ann__type">
-      <i data-lucide={cfg.icon}></i>
+      <UiIcon name={cfg.icon} size={16} />
       <span>{cfg.label}</span>
     </div>
 
@@ -138,7 +133,7 @@
     {#if announcement.link?.url}
       <a class="ann__link" href={announcement.link.url} onclick={handleLink}>
         {announcement.link.label || 'Подробнее'}
-        <i data-lucide="arrow-up-right"></i>
+        <UiIcon name="arrow-up-right" size={14} />
       </a>
     {/if}
 
@@ -151,7 +146,7 @@
         disabled={reactionBusy || !getSelfId()}
         title="Нравится"
       >
-        <i data-lucide="thumbs-up"></i>
+        <UiIcon name="thumbs-up" size={16} />
         {#if reactions.likes > 0}<span>{reactions.likes}</span>{/if}
       </button>
 
@@ -162,7 +157,7 @@
         disabled={reactionBusy || !getSelfId()}
         title="Не нравится"
       >
-        <i data-lucide="thumbs-down"></i>
+        <UiIcon name="thumbs-down" size={16} />
         {#if reactions.dislikes > 0}<span>{reactions.dislikes}</span>{/if}
       </button>
     </div>
@@ -184,7 +179,7 @@
             {/each}
           </div>
         {:else}
-          <i class="ann__cbar-ico" data-lucide="message-circle"></i>
+          <span class="ann__cbar-ico"><UiIcon name="message-circle" size={16} /></span>
         {/if}
 
         <div class="ann__cbar-text">
@@ -236,10 +231,10 @@
 .ann {
   display: grid;
   grid-template-columns: 3px 1fr;
-  border-radius: 2px;
+  border-radius: var(--ui-radius-xs);
   overflow: hidden;
   background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.06);
+  border: none;
   animation: ann-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   transition: border-color 0.2s;
   &:hover { border-color: color-mix(in srgb, var(--c) 22%, transparent); }
@@ -277,7 +272,6 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  i { width: 12px; height: 12px; }
   :global(svg) { width: 12px; height: 12px; stroke: currentColor; }
 }
 
@@ -303,8 +297,8 @@
   font-weight: 600;
   color: var(--c);
   background: color-mix(in srgb, var(--c) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 20%, transparent);
-  border-radius: 5px;
+  border: none;
+  border-radius: var(--ui-radius-xs);
   text-decoration: none;
   width: fit-content;
   transition: background 0.15s;
@@ -326,8 +320,8 @@
   align-items: center;
   gap: 0.2rem;
   padding: 0.2rem 0.5rem;
-  border: 1px solid transparent;
-  border-radius: 20px;
+  border: none;
+  border-radius: var(--ui-radius-xl);
   background: rgba(255,255,255,0.05);
   color: rgba(255,255,255,0.4);
   font-size: 0.7rem;
@@ -385,8 +379,8 @@
 .ann__av {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
-  border: 2px solid #14151d;
+  border-radius: var(--ui-radius-sm);
+  border: none;
   background-color: color-mix(in srgb, var(--fc, var(--c)) 25%, #1e2030);
   background-size: cover;
   background-position: center;

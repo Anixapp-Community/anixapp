@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import type { SelectOption } from '../components/select';
+import type { UiSelectOption } from '../components/uikit-v3/types';
 import type { ListStatusId } from '../views/Release/_types';
 
 export interface TitleBarReleaseActions {
@@ -8,7 +8,7 @@ export interface TitleBarReleaseActions {
   titleEn: string;
   titleAlt: string;
   currentStatus: ListStatusId | null;
-  statusOptions: SelectOption[];
+  statusOptions: UiSelectOption[];
   isFavorite: boolean;
   favLabel: string;
   commentsLabel: string;

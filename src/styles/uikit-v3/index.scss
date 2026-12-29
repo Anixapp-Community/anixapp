@@ -1,0 +1,36 @@
+@use 'tokens';
+@use '../../components/uikit-v3/icons/motion' as icons;
+@use 'motion';
+@use 'tv';
+@use 'inspector';
+
+html :focus-visible {
+  outline: 2px solid var(--ui-accent) !important;
+  outline-offset: 2px;
+}
+
+html :is(.ui-tabs__tab, .ui-island-tabs__item, .ui-popup-menu__item, .ui-select__option):focus-visible {
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  html:not(.tv-mode, .tv-app) { --ui-target: 44px; }
+}
+html.mobile-mode, [data-ui-profile='mobile'] { --ui-target: 44px; }
+[data-ui-profile='desktop'] { --ui-target: 34px; }
+
+@mixin touch-controls {
+  :is(.ui-btn, .ui-icon-btn, .ui-setting-control, .ui-tabs__tab, .ui-select__trigger, .ui-popup-menu__item, .ui-select__option, .ui-toggle) {
+    min-height: var(--ui-target);
+    min-width: var(--ui-target);
+  }
+  .ui-island-tabs { height: calc(var(--ui-target) + 6px); }
+  .ui-tabs__scroll { height: var(--ui-target); }
+  .ui-island-tabs__track, .ui-island-tabs__item, .ui-island-tabs__indicator { height: var(--ui-target); }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  html:not(.tv-app, .tv-mode) { @include touch-controls; }
+}
+:is(html.mobile-mode, html.tv-mode, html.tv-app, [data-ui-profile='mobile'], [data-ui-profile='tv']) {
+  @include touch-controls;
+}

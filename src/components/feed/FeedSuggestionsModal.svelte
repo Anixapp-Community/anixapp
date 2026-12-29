@@ -1,16 +1,17 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2FeedPost from '../uikit-v2/UiV2FeedPost.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import FeedPost from './FeedPost.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
   import type { FeedArticle } from '../../types/feed';
-  import { feedArticleToUiV2FeedPost } from '../../utils/uikit-v2-feed-post';
+  import { feedArticleToPost } from '../../utils/feed-post';
   import { openProfilePanel } from '../../stores/profile-panel';
   import { showToast } from '../../stores/toast';
-  import { iconTrash2, iconX } from '../icons';
+  import { iconTrash2, iconX } from '../uikit-v3/icons';
 
   type Props = {
     open: boolean;
@@ -61,7 +62,7 @@
   }
 
   function suggestionPostData(article: FeedArticle) {
-    const data = feedArticleToUiV2FeedPost(article);
+    const data = feedArticleToPost(article);
     // Автор показывается в футере карточки предложения — без дубля из «Подписать запись».
     return { ...data, signedAuthor: null };
   }
@@ -162,7 +163,7 @@
       class="feed-sug-modal__backdrop"
       aria-label="Закрыть"
       onclick={() => onClose?.()}
-      transition:fade={{ duration: 160 }}
+      transition:fade={{ duration: uiDuration(160) }}
     ></button>
 
     <div
@@ -190,7 +191,7 @@
         </div>
       </header>
 
-      <UiV2ScrollArea
+      <UiScrollArea
         class="feed-sug-modal__scroll"
         viewportClass="feed-sug-modal__body"
         padding="0.85rem 0.85rem 1.15rem"
@@ -215,7 +216,7 @@
             {#each items as article (article.id)}
               <li class="feed-sug-modal__card">
                 <div class="feed-sug-modal__item">
-                  <UiV2FeedPost
+                  <FeedPost
                     data={suggestionPostData(article)}
                     staticPreview
                   />
@@ -252,7 +253,7 @@
           </ul>
           {#if hasMore}
             <div class="feed-sug-modal__more">
-              <UiV2Button
+              <UiButton
                 variant="chrome"
                 size="sm"
                 label={busyMore ? 'Загрузка…' : 'Ещё'}
@@ -262,7 +263,7 @@
             </div>
           {/if}
         {/if}
-      </UiV2ScrollArea>
+      </UiScrollArea>
     </div>
   </div>
 {/if}

@@ -1,20 +1,23 @@
 <script lang="ts">
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import { isMobileMode } from '../platform/mobile';
-  import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
-  import CollectionCard from '../components/CollectionCard.svelte';
+  import { mobileViewport } from '../stores/mobile-viewport';
+  import CollectionCardSkeleton from '../components/collections/CollectionCardSkeleton.svelte';
+  import CollectionCard from '../components/collections/CollectionCard.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
   import { onMount, onDestroy, untrack } from 'svelte';
-  import Tabs, { type TabItem } from '../components/Tabs.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
+  import UiTabs, { type UiTabItem as TabItem } from '../components/uikit-v3/UiTabs.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
+  import UiBadge from '../components/uikit-v3/UiBadge.svelte';
+  import UiEmptyState from '../components/uikit-v3/UiEmptyState.svelte';
+  import UiIcon from '../components/uikit-v3/UiIcon.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
   import { requireAuth } from '../stores/auth';
   import { handleBanCode, handleBanError } from '../stores/ban-alert';
   import { notifyVotesChanged } from '../utils/favorites-events';
@@ -43,20 +46,16 @@
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { mapHistoryRawToReleaseCard } from '../utils/historyCard';
   import {
-    iconArrowLeft,
-    iconArrowRight,
     iconArrowUpDown,
     iconDownload,
     iconFolder,
     iconHome,
     iconStar,
-  } from '../components/icons';
-  import {
     shellIconMore,
     shellIconSearch,
     shellIconShuffle,
     shellIconSliders,
-  } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
   import { shortcutLabel } from '../utils/platform';
   import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { openRandomRelease } from '../stores/random-release';
@@ -66,7 +65,7 @@
     setDefaultBookmarksTab,
     type BookmarksTabId,
   } from '../prefs';
-  import type { CollectionCardData } from '../components/CollectionCard.svelte';
+  import type { CollectionCardData } from '../components/collections/CollectionCard.svelte';
   import {
     getViewState,
     saveViewStateWithScroll,
@@ -372,6 +371,10 @@
   }
 
   let activeTab = $state<TabId>('collections');
+  const isCollectionsTab = $derived(activeTab === 'collections');
+  const isHistoryTab = $derived(activeTab === 'history');
+  const isVotesTab = $derived(activeTab === 'votes');
+  const isReleaseListTab = $derived(!isCollectionsTab && !isHistoryTab && !isVotesTab);
   let items = $state<ReleaseCardData[]>([]);
   let collectionItems = $state<CollectionCardData[]>([]);
   let nextPage = $state(0);
@@ -460,9 +463,9 @@
     return isVotesTab ? meta.desc : `${meta.label} · ${SORT_SHORT[meta.value] ?? ''}`;
   });
 
-  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const dockMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (dockMenuKind === 'sort') {
-      const out: UiV2PopupMenuItem[] = [];
+      const out: UiPopupMenuItem[] = [];
       let prev = '';
       for (const o of dockSortOptions) {
         if (o.label !== prev) {
@@ -566,7 +569,7 @@
     }
   }
 
-  const tabMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const tabMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (tabMenuKind === 'context' && tabMenuTabId) {
       return [{ id: 'set-default', label: 'Назначить по умолчанию', icon: iconHome(18) }];
     }
@@ -595,11 +598,6 @@
   }
   let selfProfileId = $state<number | null>(null);
 
-  const isCollectionsTab = $derived(activeTab === 'collections');
-  const isHistoryTab = $derived(activeTab === 'history');
-  const isVotesTab = $derived(activeTab === 'votes');
-  const isFavoritesTab = $derived(activeTab === 'favorites');
-  const isReleaseListTab = $derived(!isCollectionsTab && !isHistoryTab && !isVotesTab);
   const activeTabMeta = $derived(TABS.find((t) => t.id === activeTab) ?? TABS[0]);
   const searchPlaceholderBase = $derived(`Поиск в «${activeTabMeta?.label ?? 'списке'}»`);
   /** Чужие списки: «Поиск в «Смотрю» у strannow» */
@@ -1015,7 +1013,7 @@
   const peekTabs = $derived(tabNeighbors(TABS.map((t) => t.id), activeTab));
 
   $effect(() => {
-    if (!isMobileMode() || loadState === 'loading' || searchQuery) return;
+    if (!$mobileViewport || loadState === 'loading' || searchQuery) return;
     const { prev, next } = peekTabs;
     untrack(() => {
       if (prev) tabPrefetch.ensure(prev);
@@ -1061,7 +1059,7 @@
       dockSearchOpen = false;
     }
 
-    const seed = !resetSort && !force && isMobileMode() && !searchQuery ? tabPrefetch.get(tabId) : undefined;
+    const seed = !resetSort && !force && $mobileViewport && !searchQuery ? tabPrefetch.get(tabId) : undefined;
     if (seed && (seed.items.length > 0 || seed.collectionItems.length > 0)) {
       if (tabChanged) resetScrollTop();
       if (tabUsesSort(tabId)) {
@@ -1652,7 +1650,8 @@
       onImport={() => (importOpen = true)}
     />
 
-    <Tabs
+    <UiTabs
+      class="bookmarks__tabs"
       tabs={TABS.map((t) => ({
         id: t.id,
         label: t.label,
@@ -1683,54 +1682,57 @@
     />
   {/if}
 
-  <div class="bookmarks__content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+  <div class="bookmarks__content" use:swipeTabs={{
+    onSwipe: swipeToTab,
+    enabled: $mobileViewport && !dockSearchOpen && !searchQuery,
+    activeId: activeTab,
+    onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null),
+  }}>
     <!-- Подсказка про оценки — часть вкладки: меняется вместе со списком и не сдвигает его скачком -->
     {#if isVotesTab && !isOtherProfile}
       {#if votesMode === 'unvoted'}
         <div class="bookmarks__votes-banner bookmarks__votes-banner--unvoted" role="region" aria-label="Оцените релизы">
           <div class="bookmarks__votes-banner-lead">
-            <span class="bookmarks__votes-banner-icon" aria-hidden="true">{@html iconStar(16, true)}</span>
+            <span class="bookmarks__votes-banner-icon"><UiIcon name="star" size={16} active /></span>
             <div class="bookmarks__votes-banner-copy">
               <div class="bookmarks__votes-banner-title">
                 <span>Оцените просмотренные релизы</span>
                 {#if totalCount > 0}
-                  <span class="bookmarks__votes-banner-count">{totalCount}</span>
+                  <UiBadge class="bookmarks__votes-banner-count" label={totalCount} />
                 {/if}
               </div>
               <p class="bookmarks__votes-banner-sub">Нажмите на звёзды на карточке — оценка сохранится сразу</p>
             </div>
           </div>
-          <button
-            type="button"
+          <UiButton
+            label="К оценкам"
             class="bookmarks__votes-banner-btn"
             onclick={() => setVotesMode('voted')}
           >
-            <span class="bookmarks__votes-banner-btn-ico" aria-hidden="true">{@html iconArrowLeft(14)}</span>
-            <span>К оценкам</span>
-          </button>
+            {#snippet icon()}<UiIcon name="arrow-left" size={14} />{/snippet}
+          </UiButton>
         </div>
       {:else if hasUnvoted && !searchQuery}
         <div class="bookmarks__votes-banner" role="region" aria-label="Неоценённые релизы">
           <div class="bookmarks__votes-banner-lead">
-            <span class="bookmarks__votes-banner-icon" aria-hidden="true">{@html iconStar(16, true)}</span>
+            <span class="bookmarks__votes-banner-icon"><UiIcon name="star" size={16} active /></span>
             <div class="bookmarks__votes-banner-copy">
               <div class="bookmarks__votes-banner-title">
                 <span>Есть неоценённые релизы</span>
                 {#if unvotedCount > 0}
-                  <span class="bookmarks__votes-banner-count">{unvotedCount}</span>
+                  <UiBadge class="bookmarks__votes-banner-count" label={unvotedCount} />
                 {/if}
               </div>
               <p class="bookmarks__votes-banner-sub">Просмотренные тайтлы, которым ещё не поставлена оценка</p>
             </div>
           </div>
-          <button
-            type="button"
+          <UiButton
+            label="Оценить"
             class="bookmarks__votes-banner-btn bookmarks__votes-banner-btn--accent"
             onclick={() => setVotesMode('unvoted')}
           >
-            <span>Оценить</span>
-            <span class="bookmarks__votes-banner-btn-ico" aria-hidden="true">{@html iconArrowRight(14)}</span>
-          </button>
+            {#snippet trailing()}<UiIcon name="arrow-right" size={14} />{/snippet}
+          </UiButton>
         </div>
       {/if}
     {/if}
@@ -1738,30 +1740,30 @@
       {#if loadState === 'loading'}
         {#if isCollectionsTab}
           <div class="bookmarks__collections" use:segmentedGrid={{ active: true, centerFew: false }}>
-            <UiV2CollectionCardSkeleton count={6} />
+            <CollectionCardSkeleton count={6} />
           </div>
         {:else}
           <ReleaseCardsGridSkeleton />
         {/if}
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadTab(activeTab)} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void loadTab(activeTab)} />
       {:else if loadState === 'empty'}
-        <div class="bookmarks__empty-wrap">
-          <p class="bookmarks__empty">
-            {searchQuery
-              ? 'Ничего не найдено.'
-              : isReleaseListTab && announceFilter !== 0
-                ? 'Под выбранный фильтр ничего не подходит.'
-                : isVotesTab
-                  ? (votesMode === 'unvoted' ? 'Все релизы оценены.' : 'Оценённых релизов нет.')
-                  : 'Здесь пока ничего нет.'}
-          </p>
+        <UiEmptyState
+          class="bookmarks__empty-wrap"
+          title={searchQuery
+            ? 'Ничего не найдено.'
+            : isReleaseListTab && announceFilter !== 0
+              ? 'Под выбранный фильтр ничего не подходит.'
+              : isVotesTab
+                ? (votesMode === 'unvoted' ? 'Все релизы оценены.' : 'Оценённых релизов нет.')
+                : 'Здесь пока ничего нет.'}
+        >
           {#if searchQuery}
-            <UiV2Button label="Сбросить поиск" variant="light" size="sm" onclick={clearSearch} />
+            <UiButton label="Сбросить поиск" variant="light" size="sm" onclick={clearSearch} />
           {:else if isReleaseListTab && announceFilter !== 0}
-            <UiV2Button label="Сбросить фильтр" variant="light" size="sm" onclick={() => onFilterChange(0)} />
+            <UiButton label="Сбросить фильтр" variant="light" size="sm" onclick={() => onFilterChange(0)} />
           {/if}
-        </div>
+        </UiEmptyState>
       {:else if isHistoryTab}
         <ReleaseCardsGrid items={items} variant="history" onDeleteFromHistory={onDeleteFromHistory} />
       {:else if isCollectionsTab}
@@ -1782,7 +1784,7 @@
     {#if isLoadingMore}
       {#if isCollectionsTab}
         <div class="bookmarks__collections" use:segmentedGrid={{ active: true, centerFew: false }}>
-          <UiV2CollectionCardSkeleton count={3} />
+          <CollectionCardSkeleton count={3} />
         </div>
       {:else}
         <ReleaseCardsGridSkeleton count={4} />
@@ -1798,7 +1800,7 @@
   <div class="bookmarks__grid">
     {#if !seed}
       {#if id === 'collections'}
-        <div class="bookmarks__collections"><UiV2CollectionCardSkeleton count={6} /></div>
+        <div class="bookmarks__collections"><CollectionCardSkeleton count={6} /></div>
       {:else}
         <ReleaseCardsGridSkeleton />
       {/if}
@@ -1816,7 +1818,7 @@
   </div>
 {/snippet}
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={tabMenuOpen}
   x={tabMenuX}
   y={tabMenuY}
@@ -1827,7 +1829,7 @@
   onCheckedChange={handleTabMenuCheckedChange}
 />
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={dockMenuKind !== null}
   x={dockMenuX}
   y={dockMenuY}

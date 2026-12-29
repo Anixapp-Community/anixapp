@@ -1,5 +1,5 @@
 <script lang="ts">
-  import UiV2PopupMenu from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu from './uikit-v3/UiPopupMenu.svelte';
   import {
     iconBan,
     iconCopy,
@@ -7,7 +7,7 @@
     iconEyeOff,
     iconLoginHistory,
     iconShare,
-  } from './icons';
+  } from './uikit-v3/icons';
 
   export type ProfileMoreAction =
     | 'loginHistory'
@@ -55,7 +55,7 @@
 </script>
 
 <!-- Меню само вызывает onClose после выбора -->
-<UiV2PopupMenu
+<UiPopupMenu
   open
   sheet
   sheetInPlace

@@ -1,5 +1,5 @@
 /** Per-page Discord RPC toggles (all default true when unset). */
-export interface DiscordRpcPageSettings {
+export type DiscordRpcPageSettings = {
   discordRpcPageHome: boolean;
   discordRpcPageOverview: boolean;
   discordRpcPagePopular: boolean;
@@ -18,7 +18,7 @@ export interface DiscordRpcPageSettings {
   discordRpcPageDownloads: boolean;
   discordRpcPageAnnouncement: boolean;
   discordRpcPageOther: boolean;
-}
+};
 
 export interface DiscordRpcSettings extends DiscordRpcPageSettings {
   discordRpcEnabled: boolean;
@@ -70,13 +70,13 @@ export function defaultDiscordRpcSettings(): DiscordRpcSettings {
 }
 
 /** Merge stored settings with defaults (`!== false` for booleans). */
-export function normalizeDiscordRpcSettings(raw: Record<string, unknown> | null | undefined): DiscordRpcSettings {
+export function normalizeDiscordRpcSettings(raw: Partial<DiscordRpcSettings> | null | undefined): DiscordRpcSettings {
   const d = defaultDiscordRpcSettings();
   if (!raw) return d;
   const out = { ...d };
   for (const key of Object.keys(d) as (keyof DiscordRpcSettings)[]) {
     if (key in raw) {
-      (out as Record<string, boolean>)[key] = raw[key] !== false;
+      out[key] = raw[key] !== false;
     }
   }
   return out;

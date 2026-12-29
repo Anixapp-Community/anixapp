@@ -4,6 +4,7 @@
   import {
     iconArrowLeft,
     iconChevronRight,
+    iconReply,
     iconX,
     iconPalette,
     iconPause,
@@ -15,10 +16,10 @@
     iconTrash2,
     iconClipboardList,
     iconLogOut,
-  } from '../../../../components/icons';
+  } from '../../../../components/uikit-v3/icons';
   import { FLUO_NAME_COLORS, resolveNameColor, type FluoChatPrefs } from './chat-prefs';
-  import { iconStar, iconShieldCheck } from '../../../../components/icons';
   import FluoAvatar from './FluoAvatar.svelte';
+  import FluoRole from './FluoRole.svelte';
   import type { LobbyRole } from '../../_types';
   import { loadUserBadges, visibleAppBadges, type AppBadge } from '../../../../services/badges-api';
   import { resolveAnixbackUploadUrl } from '../../../../services/anixback-endpoint';
@@ -89,7 +90,7 @@
   const titles: Record<Page, string> = {
     main: 'Настройки чата',
     appearance: 'Внешний вид',
-    pause: 'Приостановка чата',
+    pause: 'Пауза прокрутки',
     filters: 'Фильтры сообщений',
     blocked: 'Заблокированные',
     notifications: 'Уведомления',
@@ -103,16 +104,16 @@
   );
 </script>
 
-<div class="fc-popover fc-settings" role="dialog" use:focusPanel aria-modal="true" aria-label={titles[page]}>
+<div class="fc-popover fc-settings" role="dialog" use:focusPanel={page} aria-modal="true" aria-label={titles[page]}>
   <div class="fc-settings__head">
     {#if page !== 'main'}
       <button type="button" class="fc-icon-btn" aria-label="Назад" onclick={() => { page = 'main'; }}>
-        {@html iconArrowLeft(15)}
+        {@html iconArrowLeft(19)}
       </button>
     {/if}
-    <span class="fc-settings__title">{titles[page]}</span>
+    <h2 class="fc-settings__title">{titles[page]}</h2>
     <button type="button" class="fc-icon-btn" aria-label="Закрыть настройки" onclick={onclose}>
-      {@html iconX(15)}
+      {@html iconX(20)}
     </button>
   </div>
 
@@ -120,34 +121,34 @@
     <div class="fc-settings__body">
       {#if page === 'main'}
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'appearance'; }}>
-          <span class="fc-settings__nav-left">{@html iconPalette(15)} Внешний вид</span>
+          <span class="fc-settings__nav-left">{@html iconPalette(18)} Внешний вид</span>
           {@html iconChevronRight(14)}
         </button>
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'pause'; }}>
-          <span class="fc-settings__nav-left">{@html iconPause(15)} Приостановка прокрутки</span>
+          <span class="fc-settings__nav-left">{@html iconPause(18)} Пауза прокрутки</span>
           <span class="fc-settings__nav-val">
-            {prefs.pauseMode === 'hover' ? 'Наведение' : 'Прокрутка'}
+            {prefs.pauseMode === 'hover' ? 'При наведении' : 'При чтении'}
             {@html iconChevronRight(14)}
           </span>
         </button>
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'filters'; }}>
-          <span class="fc-settings__nav-left">{@html iconSlidersHorizontal(15)} Фильтры</span>
+          <span class="fc-settings__nav-left">{@html iconSlidersHorizontal(18)} Фильтры</span>
           {@html iconChevronRight(14)}
         </button>
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'blocked'; }}>
-          <span class="fc-settings__nav-left">{@html iconBan(15)} Заблокированные</span>
+          <span class="fc-settings__nav-left">{@html iconBan(18)} Заблокированные</span>
           <span class="fc-settings__nav-val">
             {prefs.blockedUsers.length}
             {@html iconChevronRight(14)}
           </span>
         </button>
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'notifications'; }}>
-          <span class="fc-settings__nav-left">{@html iconBell(15)} Уведомления</span>
+          <span class="fc-settings__nav-left">{@html iconBell(18)} Уведомления</span>
           {@html iconChevronRight(14)}
         </button>
         {#if iAmHost && onupdateRoomSettings}
           <button type="button" class="fc-settings__nav" onclick={() => { page = 'room'; }}>
-            <span class="fc-settings__nav-left">{@html iconSettings(15)} Настройки комнаты</span>
+            <span class="fc-settings__nav-left">{@html iconSettings(18)} Настройки комнаты</span>
             {@html iconChevronRight(14)}
           </button>
         {/if}
@@ -155,17 +156,12 @@
         <div class="fc-settings__divider"></div>
         {#if ontoggleLog}
           <button type="button" class="fc-settings__nav" onclick={() => { ontoggleLog?.(); onclose(); }}>
-            <span class="fc-settings__nav-left">{@html iconClipboardList(15)} {actionLogOpen ? 'Скрыть журнал действий' : 'Журнал действий'}</span>
+            <span class="fc-settings__nav-left">{@html iconClipboardList(18)} {actionLogOpen ? 'Скрыть журнал действий' : 'Журнал действий'}</span>
           </button>
         {/if}
         <button type="button" class="fc-settings__nav" onclick={() => { onhideChat(); onclose(); }}>
-          <span class="fc-settings__nav-left">{@html iconEyeOff(15)} Скрыть чат</span>
+          <span class="fc-settings__nav-left">{@html iconEyeOff(18)} Скрыть чат</span>
         </button>
-        {#if onleave}
-          <button type="button" class="fc-settings__nav fc-settings__nav--danger" onclick={() => { onleave?.(); onclose(); }}>
-            <span class="fc-settings__nav-left">{@html iconLogOut(15)} Покинуть комнату</span>
-          </button>
-        {/if}
 
       {:else if page === 'appearance'}
         <div
@@ -173,18 +169,6 @@
           class:fc-msg--comfortable={prefs.density === 'comfortable'}
           style:font-size={`${prefs.fontSize}px`}
         >
-          {#if prefs.replyMode === 'expanded'}
-            <div class="fc-msg__reply-ref">
-              <span class="fc-msg__reply-arrow" aria-hidden="true">↳</span>
-              <span class="fc-msg__reply-author">@Друг</span>
-              <span class="fc-msg__reply-text">: Как тебе серия?</span>
-            </div>
-          {:else}
-            <div class="fc-msg__reply-ref fc-msg__reply-ref--compact">
-              <span class="fc-msg__reply-arrow" aria-hidden="true">↳</span>
-              <span class="fc-msg__reply-author">@Друг</span>
-            </div>
-          {/if}
           <div class="fc-msg__meta">
             {#if prefs.showAvatars}<FluoAvatar login={myLogin} avatar={myAvatar} color={prefs.nameColorIndex} />{/if}
             <span class="fc-msg__author" style:--fc-name={previewColor}>{myLogin}</span>
@@ -192,12 +176,14 @@
               <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
             {/if}
             {#if prefs.showBadges && (myRole === 'host' || myRole === 'mod')}
-              <span class={`fc-badge fc-badge--${myRole}`}>
-                {@html myRole === 'host' ? iconStar(11, false) : iconShieldCheck(11)}
-                {myRole === 'host' ? 'Ведущий' : 'Модератор'}
-              </span>
+              <FluoRole role={myRole} />
             {/if}
             {#if prefs.showTimestamps}<time class="fc-time">12:45</time>{/if}
+          </div>
+          <div class="fc-msg__reply-ref" class:fc-msg__reply-ref--compact={prefs.replyMode === 'compact'}>
+            {@html iconReply(14)}
+            <span class="fc-msg__reply-author">@Друг{prefs.replyMode === 'expanded' ? ':' : ''}</span>
+            {#if prefs.replyMode === 'expanded'}<span class="fc-msg__reply-text">Как тебе серия?</span>{/if}
           </div>
           <span>Отличная серия!</span>
         </div>
@@ -223,13 +209,13 @@
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={prefs.density === 'compact'}
+              aria-pressed={prefs.density === 'compact'}
               onclick={() => onupdatePrefs({ density: 'compact' })}
             >Компактно</button>
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={prefs.density === 'comfortable'}
+              aria-pressed={prefs.density === 'comfortable'}
               onclick={() => onupdatePrefs({ density: 'comfortable' })}
             >Свободно</button>
           </div>
@@ -241,7 +227,8 @@
             <button
               type="button"
               class="fc-colors__swatch fc-colors__swatch--auto"
-              class:fc-colors__swatch--active={prefs.nameColorIndex === -1}
+              aria-pressed={prefs.nameColorIndex === -1}
+              aria-label="Авто"
               title="Авто"
               onclick={() => onupdatePrefs({ nameColorIndex: -1 })}
             >А</button>
@@ -249,8 +236,8 @@
               <button
                 type="button"
                 class="fc-colors__swatch"
-                class:fc-colors__swatch--active={prefs.nameColorIndex === idx}
-                style:background={c}
+                aria-pressed={prefs.nameColorIndex === idx}
+                style:--swatch={c}
                 aria-label={`Цвет ${idx + 1}`}
                 onclick={() => onupdatePrefs({ nameColorIndex: idx })}
               ></button>
@@ -264,7 +251,7 @@
             <button
               type="button"
               class="fc-badges-picker__item"
-              class:fc-badges-picker__item--active={!prefs.selectedBadgeUrl}
+              aria-pressed={!prefs.selectedBadgeUrl}
               title="По роли"
               onclick={() => onupdatePrefs({ selectedBadgeUrl: null, selectedBadgeName: null })}
             >Роль</button>
@@ -273,7 +260,7 @@
               <button
                 type="button"
                 class="fc-badges-picker__item"
-                class:fc-badges-picker__item--active={prefs.selectedBadgeUrl === imgUrl}
+                aria-pressed={prefs.selectedBadgeUrl === imgUrl}
                 title={b.name}
                 onclick={() => onupdatePrefs({ selectedBadgeUrl: imgUrl, selectedBadgeName: b.name })}
               >
@@ -322,13 +309,13 @@
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={prefs.replyMode === 'expanded'}
+              aria-pressed={prefs.replyMode === 'expanded'}
               onclick={() => onupdatePrefs({ replyMode: 'expanded' })}
             >С текстом</button>
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={prefs.replyMode === 'compact'}
+              aria-pressed={prefs.replyMode === 'compact'}
               onclick={() => onupdatePrefs({ replyMode: 'compact' })}
             >Компактно</button>
           </div>
@@ -343,7 +330,7 @@
           <button
             type="button"
             class="fc-radio"
-            class:fc-radio--active={(prefs.pauseMode === 'hover' ? 'hover' : 'scroll') === opt.id}
+            aria-pressed={(prefs.pauseMode === 'hover' ? 'hover' : 'scroll') === opt.id}
             onclick={() => onupdatePrefs({ pauseMode: opt.id as FluoChatPrefs['pauseMode'] })}
           >
             <span class="fc-radio__dot"></span>
@@ -405,13 +392,13 @@
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={controlMode === 'host'}
+              aria-pressed={controlMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ controlMode: 'host' })}
             >Ведущий</button>
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={controlMode === 'everyone'}
+              aria-pressed={controlMode === 'everyone'}
               onclick={() => onupdateRoomSettings?.({ controlMode: 'everyone' })}
             >Все</button>
           </div>
@@ -422,19 +409,19 @@
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={animeSelectMode === 'host'}
+              aria-pressed={animeSelectMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ animeSelectMode: 'host' })}
             >Ведущий</button>
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={animeSelectMode === 'everyone'}
+              aria-pressed={animeSelectMode === 'everyone'}
               onclick={() => onupdateRoomSettings?.({ animeSelectMode: 'everyone' })}
             >Все</button>
             <button
               type="button"
               class="fc-segmented__btn"
-              class:fc-segmented__btn--active={animeSelectMode === 'vote'}
+              aria-pressed={animeSelectMode === 'vote'}
               onclick={() => onupdateRoomSettings?.({ animeSelectMode: 'vote' })}
             >Голосование</button>
           </div>
@@ -442,4 +429,9 @@
       {/if}
     </div>
   </div>
+  {#if page === 'main' && onleave}
+    <button type="button" class="fc-settings__nav fc-settings__nav--danger fc-settings__leave" onclick={() => { onleave?.(); onclose(); }}>
+      <span class="fc-settings__nav-left">{@html iconLogOut(18)} Покинуть комнату</span>
+    </button>
+  {/if}
 </div>

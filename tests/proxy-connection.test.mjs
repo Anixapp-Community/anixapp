@@ -17,7 +17,7 @@ const { outputFiles } = await build({
   define: { 'import.meta.env': '{}' },
   plugins: [{ name: 'connection-page', setup(builder) {
     builder.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
-      const source = path.endsWith('UiV2EndpointSelect.svelte') ? '' : await readFile(path, 'utf8');
+      const source = path.endsWith('EndpointSelect.svelte') ? '' : await readFile(path, 'utf8');
       return { contents: compile(source, { filename: path, generate: 'server' }).js.code };
     });
   } }],

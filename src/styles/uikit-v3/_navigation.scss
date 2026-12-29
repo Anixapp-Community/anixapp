@@ -1,0 +1,563 @@
+@use '../variables' as *;
+
+.ui-breadcrumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.2rem;
+  margin: -0.2rem;
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-breadcrumbs__pill {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: 2.15rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  display: flex;
+  align-items: center;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &--fade-left {
+    mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 100%);
+  }
+
+  &--fade-right {
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+
+  &--fade-left.ui-breadcrumbs__pill--fade-right {
+    mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  }
+}
+
+.ui-breadcrumbs__track {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.4rem;
+  height: 100%;
+  width: max-content;
+}
+
+.ui-breadcrumbs__crumb {
+  flex-shrink: 0;
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.28rem 0.55rem;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &:hover:not(.ui-breadcrumbs__crumb--active) {
+    color: var(--ui-chrome-fg-hover);
+  }
+
+  &--active {
+    background: var(--ui-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
+    font-weight: 600;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
+    outline-offset: 1px;
+  }
+}
+
+.ui-breadcrumbs__sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 0.85rem;
+  margin: 0 0.1rem;
+  background: var(--ui-chrome-separator);
+  border-radius: var(--ui-radius-xs);
+  user-select: none;
+}
+
+// Neighbouring content must not occupy space, receive focus or extend the scroll area.
+[data-tab-peek] {
+  display: none;
+  position: absolute;
+  inset: var(--tab-peek-top, 0) 0 auto;
+  max-height: var(--ui-viewport-height);
+  overflow: clip;
+  pointer-events: none;
+}
+
+[data-tab-swiping] {
+  overflow-x: clip;
+
+  > :not([data-tab-peek]) {
+    transform: translateX(var(--tab-swipe-x));
+    opacity: calc(1 - var(--tab-swipe-p));
+    transition: var(--tab-swipe-transition);
+  }
+
+  &[data-tab-swiping='1'] > [data-tab-peek='1'],
+  &[data-tab-swiping='-1'] > [data-tab-peek='-1'] {
+    display: block;
+    opacity: var(--tab-swipe-p);
+    transform: translateX(var(--tab-swipe-in-x));
+    transition: var(--tab-swipe-transition);
+  }
+}
+
+// ── Horizontal scroll tabs (bookmarks, home, search) ─────────────────────────
+
+.ui-tabs {
+  position: sticky;
+  top: calc(-1 * var(--page-scroll-padding, 0rem));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  // Одинаково на всех страницах: зазор сверху в залипшем состоянии и отступ до контента
+  padding: 0.75rem 0 0.5rem;
+  margin-bottom: 0.6rem;
+  // Сверху плотнее, книзу прозрачнее — контент уходит под липкую полосу постепенно
+  background: linear-gradient(
+    to bottom,
+    var(--ui-canvas) 0%,
+    color-mix(in srgb, var(--ui-canvas) 88%, transparent) 100%
+  );
+
+  // Продолжение градиента ниже полосы, до полной прозрачности
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 3.5rem;
+    // Только у закреплённой полосы: в покое фейд лёг бы на панель под вкладками
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    // Промежуточные точки: прозрачность спадает по кривой, поэтому не видно, где фейд заканчивается
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--ui-canvas) 88%, transparent) 0%,
+      color-mix(in srgb, var(--ui-canvas) 70%, transparent) 25%,
+      color-mix(in srgb, var(--ui-canvas) 44%, transparent) 50%,
+      color-mix(in srgb, var(--ui-canvas) 18%, transparent) 75%,
+      transparent 100%
+    );
+    pointer-events: none;
+  }
+
+  &--stuck::after {
+    opacity: 1;
+  }
+
+  &--static {
+    position: relative;
+    top: auto;
+    z-index: auto;
+
+    &::after {
+      display: none;
+    }
+  }
+
+  // Первой на странице — отступ сверху уже даёт паддинг страницы
+  &:not(.ui-tabs--static):first-child {
+    margin-top: -0.75rem;
+  }
+}
+
+// У горизонтальных карточек прозрачный паддинг (зона hover) — без компенсации под вкладками визуально пусто
+
+.ui-tabs:not(.ui-tabs--static) ~ .release-cards-grid-root--wide,
+.ui-tabs:not(.ui-tabs--static) ~ * .release-cards-grid-root--wide {
+  margin-top: -0.6rem;
+}
+
+.ui-tabs__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.65rem;
+  min-width: 0;
+  min-height: 2.5rem;
+}
+
+.ui-tabs__side {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.35rem;
+
+  &--left {
+    padding-right: 0.1rem;
+  }
+
+  &--right {
+    margin-left: auto;
+    padding-left: 0.15rem;
+  }
+}
+
+.ui-tabs__tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg-muted);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--ui-chrome-bg-hover);
+    color: var(--ui-chrome-fg-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-tabs__nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  // При нехватке места прокручиваем вкладки, не боковые действия.
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.25rem;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-2);
+  box-shadow: var(--ui-chrome-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ui-tabs__scroll {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  width: 100%;
+  max-width: 100%;
+  // Маска краёв не перекрывает полупрозрачную поверхность.
+  --ui-tabs-fade-l: 0px;
+  --ui-tabs-fade-r: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--ui-tabs-fade-l),
+    #000 calc(100% - var(--ui-tabs-fade-r)),
+    transparent 100%
+  );
+
+  .ui-tabs__nav--can-left & {
+    --ui-tabs-fade-l: 3.25rem;
+  }
+
+  .ui-tabs__nav--can-right & {
+    --ui-tabs-fade-r: 3.25rem;
+  }
+
+  min-width: 0;
+  height: 2rem;
+  border-radius: var(--ui-radius-xs);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: smooth;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ui-tabs__indicator {
+  position: absolute;
+  width: 100px;
+  transform-origin: left center;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 14%, transparent);
+  box-shadow: var(--ui-chrome-shadow);
+  opacity: 0;
+  transform: translateX(0);
+  pointer-events: none;
+
+  &--visible {
+    opacity: 1;
+  }
+
+  &--animated {
+    transition:
+      transform 0.38s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.18s ease;
+  }
+
+  // Растяжка до новой вкладки — быстро и без отскока
+  &--stretch {
+    transition:
+      transform 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+.ui-tabs__divider {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 1rem;
+  margin: 0 0.1rem;
+  background: var(--ui-chrome-separator);
+  border-radius: var(--ui-radius-xs);
+}
+
+.ui-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  height: 2rem;
+  margin: 0;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  transition:
+    color 0.22s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &:hover:not(.ui-tabs__tab--active) {
+    color: var(--ui-fg-soft);
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
+    outline-offset: -2px;
+  }
+
+  &--active {
+    color: var(--ui-text);
+  }
+}
+
+.ui-tabs__tab-label {
+  white-space: nowrap;
+}
+
+.ui-tabs__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-raised);
+  color: var(--ui-fg-soft);
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ui-tabs__fade {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+
+  &--visible {
+    opacity: 1;
+  }
+
+  // Отступ стрелки от края капсулы = внутренний отступ капсулы
+  &--left {
+    left: 0.25rem;
+  }
+
+  &--right {
+    right: 0.25rem;
+  }
+}
+
+.ui-tabs__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg-muted);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    transform 0.18s ease,
+    opacity 0.18s ease;
+
+  &:hover {
+    color: var(--ui-chrome-fg-hover);
+    background: var(--ui-chrome-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  .ui-tabs__fade:not(.ui-tabs__fade--visible) & {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+// ── Back Bar: назад + где сейчас / наследование ──────────────────────────────
+
+.ui-back-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+// Аватарка у стрелки — только в мобильной шапке (mobile-overrides)
+
+.ui-back-bar__avatar {
+  display: none;
+}
+
+.ui-back-bar__pill {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: min(22rem, 82%);
+  height: 2.15rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  backdrop-filter: var(--ui-backdrop);
+  display: flex;
+  align-items: center;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ui-back-bar__track {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.35rem;
+  height: 100%;
+  width: max-content;
+}
+
+.ui-back-bar__seg {
+  flex-shrink: 0;
+  max-width: 8.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.28rem 0.55rem;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-fg-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.2;
+
+  &--active {
+    max-width: 12rem;
+    background: var(--ui-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
+    font-weight: 600;
+  }
+}
+
+.ui-back-bar__sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 0.85rem;
+  margin: 0 0.1rem;
+  background: var(--ui-chrome-separator);
+  border-radius: 1px;
+  user-select: none;
+}
+
+// ── Card: контент-панель профиля ─────────────────────────────────────────────

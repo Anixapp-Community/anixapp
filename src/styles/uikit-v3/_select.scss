@@ -1,0 +1,498 @@
+.ui-select {
+  display: block;
+  width: 100%;
+}
+
+.ui-select--disabled {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.ui-select--compact {
+  width: auto;
+}
+
+.ui-select--compact .ui-select__field {
+  border: none;
+  background: transparent;
+}
+
+.ui-select--compact .ui-select__trigger--compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border-radius: var(--ui-radius-md, 8px);
+  border: none;
+  background: color-mix(in srgb, var(--ui-surface-1) 80%, transparent);
+  color: var(--ui-fg-muted);
+  cursor: pointer;
+  transition:
+    color 0.18s ease, background 0.18s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--ui-text);
+    border-color: color-mix(in srgb, var(--ui-text) 42%, transparent);
+    background: var(--ui-hover-subtle);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.ui-select--title {
+  width: auto;
+}
+
+.ui-select--title .ui-select__field {
+  border: none;
+  background: transparent;
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-select--title:not(.ui-select--disabled):hover .ui-select__field,
+.ui-select--title.ui-select--open .ui-select__field {
+  border: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+}
+
+.ui-select--title .ui-select__field:has(.ui-select__trigger:focus-visible) {
+  border: none;
+  box-shadow:
+    0 0 0 2px var(--ui-canvas, transparent),
+    0 0 0 4px var(--ui-accent);
+}
+
+.ui-select--title .ui-select__trigger {
+  width: auto;
+  min-height: 0;
+  padding: 0.15rem 0.4rem 0.15rem 0.2rem;
+  gap: 0.35rem;
+}
+
+.ui-select--title .ui-select__value,
+.ui-select--title .ui-select__value-label {
+  flex: 0 1 auto;
+}
+
+.ui-select--title .ui-select__value-label {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.ui-select--title .ui-select__value-leading .ui-select__option-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: inherit;
+
+  svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.ui-select--title .ui-select__chevron {
+  color: color-mix(in srgb, var(--ui-text) 72%, transparent);
+}
+
+.ui-select__panel--title {
+  min-width: 13rem;
+}
+
+.ui-select__panel--title .ui-select__option-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.ui-select__compact-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.ui-select__label {
+  display: block;
+  margin: 0 0 0.4rem;
+  padding-left: 0.05rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ui-fg-muted);
+}
+
+.ui-select__field {
+  position: relative;
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  transition:
+    background 0.22s ease;
+
+  .ui-select:not(.ui-select--disabled):not(:where(.ui-select--row)):hover & {
+    border-color: color-mix(in srgb, var(--ui-text) 62%, transparent);
+    background: var(--settings-control-bg, var(--ui-hover-subtle));
+  }
+
+  .ui-select--open:not(:where(.ui-select--row)) & {
+    border-color: color-mix(in srgb, var(--ui-text) 82%, transparent);
+    box-shadow: none;
+    background: var(--settings-control-bg, color-mix(in srgb, var(--ui-text) 3%, transparent));
+  }
+}
+
+.ui-select__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 2.7rem;
+  padding: 0.55rem 0.5rem 0.55rem 0.9rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.ui-select__field:has(.ui-select__trigger:focus-visible) {
+  background: var(--ui-surface-3);
+}
+
+.ui-select__value {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.ui-select__value-main {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.ui-select__value-leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.ui-select__value-label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &--placeholder {
+    color: var(--ui-fg-muted);
+    font-weight: 450;
+  }
+}
+
+.ui-select__value-hint {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+}
+
+.ui-select__value-desc {
+  display: block;
+  padding-left: 0;
+  font-size: 0.75rem;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select__trigger--with-desc .ui-select__value-main:has(.ui-select__value-leading) + .ui-select__value-desc {
+  /* Align under label: status-dot + gap + flag + gap */
+  padding-left: calc(0.5rem + 0.35rem + 1.25rem + 0.45rem);
+}
+
+.ui-select__panel--with-leading .ui-select__option-leading {
+  width: auto;
+  min-width: 0.5rem;
+}
+
+.ui-select__chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg-muted);
+  transition:
+    transform 0.22s ease,
+    background 0.18s ease,
+    color 0.18s ease;
+
+  svg {
+    display: block;
+  }
+
+  .ui-select--open & {
+    transform: rotate(180deg);
+    background: var(--ui-chrome-bg-hover);
+    color: var(--ui-chrome-fg-hover);
+  }
+}
+
+.ui-select__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12055;
+  pointer-events: auto;
+  background: transparent;
+}
+
+.ui-select__panel {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  max-height: min(16.5rem, calc(100vh - 20px));
+  overflow: hidden;
+  border-radius: var(--ui-radius-md);
+  padding: 0;
+  background: var(--ui-tooltip-bg, var(--ui-surface-2));
+  border: 0;
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-text);
+}
+
+.ui-select__panel--filter {
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: var(--m-surface-sheet, var(--ui-surface-2));
+
+  .ui-select__option-label,
+  .ui-select__option-desc {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ui-select__scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  --ui-scroll-offset: 3px;
+  --ui-scroll-track-size: 6px;
+}
+
+.ui-select__scroll > .ui-scroll-area__v-track {
+  z-index: 2;
+}
+
+.ui-select__list {
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+}
+
+.ui-select__item {
+  list-style: none;
+}
+
+.ui-select__option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0.42rem 0.55rem;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-fg-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: var(--ui-hover-bg);
+    color: var(--ui-text);
+    outline: none;
+  }
+}
+
+.ui-select__panel--with-leading .ui-select__option {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.ui-select__option--with-desc {
+  align-items: start;
+  padding-top: 0.48rem;
+  padding-bottom: 0.48rem;
+}
+
+.ui-select__option--selected {
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface-2));
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-surface-2));
+    color: var(--ui-text);
+  }
+}
+
+.ui-select__option--disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.ui-select__option-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  min-height: 1.15rem;
+  padding-top: 0.15rem;
+}
+
+.ui-select__option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 0.94rem;
+  color: var(--ui-fg-muted);
+
+  .fi,
+  .ui-endpoint-flag {
+    width: 100%;
+    height: 100%;
+  }
+
+  svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.ui-select__option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.ui-select__option-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select__option-desc {
+  font-size: 0.75rem;
+  font-weight: 450;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select__option-warning {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ui-danger) 78%, var(--ui-text));
+}
+
+.ui-select__option-trailing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-width: 1.25rem;
+  align-self: center;
+}
+
+.ui-select__option--with-desc .ui-select__option-trailing {
+  align-self: start;
+  min-height: 1.15rem;
+}
+
+.ui-select__option-hint {
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+}
+
+.ui-select__option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-accent);
+
+  svg {
+    display: block;
+    stroke-width: 1.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-select__trigger,
+  .ui-select__chevron,
+  .ui-select__option,
+  .ui-select__field {
+    transition: none !important;
+  }
+}
+
+/* ── Anime Card (каталог): vertical grid + horizontal list ────────────────────*/

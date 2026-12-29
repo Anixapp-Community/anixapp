@@ -1,4 +1,4 @@
-/** Общее поведение шторок (.uiv2-menu-sheet): высота по текущему уровню и закрытие потягиванием вниз. */
+/** Общее поведение шторок (.ui-menu-sheet): высота по текущему уровню и закрытие потягиванием вниз. */
 
 const DRAG_CLOSE_PX = 90;
 
@@ -30,7 +30,7 @@ export function scrollEdges(node: HTMLElement) {
  */
 export function sheetPage(node: HTMLElement, onHeight: (height: number) => void) {
   const inner = node.firstElementChild as HTMLElement;
-  const body = node.closest<HTMLElement>('.uiv2-menu-sheet__body');
+  const body = node.closest<HTMLElement>('.ui-menu-sheet__body');
   const updateEdges = () => {
     if (body) markEdges(node, body);
   };
@@ -46,7 +46,7 @@ export function sheetPage(node: HTMLElement, onHeight: (height: number) => void)
   edges.observe(node);
   node.addEventListener('scroll', updateEdges, { passive: true });
   const frame = requestAnimationFrame(() => {
-    const checked = node.querySelector<HTMLElement>('.uiv2-popup-menu__item--checked');
+    const checked = node.querySelector<HTMLElement>('.ui-popup-menu__item--checked');
     if (checked) {
       node.scrollTop += checked.getBoundingClientRect().top - node.getBoundingClientRect().top - node.clientHeight / 2;
     }
@@ -66,7 +66,7 @@ interface SheetDragParams {
   onClose: () => void;
 }
 
-/** Вешается на шторку (.uiv2-menu-sheet__panel): тянется вниз за шапку или за любые пункты/кнопки (когда список наверху). */
+/** Вешается на шторку (.ui-menu-sheet__panel): тянется вниз за шапку или за любые пункты/кнопки (когда список наверху). */
 export function sheetDrag(node: HTMLElement, params: SheetDragParams) {
   let current = params;
   let pointerId: number | null = null;
@@ -80,7 +80,7 @@ export function sheetDrag(node: HTMLElement, params: SheetDragParams) {
   let suppressClickUntil = 0;
 
   function isScrollableAtTop(target: Element | null): boolean {
-    const vp = target?.closest<HTMLElement>('.uiv2-menu-sheet__viewport');
+    const vp = target?.closest<HTMLElement>('.ui-menu-sheet__viewport');
     return !vp || vp.scrollTop <= 1;
   }
 

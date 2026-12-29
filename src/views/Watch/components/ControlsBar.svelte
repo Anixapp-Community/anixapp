@@ -8,8 +8,6 @@
   import { fmtTime, isDashUrl, isHlsUrl } from '../_utils';
   import { buildHlsConfig } from '../core/hls-config';
 
-  const SKIP_ROW_OUT_MS = 540;
-
   interface Props {
     currentTime: string;
     totalTime: string;
@@ -42,6 +40,79 @@
   let hoverPct = $state(0);
   const hoverSec = $derived((hoverPct / 100) * duration);
   const hoverTime = $derived(fmtTime(hoverSec));
+
+  // ── Gaussian wave-swell hover on timeline ──────────────────────────────────
+  const waveClipId = $props.id();
+  let waveAmp = $state(0);
+  let waveCenter = $state(0.5);
+  let waveRaf = 0;
+  let waveLastTs = 0;
+
+  function motionAllowed(): boolean {
+    return typeof document !== 'undefined' && !isTvMode() && document.documentElement.dataset.uiMotion !== '0';
+  }
+
+  function stepWave(now: number) {
+    waveRaf = 0;
+    const dt = waveLastTs ? Math.min(50, Math.max(4, now - waveLastTs)) : 16;
+    waveLastTs = now;
+    const targetAmp = hovering && motionAllowed() ? 1 : 0;
+    const targetCenter = Math.max(0, Math.min(1, hoverPct / 100));
+    const dAmp = targetAmp - waveAmp;
+    const dCenter = targetCenter - waveCenter;
+    if (Math.abs(dAmp) < 0.001 && (targetAmp === 0 || Math.abs(dCenter) < 0.001)) {
+      waveAmp = targetAmp;
+      if (targetAmp > 0) waveCenter = targetCenter;
+      waveLastTs = 0;
+      return;
+    }
+    const ampRate = targetAmp > waveAmp ? 14 : 9;
+    const centerRate = 22;
+    const ampAlpha = 1 - Math.exp((-ampRate * dt) / 1000);
+    const centerAlpha = 1 - Math.exp((-centerRate * dt) / 1000);
+    waveAmp += dAmp * ampAlpha;
+    if (targetAmp > 0) waveCenter += dCenter * centerAlpha;
+    waveRaf = requestAnimationFrame(stepWave);
+  }
+
+  function kickWave() {
+    if (!motionAllowed()) {
+      waveAmp = 0;
+      waveLastTs = 0;
+      return;
+    }
+    if (!waveRaf) {
+      waveLastTs = 0;
+      waveRaf = requestAnimationFrame(stepWave);
+    }
+  }
+
+  const wavePath = $derived.by(() => {
+    const baseHalf = 3 / 14; // exact 6px centered inside 14px container
+    const amp = waveAmp;
+    if (amp <= 0.001) {
+      const yt = (0.5 - baseHalf).toFixed(4);
+      const yb = (0.5 + baseHalf).toFixed(4);
+      return `M 0 ${yt} L 1 ${yt} L 1 ${yb} L 0 ${yb} Z`;
+    }
+    const steps = 40;
+    const maxHalf = 0.5;   // 14px peak swell
+    const sigma = 0.065;
+    const c = waveCenter;
+    let top = '';
+    let bottom = '';
+    for (let i = 0; i <= steps; i += 1) {
+      const x = i / steps;
+      const dist = (x - c) / sigma;
+      const h = baseHalf + (maxHalf - baseHalf) * amp * Math.exp(-(dist * dist));
+      const xs = x.toFixed(4);
+      const yt = (0.5 - h).toFixed(4);
+      const yb = (0.5 + h).toFixed(4);
+      top += i === 0 ? `M ${xs} ${yt}` : ` L ${xs} ${yt}`;
+      bottom = ` L ${xs} ${yb}${bottom}`;
+    }
+    return `${top}${bottom} Z`;
+  });
 
   // ── Live timeline frame preview ────────────────────────────────────────────
   let failedVariant = $state('');
@@ -239,49 +310,15 @@
   });
 
   onDestroy(() => {
+    if (waveRaf) cancelAnimationFrame(waveRaf);
+    waveRaf = 0;
+    waveLastTs = 0;
     tearDownPreview();
   });
 
-  let skipRowOn = $state(false);
-  let skipRowIn = $state(false);
-  let skipRowKind = $state<SkipMarkKind | null>(null);
-  let skipRowNextEp = $state<number | null>(null);
-  const wantSkipRow = $derived(!!skipPrompt);
-
-  $effect(() => {
-    if (skipPrompt) {
-      skipRowKind = skipPrompt;
-      skipRowNextEp = skipNextEp;
-    }
-  });
-
-  $effect(() => {
-    if (isTvMode()) {
-      skipRowOn = skipRowIn = wantSkipRow;
-      return;
-    }
-    if (wantSkipRow) {
-      skipRowOn = true;
-      skipRowIn = false;
-      const id = requestAnimationFrame(() => {
-        skipRowIn = true;
-      });
-      return () => cancelAnimationFrame(id);
-    }
-    skipRowIn = false;
-    // Мгновенно убираем, если промпт сняли (превью следующей серии) — без «хвоста» анимации позади
-    if (!skipPrompt) {
-      skipRowOn = false;
-      return;
-    }
-    if (!skipRowOn) return;
-    const t = window.setTimeout(() => { skipRowOn = false; }, SKIP_ROW_OUT_MS);
-    return () => window.clearTimeout(t);
-  });
-
-  const watchLabel = $derived(skipRowKind === 'ending' ? 'Смотреть эндинг' : 'Смотреть опенинг');
+  const watchPart = $derived(skipPrompt === 'ending' ? 'эндинг' : 'опенинг');
   const skipLabel = $derived(
-    skipRowNextEp != null ? `Следующая серия ${skipRowNextEp}` : 'Пропустить',
+    skipNextEp != null ? `Следующая серия ${skipNextEp}` : 'Пропустить',
   );
   const track = $derived(
     sausages.length > 0
@@ -296,84 +333,74 @@
         : [],
   );
 
-  function hoverFromEvent(e: MouseEvent) {
+  function hoverFromEvent(e: PointerEvent) {
+    // A touch seek also generates mouse events, leaving a preview over the controls.
+    if (e.pointerType === 'touch') {
+      hovering = false;
+      return;
+    }
     const el = e.currentTarget as HTMLElement;
     const r = el.getBoundingClientRect();
     if (!(r.width > 0)) return;
     const pct = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    if (!hovering && waveAmp < 0.01) waveCenter = pct / 100;
     hoverPct = pct;
     hovering = true;
+    kickWave();
     if (duration > 0) requestPreviewAt((pct / 100) * duration);
   }
 </script>
 
 <div class="watch-page__timeline-row">
-  {#if skipRowOn && onskipMark && onwatchSkip}
-    <div
-      class="watch-page__skip-row"
-      class:watch-page__skip-row--in={skipRowIn}
-      class:watch-page__skip-row--out={!skipRowIn}
-    >
+  {#if skipPrompt && onskipMark && onwatchSkip}
+    <div class="watch-page__skip-row" role="group" aria-label="Пропуск фрагмента">
       <button
         type="button"
-        class="watch-page__skip-watch"
-        aria-label={watchLabel}
+        class="watch-page__skip-watch ui-press"
+        aria-label={`Смотреть ${watchPart}`}
         onclick={(e) => { e.stopPropagation(); onwatchSkip(); }}
       >
         {#if watchCountdownPct > 0}
           <span
             class="watch-page__skip-watch-fill"
-            style={`width:${watchCountdownPct}%`}
+            style:transform={`scaleX(${watchCountdownPct / 100})`}
             aria-hidden="true"
           ></span>
         {/if}
-        <span class="watch-page__skip-watch-label">{watchLabel}</span>
+        <span class="watch-page__skip-watch-label">Смотреть<span class="watch-page__skip-detail">{` ${watchPart}`}</span></span>
       </button>
       <button
         type="button"
-        class="watch-page__skip-go"
+        class="watch-page__skip-go ui-press"
         aria-label={skipLabel}
         onclick={(e) => { e.stopPropagation(); onskipMark(); }}
       >
         {#if skipCountdownPct > 0}
           <span
             class="watch-page__skip-go-fill"
-            style={`width:${skipCountdownPct}%`}
+            style:transform={`scaleX(${skipCountdownPct / 100})`}
             aria-hidden="true"
           ></span>
         {/if}
-        <span class="watch-page__skip-go-label">{skipLabel}</span>
+        <span class="watch-page__skip-go-label">
+          {#if skipNextEp != null}
+            <span class="watch-page__skip-detail">Следующая</span>{` серия ${skipNextEp}`}
+          {:else}
+            {skipLabel}
+          {/if}
+        </span>
       </button>
     </div>
   {/if}
 
-  {#if duration > 0}
-    <div
-      style:display={hovering ? undefined : 'none'}
-      class="watch-page__seek-preview"
-      class:watch-page__seek-preview--with-frame={previewHasFrame}
-      style={`left:clamp(94px, ${hoverPct}%, calc(100% - 94px))`}
-      aria-hidden="true"
-    >
-      {#if previewUrl}
-        <canvas
-          bind:this={previewCanvas}
-          class="watch-page__seek-preview-canvas"
-          width="320"
-          height="180"
-        ></canvas>
-      {/if}
-      <span class="watch-page__seek-preview-time">{hoverTime}</span>
-    </div>
-  {/if}
-
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="watch-page__progress-wrap"
     onclick={onseek}
-    onmousemove={hoverFromEvent}
-    onmouseenter={hoverFromEvent}
-    onmouseleave={() => { hovering = false; }}
+    onpointermove={hoverFromEvent}
+    onpointerenter={hoverFromEvent}
+    onpointerleave={() => { hovering = false; kickWave(); }}
+    onpointercancel={() => { hovering = false; kickWave(); }}
     role="slider"
     aria-label="Позиция воспроизведения"
     aria-valuemin={0}
@@ -382,7 +409,17 @@
     aria-valuetext={currentTime}
     tabindex="0"
   >
-    <div class="watch-page__sausages">
+    <svg class="watch-page__wave-defs" width="0" height="0" aria-hidden="true">
+      <defs>
+        <clipPath id={waveClipId} clipPathUnits="objectBoundingBox">
+          <path d={wavePath} />
+        </clipPath>
+      </defs>
+    </svg>
+    <div
+      class="watch-page__sausages"
+      style:clip-path={`url(#${waveClipId})`}
+    >
       {#each track as s (s.id)}
         {@const played = sausagePlayedPct(s, progressPct)}
         <div
@@ -410,6 +447,23 @@
       {/each}
     </div>
     {#if duration > 0}
+      <div
+        style:display={hovering ? undefined : 'none'}
+        class="watch-page__seek-preview"
+        class:watch-page__seek-preview--with-frame={previewHasFrame}
+        style={`left:clamp(var(--preview-edge), ${hoverPct}%, 100% - var(--preview-edge))`}
+        aria-hidden="true"
+      >
+        {#if previewUrl}
+          <canvas
+            bind:this={previewCanvas}
+            class="watch-page__seek-preview-canvas"
+            width="320"
+            height="180"
+          ></canvas>
+        {/if}
+        <span class="watch-page__seek-preview-time">{hoverTime}</span>
+      </div>
       <span
         class="watch-page__playhead-track"
         aria-hidden="true"

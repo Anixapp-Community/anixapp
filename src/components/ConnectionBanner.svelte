@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { connectionKind, setConnectionChecking } from '../stores/connection';
-  import UiV2EndpointSelect from './uikit-v2/UiV2EndpointSelect.svelte';
+  import EndpointSelect from './settings/EndpointSelect.svelte';
 
   interface Props {
     onRetry?: () => void | Promise<void>;
@@ -48,7 +48,7 @@
   }
 
   function isInsideSelectPortal(node: Node | null): boolean {
-    return node instanceof Element && !!node.closest('[data-uiv2-select-portal]');
+    return node instanceof Element && !!node.closest('[data-ui-select-portal]');
   }
 
   function onDocPointerDown(e: PointerEvent) {
@@ -101,7 +101,7 @@
       <div class="conn-banner__panel" role="dialog" aria-label="Сменить сервер API">
         <p class="conn-banner__panel-title">Сменить сервер API</p>
         <p class="conn-banner__panel-desc">Пинг обновляется автоматически</p>
-        <UiV2EndpointSelect
+        <EndpointSelect
           label=""
           persist={false}
           pingIntervalMs={1000}

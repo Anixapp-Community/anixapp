@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { iconPlay, iconX } from './icons';
-  import { shellIconPlay } from './shell-icons';
+  import { iconPlay, iconX } from './uikit-v3/icons';
+  import { shellIconPlay } from './uikit-v3/icons';
   import { isAuthenticated } from '../stores/auth';
   import { navigate } from '../stores/navigation';
   import { isPlayerWindowOpen, openWatchModal } from '../stores/modals';
@@ -25,6 +26,7 @@
   let historyEpisodePosition: number | null = null;
 
   let btnEl = $state<HTMLButtonElement | null>(null);
+  let popoverEl = $state<HTMLDivElement | null>(null);
   let hoverOpen = $state(false);
   let anchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
   let openTimer: ReturnType<typeof setTimeout> | null = null;
@@ -118,8 +120,9 @@
     if (closeTimer) clearTimeout(closeTimer);
     closeTimer = setTimeout(() => {
       closeTimer = null;
+      if (btnEl?.matches(':hover') || popoverEl?.matches(':hover')) return;
       hoverOpen = false;
-    }, 150);
+    }, 260);
   }
 
   function keepOpen() {
@@ -237,8 +240,8 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="uiv2-sidenav__tab sidebar-continue__btn"
-      class:uiv2-sidenav__tab--active={hoverOpen}
+      class="ui-sidenav__tab sidebar-continue__btn"
+      class:ui-sidenav__tab--active={hoverOpen}
       aria-label={`Продолжить просмотр: ${title}`}
       disabled={opening}
       onpointerenter={scheduleOpen}
@@ -270,6 +273,7 @@
 
   {#if hoverOpen}
     <div
+      bind:this={popoverEl}
       use:portal
       class="sidebar-continue__popover"
       style={`left:${anchor.x}px;top:${anchor.y}px`}
@@ -277,9 +281,10 @@
       aria-label="Продолжить просмотр"
       tabindex="-1"
       onpointerenter={keepOpen}
+      onpointermove={keepOpen}
       onpointerleave={scheduleClose}
-      in:fly={{ x: -6, duration: 180, easing: cubicOut }}
-      out:fade={{ duration: 120 }}
+      in:fly={{ x: -6, duration: uiDuration(180), easing: cubicOut }}
+      out:fade={{ duration: uiDuration(120) }}
     >
       <div class="sidebar-continue__card">
         <button

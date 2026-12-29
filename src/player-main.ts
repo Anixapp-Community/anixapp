@@ -5,7 +5,11 @@ import { installWindowFluo } from './fluo';
 import { mount, tick } from 'svelte';
 import { startStandalonePlayer } from './utils/player-startup';
 import PlayerApp from './PlayerApp.svelte';
+import { isTvMode } from './platform/tv';
+import { installUiAppearance } from './stores/ui-appearance';
 
+const disposeUi = installUiAppearance(isTvMode());
+import.meta.hot?.dispose(disposeUi);
 installWindowFluo();
 
 document.addEventListener('DOMContentLoaded', async () => {

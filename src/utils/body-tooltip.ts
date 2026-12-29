@@ -1,6 +1,6 @@
 /**
- * Global UiKit V2 tooltips for leftover `title` / `data-tooltip` attributes.
- * Skips elements already wrapped in UiV2Tooltip.
+ * Global UIKit v3 tooltips for leftover `title` / `data-tooltip` attributes.
+ * Skips elements already wrapped in UiTooltip.
  */
 
 const GAP = 10;
@@ -17,13 +17,13 @@ function ensureTip(): HTMLElement {
   if (tipEl && textEl && document.body.contains(tipEl)) return tipEl;
 
   const tip = document.createElement('div');
-  tip.className = 'uiv2-tooltip uiv2-tooltip--body';
+  tip.className = 'ui-tooltip ui-tooltip--body';
   tip.setAttribute('role', 'tooltip');
   tip.setAttribute('aria-hidden', 'true');
   tip.style.display = 'none';
 
   const text = document.createElement('span');
-  text.className = 'uiv2-tooltip__text';
+  text.className = 'ui-tooltip__text';
   tip.appendChild(text);
   document.body.appendChild(tip);
 
@@ -63,7 +63,7 @@ function show(text: string, anchor: DOMRect): void {
   // Trigger CSS scale-in on next frame
   requestAnimationFrame(() => {
     if (tipEl === tip && activeEl) {
-      tip.classList.add('uiv2-tooltip--visible');
+      tip.classList.add('ui-tooltip--visible');
     }
   });
 }
@@ -71,12 +71,12 @@ function show(text: string, anchor: DOMRect): void {
 function hide(): void {
   if (!tipEl) return;
   const tip = tipEl;
-  tip.classList.remove('uiv2-tooltip--visible');
+  tip.classList.remove('ui-tooltip--visible');
   tip.setAttribute('aria-hidden', 'true');
   if (hideTimer !== null) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
     hideTimer = null;
-    if (!tip.classList.contains('uiv2-tooltip--visible')) {
+    if (!tip.classList.contains('ui-tooltip--visible')) {
       tip.style.display = 'none';
       if (textEl) textEl.textContent = '';
     }
@@ -85,15 +85,17 @@ function hide(): void {
 
 function shouldSkip(el: Element): boolean {
   return Boolean(
-    el.closest('.uiv2-tooltip__trigger')
-    || el.closest('.uiv2-tooltip')
+    el.closest('.ui-tooltip__trigger')
+    || el.closest('.ui-tooltip')
     || el.closest('.al-img-preview')
     || el.closest('.al-json__link--img'),
   );
 }
 
-function onEnter(e: Event): void {
-  const target = (e.target as Element)?.closest?.('[data-tooltip],[title]');
+function onEnter(e: PointerEvent): void {
+  // На гибридных экранах тап имитирует mouseenter без парного mouseleave.
+  if (e.pointerType === 'touch' || !(e.target instanceof Element)) return;
+  const target = e.target.closest('[data-tooltip],[title]');
   if (!(target instanceof HTMLElement)) return;
   if (target === activeEl) return;
   if (shouldSkip(target)) return;
@@ -113,16 +115,19 @@ function onEnter(e: Event): void {
   show(text, target.getBoundingClientRect());
 }
 
-function onLeave(e: Event): void {
+function onLeave(e: PointerEvent): void {
+  if (e.relatedTarget instanceof Node && activeEl?.contains(e.relatedTarget)) return;
+  dismiss();
+}
+
+function dismiss(): void {
   if (!activeEl) return;
-  const rel = (e as MouseEvent).relatedTarget as Node | null;
-  if (rel && activeEl.contains(rel)) return;
   cleanup();
   hide();
 }
 
 function cleanup(): void {
-  if (activeEl && savedTitle !== null) {
+  if (activeEl && savedTitle !== null && activeEl.title === '') {
     activeEl.setAttribute('title', savedTitle);
   }
   savedTitle = null;
@@ -132,12 +137,11 @@ function cleanup(): void {
 /** Call from any Electron window entry point. */
 export function initTooltipSystem(): void {
   if (listenersBound) return;
-  // На телефоне нет hover: эмулированный mouseenter после тапа показывал бы подсказку поверх кнопки.
-  if (document.documentElement.classList.contains('mobile-mode')) return;
   listenersBound = true;
-  document.body.addEventListener('mouseenter', onEnter, true);
-  document.body.addEventListener('mouseleave', onLeave, true);
-  document.addEventListener('scroll', () => { cleanup(); hide(); }, { passive: true, capture: true });
-  window.addEventListener('blur', () => { cleanup(); hide(); });
-  window.addEventListener('resize', () => { cleanup(); hide(); });
+  document.body.addEventListener('pointerenter', onEnter, true);
+  document.body.addEventListener('pointerleave', onLeave, true);
+  document.addEventListener('scroll', dismiss, { passive: true, capture: true });
+  window.addEventListener('blur', dismiss);
+  window.addEventListener('resize', dismiss);
+  window.addEventListener('anix:dismissTooltips', dismiss);
 }

@@ -2,15 +2,15 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
-  import CollectionCard, { type CollectionCardData } from '../components/CollectionCard.svelte';
-  import UiV2SearchFranchise, { type UiV2SearchFranchiseData } from '../components/uikit-v2/UiV2SearchFranchise.svelte';
-  import UiV2FeedPersonTile from '../components/uikit-v2/UiV2FeedPersonTile.svelte';
-  import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  import CollectionCard, { type CollectionCardData } from '../components/collections/CollectionCard.svelte';
+  import SearchFranchise, { type UiSearchFranchiseData } from '../components/anime/SearchFranchise.svelte';
+  import FeedPersonTile from '../components/feed/FeedPersonTile.svelte';
+  import CollectionCardSkeleton from '../components/collections/CollectionCardSkeleton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
   import SearchSmartDropdown from '../components/SearchSmartDropdown.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
-  import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
+  import UiTabs from '../components/uikit-v3/UiTabs.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
   import { DEFAULT_CUSTOM_FILTER, toFilterRequest, type CustomFilterStorage } from '../utils/homeCustomTab';
   import { describeFilter, loadSearchFilter, matchesSearchRelease, saveSearchFilter } from '../utils/searchFilter';
@@ -28,6 +28,7 @@
   import FilteredReleases from './FilteredReleases.svelte';
   import { replacePath } from '../stores/navigation';
   import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
@@ -43,8 +44,8 @@
     iconTags,
     iconUsers,
     iconX,
-  } from '../components/icons';
-  import { shellIconSearch, shellIconShield, shellIconSliders } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
+  import { shellIconSearch, shellIconShield, shellIconSliders } from '../components/uikit-v3/icons';
   import { titlebarPageDock, titlebarSearchFilterAction, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { handleUserProfileClick } from '../stores/user-profile';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
@@ -99,7 +100,7 @@
     releases: ReleaseCardData[];
     collections: CollectionCardData[];
     profiles: ProfileHit[];
-    franchise: UiV2SearchFranchiseData | null;
+    franchise: UiSearchFranchiseData | null;
   }
 
   interface Props {
@@ -211,7 +212,7 @@
   let releases = $state<ReleaseCardData[]>([]);
   let collections = $state<CollectionCardData[]>([]);
   let profiles = $state<ProfileHit[]>([]);
-  let franchise = $state<UiV2SearchFranchiseData | null>(null);
+  let franchise = $state<UiSearchFranchiseData | null>(null);
   let wrapEl = $state<HTMLElement | undefined>();
   let scrollEl: HTMLElement | null = null;
   let scrollListener: (() => void) | null = null;
@@ -252,12 +253,12 @@
     };
   }
 
-  function mapFranchise(data: unknown, content: unknown[]): UiV2SearchFranchiseData | null {
+  function mapFranchise(data: unknown, content: unknown[]): UiSearchFranchiseData | null {
     const related = (data as { related?: Record<string, unknown> } | null)?.related;
     if (!related) return null;
     rememberRelatedHeroInfo(related);
     const first = content[0] as { id?: unknown } | undefined;
-    const value: UiV2SearchFranchiseData = {
+    const value: UiSearchFranchiseData = {
       images: Array.isArray(related.images) ? related.images.map(String) : [],
       name: String(related.name_ru ?? related.name ?? ''),
       releaseCount: typeof related.release_count === 'number' ? related.release_count : undefined,
@@ -290,10 +291,12 @@
     const matches = rows.filter((row) => matchesSearchRelease(row, appliedFilter));
     const types = appliedFilter.selected_types;
     if (!types.length) return matches;
+    const api = window.anixApi?.release;
+    if (!api) throw new Error('API поиска недоступно');
     const result: Record<string, unknown>[] = [];
     for (let index = 0; index < matches.length && seq === requestSeq; index += 4) {
       const batch = await Promise.all(matches.slice(index, index + 4).map(async (row) => {
-        const data = await window.anixApi.release.getDubbers(Number(row.id));
+        const data = await api.getDubbers(Number(row.id));
         return data.types?.some(({ id }) => types.includes(String(id))) ? row : null;
       }));
       result.push(...batch.filter((row) => row !== null));
@@ -605,7 +608,7 @@
       e.preventDefault();
       if (smartDropRef?.activateSelection()) {
         dockSearchFocused = false;
-        if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
+        if ($mobileViewport) dockSearchOpen = false;
         return;
       }
       const cur = searchInput.trim();
@@ -614,7 +617,7 @@
         replacePath(buildSearchRoute(cur, activeTab, activeTab === 'releases' ? searchBy : 0));
       }
       dockSearchFocused = false;
-      if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+      if ($mobileViewport) {
         dockSearchOpen = false;
         (e.currentTarget as HTMLInputElement | null)?.blur?.();
       }
@@ -646,7 +649,7 @@
     const nextBy = activeTab === 'releases' ? (entry.searchBy ?? 0) : 0;
     replacePath(buildSearchRoute(entry.query, activeTab, nextBy));
     dockSearchFocused = false;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
+    if ($mobileViewport) dockSearchOpen = false;
     if (entry.query) {
       lastLoadedQueryKey = `${entry.query.trim()}|${nextBy}`;
       reloadForQueryChange();
@@ -668,7 +671,7 @@
     saveToHistory(qStr, appliedFilter, by);
     replacePath(buildSearchRoute(qStr, activeTab, activeTab === 'releases' ? by : 0));
     dockSearchFocused = false;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
+    if ($mobileViewport) dockSearchOpen = false;
   }
 
   function handleSelectSmartGenre(genre: string) {
@@ -676,7 +679,7 @@
     const nextGenres = exists ? appliedFilter.selected_genres : [...appliedFilter.selected_genres, genre];
     applySearchFilter({ ...appliedFilter, selected_genres: nextGenres });
     dockSearchFocused = false;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) dockSearchOpen = false;
+    if ($mobileViewport) dockSearchOpen = false;
   }
 
   function openDockMenu(kind: DockMenuKind, event: MouseEvent, anchor: HTMLButtonElement) {
@@ -690,7 +693,7 @@
     dockMenuKind = kind;
   }
 
-  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const dockMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (dockMenuKind === 'sort') {
       return SORT_OPTIONS.map((opt) => ({
         id: `sort:${opt.value}`,
@@ -721,7 +724,7 @@
             .map((id) => AGE_RATINGS.find((a) => String(a.id) === id)?.label ?? id)
             .join(', ');
 
-      const menu: UiV2PopupMenuItem[] = [
+      const menu: UiPopupMenuItem[] = [
         {
           id: 'category',
           label: 'Категория',
@@ -947,7 +950,7 @@
   const peekTabs = $derived(tabNeighbors(SEARCH_TABS.map((t) => t.id), activeTab));
 
   $effect(() => {
-    if (!isMobileMode() || !query || loadState === 'loading') return;
+    if (!$mobileViewport || !query || loadState === 'loading') return;
     const { prev, next } = peekTabs;
     untrack(() => {
       if (prev) tabPrefetch.ensure(prev);
@@ -1164,8 +1167,8 @@
 <div class="view view-search-v2 discover-page" bind:this={wrapEl}>
   {#if isMobileMode()}
     {#if query}
-      <UiV2Tabs
-        class="uiv2-tabs--static search-v2__tabs"
+      <UiTabs
+        class="ui-tabs--static search-v2__tabs"
         tabs={SEARCH_TABS}
         activeId={activeTab} swipe={tabSwipe}
         onChange={switchTab}
@@ -1205,7 +1208,7 @@
   {/if}
 
   {#if query}
-    <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+    <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: $mobileViewport, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
       {@render searchResults()}
       {#if peekTabs.prev}<TabPeek dir={-1}>{@render searchPeek(peekTabs.prev as SearchTab)}</TabPeek>{/if}
       {#if peekTabs.next}<TabPeek dir={1}>{@render searchPeek(peekTabs.next as SearchTab)}</TabPeek>{/if}
@@ -1284,7 +1287,7 @@
     {#if loadState === 'loading'}
       {#if activeTab === 'collections'}
         <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-          <UiV2CollectionCardSkeleton count={6} />
+          <CollectionCardSkeleton count={6} />
         </div>
       {:else if activeTab === 'profiles'}
         <div class="search-v2__people" aria-busy="true">
@@ -1296,7 +1299,7 @@
         <ReleaseCardsGridSkeleton />
       {/if}
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={retry} />
+      <UiRetryOverlay message={errorMsg} onRetry={retry} />
     {:else if loadState === 'empty'}
       <div class="search-state-stage">
         <div class="search-state-card">
@@ -1321,7 +1324,7 @@
       </div>
     {:else if activeTab === 'releases'}
       {#if franchise}
-        <UiV2SearchFranchise class="search-v2__franchise" data={franchise} />
+        <SearchFranchise class="search-v2__franchise" data={franchise} />
       {/if}
       {#if releases.length}
         <ReleaseCardsGrid items={releases} />
@@ -1335,7 +1338,7 @@
     {:else}
       <div class="search-v2__people">
         {#each profiles as p (p.id)}
-          <UiV2FeedPersonTile
+          <FeedPersonTile
             class="search-v2__person"
             title={p.login}
             avatar={p.avatar}
@@ -1359,7 +1362,7 @@
   {@const seed = tabPrefetch.get(id)}
   {#if !seed}
     {#if id === 'collections'}
-      <div class="collections-feed"><UiV2CollectionCardSkeleton count={6} /></div>
+      <div class="collections-feed"><CollectionCardSkeleton count={6} /></div>
     {:else if id === 'profiles'}
       <div class="search-v2__people">
         {#each Array.from({ length: 12 }) as _, i (i)}<div class="search-v2__person-skeleton"></div>{/each}
@@ -1370,7 +1373,7 @@
   {:else if seed.loadState === 'empty'}
     <div class="discover-page__empty">Ничего не найдено — попробуйте другой запрос или вкладку</div>
   {:else if id === 'releases'}
-    {#if seed.franchise}<UiV2SearchFranchise class="search-v2__franchise" data={seed.franchise} />{/if}
+    {#if seed.franchise}<SearchFranchise class="search-v2__franchise" data={seed.franchise} />{/if}
     <ReleaseCardsGrid items={seed.releases.slice(0, TAB_PEEK_ITEMS)} />
   {:else if id === 'collections'}
     <div class="collections-feed">
@@ -1381,7 +1384,7 @@
   {:else}
     <div class="search-v2__people">
       {#each seed.profiles as p (p.id)}
-        <UiV2FeedPersonTile class="search-v2__person" title={p.login} avatar={p.avatar} showDot={p.isOnline} badgeUrl={p.badgeUrl} badgeName={p.badgeName} profileId={p.id} />
+        <FeedPersonTile class="search-v2__person" title={p.login} avatar={p.avatar} showDot={p.isOnline} badgeUrl={p.badgeUrl} badgeName={p.badgeName} profileId={p.id} />
       {/each}
     </div>
   {/if}
@@ -1406,7 +1409,7 @@
     }}
   />
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={dockMenuKind !== null}
     x={dockMenuX}
     y={dockMenuY}

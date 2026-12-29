@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Announcement } from "../../services/announcements";
+  import UiIcon from "../../components/uikit-v3/UiIcon.svelte";
 
   interface Props {
     announcement: Announcement;
@@ -50,39 +51,14 @@
 
   {#if announcement.commentsLocked}
     <span class="dc-header__lock">
-      <svg
-        width="10"
-        height="10"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <rect x="3" y="11" width="18" height="11" rx="2" />
-        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-      </svg>
+      <UiIcon name="lock" size={11} />
       Закрыто
     </span>
   {/if}
 
   {#if loadState === "ready"}
     <div class="dc-header__stat">
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path
-          d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
-        />
-      </svg>
+      <UiIcon name="message-circle" size={14} />
       <strong>{count}</strong>
       <span>{msgPlural(count)}</span>
     </div>
@@ -159,7 +135,7 @@
     padding: 0.15rem 0.5rem;
     background: color-mix(in srgb, var(--hc) 25%, $color-surface);
     color: var(--hc);
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     font-weight: 600;
     font-size: 0.75rem;
     text-decoration: none;
@@ -186,7 +162,7 @@
     font-size: 0.7rem;
     color: $color-text-muted;
     padding: 0.2rem 0.5rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.2);
     flex-shrink: 0;
   }

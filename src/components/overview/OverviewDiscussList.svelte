@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ReleaseCardUiV2 from '../ReleaseCardUiV2.svelte';
+  import ReleaseCard from '../anime/ReleaseCard.svelte';
   import type { OverviewDiscussItem } from '../../utils/overview';
 
   interface Props {
@@ -12,7 +12,7 @@
 {#if items.length > 0}
   <div class="overview-discuss-cards">
     {#each items as item (item.id)}
-      <ReleaseCardUiV2
+      <ReleaseCard
         data={item}
         variant="horizontal"
         compact={true}

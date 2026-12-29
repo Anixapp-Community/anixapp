@@ -14,7 +14,7 @@ const bundle = await build({
   loader: { '.glsl': 'text' }, bundle: true, write: false, format: 'esm', platform: 'browser',
 });
 const {
-  newProfile, targetFor, buildGraph, fitsMemory, rating, median, calibrate, demote, tiers,
+  newProfile, targetFor, stepDownTarget, buildGraph, fitsMemory, rating, median, calibrate, demote, tiers,
   restore, save, lastDimensions, renderFrames, Watchdog, bufferLimits,
 } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 const size = (width, height) => ({ width, height });
@@ -30,12 +30,23 @@ test('native, HiDPI, 1.2 cutoff, portrait, user cap and 4K intermediate limit', 
   assert.deepEqual(targetFor(hd, size(1920, 864), 1, null), hd);
   assert.deepEqual(targetFor(hd, size(960, 540), 2, null), full);
   assert.deepEqual(targetFor(hd, uhd, 3, 1080), full);
+  assert.deepEqual(targetFor(full, size(2560, 1440), 1, 2160), uhd);
+  assert.deepEqual(targetFor(full, size(1920, 1080), 1, 1440), size(2560, 1440));
+  assert.deepEqual(targetFor(full, size(2560, 1440), 1, 1080), full);
   assert.deepEqual(targetFor(full, uhd, 2, null), uhd);
   assert.deepEqual(targetFor(size(2560, 1440), uhd, 1, null), size(2560, 1440));
   assert.deepEqual(targetFor(size(540, 960), size(1080, 1920), 2, null), size(1080, 1920));
   assert.deepEqual(targetFor(size(640, 360), uhd, 4, null), hd);
   assert.equal(fitsMemory(buildGraph('high', { input: full, target: uhd }), mobile), false);
+  assert.equal(fitsMemory(buildGraph('high', { input: full, target: uhd }), pc), true);
   assert.equal(fitsMemory(buildGraph('lite', dims), mobile), true);
+  // Quantized height buckets keep small window resizes on the same GPU pipeline.
+  assert.deepEqual(targetFor(hd, size(1600, 900), 1, null), targetFor(hd, size(1650, 928), 1, null));
+  assert.deepEqual(targetFor(hd, size(1600, 900), 1, null), full);
+  assert.deepEqual(stepDownTarget({ input: full, target: uhd }), { input: full, target: size(2560, 1440) });
+  assert.deepEqual(stepDownTarget({ input: hd, target: size(2560, 1440) }), { input: hd, target: full });
+  assert.deepEqual(stepDownTarget({ input: hd, target: full }), { input: hd, target: hd });
+  assert.equal(stepDownTarget({ input: hd, target: hd }), null);
 });
 
 test('software renderers, missing fp16, limits, and low memory restrict CNN before calibration', async () => {

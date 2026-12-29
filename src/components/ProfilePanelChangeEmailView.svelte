@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { showToast } from '../stores/toast';
-  import UiV2OutlinedField from './uikit-v2/UiV2OutlinedField.svelte';
+  import UiInput from './uikit-v3/UiInput.svelte';
 
   interface Props {
     emailHint?: string;
@@ -188,7 +188,7 @@
     <p class="profile-panel__edit-hint">
       Укажите текущий Email, пароль и новый адрес. На новый Email придёт код подтверждения.
     </p>
-    <UiV2OutlinedField
+    <UiInput
       label="Текущий Email"
       type="email"
       inputmode="email"
@@ -197,7 +197,7 @@
       disabled={busy}
       spellcheck={false}
     />
-    <UiV2OutlinedField
+    <UiInput
       label="Текущий пароль"
       type="password"
       autocomplete="current-password"
@@ -206,7 +206,7 @@
       disabled={busy}
       spellcheck={false}
     />
-    <UiV2OutlinedField
+    <UiInput
       label="Новый Email"
       type="email"
       inputmode="email"
@@ -229,7 +229,7 @@
     <p class="profile-panel__edit-hint">
       Код отправлен на <strong>{newEmail.trim()}</strong>. Введите его ниже.
     </p>
-    <UiV2OutlinedField
+    <UiInput
       label="Код из письма"
       type="text"
       inputmode="numeric"

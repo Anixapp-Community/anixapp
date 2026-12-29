@@ -1,4 +1,4 @@
-import { tiers, type Profile, type Rating } from './policy';
+import { SHADER_VERSION, tiers, type Profile, type Rating } from './policy';
 
 const cacheKey = 'anix:anime4k:profiles';
 export const retestKey = 'anix:anime4k:retest';
@@ -46,7 +46,7 @@ export function save(profile: Profile): void {
 }
 
 export function lastDimensions(): Profile['dims'] | undefined {
-  const dims = entries()[0]?.dims;
+  const dims = entries().find(p => p.key.startsWith(`${SHADER_VERSION}|`))?.dims;
   if (!dims || ![dims.input, dims.target].every(size => size && [size.width, size.height].every(n => Number.isInteger(n) && n >= 2 && n <= 3840))) return;
   if (dims.target.width > dims.input.width * 2 || dims.target.height > dims.input.height * 2) return;
   return dims;

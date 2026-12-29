@@ -1,4 +1,4 @@
-import type { UiV2SelectStatus } from '../components/uikit-v2/UiV2Select.svelte';
+import type { UiSelectStatus } from '../components/uikit-v3/types';
 import { isDevDownApiEndpoint } from '../constants/apiEndpoints';
 import {
   endpointHostname,
@@ -74,7 +74,7 @@ export function endpointPingHint(state?: EndpointPingState): string | undefined 
 }
 
 /** Цветовой статус по задержке */
-export function endpointPingStatus(state?: EndpointPingState): UiV2SelectStatus {
+export function endpointPingStatus(state?: EndpointPingState): UiSelectStatus {
   if (!state) return 'neutral';
   if (!state.ok || state.latencyMs == null) return 'offline';
   if (state.latencyMs < GOOD_MS) return 'good';

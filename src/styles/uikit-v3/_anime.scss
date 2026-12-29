@@ -1,0 +1,1743 @@
+@use '../variables' as *;
+
+.ui-anime-card {
+  --ui-anime-radius: var(--ui-radius-md);
+  --ui-anime-rating: #e8c35a;
+  position: relative;
+  min-width: 0;
+  color: var(--ui-text, #{$color-text});
+  border-radius: 0;
+  background: transparent;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &[role='button'] {
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 55%, transparent);
+      outline-offset: 3px;
+    }
+  }
+
+  &:hover .ui-anime-card__poster-veil,
+  &--menu-open .ui-anime-card__poster-veil {
+    opacity: 1;
+  }
+
+  &:hover .ui-anime-card__more-slot,
+  &--menu-open .ui-anime-card__more-slot,
+  &:focus-within .ui-anime-card__more-slot {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+}
+
+.ui-anime-card--vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0;
+
+  .ui-anime-card__title {
+    min-height: calc(1.25em * 2);
+  }
+}
+
+html:not(.mobile-mode):not(.tv-mode) {
+  .ui-anime-card--vertical {
+    gap: 0.48rem;
+    height: 100%;
+    padding: 0.45rem 0.45rem 0.6rem;
+    border: 0;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle);
+    transition: background-color 0.16s ease;
+
+    &:hover,
+    &.ui-anime-card--menu-open {
+      background: var(--ui-hover-bg);
+    }
+
+    .ui-anime-card__poster {
+      border-radius: var(--ui-radius-md);
+      box-shadow: var(--ui-shadow);
+
+      img {
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+    }
+
+    .ui-anime-card__status-badge {
+      left: 0.4rem;
+      right: auto;
+      bottom: 0.4rem;
+      width: fit-content;
+      max-width: calc(100% - 0.8rem);
+      padding: 0.18rem 0.46rem;
+      border-radius: var(--ui-radius-xs);
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ui-anime-card__poster-note {
+      border: 0;
+      border-radius: var(--ui-radius-xs);
+    }
+
+    .ui-anime-card__body {
+      flex: 1;
+      padding: 0 0.15rem;
+      gap: 0.32rem;
+    }
+
+    .ui-anime-card__title {
+      font-size: 0.855rem;
+      font-weight: 650;
+      line-height: 1.26;
+      letter-spacing: -0.015em;
+      min-height: 0;
+    }
+
+    .ui-anime-card__meta {
+      font-size: 0.725rem;
+      font-weight: 450;
+      color: var(--ui-fg-muted);
+    }
+
+    .ui-anime-card__more-slot {
+      top: 0.4rem;
+      right: 0.4rem;
+    }
+
+  }
+
+  .release-cards-grid {
+    &[data-seg-centered] {
+      grid-template-columns: repeat(var(--seg-center-cols), var(--seg-center-track));
+      justify-content: center;
+    }
+
+    .ui-anime-card--vertical,
+    .ui-anime-card-skeleton--vertical {
+      border-radius: var(--ui-radius-xs);
+
+      &[data-seg-tl] {
+        border-top-left-radius: var(--ui-radius-xl);
+      }
+
+      &[data-seg-tr] {
+        border-top-right-radius: var(--ui-radius-xl);
+      }
+
+      &[data-seg-br] {
+        border-bottom-right-radius: var(--ui-radius-xl);
+      }
+
+      &[data-seg-bl] {
+        border-bottom-left-radius: var(--ui-radius-xl);
+      }
+
+      .ui-anime-card__poster,
+      .ui-anime-card-skeleton__poster {
+        border-radius: var(--ui-radius-xs);
+      }
+
+      &[data-seg-tl] .ui-anime-card__poster,
+      &[data-seg-tl] .ui-anime-card-skeleton__poster {
+        border-top-left-radius: var(--ui-radius-lg);
+      }
+
+      &[data-seg-tr] .ui-anime-card__poster,
+      &[data-seg-tr] .ui-anime-card-skeleton__poster {
+        border-top-right-radius: var(--ui-radius-lg);
+      }
+    }
+  }
+
+  .layout--custom-bg-active .ui-anime-card--vertical {
+    --poster-bg: color-mix(in srgb, var(--ui-canvas) calc(0.82 * var(--ui-surface-opacity)), transparent);
+    background: var(--poster-bg);
+
+    &:hover,
+    &.ui-anime-card--menu-open {
+      background: color-mix(in srgb, var(--ui-text) 5%, var(--poster-bg));
+    }
+  }
+}
+
+.ui-anime-card__v-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.ui-anime-card__v-facts {
+  align-items: center;
+  line-height: 1.2;
+}
+
+.ui-anime-card__v-sep {
+  display: inline;
+  margin: 0 0.28rem;
+  opacity: 0.45;
+  user-select: none;
+}
+
+.ui-anime-card__v-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.38rem;
+
+  .ui-anime-card__my-vote {
+    margin-left: 0;
+  }
+}
+
+.ui-anime-card__v-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  height: 1.38rem;
+  padding: 0 0.44rem;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  line-height: 1;
+  white-space: nowrap;
+
+  &--rating {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--announce {
+    color: color-mix(in srgb, var(--ui-text) 78%, transparent);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  &--vote {
+    gap: 0.26rem;
+    padding: 0 0.38rem;
+  }
+
+  &--history {
+    min-width: 0;
+    max-width: 100%;
+    gap: 0.26rem;
+    padding: 0 0.44rem;
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--ui-text) 88%, transparent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--editable {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    transition: background-color 0.14s ease;
+
+    &:hover {
+      background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+
+      .ui-anime-card__v-edit-ico {
+        opacity: 0.9;
+        color: var(--ui-text);
+      }
+    }
+  }
+}
+
+.ui-anime-card__v-edit-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-fg-muted);
+  opacity: 0.48;
+  line-height: 0;
+  transition: opacity 0.14s ease, color 0.14s ease;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__v-site-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  color: color-mix(in srgb, var(--ui-text) 72%, transparent);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+.ui-anime-card__v-vote-date {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.69rem;
+  font-weight: 450;
+  line-height: 1;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-anime-card__v-rate-tray {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.75rem;
+  padding: 0 0.35rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  }
+}
+
+.ui-anime-card__v-rate-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: color-mix(in srgb, var(--ui-text) 34%, transparent);
+  line-height: 0;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--on {
+    color: #fbbf24;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__v-vote-edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+  width: 100%;
+  height: 1.55rem;
+  padding: 0 0.2rem 0 0.3rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+}
+
+.ui-anime-card__v-vote-edit-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.04rem;
+}
+
+.ui-anime-card__v-edit-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: color-mix(in srgb, var(--ui-text) 28%, transparent);
+  line-height: 0;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--on {
+    color: #fbbf24;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__v-vote-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  flex-shrink: 0;
+}
+
+.ui-anime-card__vote-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: var(--ui-fg-muted);
+  line-height: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+    color: var(--ui-text);
+  }
+
+  &--danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__vote-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.22rem;
+  line-height: 1;
+  text-align: right;
+}
+
+.ui-anime-card__vote-top {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ui-anime-card__vote-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  height: 1.65rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+
+  &--editable {
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+
+      .ui-anime-card__vote-edit-label {
+        color: var(--ui-text);
+      }
+    }
+  }
+}
+
+.ui-anime-card__vote-edit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding-left: 0.42rem;
+  border-left: 1px solid color-mix(in srgb, var(--ui-text) 12%, transparent);
+  font-size: 0.72rem;
+  font-weight: 550;
+  color: var(--ui-fg-muted);
+  transition: color 0.14s ease;
+}
+
+.ui-anime-card__vote-edit-icon {
+  display: inline-flex;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__h-vote-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.75rem;
+  padding: 0 0.28rem 0 0.4rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+}
+
+.ui-anime-card__h-vote-edit-stars,
+.ui-anime-card__h-rate-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08rem;
+}
+
+.ui-anime-card__h-edit-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: color-mix(in srgb, var(--ui-text) 32%, transparent);
+  line-height: 0;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--on {
+    color: #fbbf24;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__h-rate-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.7rem;
+  padding: 0 0.35rem 0 0.55rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+  }
+
+  + .ui-anime-card__fav-stat {
+    margin-left: 0;
+  }
+}
+
+.ui-anime-card__h-rate-label {
+  min-width: 3.1rem;
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-anime-card__v-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-anime-card__v-history-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ui-accent, #{$color-accent});
+  line-height: 0;
+
+  svg {
+    display: block;
+    fill: currentColor;
+  }
+}
+
+.ui-anime-card__history-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.24rem;
+  line-height: 1;
+  text-align: right;
+}
+
+.ui-anime-card__history-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  max-width: 18rem;
+  height: 1.65rem;
+  padding: 0 0.52rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-anime-card__history-ep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-anime-card__history-ep-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-accent, #{$color-accent});
+  line-height: 0;
+
+  svg {
+    display: block;
+    fill: currentColor;
+  }
+}
+
+.ui-anime-card__history-dub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--ui-fg-muted);
+
+  &--sep {
+    padding-left: 0.42rem;
+    border-left: 1px solid color-mix(in srgb, var(--ui-text) 12%, transparent);
+  }
+}
+
+.ui-anime-card__history-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.7rem;
+  font-weight: 450;
+  line-height: 1.2;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-anime-card__history-time-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.72;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__fact--rate {
+  gap: 0.22rem;
+  color: color-mix(in srgb, var(--ui-text) 76%, transparent);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-anime-card__v-rating-val {
+  color: var(--ui-text);
+}
+
+.ui-anime-card__fav-stat--v {
+  gap: 0.24rem;
+  font-size: 0.725rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ui-text) 56%, transparent);
+
+  &.ui-anime-card__fav-stat--active {
+    color: var(--ui-accent, #{$color-accent});
+  }
+}
+
+.ui-anime-card__poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--ui-anime-radius);
+  overflow: hidden;
+  background: var(--ui-surface-2, #{$color-surface-hover});
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+
+  img,
+  .poster-image__fallback,
+  .ui-anime-card__poster-fallback {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    image-rendering: auto;
+  }
+}
+
+.ui-anime-card__poster-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0%, transparent 40%);
+  transition: opacity 0.18s ease;
+}
+
+.ui-anime-card__poster--h {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--ui-radius-md);
+  align-self: flex-start;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+
+.ui-anime-card__poster-fallback {
+  background:
+    linear-gradient(145deg, var(--ui-hover-bg), transparent 42%),
+    linear-gradient(160deg, #2a2a32, #16161a);
+}
+
+.ui-anime-card__status-badge {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  padding: 0.26rem 0.5rem;
+  border-radius: var(--ui-radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: center;
+  line-height: 1.15;
+  text-transform: lowercase;
+  pointer-events: none;
+  border: 0;
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+
+  &--watching {
+    color: #e8f1e9;
+    background: color-mix(in srgb, #6fa873 74%, rgba(12, 18, 16, 0.58));
+  }
+
+  &--planned {
+    color: #f0e8f1;
+    background: color-mix(in srgb, #a76fac 74%, rgba(14, 12, 24, 0.58));
+  }
+
+  &--completed {
+    color: #e8eaf3;
+    background: color-mix(in srgb, #6974ac 74%, rgba(10, 14, 24, 0.58));
+  }
+
+  &--on-hold {
+    color: #f5ecdf;
+    background: color-mix(in srgb, #d29742 74%, rgba(20, 16, 8, 0.58));
+  }
+
+  &--dropped {
+    color: #f4e5e5;
+    background: color-mix(in srgb, #c24e4d 74%, rgba(22, 10, 10, 0.58));
+  }
+
+  &--below {
+    position: relative;
+    z-index: 1;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    margin-top: -0.5rem;
+    padding: 0.72rem 0.55rem 0.38rem;
+    border: 0;
+    border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
+  }
+}
+
+.ui-anime-card__rank {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.65rem;
+  padding: 0.18rem 0.44rem;
+  border-radius: var(--ui-radius-xs);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(12, 12, 16, 0.74);
+  backdrop-filter: var(--ui-backdrop);
+  pointer-events: none;
+
+  &--1 {
+    color: #1c1506;
+    background: linear-gradient(135deg, #f7d26a 0%, #e5ad32 100%);
+  }
+
+  &--2 {
+    color: #14181f;
+    background: linear-gradient(135deg, #dde4ee 0%, #aeb8c7 100%);
+  }
+
+  &--3 {
+    color: #1e120a;
+    background: linear-gradient(135deg, #e2a475 0%, #c47a47 100%);
+  }
+}
+
+.ui-anime-card__poster-note {
+  display: block;
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  max-width: calc(100% - 0.8rem);
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--ui-radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ui-on-image-fg);
+  background: var(--ui-media-control-bg);
+  border: none;
+  backdrop-filter: var(--ui-backdrop);
+  pointer-events: none;
+
+  &--below-rank {
+    top: 2.05rem;
+  }
+}
+
+.ui-anime-card__media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: 8.25rem;
+}
+
+.ui-anime-card__favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 0.85rem;
+  height: 0.95rem;
+  margin-left: 0;
+  color: var(--ui-accent, #{$color-accent});
+  line-height: 0;
+
+  svg {
+    display: block;
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  &--h {
+    margin-left: 0;
+    height: auto;
+  }
+}
+
+.ui-anime-card__more-slot {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--inline {
+    position: static;
+    top: auto;
+    right: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+.ui-icon-btn.ui-anime-card__more {
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-anime-card__more {
+  background: var(--ui-media-control-bg) !important;
+  border: none !important;
+  box-shadow: var(--ui-media-control-shadow) !important;
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  color: var(--ui-media-control-fg) !important;
+
+  svg {
+    stroke: currentColor;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--ui-media-control-bg-hover) !important;
+  }
+
+  &--plain {
+    background: transparent !important;
+    border-color: transparent !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none !important;
+    color: var(--ui-fg-muted) !important;
+
+    &:hover:not(:disabled) {
+      background: var(--ui-hover-bg) !important;
+      color: var(--ui-text) !important;
+    }
+  }
+
+  &--danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16) !important;
+    color: #f87171 !important;
+  }
+}
+
+.ui-anime-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0;
+  min-width: 0;
+}
+
+.ui-anime-card__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ui-text);
+  white-space: normal;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+
+  &--h {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.24;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+.ui-anime-card__meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.35rem;
+  row-gap: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ui-muted, #{$color-text-muted});
+
+  &--inline {
+    display: inline;
+    font-size: 0.84rem;
+    line-height: 1.3;
+  }
+}
+
+.ui-anime-card--vertical .ui-anime-card__meta {
+  flex-wrap: nowrap;
+  min-width: 0;
+  width: 100%;
+}
+
+.ui-anime-card__meta-left {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .ui-anime-card__meta-text,
+  .ui-anime-card__meta-sep {
+    display: inline;
+    width: auto;
+    height: auto;
+    white-space: nowrap;
+  }
+}
+
+.ui-anime-card--vertical .ui-anime-card__score--inline,
+.ui-anime-card--vertical .ui-anime-card__my-vote {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ui-anime-card--vertical .ui-anime-card__favorite {
+  flex-shrink: 0;
+}
+
+.ui-anime-card--vertical .ui-anime-card__meta > .ui-anime-card__favorite:first-child,
+.ui-anime-card--vertical .ui-anime-card__meta-left + .ui-anime-card__favorite {
+  margin-left: auto;
+}
+
+.ui-anime-card__meta-text {
+  display: inline-block;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-anime-card__meta-sep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.35rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+  opacity: 0.5;
+  line-height: 1;
+}
+
+// Рейтинг: просто золотой текст + звезда, без чипа
+
+.ui-anime-card__score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 0.95rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-anime-rating);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.01em;
+
+  &--inline {
+    font-size: 0.75rem;
+  }
+}
+
+.ui-anime-card__score-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex-shrink: 0;
+  color: var(--ui-anime-rating);
+  line-height: 0;
+
+  svg {
+    display: block;
+    width: 0.6875rem;
+    height: 0.6875rem;
+  }
+}
+
+.ui-anime-card__score-value {
+  display: inline-block;
+  line-height: 1;
+  color: var(--ui-anime-rating);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-anime-card__score-count {
+  margin-left: 0.15rem;
+  padding-left: 0;
+  border-left: 0;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ui-anime-rating) 55%, transparent);
+  font-variant-numeric: tabular-nums;
+
+  &::before {
+    content: '·';
+    margin-right: 0.2rem;
+    opacity: 0.7;
+  }
+}
+
+.ui-anime-card__my-vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.ui-anime-card__my-vote-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05rem;
+}
+
+.ui-anime-card__my-vote-star {
+  display: inline-flex;
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 18%, transparent);
+  line-height: 0;
+
+  &--on {
+    color: #fbbf24;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 0.2rem;
+
+  &--busy {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+.ui-anime-card__rate-star {
+  display: inline-flex;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: none;
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 45%, transparent);
+  line-height: 0;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.12s ease;
+
+  &--on {
+    color: #fbbf24;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card--vertical .ui-anime-card__rate {
+  gap: 0;
+  margin-top: 0.1rem;
+}
+
+.ui-anime-card--horizontal {
+  display: flex;
+  gap: 1.05rem;
+  align-items: stretch;
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 0;
+}
+
+.ui-anime-card__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding: 0.05rem 0;
+}
+
+.ui-anime-card__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ui-anime-card__titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.ui-anime-card__title-orig {
+  margin: 0;
+  font-size: 0.775rem;
+  font-weight: 450;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--ui-text) 42%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ui-anime-card__head-right {
+  --ui-more-shift: calc(1.75rem + 0.45rem);
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+
+  &--dual-actions {
+    --ui-more-shift: calc(3.75rem + 0.45rem);
+  }
+}
+
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  html:not(.mobile-mode) {
+    .ui-anime-card__head-right:has(.ui-anime-card__more-slot) {
+      > :not(.ui-anime-card__more-slot) {
+        transform: translateX(var(--ui-more-shift));
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      > .ui-anime-card__more-slot--inline {
+        opacity: 0;
+        transform: scale(0.84);
+        pointer-events: none;
+        transition:
+          opacity 0.16s ease,
+          transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+    }
+
+    .ui-anime-card--horizontal:hover,
+    .ui-anime-card--horizontal:focus-within,
+    .ui-anime-card--horizontal.ui-anime-card--menu-open,
+    .related-v2-row:hover,
+    .popular-row:hover {
+      .ui-anime-card__head-right:has(.ui-anime-card__more-slot) {
+        > :not(.ui-anime-card__more-slot) {
+          transform: translateX(0);
+        }
+
+        > .ui-anime-card__more-slot--inline {
+          opacity: 1;
+          transform: scale(1);
+          pointer-events: auto;
+        }
+      }
+    }
+  }
+}
+
+.ui-anime-card__rating-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.08rem;
+  line-height: 1;
+  text-align: right;
+  padding-top: 0.05rem;
+}
+
+.ui-anime-card__rating-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-anime-card__rating-star {
+  display: inline-flex;
+  color: var(--ui-anime-rating);
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__rating-sub {
+  font-size: 0.7rem;
+  font-weight: 450;
+  line-height: 1.2;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-anime-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.55rem;
+  min-height: 1.2rem;
+}
+
+.ui-anime-card__facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.38rem;
+  font-size: 0.8rem;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--ui-fg-muted);
+}
+
+.ui-anime-card__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  white-space: nowrap;
+
+  &--ongoing {
+    color: color-mix(in srgb, #6fa873 72%, var(--ui-text));
+  }
+}
+
+.ui-anime-card__fact-sep {
+  color: color-mix(in srgb, var(--ui-text) 24%, transparent);
+  user-select: none;
+}
+
+.ui-anime-card__status-dot {
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 50%;
+  background: #6fa873;
+  flex-shrink: 0;
+}
+
+.ui-anime-card__fav-stat {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &--active {
+    color: var(--ui-accent, #{$color-accent});
+  }
+}
+
+.ui-anime-card__fav-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__discuss-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.14rem;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.ui-anime-card__discuss-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ui-accent, #{$color-accent});
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-anime-card__discuss-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__discuss-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+}
+
+.ui-anime-card__season-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.55rem;
+  padding: 0 0.55rem 0 0.42rem;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  color: color-mix(in srgb, var(--ui-text) 90%, transparent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-anime-card__season-chip-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0.88;
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-anime-card__season-chip-text {
+  font-variant-numeric: tabular-nums;
+}
+
+// Компактная горизонтальная (топы, связанные): небольшой постер, жанры чипами
+
+.ui-anime-card--compact {
+  gap: 1rem;
+  align-items: stretch;
+
+  .ui-anime-card__media {
+    width: 6.25rem;
+  }
+
+  .ui-anime-card__title--h {
+    font-size: 1rem;
+  }
+
+  .ui-anime-card__rating-big {
+    font-size: 1.0625rem;
+  }
+
+  .ui-anime-card__poster--h {
+    border-radius: var(--ui-radius-md);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+  }
+
+  .ui-anime-card__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+  }
+
+  .ui-anime-card__meta-panel {
+    padding-top: 0.2rem;
+  }
+}
+
+// На сенсорном экране нет hover: меню нужно открыть одним касанием.
+@media (pointer: coarse), (max-width: 640px) {
+  html:not(.tv-mode, .tv-app) .ui-anime-card__more-slot {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  .ui-anime-card__poster:has(.ui-anime-card__more-slot) .ui-anime-card__poster-note {
+    max-width: calc(100% - var(--ui-target) - 1.15rem);
+  }
+}
+
+@media (max-width: 640px) {
+  .ui-anime-card--horizontal {
+    gap: 0.72rem;
+    padding: 0.65rem 0;
+
+    .ui-anime-card__media {
+      width: 5.5rem;
+      flex-shrink: 0;
+    }
+
+    .ui-anime-card__poster--h {
+      border-radius: var(--ui-radius-md);
+    }
+
+    .ui-anime-card__content {
+      gap: 0.25rem;
+      padding: 0;
+    }
+
+    .ui-anime-card__title-row {
+      gap: 0.4rem;
+    }
+
+    .ui-anime-card__title--h {
+      font-size: 0.92rem;
+      line-height: 1.25;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .ui-anime-card__title-orig,
+    .ui-anime-card__rating-sub,
+    .ui-anime-card__credits,
+    .ui-anime-card__chips {
+      display: none;
+    }
+
+    .ui-anime-card__head-right {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.1rem;
+    }
+
+    .ui-anime-card__head-right:has(.ui-anime-card__more-slot) > :not(.ui-anime-card__more-slot) {
+      transform: none;
+    }
+
+    .ui-anime-card__rating-big {
+      font-size: 0.94rem;
+    }
+
+    .ui-anime-card__season-chip {
+      height: 1.35rem;
+      max-width: 116px;
+      padding: 0 0.42rem;
+      font-size: 0.68rem;
+    }
+
+    .ui-anime-card__season-chip-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ui-anime-card__facts {
+      font-size: 0.74rem;
+    }
+
+    .ui-anime-card__desc {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .ui-anime-card__meta-panel {
+      padding-top: 0.15rem;
+      gap: 0.35rem;
+    }
+  }
+}
+
+.ui-anime-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.ui-anime-card__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.45rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 0.725rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+
+  &--more {
+    color: color-mix(in srgb, var(--ui-text) 52%, transparent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--more-open {
+    background: var(--ui-surface-raised);
+    color: var(--ui-text);
+  }
+
+  &:is(button) {
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: var(--ui-surface-raised);
+      color: var(--ui-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 55%, transparent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.ui-anime-card__meta-panel {
+  margin-top: auto;
+  padding: 0.3rem 0 0;
+  border-radius: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+  flex-wrap: wrap;
+}
+
+.ui-anime-card__credits {
+  margin: 0.1rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ui-fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.ui-anime-card__credit-label,
+.ui-anime-card__credit-sep {
+  color: color-mix(in srgb, var(--ui-text) 40%, transparent);
+}
+
+.ui-anime-card__link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--ui-fg-soft);
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--ui-text) 28%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ui-accent);
+    text-decoration-style: solid;
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 55%, transparent);
+    outline-offset: 2px;
+    border-radius: var(--ui-radius-xs);
+  }
+
+  &--static {
+    cursor: default;
+    text-decoration: none;
+    color: var(--ui-fg-soft);
+
+    &:hover {
+      color: var(--ui-fg-soft);
+    }
+  }
+}
+
+.ui-anime-card__desc {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: color-mix(in srgb, var(--ui-text) 72%, transparent);
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html.mobile-mode .ui-anime-card__credits {
+  display: none !important;
+}
+
+// ── Popup menu (Yandex Music–like glass) ─────────────────────────────────────

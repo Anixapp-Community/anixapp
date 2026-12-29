@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ReleaseCardUiV2 from './ReleaseCardUiV2.svelte';
+  import ReleaseCard from './anime/ReleaseCard.svelte';
   import type { ReleaseCardData } from '../types/release';
   import { navigate } from '../stores/navigation';
   import { toCdnProxyUrl } from '../utils/posterUrl';
@@ -119,7 +119,7 @@
   </div>
 
   <div class="related-v2-row__card">
-    <ReleaseCardUiV2 data={data} variant="horizontal" compact disableOpen={isCurrent} />
+    <ReleaseCard data={data} variant="horizontal" compact disableOpen={isCurrent} />
   </div>
 </div>
 {/if}

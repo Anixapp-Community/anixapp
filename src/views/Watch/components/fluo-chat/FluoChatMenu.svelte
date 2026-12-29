@@ -47,7 +47,7 @@
     {/if}
     {#each items as item (item.id)}
       {#if item.dividerBefore}<div class="fc-settings__divider"></div>{/if}
-      <button type="button" class="fc-usercard__btn" class:fc-settings__nav--danger={item.danger} onclick={() => onselect(item.id)}>
+      <button type="button" class="fc-usercard__btn" class:fc-usercard__btn--danger={item.danger} onclick={() => onselect(item.id)}>
         {@html item.icon}<span>{item.label}</span>
       </button>
     {/each}

@@ -2,7 +2,11 @@
   import { openRandomRelease } from '../stores/random-release';
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import UiEmptyState from '../components/uikit-v3/UiEmptyState.svelte';
+  import UiIcon from '../components/uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../components/uikit-v3/UiIconButton.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import ReleaseFilterPanel from '../components/ReleaseFilterPanel.svelte';
   import {
     AGE_RATINGS,
@@ -15,13 +19,13 @@
     SORT_OPTIONS,
     STATUSES,
   } from '../data/filterOptions';
-  import { popularYearOptions } from '../data/popularFilters';
+  import { popularYearOptions, yearRange } from '../data/popularFilters';
   import HomeTabRenameModal from '../components/HomeTabRenameModal.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { onMount, onDestroy, untrack } from 'svelte';
-  import { requireAuth } from '../stores/auth';
-  import Tabs, { type TabItem } from '../components/Tabs.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  import { isAuthenticated, requireAuth } from '../stores/auth';
+  import UiTabs, { type UiTabItem as TabItem } from '../components/uikit-v3/UiTabs.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
   import {
     iconArrowUpDown,
     iconBookmark,
@@ -30,18 +34,14 @@
     iconFlag,
     iconGlobe,
     iconRotateCcw,
-    iconShuffle,
-    iconSlidersHorizontal,
     iconSun,
     iconTags,
-  } from '../components/icons';
-  import {
     shellIconEdit,
     shellIconShield,
     shellIconShuffle,
     shellIconSliders,
     shellNavIcon,
-  } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { toIpcArgs } from '../utils/ipc-args';
@@ -59,7 +59,7 @@
   import UpdateBottomBar from '../components/UpdateBottomBar.svelte';
   import { isTvMode } from '../platform/tv';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
-  import { isAuthenticated } from '../stores/auth';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
   import { isMobileMode } from '../platform/mobile';
@@ -147,7 +147,6 @@
     hasMore = s.hasMore;
     loadState = s.loadState;
     errorMsg = s.errorMsg;
-    customTabData = s.customTabData;
   }
 
   async function restoreHomeScroll(scrollTop: number) {
@@ -198,25 +197,14 @@
   let tabMenuDropdown = $state(false);
   let tabMenuKind = $state<'my-tab' | 'tab-default' | 'settings' | 'my-filters' | null>(null);
   let tabMenuTabId = $state<string | null>(null);
-  let tabsSettingsBtn = $state<HTMLButtonElement | undefined>();
 
-  const yearOptions = popularYearOptions();
+  const yearOptions = popularYearOptions().map((option) => {
+    const { start_year, end_year } = yearRange(option.value);
+    return { ...option, start: start_year ?? null, end: end_year ?? null };
+  });
   const sortedGenres = [...ALL_GENRES].sort((a, b) => a.localeCompare(b, 'ru'));
 
   const myFilter = $derived<CustomFilterStorage>(customTabData.filter ?? DEFAULT_CUSTOM_FILTER);
-
-  function yearKeyFromRange(start: number | null, end: number | null): string {
-    if (start == null && end == null) return 'any';
-    if (start != null && end != null && start === end) return String(start);
-    const match = yearOptions.find((o) => o.start === start && o.end === end);
-    return match ? match.value : 'any';
-  }
-
-  function yearRangeFromKey(key: string): { selected_start_year: number | null; selected_end_year: number | null } {
-    const opt = yearOptions.find((o) => o.value === key);
-    if (!opt) return { selected_start_year: null, selected_end_year: null };
-    return { selected_start_year: opt.start, selected_end_year: opt.end };
-  }
 
   const myTabActiveFilterCount = $derived.by(() => {
     const f = customTabData.filter;
@@ -237,6 +225,22 @@
   let myFilterSaveTimer: ReturnType<typeof setTimeout> | null = null;
   let suppressOwnCustomTabEvent = false;
 
+  function updateCustomTab(data: HomeCustomTabData) {
+    // Снимок списка и превью соседней вкладки относятся к старому фильтру.
+    tabPrefetch.clear();
+    removeViewState(HOME_VIEW_KEY('my'));
+    customTabData = data;
+  }
+
+  async function persistCustomTab(data: HomeCustomTabData) {
+    suppressOwnCustomTabEvent = true;
+    try {
+      await saveHomeCustomTab(data);
+    } finally {
+      suppressOwnCustomTabEvent = false;
+    }
+  }
+
   function patchMyTabFilter(patch: Partial<CustomFilterStorage>) {
     const base = customTabData.filter ?? { ...DEFAULT_CUSTOM_FILTER };
     const nextFilter: CustomFilterStorage = {
@@ -246,15 +250,12 @@
         (patch.selected_genres_mode ?? base.selected_genres_mode) === GENRES_MODE_EXCLUDE,
     };
     const nextData = serializeHomeCustomTabData({ ...customTabData, filter: nextFilter });
-    customTabData = nextData;
+    updateCustomTab(nextData);
 
     if (myFilterSaveTimer) clearTimeout(myFilterSaveTimer);
     myFilterSaveTimer = setTimeout(() => {
       myFilterSaveTimer = null;
-      suppressOwnCustomTabEvent = true;
-      void saveHomeCustomTab(nextData).finally(() => {
-        suppressOwnCustomTabEvent = false;
-      });
+      void persistCustomTab(nextData);
       if (activeTab === 'my') {
         resetList();
         loadState = 'loading';
@@ -267,7 +268,7 @@
     patchMyTabFilter({ ...DEFAULT_CUSTOM_FILTER });
   }
 
-  const myTabFilterMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const myTabFilterMenuItems = $derived.by((): UiPopupMenuItem[] => {
     const f = myFilter;
     const sortLabel = SORT_OPTIONS.find((s) => s.value === f.selected_sort)?.label ?? 'По дате ↓';
     const catLabel = f.selected_category_id == null
@@ -276,8 +277,7 @@
     const statusLabel = f.selected_status_id == null
       ? 'Любой'
       : (STATUSES.find((s) => s.id === f.selected_status_id)?.label ?? 'Любой');
-    const activeYearKey = yearKeyFromRange(f.selected_start_year, f.selected_end_year);
-    const activeYearLabel = yearOptions.find((o) => o.value === activeYearKey)?.label ?? 'Любой год';
+    const activeYear = yearOptions.find((o) => o.start === f.selected_start_year && o.end === f.selected_end_year);
     const seasonLabel = f.selected_season == null
       ? 'Любой сезон'
       : (SEASONS.find((s) => s.id === f.selected_season)?.label ?? 'Любой сезон');
@@ -298,7 +298,7 @@
         ? (PROFILE_LIST_EXCLUSIONS.find((e) => String(e.id) === f.selected_profile_list_exclusions[0])?.label ?? '1')
         : `${f.selected_profile_list_exclusions.length} выбр.`;
 
-    const menu: UiV2PopupMenuItem[] = [
+    const menu: UiPopupMenuItem[] = [
       {
         id: 'mf:sort',
         label: 'Сортировка',
@@ -348,12 +348,12 @@
         id: 'mf:year',
         label: 'Год',
         icon: iconCalendar(18),
-        valueText: activeYearLabel,
+        valueText: activeYear?.label ?? 'Любой год',
         children: yearOptions.map((opt) => ({
           id: `mf-year:${opt.value}`,
           label: opt.label,
           type: 'radio' as const,
-          checked: activeYearKey === opt.value,
+          checked: (activeYear?.value ?? 'any') === opt.value,
           keepOpen: true,
         })),
       },
@@ -486,7 +486,7 @@
     return menu;
   });
 
-  const tabMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const tabMenuItems = $derived.by((): UiPopupMenuItem[] => {
     const currentDefaultTab = resolveHomeTab(customTabData.activeTab ?? activeTab);
 
     switch (tabMenuKind) {
@@ -580,7 +580,8 @@
     } else if (kind === 'mf-status') {
       patchMyTabFilter({ selected_status_id: val === 'any' ? null : Number(val) });
     } else if (kind === 'mf-year') {
-      patchMyTabFilter(yearRangeFromKey(val));
+      const option = yearOptions.find((o) => o.value === val);
+      if (option) patchMyTabFilter({ selected_start_year: option.start, selected_end_year: option.end });
     } else if (kind === 'mf-season') {
       patchMyTabFilter({ selected_season: val === 'any' ? null : Number(val) });
     } else if (kind === 'mf-gmode') {
@@ -667,8 +668,6 @@
   let announcements = $state<Announcement[]>([]);
   let lastBulletinAuth: boolean | null = null;
 
-  const activeBulletin = $derived($homeBulletin ?? (hideBulletinClose ? $sidebarDockedBulletin : null));
-
   const isMyTab = $derived(activeTab === 'my');
   const showMyTabEmpty = $derived(isMyTab && !customTabConfigured);
 
@@ -707,7 +706,7 @@
         if (nextPage === 0) loadState = 'empty';
         return;
       }
-      items = [...items, ...content.map(mapReleaseRawToCard)];
+      items = [...items, ...content.map((raw) => mapReleaseRawToCard(raw))];
       page = nextPage + 1;
       loadState = 'ready';
       requestAnimationFrame(checkIfNeedsMore);
@@ -731,7 +730,8 @@
   function attachScroll() {
     const el = wrapEl?.closest('.page__scroll') as HTMLElement | null
       ?? document.getElementById('content');
-    if (!el) return;
+    if (!el || el === scrollEl) return;
+    detachScroll();
     scrollEl = el;
     scrollListener = () => {
       if (!hasMore || isLoading) return;
@@ -763,7 +763,6 @@
     return (data?.content ?? []).map((raw) => mapReleaseRawToCard(raw));
   });
   const tvMode = isTvMode();
-  const isAndroidUa = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
   let isCompactViewport = $state(
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false,
   );
@@ -778,6 +777,7 @@
     return () => mq.removeEventListener('change', sync);
   });
   const hideBulletinClose = $derived(tvMode || isCompactViewport || isMobileMode());
+  const activeBulletin = $derived($homeBulletin ?? (hideBulletinClose ? $sidebarDockedBulletin : null));
   const showHomeContinueWatching = $derived(tvMode || isCompactViewport || isMobileMode());
 
   const peekTabs = $derived(tabNeighbors(homeTabs.map((t) => t.id), activeTab));
@@ -793,7 +793,7 @@
       }, 700);
       return () => window.clearTimeout(timer);
     }
-    if (!isMobileMode()) return;
+    if (!$mobileViewport) return;
     const { prev, next } = peekTabs;
     untrack(() => {
       if (prev) tabPrefetch.ensure(prev);
@@ -816,13 +816,15 @@
   function setActiveTab(tabId: HomeTabId) {
     if (tabId === activeTab) return;
     if (tabId === 'my' && !requireAuth()) return;
-    saveViewStateWithScroll(HOME_VIEW_KEY(activeTab), homeSnapshot());
+    if (activeTab !== 'my' || !myFilterSaveTimer) {
+      saveViewStateWithScroll(HOME_VIEW_KEY(activeTab), homeSnapshot());
+    }
     invalidateListRequest();
     activeTab = tabId;
     // Другая вкладка всегда открывается с начала страницы
     resetScrollTop();
 
-    const prefetched = isMobileMode() ? tabPrefetch.get(tabId) : undefined;
+    const prefetched = $mobileViewport ? tabPrefetch.get(tabId) : undefined;
     if (prefetched?.length) {
       isLoading = false;
       items = prefetched;
@@ -861,7 +863,7 @@
   function openFilterModal(e?: MouseEvent) {
     if (!requireAuth()) return;
     if (!isMobileMode()) {
-      const target = (e?.currentTarget as HTMLElement | null) ?? tabsSettingsBtn ?? null;
+      const target = (e?.currentTarget as HTMLElement | null) ?? null;
       const rect = target?.getBoundingClientRect();
       openTabMenu({
         x: rect ? rect.left : Math.round(window.innerWidth / 2 - 140),
@@ -885,8 +887,8 @@
     e.preventDefault();
     e.stopPropagation();
     if (!requireAuth()) return;
-    const btn = anchorEl ?? tabsSettingsBtn;
-    if (!btn) return;
+    const btn = anchorEl ?? e.currentTarget;
+    if (!(btn instanceof HTMLButtonElement)) return;
     const rect = btn.getBoundingClientRect();
     openTabMenu({
       x: rect.left,
@@ -925,8 +927,8 @@
 
   async function onFilterSave(data: HomeCustomTabData) {
     const saved = serializeHomeCustomTabData(data);
-    await saveHomeCustomTab(saved);
-    customTabData = saved;
+    await persistCustomTab(saved);
+    updateCustomTab(saved);
     filterModalOpen = false;
     if (activeTab === 'my') {
       resetList();
@@ -937,7 +939,7 @@
 
   async function onCustomTabChanged() {
     if (suppressOwnCustomTabEvent) return;
-    customTabData = await loadHomeCustomTab();
+    updateCustomTab(await loadHomeCustomTab());
     if (activeTab === 'my') {
       resetList();
       if (!isHomeCustomTabConfigured(customTabData)) {
@@ -1011,6 +1013,7 @@
     const cached = isViewStatePersistBlocked() ? null : findBestHomeCache();
     if (cached?.data && cached.data.items.length > 0) {
       activeTab = cached.data.activeTab;
+      customTabData = cached.data.customTabData;
       applyHomeSnapshot(cached.data);
       unregisterScrollKey = registerActiveScrollKey(() => HOME_VIEW_KEY());
       logViewStateRestore(HOME_VIEW_KEY(cached.data.activeTab), cached.scrollTop, cached.data);
@@ -1106,41 +1109,39 @@
     </div>
   {/if}
   {#if isMobileMode()}
-    <Tabs
+    <UiTabs
       tabs={homeTabs}
       activeId={activeTab} swipe={tabSwipe}
       onChange={(id) => setActiveTab(id as HomeTabId)}
       onTabContextMenu={handleTabContextMenu}
-      rootClassName="bookmarks__tabs releases-type"
+      class="bookmarks__tabs releases-type"
     >
       {#snippet leftActions()}
-        <button
-          type="button"
-          class="uiv2-tabs__tool-btn bookmarks__tabs-settings"
+        <UiIconButton
+          class="ui-tabs__tool-btn bookmarks__tabs-settings"
           title="Настройки вкладок"
-          aria-label="Настройки вкладок"
-          aria-haspopup="menu"
-          bind:this={tabsSettingsBtn}
+          label="Настройки вкладок"
+          ariaHaspopup="menu"
+          ariaExpanded={tabMenuOpen && tabMenuKind === 'settings'}
           onclick={handleTabsSettingsClick}
         >
-          {@html iconSlidersHorizontal(18)}
-        </button>
+          <UiIcon name="sliders-horizontal" size={18} />
+        </UiIconButton>
       {/snippet}
       {#snippet rightActions()}
         <div class="bookmarks-toolbar">
-          <button
-            type="button"
-            class="uiv2-tabs__tool-btn"
+          <UiIconButton
+            class="ui-tabs__tool-btn"
             title="Случайный релиз"
-            aria-label="Случайный релиз"
+            label="Случайный релиз"
             disabled={randomLoading}
             onclick={handleRandom}
           >
-            {@html iconShuffle(18)}
-          </button>
+            <UiIcon name="shuffle" size={18} />
+          </UiIconButton>
         </div>
       {/snippet}
-    </Tabs>
+    </UiTabs>
   {/if}
 
   {#if activeBulletin}
@@ -1160,27 +1161,23 @@
     <HomeContinueWatching />
   {/if}
 
-  <div class="home-content" use:swipeTabs={{ onSwipe: swipeToTab, enabled: false, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+  <div class="home-content" use:swipeTabs={{
+    onSwipe: swipeToTab,
+    enabled: $mobileViewport,
+    activeId: activeTab,
+    onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null),
+  }}>
     <div class="home-list">
       {#if loadState === 'unconfigured' || showMyTabEmpty}
-        <div class="home-my-tab-empty">
-          <div class="home-my-tab-empty__icon" aria-hidden="true">👋</div>
-          <h2 class="home-my-tab-empty__title">Это ваша вкладка</h2>
-          <p class="home-my-tab-empty__text">
-            Настройте её под себя и укажите, что хотели бы здесь видеть
-          </p>
-          <button type="button" class="btn btn-secondary home-my-tab-empty__btn" onclick={openFilterModal}>
-            Настроить
-          </button>
-        </div>
+        {@render myTabEmpty()}
       {:else if loadState === 'loading'}
         <div class="bookmarks__grid">
           <ReleaseCardsGridSkeleton />
         </div>
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
       {:else if loadState === 'empty'}
-        <p class="home-list__empty">Здесь пока ничего нет.</p>
+        <UiEmptyState class="home-list__empty" title="Здесь пока ничего нет." />
       {:else}
         <div class="bookmarks__grid">
           <ReleaseCardsGrid items={items} />
@@ -1192,12 +1189,27 @@
   </div>
 </div>
 
+{#snippet myTabEmpty()}
+  <div class="home-my-tab-empty">
+    <div class="home-my-tab-empty__icon" aria-hidden="true">👋</div>
+    <h2 class="home-my-tab-empty__title">Это ваша вкладка</h2>
+    <p class="home-my-tab-empty__text">
+      Настройте её под себя и укажите, что хотели бы здесь видеть
+    </p>
+    <UiButton label="Настроить" class="home-my-tab-empty__btn" onclick={openFilterModal} />
+  </div>
+{/snippet}
+
 {#snippet homePeek(id: string)}
   {@const cards = tabPrefetch.get(id)}
-  {#if cards?.length}
+  {#if id === 'my' && (!customTabConfigured || !$isAuthenticated)}
+    {@render myTabEmpty()}
+  {:else if cards?.length}
     <div class="bookmarks__grid"><ReleaseCardsGrid items={cards.slice(0, TAB_PEEK_ITEMS)} /></div>
   {:else if !cards}
     <div class="bookmarks__grid"><ReleaseCardsGridSkeleton /></div>
+  {:else}
+    <UiEmptyState class="home-list__empty" title="Здесь пока ничего нет." />
   {/if}
 {/snippet}
 
@@ -1219,7 +1231,7 @@
   />
 {/if}
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={tabMenuOpen}
   x={tabMenuX}
   y={tabMenuY}

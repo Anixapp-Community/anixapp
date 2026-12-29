@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2OutlinedField from '../uikit-v2/UiV2OutlinedField.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiInput from '../uikit-v3/UiInput.svelte';
   import BadgeTile from './BadgeTile.svelte';
   import type { ApiBadge } from '../../types/api';
   import { resolveJacksonRefs } from '../../utils/jackson-refs';
@@ -100,20 +101,20 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form badge-claim"
-    transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+    class="ui-choice-sheet__panel ui-choice-sheet__panel--form badge-claim"
+    transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
   >
-    <h3 id={titleId} class="uiv2-choice-sheet__title">Получить по коду</h3>
+    <h3 id={titleId} class="ui-choice-sheet__title">Получить по коду</h3>
 
     {#if stage === 'input'}
       <p class="badge-claim__hint">Введите код, чтобы получить значок в профиль</p>
@@ -124,7 +125,7 @@
           void checkCode();
         }}
       >
-        <UiV2OutlinedField
+        <UiInput
           label="Код значка"
           bind:value={code}
           autocomplete="off"
@@ -135,7 +136,7 @@
           hint={error || undefined}
           hintTone={error ? 'error' : undefined}
         />
-        <UiV2Button
+        <UiButton
           label={busy ? 'Проверяем…' : 'Продолжить'}
           size="lg"
           block
@@ -159,7 +160,7 @@
       {#if error}
         <p class="badge-claim__error" role="alert">{error}</p>
       {/if}
-      <UiV2Button
+      <UiButton
         label={busy ? 'Получаем…' : 'Получить'}
         size="lg"
         block
@@ -167,7 +168,7 @@
         disabled={busy}
         onclick={() => void claim()}
       />
-      <UiV2Button label="Ввести другой код" size="lg" block variant="chrome" disabled={busy} onclick={editCode} />
+      <UiButton label="Ввести другой код" size="lg" block variant="chrome" disabled={busy} onclick={editCode} />
     {:else}
       <div class="badge-claim__preview">
         {#if preview?.badge}
@@ -180,14 +181,14 @@
       </div>
     {/if}
 
-    <UiV2Button label={stage === 'done' ? 'Готово' : 'Отмена'} size="lg" block variant="ghost" onclick={onClose} />
+    <UiButton label={stage === 'done' ? 'Готово' : 'Отмена'} size="lg" block variant="ghost" onclick={onClose} />
   </div>
 </div>
 
 <style lang="scss">
   .badge-claim__hint {
     margin: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.84rem;
     line-height: 1.4;
   }
@@ -212,7 +213,7 @@
   }
 
   .badge-claim__name {
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 1rem;
     font-weight: 700;
   }
@@ -220,7 +221,7 @@
   .badge-claim__warn,
   .badge-claim__error {
     margin: 0;
-    color: var(--uiv2-choice-warning-fg);
+    color: var(--ui-choice-warning-fg);
     font-size: 0.8rem;
     line-height: 1.35;
   }

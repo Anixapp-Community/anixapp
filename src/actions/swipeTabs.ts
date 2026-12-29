@@ -4,8 +4,9 @@
  * Вертикальная прокрутка остаётся за браузером (touch-action: pan-y); жест в горизонтальных каруселях игнорируется.
  */
 import { tick } from 'svelte';
+import { uiMotionEnabled } from '../utils/ui-motion';
 
-/** Ход свайпа для полосы вкладок (UiV2Tabs `swipe`): null — жест закончен. */
+/** Ход свайпа для полосы вкладок (UiTabs `swipe`): null — жест закончен. */
 export type TabSwipeState = { dir: 1 | -1; progress: number; ms: number } | null;
 
 interface SwipeTabsParams {
@@ -50,7 +51,7 @@ const snapshotTakers = new Set<(dir: 1 | -1) => void>();
  * а гаснуть при нажатии должно именно оно. dir — в какую сторону по списку вкладок идём.
  */
 export function prepareTabFade(dir: 1 | -1): void {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!uiMotionEnabled()) return;
   for (const take of snapshotTakers) take(dir);
 }
 
@@ -78,6 +79,7 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
   let progress = 0;
   let mode: 'idle' | 'pending' | 'horizontal' | 'vertical' = 'idle';
   let animating = false;
+  let settleTimer: number | undefined;
   let committing = false;
   /** Верх видимой области на момент жеста и был ли список прокручен за неё. */
   let visibleTop = 0;
@@ -108,7 +110,7 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
     let top = area ? area.getBoundingClientRect().top : 0;
     const bars = [
       area?.querySelector<HTMLElement>(':scope > .m-topbar'),
-      node.parentElement?.querySelector<HTMLElement>(':scope > .uiv2-tabs'),
+      node.parentElement?.querySelector<HTMLElement>(':scope > .ui-tabs'),
     ];
     for (const bar of bars) {
       if (bar && getComputedStyle(bar).position === 'sticky') top = Math.max(top, bar.getBoundingClientRect().bottom);
@@ -132,14 +134,14 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
     const page = node.closest<HTMLElement>('.m-app__content');
     const delta = top - node.getBoundingClientRect().top;
     pageGlide?.cancel();
-    if (!page || Math.abs(delta) < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!page || Math.abs(delta) < 1 || !uiMotionEnabled()) return;
     pageGlide = page.animate(
       { transform: [`translate3d(0, ${delta}px, 0)`, 'none'] },
       { duration: PAGE_GLIDE_MS, easing: EASING },
     );
   }
 
-  /** Значения читает mobile-overrides.scss; ms > 0 — плавно довести до них, 0 — идти за пальцем. */
+  /** Значения читает _navigation.scss; ms > 0 — плавно довести до них, 0 — идти за пальцем. */
   function applySwipe(dir: 1 | -1, ms = 0) {
     const { style } = node;
     style.setProperty('--tab-swipe-p', String(progress));
@@ -154,6 +156,10 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
   }
 
   function animateTo(target: number, dir: 1 | -1, done: () => void) {
+    if (!uiMotionEnabled()) {
+      done();
+      return;
+    }
     const distance = Math.abs(target - progress) * node.clientWidth * FADE_RATIO;
     const speed = Math.max(Math.abs(velocity), MIN_ANIM_SPEED);
     const ms = Math.min(MAX_ANIM_MS, Math.max(MIN_ANIM_MS, distance / speed));
@@ -161,7 +167,7 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
     progress = target;
     if (target === 0) dx = 0;
     applySwipe(dir, ms);
-    window.setTimeout(done, ms + 30);
+    settleTimer = window.setTimeout(done, ms + 30);
   }
 
   function settle() {
@@ -271,7 +277,9 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
   }
 
   function onStart(e: TouchEvent) {
-    if (current.enabled === false || animating || e.touches.length !== 1) return;
+    if (current.enabled === false || animating) return;
+    if (e.touches.length !== 1) return cancelSwipe();
+    if (e.target instanceof Element && e.target.closest('input, textarea, [role="slider"], [contenteditable="true"]')) return;
     if (insideHorizontalScroller(e.target, node)) return;
     startX = lastX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
@@ -313,8 +321,15 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
     const peek = hasPeek(dir);
     dx = peek ? x : x * EDGE_RESISTANCE;
     progress = peek ? Math.min(1, Math.abs(x) / (node.clientWidth * FADE_RATIO)) : 0;
-    node.dataset.tabSwiping = String(dir);
-    applySwipe(dir);
+    if (uiMotionEnabled()) {
+      node.dataset.tabSwiping = String(dir);
+      applySwipe(dir);
+    }
+  }
+
+  function cancelSwipe() {
+    if (mode === 'horizontal') settle();
+    mode = 'idle';
   }
 
   function onEnd() {
@@ -354,12 +369,13 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
   node.addEventListener('touchstart', onStart, { passive: true });
   node.addEventListener('touchmove', onMove, { passive: true });
   node.addEventListener('touchend', onEnd);
-  node.addEventListener('touchcancel', onEnd);
+  node.addEventListener('touchcancel', cancelSwipe);
   snapshotTakers.add(takeSnapshot);
 
   return {
     update(next: SwipeTabsParams) {
       const tapped = next.activeId !== current.activeId && !committing && !animating;
+      if (next.enabled !== current.enabled) node.style.touchAction = next.enabled === false ? '' : 'pan-y';
       current = next;
       if (!tapped) return;
       void tick().then(() => {
@@ -371,13 +387,14 @@ export function swipeTabs(node: HTMLElement, params: SwipeTabsParams) {
     },
     destroy() {
       snapshotTakers.delete(takeSnapshot);
+      window.clearTimeout(settleTimer);
       dropSnapshot();
       clearFade();
       pageGlide?.cancel();
       node.removeEventListener('touchstart', onStart);
       node.removeEventListener('touchmove', onMove);
       node.removeEventListener('touchend', onEnd);
-      node.removeEventListener('touchcancel', onEnd);
+      node.removeEventListener('touchcancel', cancelSwipe);
     },
   };
 }

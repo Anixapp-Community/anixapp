@@ -4,6 +4,8 @@
  * Каждый play — отдельный Audio (наложение, как у стека баннеров).
  */
 
+export {};
+
 interface NotificationSoundPlayPayload {
   fileUrl?: string;
   soundId?: string;

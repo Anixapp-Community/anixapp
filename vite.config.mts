@@ -106,7 +106,7 @@ export default defineConfig(({ command, mode }) => {
         './src/App.svelte',
         './src/views/Home.svelte',
         './src/layout/Layout.svelte',
-        './src/components/uikit-v2/UiV2AnimeCard.svelte',
+        './src/components/anime/AnimeCard.svelte',
       ],
     },
     watch: {

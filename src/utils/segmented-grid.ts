@@ -33,11 +33,11 @@ function toggleAttr(el: HTMLElement, attr: string, on: boolean) {
 
 function isSegmentedCard(el: HTMLElement): boolean {
   return (
-    el.classList.contains('uiv2-anime-card--vertical') ||
-    el.classList.contains('uiv2-anime-card-skeleton--vertical') ||
-    el.classList.contains('uiv2-collection') ||
-    el.classList.contains('uiv2-collection-skeleton') ||
-    el.classList.contains('uiv2-comment') ||
+    el.classList.contains('ui-anime-card--vertical') ||
+    el.classList.contains('ui-anime-card-skeleton--vertical') ||
+    el.classList.contains('ui-collection') ||
+    el.classList.contains('ui-collection-skeleton') ||
+    el.classList.contains('ui-comment') ||
     el.classList.contains('fluo-room-slot') ||
     el.classList.contains('fluo-skel') ||
     el.classList.contains('dl-v2-card-tile')
@@ -51,7 +51,7 @@ function getGridCards(node: HTMLElement): HTMLElement[] {
     if (!(child instanceof HTMLElement)) continue;
     if (isSegmentedCard(child)) {
       result.push(child);
-    } else if (child.classList.contains('uiv2-collection-skeleton-wrap')) {
+    } else if (child.classList.contains('ui-collection-skeleton-wrap')) {
       for (let j = 0; j < child.children.length; j++) {
         const grand = child.children[j];
         if (grand instanceof HTMLElement && isSegmentedCard(grand)) {

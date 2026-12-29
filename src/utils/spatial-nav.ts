@@ -11,7 +11,7 @@
  * - Обновление контекста фокуса (`focusContext`) для нижней полосы управления.
  */
 import { get } from 'svelte/store';
-import { isTvMode } from '../platform/tv';
+import { isTvMode, uiScrollBehavior } from '../platform/tv';
 import {
   activeOverlayInfo,
   focusContext,
@@ -66,17 +66,18 @@ const FOCUSABLE_SELECTOR = [
   '[role="menuitem"]:not([aria-disabled="true"])',
   '[role="option"]:not([aria-disabled="true"])',
   '[data-focusable="true"]',
-  '.uiv2-comment[data-nav-comment="true"]',
+  '.ui-comment[data-nav-comment="true"]',
 ].join(', ');
 
 /** Селекторы верхних слоёв (шторки, попапы, модалки, дроверы) в порядке приоритета. */
 const OVERLAY_SELECTORS = [
-  '.uiv2-select__panel',
-  '.uiv2-menu-sheet__panel',
-  '.uiv2-title-info-panel',
-  '.uiv2-popup-menu',
+  '.ui-select__panel',
+  '.ui-menu-sheet__panel',
+  '.ui-title-info-panel',
+  '.ui-popup-menu',
   '.watch-popover',
-  '.uiv2-lightbox',
+  '.ui-media-lightbox',
+  'dialog[open]',
   '[role="alertdialog"]',
   '[role="dialog"]',
   '.watch-modal__dialog',
@@ -117,7 +118,7 @@ function animateScrollAxis(
     ? Math.max(0, container.scrollHeight - container.clientHeight)
     : Math.max(0, container.scrollWidth - container.clientWidth);
   const target = Math.max(0, Math.min(max, rawTarget));
-  if (isTvMode()) {
+  if (uiScrollBehavior() === 'auto') {
     if (axis === 'y') container.scrollTop = target;
     else container.scrollLeft = target;
     return;
@@ -229,7 +230,7 @@ function smoothScrollIntoView(el: HTMLElement, block: ScrollLogicalPosition): vo
 
   if (!scrollY && !scrollX) {
     try {
-      el.scrollIntoView({ behavior: isTvMode() ? 'auto' : 'smooth', block, inline: 'nearest' });
+      el.scrollIntoView({ behavior: uiScrollBehavior(), block, inline: 'nearest' });
     } catch {
       el.scrollIntoView();
     }
@@ -263,6 +264,16 @@ function isElementVisible(el: HTMLElement, measured?: DOMRect): boolean {
   return true;
 }
 
+// An item clipped by a nested scroller still has a rectangle over adjacent rows.
+// Enter on a visible item, but allow scrolling to the next item once inside.
+function clippedOnEntry(current: HTMLElement, candidate: HTMLElement, rect: DOMRect): boolean {
+  const viewport = candidate.closest('.ui-scroll-area__viewport');
+  if (!viewport || viewport.contains(current)) return false;
+  const bounds = viewport.getBoundingClientRect();
+  return rect.top >= bounds.bottom || rect.bottom <= bounds.top ||
+    rect.left >= bounds.right || rect.right <= bounds.left;
+}
+
 function isInViewport(el: HTMLElement, margin = 120): boolean {
   const r = el.getBoundingClientRect();
   return r.bottom >= -margin && r.top <= window.innerHeight + margin && r.right >= -margin && r.left <= window.innerWidth + margin;
@@ -280,7 +291,7 @@ function isInTitlebar(el: Element | null): boolean {
 
 function isCardElement(el: Element | null): boolean {
   if (!el) return false;
-  return el.matches('.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card');
+  return el.matches('.ui-anime-card, .ui-collection, .release-card, .collection-card');
 }
 
 function isPlayerActive(): boolean {
@@ -291,8 +302,8 @@ function isPlayerActive(): boolean {
 function isPlayerOverlayVisible(): boolean {
   const watchEl = document.querySelector('.watch-page');
   if (!watchEl) return false;
-  if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
-  if (document.activeElement?.closest('.watch-lobby-sidebar, .watch-lobby-log')) return true;
+  if (document.querySelector('.ui-popup-menu, .ui-menu-sheet, .watch-popover, [role="dialog"]')) return true;
+  if (document.activeElement?.closest('.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay')) return true;
   return !watchEl.classList.contains('watch-page--chrome-hidden');
 }
 
@@ -332,16 +343,16 @@ function inFocusScope(overlay: HTMLElement, el: HTMLElement): boolean {
 
 function shouldSkipCandidate(el: HTMLElement): boolean {
   if (el.classList.contains('schedule-panel-backdrop')) return true;
-  if (el.classList.contains('uiv2-menu-sheet__scrim')) return true;
+  if (el.classList.contains('ui-menu-sheet__scrim')) return true;
   if (el.classList.contains('sidebar-resize-handle') || el.classList.contains('sidebar-panel-resize-handle')) return true;
   if (el.dataset.navSkip === 'true') return true;
   if (isTvMode() && el.closest('.titlebar__controls, .titlebar__nav, .titlebar__search-btn')) return true;
 
   // Пропускаем вложенные микрокнопки (студия, автор, жанры, «⋯») внутри кликабельной карточки
   const parentCard = el.parentElement?.closest<HTMLElement>(
-    '.uiv2-anime-card[role="button"], .uiv2-collection[role="button"], .collection-card[role="button"]',
+    '.ui-anime-card[role="button"], .ui-collection[role="button"], .collection-card[role="button"]',
   );
-  if (parentCard && parentCard !== el && !el.closest('.uiv2-popup-menu')) {
+  if (parentCard && parentCard !== el && !el.closest('.ui-popup-menu')) {
     return true;
   }
 
@@ -351,12 +362,12 @@ function shouldSkipCandidate(el: HTMLElement): boolean {
   }
 
   // Пропускаем вложенные микрокнопки внутри комментария — взаимодействуем через опции (A / X),
-  // но оставляем вложенные ответы (.uiv2-comment__replies) и композер ответа
-  const parentComment = el.parentElement?.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+  // но оставляем вложенные ответы (.ui-comment__replies) и композер ответа
+  const parentComment = el.parentElement?.closest<HTMLElement>('.ui-comment[data-nav-comment="true"]');
   if (
     parentComment
     && parentComment !== el
-    && !el.closest('.uiv2-popup-menu, .uiv2-comment-composer, .uiv2-comment__replies')
+    && !el.closest('.ui-popup-menu, .ui-comment-composer, .ui-comment__replies')
   ) {
     return true;
   }
@@ -384,18 +395,18 @@ function collectCandidates(scope: ParentNode = document): HTMLElement[] {
 
 function extractElementLabel(el: HTMLElement | null): string {
   if (!el) return '';
-  if (el.matches('.uiv2-comment[data-nav-comment="true"]')) {
-    const author = el.querySelector<HTMLElement>('.uiv2-comment__author')?.textContent?.replace(/\s+/g, ' ').trim();
+  if (el.matches('.ui-comment[data-nav-comment="true"]')) {
+    const author = el.querySelector<HTMLElement>('.ui-comment__author')?.textContent?.replace(/\s+/g, ' ').trim();
     return author ? `Комментарий · ${author}` : 'Комментарий';
   }
   if (isCardElement(el)) {
     const titleEl = el.querySelector<HTMLElement>(
-      '.uiv2-anime-card__title, .uiv2-collection__title, .collection-card__title, h3, h4',
+      '.ui-anime-card__title, .ui-collection__title, .collection-card__title, h3, h4',
     );
     return titleEl?.textContent?.trim() || el.getAttribute('aria-label')?.trim() || '';
   }
   const label = el.getAttribute('aria-label')?.trim()
-    || el.querySelector<HTMLElement>('.tv-sidebar__label, .uiv2-popup-menu__label')?.textContent?.trim()
+    || el.querySelector<HTMLElement>('.tv-sidebar__label, .ui-popup-menu__label')?.textContent?.trim()
     || el.textContent?.trim()
     || '';
   return label.replace(/\s+/g, ' ').slice(0, 48);
@@ -403,12 +414,12 @@ function extractElementLabel(el: HTMLElement | null): string {
 
 function getActivePageTabLabel(scope: ParentNode = document): string {
   const activeTab = scope.querySelector<HTMLElement>(
-    '.uiv2-island-tabs__item--active, .titlebar__page-tab-item--active, [role="tab"][aria-selected="true"]',
+    '.ui-island-tabs__item--active, [role="tab"][aria-selected="true"]',
   );
   if (!activeTab) return '';
   // Берём только текст вкладки без счётчика-бейджа
   const clone = activeTab.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('.uiv2-island-tabs__badge, .badge, [aria-hidden="true"]').forEach((n) => n.remove());
+  clone.querySelectorAll('.ui-island-tabs__badge, .badge, [aria-hidden="true"]').forEach((n) => n.remove());
   return (clone.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
@@ -417,9 +428,9 @@ function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | nu
   if (overlay.classList.contains('watch-page')) {
     return { title: 'Плеер', hasTabs: false, isSheet: false, inSubmenu: false };
   }
-  const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
-  const inSubmenu = isSheet && Boolean(overlay.querySelector('.uiv2-menu-sheet__back'));
-  const titleEl = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title, .uiv2-popup-menu__header-title');
+  const isSheet = overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu');
+  const inSubmenu = isSheet && Boolean(overlay.querySelector('.ui-menu-sheet__back'));
+  const titleEl = overlay.querySelector<HTMLElement>('.ui-menu-sheet__title, .ui-popup-menu__header-title');
   const wrapAria = overlay.closest<HTMLElement>('.schedule-panel-wrap')?.getAttribute('aria-label');
   const rawTitle = (titleEl?.textContent?.trim() || overlay.getAttribute('aria-label') || wrapAria || '').trim();
   const title = isSheet
@@ -432,12 +443,12 @@ function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | nu
 
 function hasVisibleTabList(scope: ParentNode): boolean {
   const lists = Array.from(scope.querySelectorAll<HTMLElement>(
-    '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
+    '.ui-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .ui-tabs',
   )).filter(el => isElementVisible(el));
   for (const list of lists) {
     const tabs = Array.from(list.querySelectorAll<HTMLElement>(
-      '.uiv2-island-tabs__item, .titlebar__page-tab-item, [role="tab"], button:not([disabled]), a[href]',
-    )).filter((t) => isElementVisible(t) && !t.classList.contains('titlebar__page-tabs-indicator') && !t.classList.contains('uiv2-island-tabs__indicator'));
+      '[role="tab"], button:not([disabled]), a[href]',
+    )).filter(t => isElementVisible(t));
     if (tabs.length >= 2) return true;
   }
   return false;
@@ -445,7 +456,7 @@ function hasVisibleTabList(scope: ParentNode): boolean {
 
 function hasSwitchableTabs(overlay: HTMLElement | null): boolean {
   if (overlay) {
-    const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
+    const isSheet = overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu');
     if (isSheet) return false;
     return hasVisibleTabList(overlay);
   }
@@ -460,12 +471,12 @@ function getScrollableContainer(overlay: HTMLElement | null): HTMLElement | null
   const candidates: (HTMLElement | null)[] = overlay
     ? [
         overlay.querySelector<HTMLElement>(
-          '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active .uiv2-scroll-area__viewport',
+          '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active .ui-scroll-area__viewport',
         ),
         overlay.querySelector<HTMLElement>(
           '.profile-panel__slide:not([inert]) .profile-panel__inner-slide--active [data-page-scroll]',
         ),
-        overlay.querySelector<HTMLElement>('.uiv2-scroll-area__viewport, [data-page-scroll], .schedule-panel-shell__body, .modal-body'),
+        overlay.querySelector<HTMLElement>('.ui-scroll-area__viewport, [data-page-scroll], .schedule-panel-shell__body, .modal-body'),
         overlay,
       ]
     : [
@@ -495,15 +506,15 @@ function resolveOptionsAction(
   overlay: HTMLElement | null,
 ): ResolvedOptionsAction | null {
   if (overlay) {
-    const isSheet = overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu');
+    const isSheet = overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu');
     if (isSheet) return null;
     if (current) {
-      const comment = current.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+      const comment = current.closest<HTMLElement>('.ui-comment[data-nav-comment="true"]');
       if (comment && overlay.contains(comment)) {
         return { kind: 'card', label: 'Опции', card: comment };
       }
       const card = current.closest<HTMLElement>(
-        '.uiv2-anime-card, .uiv2-collection, .collection-card, .collections-spotlight__card',
+        '.ui-anime-card, .ui-collection, .collection-card, .collections-spotlight__card',
       );
       if (card && overlay.contains(card)) {
         return { kind: 'card', label: 'Опции', card };
@@ -519,12 +530,12 @@ function resolveOptionsAction(
   }
 
   if (current) {
-    const comment = current.closest<HTMLElement>('.uiv2-comment[data-nav-comment="true"]');
+    const comment = current.closest<HTMLElement>('.ui-comment[data-nav-comment="true"]');
     if (comment) {
       return { kind: 'card', label: 'Опции', card: comment };
     }
     const card = current.closest<HTMLElement>(
-      '.uiv2-anime-card, .uiv2-collection, .collection-card, .collections-spotlight__card',
+      '.ui-anime-card, .ui-collection, .collection-card, .collections-spotlight__card',
     );
     if (card) {
       return { kind: 'card', label: 'Опции', card };
@@ -590,11 +601,11 @@ function refreshPageCapabilities(focusedEl: HTMLElement | null = getCurrentFocus
 }
 
 function resolveFocusContext(el: HTMLElement | null, overlay = getActiveOverlayScope()): FocusContext {
-  if (!el) return overlay ? (overlay.classList.contains('uiv2-menu-sheet__panel') ? 'sheet' : 'drawer') : 'content';
+  if (!el) return overlay ? (overlay.classList.contains('ui-menu-sheet__panel') ? 'sheet' : 'drawer') : 'content';
   if (isRangeInput(el)) return 'slider';
   if (isTypingElement(el)) return 'input';
   if (overlay?.contains(el)) {
-    return overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')
+    return overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu')
       ? 'sheet'
       : 'drawer';
   }
@@ -613,12 +624,18 @@ function updateFocusHints(el: HTMLElement, overlay: HTMLElement | null) {
   refreshPageCapabilities(el, overlay);
 }
 
+function clearFocusMark(el: HTMLElement) {
+  el.removeAttribute('data-nav-focused');
+  el.removeAttribute('data-tv-focus');
+}
+
 function markFocused(el: HTMLElement): void {
   if (lastFocusedEl && lastFocusedEl !== el) {
-    lastFocusedEl.removeAttribute('data-nav-focused');
+    clearFocusMark(lastFocusedEl);
   }
   lastFocusedEl = el;
   el.setAttribute('data-nav-focused', 'true');
+  if (isTvMode()) el.dataset.tvFocus = 'true';
   const overlay = getActiveOverlayScope();
   focusContext.set(resolveFocusContext(el, overlay));
   const label = extractElementLabel(el);
@@ -783,7 +800,7 @@ export function focusSidebar(preferSub = false): boolean {
 
   const primaryScope = sidebar.querySelector<HTMLElement>('.tv-sidebar__primary') ?? sidebar;
   const activeItem = primaryScope.querySelector<HTMLElement>(
-    '.tv-sidebar__item--active, .uiv2-sidenav__tab--active, [aria-current="page"]',
+    '.tv-sidebar__item--active, .ui-sidenav__tab--active, [aria-current="page"]',
   );
   if (activeItem && isElementVisible(activeItem)) {
     return focusElement(activeItem, { block: 'nearest' });
@@ -795,7 +812,7 @@ export function focusSidebar(preferSub = false): boolean {
 export function focusTitlebar(): boolean {
   const bar = document.querySelector<HTMLElement>('.titlebar');
   if (!bar || !isElementVisible(bar)) return false;
-  const activeTab = bar.querySelector<HTMLElement>('.titlebar__page-tab-item--active');
+  const activeTab = bar.querySelector<HTMLElement>('.titlebar__page-tabs .ui-island-tabs__item--active');
   if (activeTab && isElementVisible(activeTab)) {
     return focusElement(activeTab, { block: 'nearest' });
   }
@@ -817,7 +834,7 @@ export function focusTitlebarOptions(): boolean {
   const bar = document.querySelector<HTMLElement>('.titlebar');
   if (!bar || !isElementVisible(bar)) return false;
   const preferred = bar.querySelector<HTMLElement>(
-    '.titlebar__page-action, .titlebar-island__filter-btn, .titlebar__page-tab-item--active',
+    '.titlebar__page-action, .titlebar-island__filter-btn, .titlebar__page-tabs .ui-island-tabs__item--active',
   );
   if (preferred && isElementVisible(preferred)) {
     return focusElement(preferred, { block: 'nearest' });
@@ -847,7 +864,7 @@ export function openFocusedOptions(): boolean {
     const { card } = resolved;
     lastCardTitleForSheet = extractElementLabel(card);
     const moreBtn = card.querySelector<HTMLElement>(
-      '.uiv2-comment__more, .uiv2-anime-card__more[aria-haspopup="menu"], .uiv2-collection__more[aria-haspopup="menu"], .uiv2-anime-card__more, .uiv2-collection__more, button[aria-haspopup="menu"]',
+      '.ui-comment__more, .ui-anime-card__more[aria-haspopup="menu"], .ui-collection__more[aria-haspopup="menu"], .ui-anime-card__more, .ui-collection__more, button[aria-haspopup="menu"]',
     );
     if (moreBtn && isElementVisible(moreBtn)) {
       moreBtn.click();
@@ -950,7 +967,7 @@ export function focusMainContent(): boolean {
   // а ждём появления первых карточек/кнопок в контенте через MutationObserver.
   pendingContentFocus = true;
   if (lastFocusedEl && isInSidebar(lastFocusedEl)) {
-    lastFocusedEl.removeAttribute('data-nav-focused');
+    clearFocusMark(lastFocusedEl);
     lastFocusedEl = null;
   }
   if (document.activeElement instanceof HTMLElement && isInSidebar(document.activeElement)) {
@@ -982,19 +999,19 @@ function stepRangeInput(el: HTMLInputElement, dir: 'left' | 'right'): boolean {
   return true;
 }
 
-const TAB_CONTAINER_SELECTOR = '.titlebar__page-tabs, .uiv2-island-tabs__track, [role="tablist"], .tabs, .bookmarks-tabs, .uiv2-tabs';
-const ACTIVE_TAB_SELECTOR = '.titlebar__page-tab-item--active, .uiv2-island-tabs__item--active, .pp-sections__chip--on, [role="tab"][aria-selected="true"], .tab--active, .active, .is-active';
+const TAB_CONTAINER_SELECTOR = '.ui-island-tabs__track, [role="tablist"], .tabs, .bookmarks-tabs, .ui-tabs';
+const ACTIVE_TAB_SELECTOR = '.ui-island-tabs__item--active, .pp-sections__chip--on, [role="tab"][aria-selected="true"], .tab--active, .active, .is-active';
 
 function getSheetItemKey(el: HTMLElement): string {
   const rowId = el.closest<HTMLElement>('[data-menu-id]')?.getAttribute('data-menu-id')?.trim();
   if (rowId) return `id:${rowId}`;
-  const lbl = el.querySelector<HTMLElement>('.uiv2-popup-menu__label')?.textContent?.trim() || el.textContent?.trim() || '';
+  const lbl = el.querySelector<HTMLElement>('.ui-popup-menu__label')?.textContent?.trim() || el.textContent?.trim() || '';
   return lbl ? `lbl:${lbl}` : '';
 }
 
 function findSheetItemByKey(overlay: HTMLElement, key: string): HTMLElement | null {
   if (!key) return null;
-  const items = collectCandidates(overlay).filter((el) => el.classList.contains('uiv2-popup-menu__item'));
+  const items = collectCandidates(overlay).filter((el) => el.classList.contains('ui-popup-menu__item'));
   return items.find((el) => getSheetItemKey(el) === key) ?? null;
 }
 
@@ -1007,7 +1024,7 @@ function redirectToActiveTabIfEnteringTablist(current: HTMLElement, target: HTML
   return target;
 }
 
-const ROW_CONTAINER_SELECTOR = '.uiv2-carousel__viewport, .uiv2-carousel__track, .uiv2-carousel, .release-cards-grid, .uiv2-anime-grid, .collections-grid, .uiv2-collections-grid';
+const ROW_CONTAINER_SELECTOR = '.ui-carousel__viewport, .ui-carousel__track, .ui-carousel, .release-cards-grid, .ui-anime-grid, .collections-grid, .ui-collections-grid';
 
 function redirectToStartIfEnteringRow(
   current: HTMLElement,
@@ -1037,8 +1054,8 @@ function redirectToStartIfEnteringRow(
 // Release grids have consecutive, equally aligned cards. Only use this shortcut
 // for a matching neighbour. Ragged rows and boundaries use normal spatial scoring.
 function gridNeighbour(current: HTMLElement, dir: NavDirection): HTMLElement | null {
-  const card = '.uiv2-anime-card[role="button"], .uiv2-collection[role="button"]';
-  if (!current.parentElement?.matches('.release-cards-grid-root, .collections-hub__grid, .uiv2-anime-grid, .uiv2-collections-grid')
+  const card = '.ui-anime-card[role="button"], .ui-collection[role="button"]';
+  if (!current.parentElement?.matches('.release-cards-grid-root, .collections-hub__grid, .ui-anime-grid, .ui-collections-grid')
       || !current.matches(card)) return null;
   const from = current.getBoundingClientRect();
   const vertical = dir === 'down' || dir === 'up';
@@ -1196,7 +1213,7 @@ export function moveFocus(dir: NavDirection): boolean {
 
   // В одноколоночных списках меню/шторок двигаемся строго последовательно по пунктам без перепрыгивания
   const isSheetMenu = Boolean(
-    overlay && (overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')),
+    overlay && (overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu')),
   );
   if (isSheetMenu && (dir === 'down' || dir === 'up')) {
     const idx = Array.prototype.indexOf.call(candidates, current);
@@ -1242,6 +1259,7 @@ export function moveFocus(dir: NavDirection): boolean {
       const gap = dir === 'down' ? r.top - fromRect.bottom : fromRect.top - r.bottom;
       if (gap < -4 || gap > nearestGap + 14) continue;
       if (tv && (shouldSkipCandidate(el) || !isElementVisible(el, r))) continue;
+      if (clippedOnEntry(current, el, r)) continue;
       nearestGap = Math.min(nearestGap, Math.max(0, gap));
       bandCandidates.push({ el, rect: r, edgeGap: Math.max(0, gap) });
     }
@@ -1272,13 +1290,14 @@ export function moveFocus(dir: NavDirection): boolean {
     for (const el of candidates) {
       if (el === current) continue;
       // Avoid forcing layout of nested buttons in content-visibility:auto cards.
-      if (tv && el.parentElement?.closest('.uiv2-anime-card[role="button"], .uiv2-collection[role="button"], .collection-card[role="button"]')
-        && !el.closest('.uiv2-popup-menu')) continue;
+      if (tv && el.parentElement?.closest('.ui-anime-card[role="button"], .ui-collection[role="button"], .collection-card[role="button"]')
+        && !el.closest('.ui-popup-menu')) continue;
       const rect = el.getBoundingClientRect();
       const score = scoreCandidate(fromRect, rect, dir, requireRowOverlap);
       if (score !== null && score < bestScore) {
         if (excludeSidebar && isInSidebar(el)) continue;
         if (tv && (shouldSkipCandidate(el) || !isElementVisible(el, rect))) continue;
+        if (clippedOnEntry(current, el, rect)) continue;
         bestScore = score;
         best = el;
       }
@@ -1289,7 +1308,7 @@ export function moveFocus(dir: NavDirection): boolean {
     // Если между текущим элементом и следующим большой неинтерактивный пробел (текст, описание, статистика, обложка)
     // или следующий элемент за пределами экрана — сначала плавно листаем контейнер, чтобы пользователь мог всё прочитать
     const isSheetOverlay = Boolean(
-      overlay && (overlay.classList.contains('uiv2-menu-sheet__panel') || overlay.classList.contains('uiv2-popup-menu')),
+      overlay && (overlay.classList.contains('ui-menu-sheet__panel') || overlay.classList.contains('ui-popup-menu')),
     );
     if (!isSheetOverlay && !isInSidebar(current) && !isInTitlebar(current) && (dir === 'down' || dir === 'up')) {
       const br = best.getBoundingClientRect();
@@ -1372,11 +1391,11 @@ export function activateFocused(): boolean {
     current.focus();
     return true;
   }
-  if (current.matches('.uiv2-comment[data-nav-comment="true"]')) {
+  if (current.matches('.ui-comment[data-nav-comment="true"]')) {
     return openFocusedOptions();
   }
   // Если в шторке опций заходим в подменю — запоминаем пункт, чтобы при возврате фокус вернулся на него
-  if (current.classList.contains('uiv2-popup-menu__item') && current.querySelector('.uiv2-popup-menu__chevron')) {
+  if (current.classList.contains('ui-popup-menu__item') && current.querySelector('.ui-popup-menu__chevron')) {
     const key = getSheetItemKey(current);
     if (key) sheetFocusHistory.push(key);
   }
@@ -1411,25 +1430,24 @@ export function switchActiveTabs(delta: -1 | 1): boolean {
   // Сначала ищем настоящие вкладки страниц/панелей (TitleBar / IslandTabs), и только потом общие tablist,
   // исключая боковые карусели баннеров (.overview-spotlight__rail).
   const primaryLists = Array.from(scope.querySelectorAll<HTMLElement>(
-    '.titlebar__page-tabs, .uiv2-island-tabs__track',
+    '.ui-island-tabs__track',
   )).filter(el => isElementVisible(el));
   const fallbackLists = Array.from(scope.querySelectorAll<HTMLElement>(
-    '[role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .uiv2-tabs',
+    '[role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .ui-tabs',
   )).filter(el => isElementVisible(el));
   const tabLists = [...primaryLists, ...fallbackLists];
 
   for (const list of tabLists) {
     const tabs = Array.from(list.querySelectorAll<HTMLElement>(
-      '.uiv2-island-tabs__item, .titlebar__page-tab-item, [role="tab"], button:not([disabled]), a[href]',
-    )).filter((t) => isElementVisible(t) && !t.classList.contains('titlebar__page-tabs-indicator') && !t.classList.contains('uiv2-island-tabs__indicator'));
+      '[role="tab"], button:not([disabled]), a[href]',
+    )).filter(t => isElementVisible(t));
     if (tabs.length < 2) continue;
 
     let activeIdx = tabs.findIndex(
       (t) =>
         t.getAttribute('aria-selected') === 'true'
         || t.getAttribute('aria-current') === 'page'
-        || t.classList.contains('uiv2-island-tabs__item--active')
-        || t.classList.contains('titlebar__page-tab-item--active')
+        || t.classList.contains('ui-island-tabs__item--active')
         || t.classList.contains('pp-sections__chip--on')
         || t.classList.contains('active')
         || t.classList.contains('tab--active')
@@ -1482,43 +1500,43 @@ export function dispatchControllerAction(
 }
 
 export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boolean {
-  if (document.activeElement?.closest('.watch-lobby-sidebar') && !document.querySelector('.uiv2-popup-menu')) {
-    if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.tvEditing === 'true') {
-      (document.activeElement as HTMLInputElement).readOnly = true;
-      delete document.activeElement.dataset.tvEditing;
-      document.activeElement.dataset.tvBrowse = 'true';
-      hideTvKeyboard();
-    } else {
-      window.dispatchEvent(new CustomEvent('fluo:chatBack'));
-    }
+  const active = document.activeElement;
+  if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.dataset.tvEditing === 'true') {
+    active.readOnly = true;
+    delete active.dataset.tvEditing;
+    active.dataset.tvBrowse = 'true';
+    hideTvKeyboard();
     return true;
   }
-  if (isPlayerActive()) {
+  if (active?.closest('.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay') && !document.querySelector('.ui-popup-menu, .ui-menu-sheet')) {
+    window.dispatchEvent(new CustomEvent('fluo:chatBack'));
+    return true;
+  }
+  // Дать меню закрыть поиск или один вложенный уровень, а диалогу — свой список.
+  // Иначе плеер перехватит Back и закроет все уровни или саму страницу.
+  if (isPlayerActive() && !document.querySelector('[data-media-menu], .lobby-create-portal')) {
     if (dispatchControllerAction('back', source)) return true;
   }
 
-  const active = document.activeElement;
   if (active instanceof HTMLElement && isTypingElement(active)) {
-    if (isTvMode() && active.dataset.tvEditing === 'true') {
-      (active as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
-      delete active.dataset.tvEditing;
-      active.dataset.tvBrowse = 'true';
-      hideTvKeyboard();
-      return true;
-    }
     active.blur();
     focusMainContent();
     return true;
   }
 
   const overlay = getActiveOverlayScope();
-  if (isTvMode() && overlay?.matches('.uiv2-select__panel')) {
+  // Capacitor Back and the TV remote both close just the open list.
+  if (overlay?.matches('.ui-select__panel')) {
     const trigger = document.getElementById(overlay.getAttribute('aria-labelledby') || '');
-    if (trigger instanceof HTMLButtonElement) {
+    if (trigger instanceof HTMLButtonElement && trigger.getAttribute('aria-expanded') === 'true') {
       trigger.click();
       trigger.focus({ preventScroll: true });
       return true;
     }
+  }
+  if (overlay instanceof HTMLDialogElement && overlay.open) {
+    overlay.close();
+    return true;
   }
   if (overlay) {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
@@ -1678,6 +1696,12 @@ export function initSpatialNavigation(): () => void {
     else if (key === 'ArrowRight' || key === 'DPadRight' || keyCode === 22) dir = 'right';
 
     if (dir) {
+      // A keyboard tablist changes selection and focus together. A D-pad moves
+      // focus independently and only activates a tab on OK.
+      if (!isTvMode() && (key === 'ArrowLeft' || key === 'ArrowRight') &&
+          targetEl?.matches(':is(.ui-island-tabs__item, .ui-tabs__tab, .pp-sections__chip)[role="tab"]')) return;
+      if (!isTvMode() && (key === 'ArrowUp' || key === 'ArrowDown') &&
+          targetEl?.matches('.mobile-arc-sheet__grip')) return;
       if (typing) {
         const targetEl = e.target as HTMLElement;
         if (targetEl.tagName === 'INPUT' && dir === 'down' && (isTvMode() || get(navActive))) {
@@ -1753,7 +1777,7 @@ export function initSpatialNavigation(): () => void {
       if (get(inputMode) !== 'pointer') {
         setInputMode('pointer');
         if (lastFocusedEl) {
-          lastFocusedEl.removeAttribute('data-nav-focused');
+          clearFocusMark(lastFocusedEl);
         }
       }
     }
@@ -1776,7 +1800,7 @@ export function initSpatialNavigation(): () => void {
       return;
     }
     if (lastFocusedEl) {
-      lastFocusedEl.removeAttribute('data-nav-focused');
+      clearFocusMark(lastFocusedEl);
       lastFocusedEl = null;
     }
     if (document.activeElement instanceof HTMLElement && isInSidebar(document.activeElement)) {
@@ -1830,13 +1854,17 @@ export function initSpatialNavigation(): () => void {
               focusElement(watchPlay, { block: 'nearest' });
             } else {
               const candidates = collectCandidates(overlay);
-              const firstItem = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
+              const firstItem = candidates.find((el) => el.classList.contains('ui-popup-menu__item')) ?? candidates[0] ?? null;
               if (firstItem) focusElement(firstItem, { block: 'nearest' });
             }
           }
         }
       } else if (prev) {
-        if (isTvMode() && prev.matches('.uiv2-select__panel') && document.activeElement?.matches('.uiv2-select__trigger')) return;
+        // The native dialog and the select restore their own trigger. Don't replace it
+        // with the first page item when controller navigation is active.
+        const restored = document.activeElement;
+        if (prev instanceof HTMLDialogElement && restored instanceof HTMLElement && restored !== document.body && isElementVisible(restored)) return;
+        if (prev.matches('.ui-select__panel') && restored?.matches('.ui-select__trigger')) return;
         focusMainContent();
       }
       return;
@@ -1853,7 +1881,7 @@ export function initSpatialNavigation(): () => void {
     const info = inspectOverlayInfo(overlay);
     // Если внутри шторки сменился уровень (вошли в подменю или вернулись назад)
     if (info?.isSheet) {
-      const titleNow = overlay.querySelector<HTMLElement>('.uiv2-menu-sheet__title')?.textContent?.trim() || '';
+      const titleNow = overlay.querySelector<HTMLElement>('.ui-menu-sheet__title')?.textContent?.trim() || '';
       const inSubNow = info.inSubmenu;
       const levelChanged = inSubNow !== lastSheetInSubmenu || titleNow !== lastSheetHeaderTitle;
       const wentBack = (lastSheetInSubmenu && !inSubNow) || (levelChanged && lastSheetInSubmenu && sheetFocusHistory.length > 0 && titleNow === '');
@@ -1869,7 +1897,7 @@ export function initSpatialNavigation(): () => void {
         }
         if (!target) {
           const candidates = collectCandidates(overlay);
-          target = candidates.find((el) => el.classList.contains('uiv2-popup-menu__item')) ?? candidates[0] ?? null;
+          target = candidates.find((el) => el.classList.contains('ui-popup-menu__item')) ?? candidates[0] ?? null;
         }
         if (target) focusElement(target, { block: 'nearest' });
       }
@@ -1905,7 +1933,7 @@ export function initSpatialNavigation(): () => void {
       syncOverlayFocus();
     }, 120);
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden', 'role', 'inert'] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-hidden', 'role', 'inert', 'open'] });
 
   const unsubDock = titlebarPageDock.subscribe(() => {
     if (!isTvMode() && !get(navActive)) return;

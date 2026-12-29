@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import UiV2EndpointSelect from '../../../components/uikit-v2/UiV2EndpointSelect.svelte';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
+  import EndpointSelect from '../../../components/settings/EndpointSelect.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsRow from '../../../components/uikit-v3/UiSettingsRow.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
   import { authReady, isAuthenticated } from '../../../stores/auth';
   import { showToast } from '../../../stores/toast';
   import { proxyStatus, refreshProxyStatus } from '../../../stores/proxy-status';
@@ -104,53 +104,53 @@
 </script>
 
 {#snippet proxyRoute()}
-  <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
-    <UiV2Button
+  <UiSettingsRow title="Текущий узел" desc={statusLine}>
+    <UiButton
       label={rotating ? 'Смена…' : 'Сменить сервер'}
       variant="chrome"
       size="sm"
       disabled={switchDisabled}
       onclick={() => void switchProxyServer()}
     />
-  </UiV2SettingsRow>
+  </UiSettingsRow>
   {#if checkStatus}
-    <UiV2SettingsRow title={poolLine ? 'Пул узлов' : 'Проверка соединения'} desc={poolLine}>
-      <UiV2Button label="Проверить" variant="ghost" size="sm" disabled={rotating || statusLoading}
+    <UiSettingsRow title={poolLine ? 'Пул узлов' : 'Проверка соединения'} desc={poolLine}>
+      <UiButton label="Проверить" variant="ghost" size="sm" disabled={rotating || statusLoading}
         title="Обновить статус без смены узла" onclick={() => void refreshProxyStatus()} />
-    </UiV2SettingsRow>
+    </UiSettingsRow>
   {/if}
 {/snippet}
 
-<div class="uiv2-settings">
+<div class="ui-settings">
   {#if typeof window !== 'undefined' && typeof window.anixApi === 'undefined'}
-    <p class="uiv2-settings__status">Подключение к Anixart недоступно в этой сборке.</p>
+    <p class="ui-settings__status">Подключение к Anixart недоступно в этой сборке.</p>
   {:else}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Сервер API</h3>
-      <p class="uiv2-settings__desc">
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Сервер API</h3>
+      <p class="ui-settings__desc">
         Через какой адрес приложение обращается к Anixart. Запросы к API Anixart всегда отправляются напрямую ради безопасности токенов и аккаунта.
       </p>
-      <UiV2EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
+      <EndpointSelect appearance="row" label="API-эндпоинт" onChange={onEndpointChange} />
     </section>
     {#if webPlatform}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
-        <p class="uiv2-settings__desc">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">AnixApp Proxy</h3>
+        <p class="ui-settings__desc">
           Для просмотра нужен вход. Совместимые CDN, включая AniLibria, загружаются напрямую. При ошибке подключения плеер пробует прокси.
         </p>
-        <div class="uiv2-settings__group">
+        <div class="ui-settings__group">
           {@render proxyRoute()}
         </div>
       </section>
     {:else}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
-        <p class="uiv2-settings__desc">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">AnixApp Proxy</h3>
+        <p class="ui-settings__desc">
           Для просмотра через прокси нужен вход. Совместимые CDN плеер сначала открывает напрямую. Скачивание серий всегда идёт напрямую.
         </p>
 
-        <div class="uiv2-settings__group">
-          <UiV2SettingsToggle
+        <div class="ui-settings__group">
+          <UiSettingsToggle
             label="Включить AnixApp Proxy"
             description={statusLine}
             checked={$anixappProxySettings.enabled}
@@ -160,7 +160,7 @@
           />
 
           {#if $anixappProxySettings.enabled}
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Источники видео"
               description="Проксировать резолв и видеопотоки источников через пул AnixApp"
               checked={$anixappProxySettings.proxySources}
@@ -169,7 +169,7 @@
               }}
             />
 
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Обложки"
               description="Загружать обложки и постеры через пул AnixApp при сбое прямой загрузки"
               checked={Boolean($anixappProxySettings.proxyImages)}

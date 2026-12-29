@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   /**
    * Уведомление «можно поддержать проект и получить значок навсегда».
    * - ПК / Web / Mobile: одноразовое, рядом с алмазом в боковой панели (или в углу).
@@ -8,7 +9,7 @@
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { fade } from 'svelte/transition';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
   import { portal } from '../actions/portal';
   import { isTvMode } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
@@ -136,7 +137,7 @@
       class="support-promo support-promo--tv"
       aria-label="Поддержать AnixApp"
       use:portal={{ lock: false }}
-      transition:fade={{ duration: 220 }}
+      transition:fade={{ duration: uiDuration(220) }}
     >
       <div class="support-promo__tv-content">
         <div class="support-promo__tv-head">
@@ -172,7 +173,7 @@
       style:max-width={anchor ? `${anchor.maxWidth}px` : undefined}
       aria-label="Поддержать AnixApp"
       use:portal={{ lock: false }}
-      transition:fade={{ duration: 180 }}
+      transition:fade={{ duration: uiDuration(180) }}
     >
       <button type="button" class="support-promo__badge" aria-label="Подробнее о Supporter+" onclick={details}>
         <img src={teer3} alt="" width="28" height="28" />
@@ -181,8 +182,8 @@
         <p class="support-promo__title">Значок Supporter+ навсегда</p>
         <p class="support-promo__text">Поддержите AnixApp — и у вашего ника появится значок, который увидят все.</p>
         <div class="support-promo__actions">
-          <UiV2Button label="Подробнее" size="sm" variant="primary" onclick={details} />
-          <UiV2Button label="Не сейчас" size="sm" variant="ghost" onclick={dismiss} />
+          <UiButton label="Подробнее" size="sm" variant="primary" onclick={details} />
+          <UiButton label="Не сейчас" size="sm" variant="ghost" onclick={dismiss} />
         </div>
       </div>
       <button type="button" class="support-promo__close" aria-label="Закрыть и больше не показывать" onclick={dismiss}>
@@ -203,11 +204,11 @@
     gap: 0.75rem;
     width: min(calc(100vw - 2rem), 20rem);
     padding: 0.85rem 2.2rem 0.85rem 0.85rem;
-    border-radius: 16px;
-    border: 1px solid var(--uiv2-panel-border);
+    border-radius: var(--ui-radius-lg);
+    border: none;
     /* Сплошной фон: лежит поверх контента без затемнения */
-    background: var(--uikit-v2-elevated, #1c1c1e);
-    box-shadow: var(--uiv2-popup-shadow, var(--uiv2-panel-shadow));
+    background: var(--ui-surface-2, #1c1c1e);
+    box-shadow: var(--ui-popup-shadow, var(--ui-panel-shadow));
   }
 
   :global(html.mobile-mode) .support-promo:not(.support-promo--anchored) {
@@ -223,9 +224,7 @@
     bottom: var(--arrow-bottom, 1rem);
     width: 12px;
     height: 12px;
-    background: var(--uikit-v2-elevated, #1c1c1e);
-    border-left: 1px solid var(--uiv2-panel-border);
-    border-bottom: 1px solid var(--uiv2-panel-border);
+    background: var(--ui-surface-2, #1c1c1e);
     transform: rotate(45deg);
   }
 
@@ -241,14 +240,14 @@
     place-items: center;
     width: 2.6rem;
     height: 2.6rem;
-    border: 1px solid var(--uiv2-border-subtle);
-    border-radius: 12px;
-    background: var(--uiv2-surface-subtle);
+    border: none;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-subtle);
     cursor: pointer;
   }
 
   .support-promo__badge:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
   .support-promo__badge img {
@@ -263,14 +262,14 @@
     margin: 0 0 0.2rem;
     font-weight: 650;
     font-size: 0.93rem;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
   }
 
   .support-promo__text {
     margin: 0 0 0.65rem;
     font-size: 0.83rem;
     line-height: 1.4;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .support-promo__actions {
@@ -288,15 +287,15 @@
     width: 1.6rem;
     height: 1.6rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     cursor: pointer;
   }
 
   .support-promo__close:hover {
-    background: var(--uiv2-hover-bg);
-    color: var(--uikit-v2-text);
+    background: var(--ui-hover-bg);
+    color: var(--ui-text);
   }
 
   .support-promo__close svg {
@@ -308,7 +307,7 @@
 
   .support-promo__badge:focus-visible,
   .support-promo__close:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent);
+    outline: 2px solid var(--ui-accent);
     outline-offset: 2px;
   }
 
@@ -339,7 +338,7 @@
   .support-promo__badge--static {
     width: 2.3rem;
     height: 2.3rem;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     cursor: default;
   }
 
@@ -358,7 +357,7 @@
     margin-top: 0.12rem;
     font-size: 0.78rem;
     font-weight: 600;
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
     letter-spacing: 0.01em;
   }
 
@@ -373,7 +372,7 @@
     font-size: 0.75rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .support-promo__tv-qr {
@@ -381,7 +380,7 @@
     width: 96px;
     height: 96px;
     padding: 6px;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: #ffffff;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
     display: flex;
@@ -401,13 +400,13 @@
     right: 0;
     bottom: 0;
     height: 3px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
   }
 
   .support-promo__tv-progress span {
     display: block;
     height: 100%;
-    background: var(--uikit-v2-accent);
+    background: var(--ui-accent);
     transition: width 1s linear;
   }
 </style>

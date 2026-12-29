@@ -6,6 +6,7 @@
   import Page from '../../components/Page.svelte';
   import { scrollIntoViewIfActive } from '../../actions/scrollIntoViewIfActive';
   import GifPicker from './components/GifPicker.svelte';
+  import UiIcon from '../../components/uikit-v3/UiIcon.svelte';
 
   interface Props {
     announcement: Announcement | null;
@@ -76,10 +77,7 @@
   <div class="dc-composer" style="--hc: {(TYPE_CONFIG[announcement?.type ?? 'NOTE'] ?? TYPE_CONFIG.NOTE).color}">
     {#if announcement.commentsLocked}
       <div class="dc-notice">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="11" width="18" height="11" rx="2"/>
-          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-        </svg>
+        <UiIcon name="lock" size={13} />
         Комментарии закрыты
       </div>
     {:else if !self}
@@ -90,9 +88,7 @@
       {#if hasSlash}
         <div class="dc-slash">
           <div class="dc-slash__head">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
+            <UiIcon name="chevron-right" size={11} />
             Команды — <strong>/title</strong> — поиск аниме
             <kbd class="dc-slash__kbd">Tab — выбрать</kbd>
           </div>
@@ -135,17 +131,11 @@
       {#if replyTo}
         {@const rp = profileCache[replyTo.userId]}
         <div class="dc-reply-bar" class:dc-reply-bar--after-slash={hasSlash}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="dc-reply-bar__icon">
-            <polyline points="9 14 4 9 9 4"/>
-            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
-          </svg>
+          <span class="dc-reply-bar__icon" aria-hidden="true"><UiIcon name="reply" size={12} /></span>
           <span class="dc-reply-bar__label">Ответ <strong>{rp?.login ?? replyTo.userId}</strong>:</span>
           <span class="dc-reply-bar__text">{replyTo.message.slice(0, 80)}{replyTo.message.length > 80 ? '…' : ''}</span>
-          <button class="dc-reply-bar__close" onclick={onClearReply} title="Отмена">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
+          <button class="dc-reply-bar__close" onclick={onClearReply} title="Отмена" aria-label="Отменить ответ">
+            <UiIcon name="x" size={12} />
           </button>
         </div>
       {/if}
@@ -217,10 +207,7 @@
               {#if sending}
                 <span class="dc-send-btn__spinner"></span>
               {:else}
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="19" x2="12" y2="5"/>
-                  <polyline points="5 12 12 5 19 12"/>
-                </svg>
+                <UiIcon name="arrow-up" size={14} />
               {/if}
             </button>
           </div>
@@ -266,7 +253,7 @@
   gap: 0.4rem;
   padding: 0.75rem 1rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   font-size: 0.82rem;
   color: $color-text-muted;
@@ -276,8 +263,8 @@
 
 .dc-slash {
   background: $color-surface;
-  border: 1px solid $color-border;
-  border-radius: 10px 10px 0 0;
+  border: none;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
   border-bottom: none;
   overflow: hidden;
 }
@@ -302,8 +289,8 @@
   background: rgba(0,0,0,0.3);
   color: $color-text-muted;
   padding: 0.1rem 0.38rem;
-  border-radius: 3px;
-  border: 1px solid $color-border;
+  border-radius: var(--ui-radius-xs);
+  border: none;
 }
 
 .dc-slash__status {
@@ -345,7 +332,7 @@
 .dc-slash__poster {
   width: 30px;
   height: 43px;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-xs);
   object-fit: cover;
   flex-shrink: 0;
   background: $color-border;
@@ -375,9 +362,9 @@
   gap: 0.45rem;
   padding: 0.42rem 0.85rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-bottom: none;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
   font-size: 0.76rem;
   overflow: hidden;
 
@@ -411,13 +398,13 @@
   display: flex;
   flex-direction: column;
   background: $color-surface;
-  border: 1.5px solid $color-border;
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 
-  &--top-slash  { border-radius: 0 0 12px 12px; }
-  &--top-reply  { border-radius: 0 0 12px 12px; }
-  &--top-both   { border-radius: 0 0 12px 12px; }
+  &--top-slash  { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
+  &--top-reply  { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
+  &--top-both   { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
 
   &:focus-within {
     border-color: color-mix(in srgb, $color-accent 70%, $color-border);
@@ -426,7 +413,7 @@
 
   &--at-limit {
     border-color: color-mix(in srgb, $color-error 60%, $color-border) !important;
-    box-shadow: 0 0 0 3px color-mix(in srgb, $color-error 10%, transparent) !important;
+    box-shadow: none !important;
   }
 }
 
@@ -443,7 +430,7 @@
     background: color-mix(in srgb, var(--hc) 18%, transparent);
     color: var(--hc);
     padding: 0.08rem 0.4rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     font-weight: 600;
     font-family: $font-mono;
   }
@@ -498,10 +485,10 @@
   height: 28px;
   flex-shrink: 0;
   background: none;
-  border: 1px solid transparent;
+  border: none;
   color: $color-text-muted;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   transition: color $transition, background $transition, border-color $transition;
 
   &:hover {
@@ -543,7 +530,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   border: none;
   background: $color-accent;
   color: #fff;

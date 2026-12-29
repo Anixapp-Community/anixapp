@@ -78,19 +78,20 @@
 </script>
 
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { uiScrollBehavior } from '../../platform/tv';
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { FeedArticle } from '../../types/feed';
-  import UiV2FeedPost, {
-    type UiV2FeedPostLastComment,
-  } from '../uikit-v2/UiV2FeedPost.svelte';
+  import FeedPost, {
+    type UiFeedPostLastComment,
+  } from './FeedPost.svelte';
   import FeedArticleComments from './FeedArticleComments.svelte';
-  import UiV2CommentReactions from '../uikit-v2/UiV2CommentReactions.svelte';
-  import UiV2ArticleReposts from '../uikit-v2/UiV2ArticleReposts.svelte';
+  import CommentReactions from '../comments/CommentReactions.svelte';
+  import ArticleReposts from './ArticleReposts.svelte';
   import { trackArticleEvent, type ArticleEntryPoint } from '../../utils/feed-article-events';
-  import { feedArticleToUiV2FeedPost } from '../../utils/uikit-v2-feed-post';
+  import { feedArticleToPost } from '../../utils/feed-post';
   import { handleUserProfileClick } from '../../stores/user-profile';
   import { openFeedArticle } from '../../stores/feed-focus';
   import {
@@ -99,7 +100,7 @@
     getFeedArticleMenuSession,
   } from '../../utils/feed-article-menu';
   import { runFeedArticleMenuAction } from '../../utils/feed-article-menu-actions';
-  import type { UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import type { UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import { loadArticleTopComment, setArticleTopCommentCache, clearArticleTopCommentCache } from '../../utils/feed-top-comment';
 
   interface Props {
@@ -153,7 +154,7 @@
   let subBusy = $state(false);
   let menuSessionTick = $state(0);
   let cardRoot = $state<HTMLDivElement | null>(null);
-  let topCommentOverride = $state<UiV2FeedPostLastComment | null | undefined>(undefined);
+  let topCommentOverride = $state<UiFeedPostLastComment | null | undefined>(undefined);
   let expandedPayloadArticle = $state<FeedArticle | null>(null);
   let commentsOpen = $state(false);
   let commentsFocusWrite = $state(false);
@@ -166,7 +167,7 @@
     }
     return article;
   });
-  const mappedPost = $derived(feedArticleToUiV2FeedPost(sourceArticle));
+  const mappedPost = $derived(feedArticleToPost(sourceArticle));
   const displayCommentCount = $derived(
     commentCountOverride ?? Math.max(0, Number(article.comment_count ?? 0)),
   );
@@ -233,7 +234,7 @@
     }
   });
 
-  function applyPreviewComment(comment: UiV2FeedPostLastComment | null) {
+  function applyPreviewComment(comment: UiFeedPostLastComment | null) {
     topCommentOverride = comment;
     setArticleTopCommentCache(Number(article.id), comment);
   }
@@ -295,7 +296,7 @@
     else openArticle();
   }
 
-  function openAuthor(_data: ReturnType<typeof feedArticleToUiV2FeedPost>, _e: MouseEvent) {
+  function openAuthor(_data: ReturnType<typeof feedArticleToPost>, _e: MouseEvent) {
     const ch = article.channel;
     // Канал и блог — лента на /feed
     if (ch?.id) {
@@ -338,11 +339,11 @@
   }
 </script>
 
-{#snippet menuSubmenu(item: UiV2PopupMenuItem)}
+{#snippet menuSubmenu(item: UiPopupMenuItem)}
   {#if item.id === 'votes'}
-    <UiV2CommentReactions commentId={Number(article.id)} source="post" />
+    <CommentReactions commentId={Number(article.id)} source="post" />
   {:else if item.id === 'reposts'}
-    <UiV2ArticleReposts articleId={Number(article.id)} onOpen={openRepostArticle} />
+    <ArticleReposts articleId={Number(article.id)} onOpen={openRepostArticle} />
   {/if}
 {/snippet}
 
@@ -355,7 +356,7 @@
   bind:this={cardRoot}
   data-feed-article-id={article.id}
 >
-  <UiV2FeedPost
+  <FeedPost
     bind:this={postEl}
     data={post}
     density={readingMode ? 'card' : density}
@@ -416,7 +417,7 @@
   {:else if commentsOpen}
     <div
       class="feed-article-card__comments-wrap"
-      transition:slide={{ duration: 250, easing: cubicOut }}
+      transition:slide={{ duration: uiDuration(250), easing: cubicOut }}
     >
       <FeedArticleComments
         articleId={Number(article.id)}

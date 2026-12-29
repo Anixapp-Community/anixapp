@@ -82,7 +82,7 @@
     display: inline-flex;
     flex-shrink: 0;
     vertical-align: middle;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     cursor: pointer;
   }
 
@@ -91,7 +91,7 @@
   }
 
   .app-badge-hit:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, currentColor);
+    outline: 2px solid var(--ui-accent, currentColor);
     outline-offset: 2px;
   }
 

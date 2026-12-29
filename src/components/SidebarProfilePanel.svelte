@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { iconX } from './icons';
+  import { iconX } from './uikit-v3/icons';
   import {
     profilePanelBack,
     profilePanelForward,
@@ -13,8 +14,8 @@
   import { isTvMode } from '../platform/tv';
   import { focusMainContent } from '../utils/spatial-nav';
   import ProfilePanelBlock from './ProfilePanelBlock.svelte';
-  import UiV2PillBar from './uikit-v2/UiV2PillBar.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
+  import UiBreadcrumbs from './uikit-v3/UiBreadcrumbs.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
 
   interface Props {
     userId: number;
@@ -61,7 +62,7 @@
     }
     const activeSlide = viewportEl.querySelectorAll<HTMLElement>('.profile-panel__slide')[activeIndex];
     const activeScroller = activeSlide?.querySelector<HTMLElement>(
-      '.profile-panel__inner-slide--active .uiv2-scroll-area__viewport, .profile-panel__inner-slide--active .page',
+      '.profile-panel__inner-slide--active .ui-scroll-area__viewport, .profile-panel__inner-slide--active .page',
     );
     bannerScrolled = (activeScroller?.scrollTop ?? 0) > 12;
   }
@@ -85,7 +86,7 @@
       const target = e.target;
       if (!(target instanceof HTMLElement)) return;
       if (target.closest('[aria-hidden="true"], [inert]')) return;
-      if (!target.classList.contains('uiv2-scroll-area__viewport') && !target.classList.contains('page')) return;
+      if (!target.classList.contains('ui-scroll-area__viewport') && !target.classList.contains('page')) return;
       bannerScrolled = target.scrollTop > 12;
     };
     vp.addEventListener('scroll', onScrollCapture, true);
@@ -112,8 +113,8 @@
     class:profile-panel__chrome--scrolled={bannerScrolled}
   >
     {#if showHistoryNav}
-      <div class="profile-panel__nav-slot" transition:fly={{ y: -10, duration: 300, easing: cubicOut }}>
-        <UiV2PillBar
+      <div class="profile-panel__nav-slot" transition:fly={{ y: -10, duration: uiDuration(300), easing: cubicOut }}>
+        <UiBreadcrumbs
           items={pillItems}
           {activeIndex}
           alwaysShowArrows
@@ -125,9 +126,9 @@
     {/if}
 
     <div class="profile-panel__close">
-      <UiV2RoundButton label="Закрыть" onclick={onClose}>
+      <UiIconButton label="Закрыть" onclick={onClose}>
         {@html iconX(17)}
-      </UiV2RoundButton>
+      </UiIconButton>
     </div>
   </header>
 

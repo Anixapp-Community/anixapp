@@ -248,7 +248,7 @@
       jogEl.style.setProperty('--jog-shift-x', '0px');
       jogEl.style.setProperty('--jog-intensity', '0');
     }
-    document.body.classList.remove('uiv2-scroll-dragging');
+    document.body.classList.remove('ui-scroll-dragging');
     document.body.style.userSelect = '';
     try {
       if (wheelEl && dragPointerId != null) wheelEl.releasePointerCapture?.(dragPointerId);
@@ -291,7 +291,7 @@
     currentIntensity = 0;
     dragLastTs = 0;
 
-    document.body.classList.add('uiv2-scroll-dragging');
+    document.body.classList.add('ui-scroll-dragging');
     document.body.style.userSelect = 'none';
     wheelEl.setPointerCapture?.(e.pointerId);
 
@@ -376,15 +376,15 @@
   {#if !mobile && hasOverflow}
     <div
       bind:this={jogEl}
-      class="uiv2-carousel-jog"
-      class:uiv2-carousel-jog--visible={showJog}
-      class:uiv2-carousel-jog--dragging={jogDragging}
+      class="ui-carousel-jog"
+      class:ui-carousel-jog--visible={showJog}
+      class:ui-carousel-jog--dragging={jogDragging}
       onpointerenter={() => { hovered = true; }}
       onwheel={onWheel}
     >
       <div
         bind:this={wheelEl}
-        class="uiv2-carousel-jog__wheel"
+        class="ui-carousel-jog__wheel"
         role="slider"
         aria-label="Горизонтальная прокрутка"
         aria-orientation="horizontal"
@@ -398,7 +398,7 @@
       >
         {#each ticks as t, i (i)}
           <span
-            class="uiv2-carousel-jog__tick"
+            class="ui-carousel-jog__tick"
             style:left={`${t.x.toFixed(2)}%`}
             style:opacity={t.opacity.toFixed(3)}
             style:transform={`translate(-50%, -50%) scaleY(${t.scaleY.toFixed(3)})`}

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { isTvMode } from '../../../platform/tv';
   import { onMount } from 'svelte';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
-  import UiV2Select from '../../../components/uikit-v2/UiV2Select.svelte';
-  import UiV2SettingsKey from '../../../components/uikit-v2/UiV2SettingsKey.svelte';
-  import UiV2SettingsNumber from '../../../components/uikit-v2/UiV2SettingsNumber.svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsRow from '../../../components/uikit-v3/UiSettingsRow.svelte';
+  import UiSelect from '../../../components/uikit-v3/UiSelect.svelte';
+  import UiSettingsKey from '../../../components/uikit-v3/UiSettingsKey.svelte';
+  import UiSettingsNumber from '../../../components/uikit-v3/UiSettingsNumber.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
   import { showToast } from '../../../stores/toast';
   import {
     canChoosePlayer,
@@ -223,20 +223,20 @@
   });
 </script>
 
-<div class="uiv2-settings uiv2-settings--playback">
+<div class="ui-settings ui-settings--playback">
   {#if !hasAppSettingsStore()}
-    <p class="uiv2-settings__status">Настройки воспроизведения недоступны: хранилище настроек отключено.</p>
+    <p class="ui-settings__status">Настройки воспроизведения недоступны: хранилище настроек отключено.</p>
   {:else if !playbackLoaded}
-    <p class="uiv2-settings__status">Загрузка…</p>
+    <p class="ui-settings__status">Загрузка…</p>
   {:else}
     {#if showPlayerChoice}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Способ воспроизведения</h3>
-        <p class="uiv2-settings__desc">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Способ воспроизведения</h3>
+        <p class="ui-settings__desc">
           Чем открывать серии. Выбор запоминается; окно выбора можно вернуть кнопкой ниже.
         </p>
-        <div class="uiv2-settings__group">
-          <UiV2Select
+        <div class="ui-settings__group">
+          <UiSelect
             appearance="row"
             label="Плеер"
             description={PLAYER_KIND_OPTIONS.find((opt) => opt.id === playerPrefs.kind)?.desc}
@@ -247,12 +247,12 @@
 
           {#if playerPrefs.kind === 'external'}
             {#if touchOnly}
-              <p class="uiv2-settings__hint">Откроется системное окно выбора приложения — VLC, MX Player и другие установленные плееры.</p>
+              <p class="ui-settings__hint">Откроется системное окно выбора приложения — VLC, MX Player и другие установленные плееры.</p>
             {:else}
               {#if externalLoading}
-                <p class="uiv2-settings__hint">Проверяем установленные плееры…</p>
+                <p class="ui-settings__hint">Проверяем установленные плееры…</p>
               {:else if externalPlayers.length}
-                <UiV2Select
+                <UiSelect
                   appearance="row"
                   label="Сторонний плеер"
                   options={externalPlayers.map(({ id, label }) => ({ value: id, label }))}
@@ -260,11 +260,11 @@
                   onChange={(value) => selectExternalPlayer(value as ExternalPlayerId)}
                 />
               {:else}
-                <p class="uiv2-settings__hint">
+                <p class="ui-settings__hint">
                   Установленные плееры не найдены — поставьте VLC, mpv или PotPlayer и обновите список.
                 </p>
               {/if}
-              <UiV2Button
+              <UiButton
                 label="Обновить список"
                 variant="chrome"
                 size="sm"
@@ -273,36 +273,36 @@
             {/if}
           {/if}
 
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             label="Спрашивать перед запуском"
             description="Показывать окно «Выберите плеер» перед каждой серией."
             checked={playerPrefs.ask}
             onChange={(checked) => savePlayerPrefs(playerPrefs.kind, checked)}
           />
 
-          <UiV2SettingsRow
+          <UiSettingsRow
             title="Сбросить запомненный выбор"
             desc="Удалить сохранённый способ и сторонний плеер — окно выбора появится снова."
           >
-            <UiV2Button label="Сбросить" variant="chrome" size="sm" onclick={resetPlayerChoice} />
-          </UiV2SettingsRow>
+            <UiButton label="Сбросить" variant="chrome" size="sm" onclick={resetPlayerChoice} />
+          </UiSettingsRow>
         </div>
       </section>
     {/if}
 
     {#if !isTvMode()}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Изображение</h3>
-        <div class="uiv2-settings__group">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Изображение</h3>
+        <div class="ui-settings__group">
           <UpscalePicker {enhancement} onChange={saveUpscale} />
         </div>
       </section>
     {/if}
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Перемотка</h3>
-      <div class="uiv2-settings__group">
-        <UiV2Select
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Перемотка</h3>
+      <div class="ui-settings__group">
+        <UiSelect
           appearance="row"
           label="Шаг перемотки"
           description={touchOnly
@@ -313,7 +313,7 @@
           onChange={(value) => saveHotkeys({ ...hotkeys, seekSeconds: Number(value) })}
         />
 
-        <UiV2Select
+        <UiSelect
           appearance="row"
           label="Время пропуска"
           description={touchOnly
@@ -324,7 +324,7 @@
           options={REWIND_SECONDS_OPTIONS.map((value) => ({ value: String(value), label: formatSeekSeconds(value) }))}
           onChange={(value) => saveHotkeys({ ...hotkeys, rewindSeconds: Number(value) })}
         />
-        <UiV2SettingsNumber
+        <UiSettingsNumber
           label="Своё время пропуска"
           unit="сек"
           min={REWIND_SECONDS_MIN}
@@ -335,12 +335,12 @@
       </div>
     </section>
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Объёмный звук</h3>
-      <p class="uiv2-settings__desc">
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Объёмный звук</h3>
+      <p class="ui-settings__desc">
         Кино HRTF, Imaging, Spatial, IRCAM и эквалайзер ±12 дБ. Тонкая настройка эквалайзера — в самом плеере.
       </p>
-      <UiV2Select
+      <UiSelect
         appearance="row"
         label="Режим звука"
         value={audioSurround}
@@ -351,12 +351,12 @@
     </section>
 
     {#if !touchOnly}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Горячие клавиши</h3>
-        <p class="uiv2-settings__desc">Нажмите на строку, затем нажмите новую клавишу.</p>
-        <div class="uiv2-settings__group">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Горячие клавиши</h3>
+        <p class="ui-settings__desc">Нажмите на строку, затем нажмите новую клавишу.</p>
+        <div class="ui-settings__group">
           {#each HOTKEY_ROWS as row (row.field)}
-            <UiV2SettingsKey
+            <UiSettingsKey
               label={row.title}
               description={row.desc}
               value={formatHotkeyCode(hotkeys[row.field])}
@@ -365,33 +365,33 @@
             />
           {/each}
 
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             label="{modKey} + колёсико — скорость"
             description="Плавно ускорять и замедлять видео. Текущая скорость показывается на экране плеера."
             checked={hotkeys.ctrlWheelSpeed}
             onChange={(checked) => saveHotkeys({ ...hotkeys, ctrlWheelSpeed: checked })}
           />
 
-          <UiV2SettingsRow
+          <UiSettingsRow
             title="Сбросить горячие клавиши"
             desc="Вернуть клавиши, шаг перемотки 10 с, пропуск 1:25 и {modKey} + колёсико."
           >
-            <UiV2Button
+            <UiButton
               label="Сбросить"
               variant="chrome"
               size="sm"
               onclick={() => saveHotkeys({ ...DEFAULT_PLAYER_HOTKEYS })}
             />
-          </UiV2SettingsRow>
+          </UiSettingsRow>
         </div>
       </section>
     {/if}
 
     {#if !touchOnly}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Качество потока</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Качество потока</h3>
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="Качество по размеру окна"
           description="Автоматическое снижение разрешения при уменьшении окна плеера: 1080 → 720 → 480 → 360. Удобно для режима «поверх всех окон». По умолчанию выключено."
           checked={adaptiveQualityByWindow}
@@ -404,10 +404,10 @@
     </section>
     {/if}
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Отладка плеера</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Отладка плеера</h3>
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="HUD на экране плеера"
           description={isTvMode() ? "Разрешение, битрейт HLS, кадры и буфер." : "Разрешение потока и окна, битрейт HLS, кадры, состояние Anime4K и размер canvas."}
           checked={playerDebugOverlay}
@@ -420,20 +420,20 @@
     </section>
 
     {#if !touchOnly && !isTvMode() && window.electron?.openUpscaleTool}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Инструменты разработки</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsRow
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Инструменты разработки</h3>
+      <div class="ui-settings__group">
+        <UiSettingsRow
           title="Предпросмотр моделей"
           desc="Сравните исходное видео и обработку Anime4K на одном экране. Перетаскивайте разделитель во время воспроизведения."
         >
-          <UiV2Button
+          <UiButton
             label="Открыть"
             variant="primary"
             size="sm"
             onclick={() => window.electron?.openUpscaleTool?.()}
           />
-        </UiV2SettingsRow>
+        </UiSettingsRow>
       </div>
     </section>
     {/if}

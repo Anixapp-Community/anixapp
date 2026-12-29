@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import AppBadges from '../AppBadges.svelte';
   import FeedDirectoryModal from './FeedDirectoryModal.svelte';
@@ -29,7 +29,7 @@
     iconPlus,
     iconSettings,
     iconVerifiedSeal,
-  } from '../icons';
+  } from '../uikit-v3/icons';
   import {
     buildFeedChannelMenuItems,
     ensureChannelReportReasons,
@@ -101,7 +101,7 @@
     return parts.join(' · ');
   });
 
-  const moreItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const moreItems = $derived.by((): UiPopupMenuItem[] => {
     void reportTick;
     return buildFeedChannelMenuItems(channel, getChannelReportReasons());
   });
@@ -222,7 +222,7 @@
           <div class="feed-group-hero__title-row">
             <h1 class="feed-group-hero__title">{title}</h1>
             {#if channel.is_verified}
-              <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(19)}</span>
+              <span class="ui-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(19)}</span>
             {/if}
           </div>
           <p class="feed-group-hero__sub">
@@ -235,27 +235,27 @@
 
       <div class="feed-group-hero__actions">
         {#if canWrite}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label="Написать"
             onclick={() => onWrite?.()}
           >
             {#snippet icon()}{@html iconPlus(15)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {:else if canSuggest}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label="Предложить"
             onclick={() => onSuggest?.()}
           >
             {#snippet icon()}{@html iconPlus(15)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {/if}
 
         {#if subscribed}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label={subscribeBusy ? 'Отписка…' : 'Вы подписаны'}
@@ -263,9 +263,9 @@
             onclick={() => void onSubscribe?.(channel.id, false)}
           >
             {#snippet icon()}{@html iconCheck(15)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {:else}
-          <UiV2Button
+          <UiButton
             variant="primary"
             size="sm"
             label={subscribeBusy ? 'Подписка…' : 'Подписаться'}
@@ -273,7 +273,7 @@
             onclick={() => void onSubscribe?.(channel.id, true)}
           >
             {#snippet icon()}{@html iconPlus(15)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {/if}
 
         {#if canManage}
@@ -424,7 +424,7 @@
       <h2 class="feed-group__title">
         {title}
         {#if channel.is_verified}
-          <span class="uiv2-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(16)}</span>
+          <span class="ui-feed-post__verified" title="Подтверждённый канал" aria-hidden="true">{@html iconVerifiedSeal(16)}</span>
         {/if}
       </h2>
       <p class="feed-group__stats">{statsLabel}</p>
@@ -455,7 +455,7 @@
       </button>
       <div class="feed-group__actions">
         {#if subscribed}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label={subscribeBusy ? 'Отписка…' : 'Отписаться'}
@@ -463,7 +463,7 @@
             onclick={() => void onSubscribe?.(channel.id, false)}
           />
         {:else}
-          <UiV2Button
+          <UiButton
             variant="primary"
             size="sm"
             label={subscribeBusy ? 'Подписка…' : 'Подписаться'}
@@ -472,26 +472,26 @@
           />
         {/if}
         {#if canWrite}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label="Написать"
             onclick={() => onWrite?.()}
           >
             {#snippet icon()}{@html iconPencil(16)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {/if}
         {#if canManage}
-          <UiV2Button
+          <UiButton
             variant="chrome"
             size="sm"
             label="Настройки"
             onclick={() => { settingsOpen = true; }}
           >
             {#snippet icon()}{@html iconSettings(16)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         {/if}
-        <UiV2Button
+        <UiButton
           variant="chrome"
           size="sm"
           label="Ещё"
@@ -500,7 +500,7 @@
           onclick={openMore}
         >
           {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiV2Button>
+        </UiButton>
       </div>
     </div>
   </header>
@@ -546,7 +546,7 @@
 {/if}
 
 {#if mode !== 'aside'}
-<UiV2PopupMenu
+<UiPopupMenu
   open={moreOpen}
   x={moreX}
   y={moreY}

@@ -58,7 +58,7 @@ function directChoices(source: DownloadSource) {
 function declaredHeight(url: string): string {
   const parsed = new URL(url);
   return qualityKey(parsed.searchParams.get('quality') || parsed.searchParams.get('height'))
-    || /(?:^|[_.\/-])(2160|1440|1080|720|576|540|480|360|240)p?(?=[_.\/-]|$)/i.exec(parsed.pathname)?.[1] || '';
+    || /(?:^|[_./-])(2160|1440|1080|720|576|540|480|360|240)p?(?=[_./-]|$)/i.exec(parsed.pathname)?.[1] || '';
 }
 
 function sortedHeights(keys: unknown[]): number[] {

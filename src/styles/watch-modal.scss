@@ -5,6 +5,11 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes watch-drawer-in {
+  from { opacity: 0; transform: translateX(2.25rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
 @keyframes watch-sheet-in {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
@@ -24,8 +29,8 @@
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(0, 0, 0, 0.76);
-  backdrop-filter: blur(9px);
+  background: var(--ui-overlay);
+  backdrop-filter: var(--ui-backdrop);
   cursor: pointer;
 }
 
@@ -37,11 +42,47 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: color-mix(in srgb, $color-surface 94%, black);
-  border: 1px solid color-mix(in srgb, $color-border 82%, transparent);
-  border-radius: 22px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.68);
+  background: var(--ui-panel-bg);
+  border: 0;
+  border-radius: var(--ui-radius-xl);
+  box-shadow: var(--ui-panel-shadow);
   animation: watch-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.watch-modal__surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.watch-modal.watch-modal--drawer {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  container-type: inline-size;
+  container-name: watch-drawer;
+
+  .watch-modal__surface {
+    background: transparent;
+    border-radius: inherit;
+  }
+
+  .watch-modal__episodes-bar {
+    --wm-bar-bg: var(--drawer-bg, var(--ui-panel-bg));
+  }
 }
 
 .watch-modal__head {
@@ -49,7 +90,7 @@
   align-items: center;
   gap: 1rem;
   padding: 1.05rem 1.15rem 0.85rem;
-  border-bottom: 1px solid color-mix(in srgb, $color-border 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-divider) 70%, transparent);
   flex-shrink: 0;
 }
 
@@ -73,20 +114,23 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   cursor: pointer;
-  transition: background $transition, color $transition, transform 0.15s ease;
+  transition: background-color $transition, color $transition, transform 0.15s ease;
 
   svg {
     transition: transform 0.18s ease;
   }
 
   &:hover:not(:disabled) {
-    background: $color-surface-hover;
-    color: $color-text;
-    transform: scale(1.04);
+    background: var(--ui-surface-2);
+    color: var(--ui-text);
+  }
+
+  &:active:not(:disabled) {
+    :root[data-ui-motion='1'] & { transform: scale(0.96); }
   }
 
   &:disabled {
@@ -108,13 +152,13 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
-  color: $color-text;
+  color: var(--ui-text);
 }
 
 .watch-modal__subtitle {
   max-width: 36rem;
   margin: 0.2rem 0 0;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.82rem;
   white-space: nowrap;
   overflow: hidden;
@@ -129,16 +173,19 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, $color-surface-hover 76%, transparent);
-  color: $color-text-muted;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-surface-2) 76%, transparent);
+  color: var(--ui-fg-muted);
   cursor: pointer;
-  transition: background $transition, color $transition, transform 0.15s ease;
+  transition: background-color $transition, color $transition, transform 0.15s ease;
 
   &:hover {
-    background: $color-surface-hover;
-    color: $color-text;
-    transform: scale(1.04);
+    background: var(--ui-surface-2);
+    color: var(--ui-text);
+  }
+
+  &:active {
+    :root[data-ui-motion='1'] & { transform: scale(0.96); }
   }
 }
 
@@ -163,12 +210,12 @@
   padding: 0;
 }
 
-.watch-modal__page.uiv2-scroll-area {
-  --uiv2-scroll-offset: 0.45rem;
-  --uiv2-scroll-track-size: 0.45rem;
+.watch-modal__page.ui-scroll-area {
+  --ui-scroll-offset: 0.45rem;
+  --ui-scroll-track-size: 0.45rem;
 }
 
-.watch-modal__page > .uiv2-scroll-area__v-track {
+.watch-modal__page > .ui-scroll-area__v-track {
   top: 0.75rem;
   right: 0.35rem;
   bottom: 0.75rem;
@@ -176,24 +223,23 @@
   padding: 0;
   opacity: 0.28;
   border-radius: 999px;
-  background: color-mix(in srgb, $color-bg 70%, transparent);
-  transition: opacity 0.18s ease, background $transition;
+  background: color-mix(in srgb, var(--ui-canvas) 70%, transparent);
+  transition: opacity 0.18s ease, background-color $transition;
 }
 
-.watch-modal__page.uiv2-scroll-area--v-visible > .uiv2-scroll-area__v-track {
+.watch-modal__page.ui-scroll-area--v-visible > .ui-scroll-area__v-track {
   opacity: 1;
 }
 
-.watch-modal__page > .uiv2-scroll-area__v-track .uiv2-scroll-area__v-thumb {
+.watch-modal__page > .ui-scroll-area__v-track .ui-scroll-area__v-thumb {
   left: 0;
   right: 0;
   min-height: 2.4rem;
   border-radius: 999px;
-  background: color-mix(in srgb, $color-text-muted 52%, transparent);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--ui-fg-muted) 52%, transparent);
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 78%, white 4%);
+    background: color-mix(in srgb, var(--ui-accent) 78%, white 4%);
   }
 }
 
@@ -203,7 +249,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, $color-text-muted 35%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ui-fg-muted) 35%, transparent) transparent;
 
   &::-webkit-scrollbar {
     width: 5px;
@@ -214,7 +260,7 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, $color-text-muted 35%, transparent);
+    background: color-mix(in srgb, var(--ui-fg-muted) 35%, transparent);
     border-radius: 999px;
   }
 }
@@ -237,7 +283,7 @@
 .watch-modal__filters {
   display: flex;
   gap: 0;
-  border-bottom: 1px solid color-mix(in srgb, $color-border 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-divider) 55%, transparent);
   margin-bottom: 0.15rem;
   padding: 0 0.85rem;
 }
@@ -248,7 +294,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
@@ -263,17 +309,17 @@
     right: 0.65rem;
     height: 2px;
     border-radius: 2px 2px 0 0;
-    background: $color-accent;
+    background: var(--ui-accent);
     transform: scaleX(0);
     transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   &:hover {
-    color: $color-text;
+    color: var(--ui-text);
   }
 
   &--active {
-    color: $color-text;
+    color: var(--ui-text);
 
     &::after {
       transform: scaleX(1);
@@ -293,26 +339,26 @@
   width: 100%;
   padding: 0.7rem 0.85rem;
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, $color-border 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-divider) 45%, transparent);
   background: transparent;
-  color: $color-text;
+  color: var(--ui-text);
   text-align: left;
   cursor: pointer;
-  transition: background $transition;
+  transition: background-color $transition;
 
   &:last-child {
     border-bottom: 0;
   }
 
   &:hover {
-    background: color-mix(in srgb, $color-surface-hover 60%, transparent);
+    background: color-mix(in srgb, var(--ui-surface-2) 60%, transparent);
   }
 
   &--pinned {
-    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
 
     &:hover {
-      background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+      background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
     }
   }
 }
@@ -325,22 +371,22 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: $radius-sm;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   opacity: 0.45;
   cursor: pointer;
-  transition: color $transition, opacity $transition, background $transition, transform $transition;
+  transition: color $transition, opacity $transition, background-color $transition, transform $transition;
 
   &:hover:not(:disabled) {
     opacity: 1;
-    color: $color-text;
-    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+    color: var(--ui-text);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
   }
 
   &--active {
     opacity: 1;
-    color: $color-accent;
+    color: var(--ui-accent);
     transform: rotate(-35deg);
   }
 
@@ -353,15 +399,14 @@
   width: 2.85rem;
   height: 2.85rem;
   flex-shrink: 0;
-  border-radius: $radius-md;
-  background: $color-border center / cover no-repeat;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-2) center / cover no-repeat;
 
   &--mic {
     display: grid;
     place-items: center;
-    color: $color-text-muted;
-    background: color-mix(in srgb, $color-bg 88%, white 3%);
+    color: var(--ui-fg-muted);
+    background: color-mix(in srgb, var(--ui-canvas) 88%, white 3%);
 
     svg {
       width: 1.1rem;
@@ -387,7 +432,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: $color-text;
+  color: var(--ui-text);
 }
 
 .watch-modal__variant-stats {
@@ -403,9 +448,9 @@
   align-items: center;
   height: 1.15rem;
   padding: 0 0.4rem;
-  border-radius: 4px;
-  border: 1px solid $color-accent;
-  color: $color-accent;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-tint);
+  color: var(--ui-accent);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -424,7 +469,7 @@
   display: block;
   font-size: 0.76rem;
   font-weight: 500;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   line-height: 1.2;
 }
 
@@ -433,8 +478,8 @@
   align-items: center;
   height: 1.15rem;
   padding: 0 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 12%, transparent);
   color: rgba(255, 255, 255, 0.88);
   font-size: 0.65rem;
   font-weight: 700;
@@ -448,10 +493,10 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.28rem 0.6rem 0.28rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, $color-bg 80%, transparent);
-  border: 1px solid color-mix(in srgb, $color-border 60%, transparent);
-  color: $color-text-muted;
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-canvas) 80%, transparent);
+  border: 0;
+  color: var(--ui-fg-muted);
   font-size: 0.78rem;
   font-weight: 650;
 
@@ -476,12 +521,12 @@
 }
 
 .watch-modal__load-status {
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.84rem;
 }
 
 .watch-modal__loading {
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.9rem;
   padding: 1rem;
 
@@ -494,41 +539,69 @@
 .watch-modal__updates-list {
   display: flex;
   flex-direction: column;
-  gap: 0.05rem;
-  padding: 0.85rem 1rem 1.25rem;
+  gap: 0.45rem;
+  padding: 0.35rem 1.15rem 1.25rem;
 }
 
 .watch-modal__update-row {
-  display: grid;
-  grid-template-columns: 0.28rem minmax(0, 1fr);
-  gap: 0.72rem;
-  padding: 0.58rem 0;
-}
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: var(--ui-radius-md);
+  background: var(--wm-card, var(--ui-surface-2));
+  transition: background-color $transition;
 
-.watch-modal__update-marker {
-  width: 0.28rem;
-  min-height: 2.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, $color-text-muted 72%, transparent);
-}
-
-.watch-modal__update-content {
-  min-width: 0;
-
-  p {
-    margin: 0;
-    color: color-mix(in srgb, $color-text 92%, white);
-    font-size: 0.95rem;
-    font-weight: 560;
-    line-height: 1.32;
+  &:hover {
+    background: var(--wm-card-hover, color-mix(in srgb, var(--ui-text) 10%, transparent));
   }
+}
 
-  time {
-    display: block;
-    margin-top: 0.1rem;
-    color: $color-text-muted;
-    font-size: 0.86rem;
-    line-height: 1.25;
+.watch-modal__update-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.watch-modal__update-ep {
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.watch-modal__update-time {
+  flex-shrink: 0;
+  color: var(--ui-fg-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.watch-modal__update-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.watch-modal__update-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.5rem;
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  color: var(--ui-fg-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.25;
+
+  &--source {
+    background: var(--ui-tint);
+    color: var(--ui-accent);
   }
 }
 
@@ -542,7 +615,7 @@
 }
 
 .watch-modal__episodes-bar {
-  --wm-bar-bg: #{color-mix(in srgb, $color-surface 94%, black)};
+  --wm-bar-bg: var(--ui-panel-bg);
   --wm-bar-fade: 2rem;
   position: sticky;
   top: 0;
@@ -588,18 +661,18 @@
 
 .watch-modal__variant-list.watch-modal__source-grid {
   display: grid;
-  gap: 0.75rem;
-  padding: 0.35rem 1.5rem 1.5rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.55rem;
+  padding: 0.25rem 1.15rem 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
 }
 
 .watch-modal__source-entry {
-  --wm-source-card-bg: var(--wm-card, #{$color-surface-hover});
+  --wm-source-card-bg: var(--wm-card, var(--ui-surface-2));
   position: relative;
   min-width: 0;
 
   &:has(.watch-modal__source-card--unavailable) {
-    --wm-source-card-bg: color-mix(in srgb, var(--wm-card, #{$color-surface-hover}) 42%, transparent);
+    --wm-source-card-bg: color-mix(in srgb, var(--wm-card, var(--ui-surface-2)) 42%, transparent);
   }
 }
 
@@ -607,17 +680,17 @@
   font: inherit;
   min-height: 0;
   height: 100%;
-  padding: 0.55rem 0.75rem;
-  gap: 0.6rem;
-  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  gap: 0.65rem;
+  border-radius: var(--ui-radius-md);
   background: var(--wm-source-card-bg);
 
   .watch-modal__variant-info {
-    gap: 0.08rem;
+    gap: 0.16rem;
   }
 
   &--warned {
-    padding-right: 2.25rem;
+    padding-right: 2.35rem;
   }
 
   &:disabled {
@@ -627,7 +700,7 @@
   }
 
   &--selected:enabled {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+    background: var(--ui-tint);
   }
 
   &--unavailable:disabled {
@@ -646,7 +719,7 @@
 }
 
 .watch-modal__source-catalog {
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.72rem;
   line-height: 1.35;
 }
@@ -671,8 +744,8 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: #eab54b;
-    color: color-mix(in srgb, var(--wm-source-card-bg), #{$color-surface});
+    background: var(--ui-status-medium);
+    color: var(--ui-ink);
     font-size: 0.72rem;
     line-height: 1;
     font-weight: 800;
@@ -688,9 +761,9 @@
 
   > span {
     padding: 0.08rem 0.3rem;
-    border-radius: 0.3rem;
+    border-radius: var(--ui-radius-xs);
     background: color-mix(in srgb, currentColor 10%, transparent);
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.68rem;
     white-space: nowrap;
   }
@@ -727,24 +800,23 @@
   gap: 3px;
   flex: 0 0 auto;
   padding: 0.42rem 0.78rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: color-mix(in srgb, $color-bg 70%, transparent);
-  color: $color-text-muted;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-canvas) 70%, transparent);
+  color: var(--ui-fg-muted);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background $transition, color $transition, border-color $transition;
+  transition: background-color $transition, color $transition;
 
   &:hover:not(.watch-modal__source-pill--active) {
-    color: $color-text;
-    background: color-mix(in srgb, $color-surface-hover 80%, transparent);
+    color: var(--ui-text);
+    background: color-mix(in srgb, var(--ui-surface-2) 80%, transparent);
   }
 
   &--active {
-    color: #fff;
-    background: $color-accent;
-    border-color: $color-accent;
+    color: var(--ui-on-accent);
+    background: var(--ui-accent);
   }
 }
 
@@ -755,18 +827,14 @@
   display: flex;
   align-items: stretch;
   min-height: 2.55rem;
-  border: 1px solid color-mix(in srgb, $color-border 70%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, $color-surface 55%, $color-bg);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1) 55%, var(--ui-canvas));
   overflow: visible;
-  transition: border-color $transition, box-shadow $transition;
 
   &:focus-within {
-    border-color: color-mix(in srgb, $color-accent 45%, $color-border);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent),
-      0 0 0 2px color-mix(in srgb, $color-accent 18%, transparent);
+    outline: 2px solid var(--ui-accent);
+    outline-offset: -2px;
   }
 }
 
@@ -777,7 +845,7 @@
   align-items: center;
   gap: 0.55rem;
   padding: 0 0.9rem;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   cursor: text;
 }
 
@@ -789,7 +857,7 @@
 
   .watch-modal__episodes-toolbar:focus-within & {
     opacity: 1;
-    color: $color-accent;
+    color: var(--ui-accent);
   }
 
   svg {
@@ -804,12 +872,12 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: $color-text;
+  color: var(--ui-text);
   font: inherit;
   font-size: 0.875rem;
 
   &::placeholder {
-    color: color-mix(in srgb, $color-text-muted 88%, transparent);
+    color: color-mix(in srgb, var(--ui-fg-muted) 88%, transparent);
   }
 
   &::-webkit-search-cancel-button {
@@ -822,7 +890,7 @@
   flex: 0 0 auto;
   width: 1px;
   margin: 0.5rem 0;
-  background: color-mix(in srgb, $color-border 75%, transparent);
+  background: color-mix(in srgb, var(--ui-divider) 75%, transparent);
 }
 
 .watch-modal__toolbar-actions {
@@ -835,18 +903,18 @@
 .watch-modal__toolbar-btn {
   width: 2.35rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: color $transition, background $transition, opacity $transition;
+  transition: color $transition, background-color $transition, opacity $transition;
 
   &:hover:not(:disabled) {
-    color: $color-text;
-    background: color-mix(in srgb, $color-text 7%, transparent);
+    color: var(--ui-text);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
   }
 
   &:disabled {
@@ -874,25 +942,25 @@
   display: grid;
   gap: 0.15rem;
   padding: 0.4rem;
-  border: 1px solid $color-border;
-  border-radius: 12px;
-  background: color-mix(in srgb, $color-surface 97%, black);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel-bg);
+  box-shadow: var(--ui-panel-shadow);
 
   button {
     padding: 0.6rem 0.7rem;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
-    color: $color-text;
+    color: var(--ui-text);
     text-align: left;
     font: inherit;
     font-size: 0.84rem;
     cursor: pointer;
-    transition: background $transition;
+    transition: background-color $transition;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, $color-surface-hover 90%, transparent);
+      background: color-mix(in srgb, var(--ui-surface-2) 90%, transparent);
     }
 
     &:disabled {
@@ -904,9 +972,9 @@
 
 .watch-modal__download-status {
   padding: 0.52rem 0.7rem;
-  border-radius: 12px;
-  background: color-mix(in srgb, $color-accent 9%, transparent);
-  color: color-mix(in srgb, $color-text 90%, white);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-accent) 9%, transparent);
+  color: color-mix(in srgb, var(--ui-text) 90%, white);
   font-size: 0.8rem;
 }
 
@@ -925,35 +993,30 @@
   justify-content: space-between;
   gap: 0.55rem;
   padding: 0.72rem;
-  border: 1px solid color-mix(in srgb, $color-border 60%, transparent);
-  border-radius: 16px;
-  background: color-mix(in srgb, $color-bg 74%, transparent);
-  color: $color-text;
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-canvas) 74%, transparent);
+  color: var(--ui-text);
   text-align: left;
   cursor: pointer;
-  transition: background $transition, border-color $transition, transform 0.15s ease;
+  transition: background-color $transition, transform 0.15s ease;
 
   &:hover {
-    transform: translateY(-1px);
-    background: color-mix(in srgb, $color-surface-hover 82%, white 3%);
-    border-color: color-mix(in srgb, $color-accent 25%, $color-border);
+    background: color-mix(in srgb, var(--ui-surface-2) 82%, white 3%);
   }
 
-  &--active {
-    border-color: $color-accent;
-    background: color-mix(in srgb, $color-accent 12%, $color-bg);
+  &:active {
+    :root[data-ui-motion='1'] & { transform: scale(0.985); }
+  }
+
+  &--active, &--highlight {
+    background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-canvas));
   }
 
   &--watched {
     .watch-modal__episode-mini:first-child {
       color: $color-success;
-      border-color: color-mix(in srgb, $color-success 35%, $color-border);
     }
-  }
-
-  &--highlight {
-    border-color: $color-accent;
-    box-shadow: 0 0 0 2px color-mix(in srgb, $color-accent 26%, transparent);
   }
 }
 
@@ -976,7 +1039,7 @@
 .watch-modal__episode-name {
   width: 100%;
   min-height: 1rem;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.72rem;
   line-height: 1.25;
   display: -webkit-box;
@@ -998,9 +1061,9 @@
 .watch-modal__episode-filler {
   align-self: flex-start;
   padding: 0.1rem 0.35rem;
-  border-radius: 0.3rem;
-  background: #f5c45b;
-  color: #25201a;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-status-medium);
+  color: var(--ui-ink);
   font-size: 0.68rem;
   font-weight: 650;
   line-height: 1.2;
@@ -1012,16 +1075,26 @@
   }
 }
 
-/* Где пользователь остановился: таймкод и полоска по нижнему краю карточки. */
+/* Где пользователь остановился: таймкод в шапке метаданных и полоска по нижнему краю карточки. */
+.watch-modal__episode-headrow {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
 .watch-modal__episode-time {
-  align-self: flex-end;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.55);
-  color: #fff;
-  font-size: 0.72rem;
+  flex-shrink: 0;
+  padding: 0.1rem 0.38rem;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-media-control-bg);
+  color: var(--ui-on-image-fg);
+  font-size: 0.68rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -1033,14 +1106,14 @@
   z-index: 2;
   overflow: hidden;
   height: 4px;
-  border-radius: 0 0 16px 16px;
+  border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background: rgb(255 255 255 / 0.22);
   pointer-events: none;
 
   > span {
     display: block;
     height: 100%;
-    background: $color-accent;
+    background: var(--ui-accent);
   }
 }
 
@@ -1055,27 +1128,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, $color-border 72%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, $color-surface-hover 70%, transparent);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-surface-2) 70%, transparent);
   padding: 0;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   cursor: pointer;
-  transition: color $transition, background $transition, border-color $transition;
+  transition: color $transition, background-color $transition;
 
   &:hover {
-    color: $color-text;
-    background: color-mix(in srgb, $color-accent 12%, $color-surface-hover);
+    color: var(--ui-text);
+    background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface-2));
   }
 
   &--downloaded {
-    color: $color-accent;
-    border-color: color-mix(in srgb, $color-accent 45%, $color-border);
-    background: color-mix(in srgb, $color-accent 14%, transparent);
+    color: var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
 
     &:hover {
-      color: $color-accent;
-      background: color-mix(in srgb, $color-accent 22%, transparent);
+      color: var(--ui-accent);
+      background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
     }
   }
 }
@@ -1088,16 +1160,16 @@
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
-  background: color-mix(in srgb, $color-surface 88%, transparent);
-  backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--ui-surface-1) 88%, transparent);
+  backdrop-filter: var(--ui-backdrop);
 }
 
 .watch-modal__confirm-inner {
   width: min(22rem, 100%);
   padding: 1.1rem;
-  border: 1px solid $color-border;
-  border-radius: 18px;
-  background: $color-surface;
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
   text-align: center;
 }
 
@@ -1108,7 +1180,7 @@
 
 .watch-modal__confirm-text {
   margin-top: 0.45rem;
-  color: $color-text-muted;
+  color: var(--ui-fg-muted);
   font-size: 0.86rem;
   line-height: 1.45;
 }
@@ -1123,36 +1195,44 @@
 
 .watch-modal__confirm-btn {
   padding: 0.55rem 1rem;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   font: inherit;
   font-size: 0.86rem;
   cursor: pointer;
 
   &--secondary {
-    border: 1px solid $color-border;
-    background: $color-surface-hover;
-    color: $color-text-muted;
+    border: 0;
+    background: var(--ui-surface-2);
+    color: var(--ui-fg-muted);
   }
 
   &--primary {
-    border: 1px solid $color-accent;
-    background: $color-accent;
-    color: #fff;
+    border: 0;
+    background: var(--ui-accent);
+    color: var(--ui-on-accent);
   }
 }
 
 @media (max-width: 720px) {
-  .watch-modal {
+  .watch-modal:not(.watch-modal--drawer),
+  .watch-modal--desktop:not(.watch-modal--tv):not(.watch-modal--drawer) {
+    justify-content: center;
     align-items: flex-end;
     padding: 0;
   }
 
-  .watch-modal__panel {
-    width: 100%;
-    height: 92vh;
-    max-height: 92vh;
-    border-radius: 24px 24px 0 0;
+  .watch-modal__panel,
+  .watch-modal--desktop:not(.watch-modal--tv) .watch-modal__panel {
+    width: 100% !important;
+    max-width: 100%;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
     animation: watch-sheet-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .watch-modal .schedule-panel-resize {
+    display: none;
   }
 
   .watch-modal__head {
@@ -1166,7 +1246,7 @@
       width: 2.4rem;
       height: 0.25rem;
       border-radius: 999px;
-      background: color-mix(in srgb, $color-text-muted 45%, transparent);
+      background: color-mix(in srgb, var(--ui-fg-muted) 45%, transparent);
       transform: translateX(-50%);
     }
   }
@@ -1202,73 +1282,117 @@
   }
 }
 
-/* ——— ПК: «Смотреть» в стиле ТВ — сетка крупных карточек озвучек и серий, под мышь ——— */
+/* ——— ПК / браузер / планшет: правая выдвижная панель (как комментарии); ТВ — широкая модалка ——— */
 .watch-modal--desktop {
-  --wm-card: color-mix(in srgb, #{$color-text} 6%, transparent);
-  --wm-card-hover: color-mix(in srgb, #{$color-text} 10%, transparent);
+  --wm-card: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  --wm-card-hover: color-mix(in srgb, var(--ui-text) 10%, transparent);
 
-  .watch-modal__panel {
-    width: min(74rem, 100%);
-    height: min(90vh, 56rem);
-    max-height: min(90vh, 56rem);
+  &:not(.watch-modal--tv):not(.watch-modal--drawer) {
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: 0.5rem 0.5rem 0.5rem 0;
+
+    .watch-modal__panel {
+      width: 38.75rem;
+      max-width: calc(100vw - 1rem);
+      height: 100%;
+      max-height: 100%;
+      overflow: visible;
+      border-radius: var(--ui-radius-xl);
+      animation: watch-drawer-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      container-type: inline-size;
+      container-name: watch-drawer;
+    }
   }
 
-  .watch-modal__head {
-    gap: 0.85rem;
-    padding: 1.25rem 1.5rem 0.9rem;
-    border-bottom: 0;
+  &:not(.watch-modal--tv) {
+    .watch-modal__head {
+      gap: 0.7rem;
+      padding: 1rem 1.15rem 0.7rem;
+      border-bottom: 0;
+    }
+
+    .watch-modal__title {
+      font-size: 1.28rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .watch-modal__subtitle {
+      margin-top: 0.22rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
   }
 
-  .watch-modal__title {
-    font-size: 1.6rem;
-    font-weight: 800;
-    line-height: 1.2;
-  }
+  &.watch-modal--tv {
+    justify-content: center;
+    align-items: center;
+    padding: 1rem;
 
-  .watch-modal__subtitle {
-    margin-top: 0.3rem;
-    font-size: 0.9rem;
-    font-weight: 600;
+    .watch-modal__panel {
+      width: min(74rem, 100%);
+      height: min(90vh, 56rem);
+      max-height: min(90vh, 56rem);
+    }
+
+    .watch-modal__head {
+      gap: 0.85rem;
+      padding: 1.25rem 1.5rem 0.9rem;
+      border-bottom: 0;
+    }
+
+    .watch-modal__title {
+      font-size: 1.6rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .watch-modal__subtitle {
+      margin-top: 0.3rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
   }
 
   .watch-modal__head-back {
-    width: 2.6rem;
-    height: 2.6rem;
-    border-radius: 12px;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: var(--ui-radius-md);
     background: var(--wm-card);
-    color: $color-text;
+    color: var(--ui-text);
   }
 
-  /* Вкладки и источники — пилюли */
+  /* Вкладки и источники */
   .watch-modal__filters,
   .watch-modal__source-pills {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     margin: 0;
     border: 0;
     overflow: visible;
   }
 
   .watch-modal__filters {
-    padding: 0.25rem 1.5rem 1rem;
+    padding: 0.15rem 1.15rem 0.75rem;
   }
 
   .watch-modal__filter,
   .watch-modal__source-pill {
     display: inline-flex;
     align-items: center;
-    min-height: 2.5rem;
-    padding: 0 1.1rem;
+    min-height: 2.15rem;
+    padding: 0 0.9rem;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: var(--wm-card);
-    color: color-mix(in srgb, $color-text 80%, transparent);
-    font-size: 0.92rem;
+    color: color-mix(in srgb, var(--ui-text) 80%, transparent);
+    font-size: 0.85rem;
     font-weight: 700;
     white-space: nowrap;
-    transition: background $transition, color $transition;
+    transition: background-color $transition, color $transition;
 
     &::after {
       display: none;
@@ -1276,45 +1400,50 @@
 
     &:hover:not(.watch-modal__filter--active):not(.watch-modal__source-pill--active) {
       background: var(--wm-card-hover);
-      color: $color-text;
+      color: var(--ui-text);
+    }
+
+    &:active {
+      :root[data-ui-motion='1'] & { transform: scale(0.97); }
     }
   }
 
   .watch-modal__filter--active,
   .watch-modal__source-pill--active {
-    background: $color-text;
-    border-color: transparent;
-    color: $color-bg;
+    background: var(--ui-text);
+    color: var(--ui-canvas);
   }
 
   .watch-modal__desk-hint,
   .watch-modal__desk-progress {
     margin-left: auto;
-    color: $color-text-muted;
-    font-size: 0.85rem;
+    color: var(--ui-fg-muted);
+    font-size: 0.8rem;
     font-weight: 600;
     white-space: nowrap;
   }
 
-  /* Озвучки: адаптивная сетка (3 колонки на обычной ширине модалки) */
+  /* Озвучки: адаптивная сетка под ширину панели */
   .watch-modal__variants {
     padding: 0.1rem 0 1.25rem;
   }
 
   .watch-modal__variant-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr));
     gap: 0.5rem;
-    padding: 0 1.5rem;
+    padding: 0 1.15rem;
   }
 
   .watch-modal__variant-row {
     position: relative;
-    gap: 0.9rem;
-    min-height: 5.4rem;
-    padding: 0.95rem 1.05rem;
+    gap: 0.8rem;
+    min-height: 4.65rem;
+    padding: 0.62rem 0.85rem;
     border: 0;
-    border-radius: 18px;
+    border-radius: var(--ui-radius-md);
     background: var(--wm-card);
-    transition: background $transition, box-shadow $transition, transform 0.15s ease;
+    transition: background-color $transition;
 
     &:last-child {
       border-bottom: 0;
@@ -1322,281 +1451,589 @@
 
     &:hover {
       background: var(--wm-card-hover);
-      transform: translateY(-1px);
+    }
+
+    &:active {
+      :root[data-ui-motion='1'] & { transform: scale(0.985); }
     }
 
     &:focus-visible {
-      outline: 2px solid $color-text;
+      outline: 2px solid var(--ui-text);
       outline-offset: 2px;
     }
   }
 
   .watch-modal__variant-row--pinned {
-    background: var(--wm-card);
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, $color-text 88%, transparent);
+    background: var(--ui-tint);
 
     &:hover {
-      background: var(--wm-card-hover);
+      background: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-canvas));
     }
   }
 
-  /* Пин — в углу карточки, виден на ховере (закреплённая — всегда). */
+  .watch-modal__variant-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  /* Пин встроен в правую группу и схлопнут до 0 без ховера — никаких пустых дыр. */
   .watch-modal__variant-pin {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.5rem;
-    z-index: 1;
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 10px;
+    position: static;
+    flex: 0 0 auto;
+    width: 0;
+    min-width: 0;
+    height: 1.85rem;
+    margin-left: -0.4rem;
+    padding: 0;
+    border-radius: var(--ui-radius-sm);
     opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transform: none;
+    transition:
+      width 0.16s ease,
+      margin-left 0.16s ease,
+      opacity 0.16s ease,
+      background-color $transition,
+      color $transition;
 
     &--active {
+      width: 1.85rem;
+      margin-left: 0;
       opacity: 1;
-      color: $color-accent;
+      pointer-events: auto;
+      color: var(--ui-accent);
+      background: var(--ui-tint);
+      transform: none;
     }
 
     &:focus-visible {
+      width: 1.85rem;
+      margin-left: 0;
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  .watch-modal__variant-row:hover .watch-modal__variant-pin,
+  .watch-modal__variant-row:focus-within .watch-modal__variant-pin {
+    width: 1.85rem;
+    margin-left: 0;
+    opacity: 0.78;
+    pointer-events: auto;
+
+    &:hover {
       opacity: 1;
     }
   }
 
-  .watch-modal__variant-row:hover .watch-modal__variant-pin:not(.watch-modal__variant-pin--active) {
-    opacity: 0.7;
+  .watch-modal__variant-row:hover .watch-modal__variant-pin--active,
+  .watch-modal__variant-row:focus-within .watch-modal__variant-pin--active {
+    opacity: 1;
   }
 
   .watch-modal__variant-avatar {
-    width: 3.4rem;
-    height: 3.4rem;
-    flex: 0 0 3.4rem;
-    border-radius: 14px;
+    width: 3.1rem;
+    height: 3.1rem;
+    flex: 0 0 3.1rem;
+    border-radius: var(--ui-radius-md);
   }
 
   .watch-modal__variant-info {
-    gap: 0.3rem;
-    padding-right: 1.4rem;
-  }
-
-  .watch-modal__variants .watch-modal__variant-row {
-    box-sizing: border-box;
-    min-height: 4.65rem;
-    padding-block: 0.6rem;
-    border-radius: 12px;
-
-    &:has(.watch-modal__variant-pin) {
-      padding-inline-end: 3rem;
-    }
-
-    .watch-modal__variant-pin {
-      top: 50%;
-      transform: translateY(-50%);
-    }
-
-    .watch-modal__variant-info {
-      padding-right: 0;
-    }
+    gap: 0.24rem;
+    padding-right: 0;
   }
 
   .watch-modal__variant-name {
-    font-size: 1.08rem;
-    font-weight: 800;
-    line-height: 1.2;
+    font-size: 0.98rem;
+    font-weight: 780;
+    line-height: 1.22;
   }
 
   .watch-modal__variant-ep {
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 600;
   }
 
   .watch-modal__variant-views-badge {
-    align-self: flex-end;
+    align-self: center;
     padding: 0;
     border: 0;
     background: transparent;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 700;
   }
 
   /* Серии */
   .watch-modal__episodes-view {
-    gap: 0.9rem;
-    padding: 0 1.5rem 1.5rem;
+    gap: 0.75rem;
+    padding: 0 1.15rem 1.25rem;
   }
 
   .watch-modal__episodes-bar {
-    gap: 0.9rem;
-    margin: 0 -1.5rem;
-    padding: 0.15rem 1.5rem 0;
+    gap: 0.6rem;
+    margin: 0 -1.15rem;
+    padding: 0.15rem 1.15rem 0;
   }
 
   .watch-modal__desk-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    gap: 0.45rem;
+  }
+
+  .watch-modal__ep-primary-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+  }
+
+  .watch-modal__ep-primary-row .watch-modal__ep-continue {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .watch-modal__ep-quick {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .watch-modal__ep-search-row {
+    display: flex;
+    align-items: center;
     gap: 0.5rem;
+    width: 100%;
+  }
+
+  .watch-modal__ep-progress {
+    flex-shrink: 0;
+    height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.7rem;
+    border-radius: var(--ui-radius-md);
+    background: var(--wm-card);
+    color: var(--ui-fg-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .watch-modal__pager {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+  }
+
+  .watch-modal__pager-btn {
+    flex: 0 0 auto;
+    width: 2rem;
+    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--wm-card);
+    color: var(--ui-text);
+    cursor: pointer;
+    transition: background-color $transition, color $transition;
+
+    &:hover:not(:disabled) {
+      background: var(--wm-card-hover);
+    }
+
+    &:active:not(:disabled) {
+      :root[data-ui-motion='1'] & { transform: scale(0.95); }
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  .watch-modal__pager-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .watch-modal__pager-pill {
+    flex: 0 0 auto;
+    height: 2rem;
+    padding: 0 0.7rem;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--wm-card);
+    color: var(--ui-fg-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color $transition, color $transition;
+
+    &:hover:not(.watch-modal__pager-pill--active) {
+      background: var(--wm-card-hover);
+      color: var(--ui-text);
+    }
+
+    &:active {
+      :root[data-ui-motion='1'] & { transform: scale(0.96); }
+    }
+
+    &--active {
+      background: var(--ui-text);
+      color: var(--ui-canvas);
+    }
+  }
+
+  .watch-modal__pager-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.35rem;
+  }
+
+  .watch-modal__pager-foot-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    height: 2.25rem;
+    padding: 0 0.85rem;
+    border: 0;
+    border-radius: var(--ui-radius-md);
+    background: var(--wm-card);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color $transition, color $transition;
+
+    &:hover:not(:disabled) {
+      background: var(--wm-card-hover);
+    }
+
+    &:active:not(:disabled) {
+      :root[data-ui-motion='1'] & { transform: scale(0.97); }
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  .watch-modal__pager-foot-label {
+    color: var(--ui-fg-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &.watch-modal--tv {
+    .watch-modal__pager-btn {
+      width: 2.65rem;
+      height: 2.65rem;
+    }
+
+    .watch-modal__pager-pill {
+      height: 2.65rem;
+      padding: 0 0.95rem;
+      font-size: 0.95rem;
+    }
+
+    .watch-modal__pager-foot-btn {
+      height: 2.85rem;
+      padding: 0 1.1rem;
+      font-size: 0.95rem;
+    }
+  }
+
+  @container watch-drawer (max-width: 30rem) {
+    .watch-modal__desk-hint {
+      display: none;
+    }
   }
 
   .watch-modal__desk-end {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    flex: 1 1 14rem;
     margin-left: auto;
   }
 
   .watch-modal__desk-search {
-    flex: 0 1 15rem;
-    min-width: 10rem;
+    flex: 1 1 11rem;
+    min-width: 9rem;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    height: 2.5rem;
-    padding: 0 0.85rem;
-    border-radius: 999px;
+    gap: 0.45rem;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border-radius: var(--ui-radius-md);
     background: var(--wm-card);
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     cursor: text;
-    transition: box-shadow $transition;
 
     &:focus-within {
-      box-shadow: 0 0 0 2px color-mix(in srgb, $color-accent 45%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 45%, transparent);
 
       .watch-modal__episodes-search-icon {
         opacity: 1;
-        color: $color-accent;
+        color: var(--ui-accent);
       }
     }
   }
 
   .watch-modal__episodes {
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-    gap: 0.75rem;
-    padding: 0.2rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+    gap: 0.55rem;
+    padding: 0.15rem 0;
   }
 
   .watch-modal__episode-card {
-    min-height: 6.6rem;
+    min-height: 6.2rem;
     padding: 0;
     border: 0;
-    border-radius: 18px;
+    border-radius: var(--ui-radius-lg);
     background: var(--wm-card);
 
     &:hover {
-      transform: translateY(-1px);
       background: var(--wm-card-hover);
+    }
+
+    &:active {
+      :root[data-ui-motion='1'] & { transform: scale(0.985); }
     }
   }
 
-  .watch-modal__episode-card--active,
-  .watch-modal__episode-card--highlight {
-    border: 0;
-    background: var(--wm-card-hover);
-    box-shadow: 0 0 0 2px color-mix(in srgb, $color-accent 60%, transparent);
+  .watch-modal__episode-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.26;
+    color: color-mix(in srgb, var(--ui-text) 86%, transparent);
   }
 
-  .watch-modal__episode-card--next {
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, $color-text 90%, transparent);
+  .watch-modal__episode-lang {
+    display: inline-block;
+    padding: 0.05rem 0.28rem;
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-tint);
+    color: var(--ui-accent);
+    font-size: 0.64rem;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+
+  .watch-modal__episode-submeta {
+    font-size: 0.7rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-fg-muted);
+  }
+
+  /* Единая полоса кнопок в правом верхнем углу: скрытые элементы схлопываются без пустых дыр. */
+  .watch-modal__episode-tools {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+  }
+
+  .watch-modal__episode-more {
+    position: static;
+    width: 0;
+    min-width: 0;
+    height: 1.8rem;
+    margin-left: -0.28rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-canvas) 74%, transparent);
+    color: var(--ui-fg-muted);
+    cursor: pointer;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      width 0.16s ease,
+      margin-left 0.16s ease,
+      opacity 0.16s ease,
+      background-color $transition,
+      color $transition;
+
+    &:hover {
+      color: var(--ui-text);
+      background: color-mix(in srgb, var(--ui-canvas) 92%, transparent);
+    }
+
+    &:focus-visible,
+    &--has-meta {
+      width: 1.8rem;
+      margin-left: 0;
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  .watch-modal__episode-card:hover .watch-modal__episode-more,
+  .watch-modal__episode-card:focus-within .watch-modal__episode-more {
+    width: 1.8rem;
+    margin-left: 0;
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .watch-modal__episode-main {
     height: 100%;
     justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.95rem 3rem 0.95rem 1.05rem;
+    gap: 0.18rem;
+    padding: 0.65rem 0.75rem;
     border-radius: inherit;
 
     &:focus-visible {
-      outline: 2px solid $color-text;
+      outline: 2px solid var(--ui-text);
       outline-offset: 2px;
     }
   }
 
   .watch-modal__episode-name {
-    font-size: 0.86rem;
-    font-weight: 600;
+    min-width: 0;
+    font-size: 0.84rem;
+    font-weight: 650;
   }
 
   .watch-modal__episode-name--solo {
-    font-size: 0.95rem;
-    color: $color-text;
+    font-size: 0.9rem;
+    color: var(--ui-text);
   }
 
-  /* Таймкод — справа снизу, напротив названия серии. */
-  .watch-modal__episode-time {
-    position: absolute;
-    right: 0.7rem;
-    bottom: 0.85rem;
-    z-index: 2;
-  }
-
-  .watch-modal__episode-card:has(.watch-modal__episode-time) .watch-modal__episode-name {
-    padding-right: 5.75rem;
-  }
-
-  /* Скачивание — рядом с отметкой, поверх обложки, без сдвига таймкода или названия. */
   .watch-modal__episode-card > .watch-modal__episode-mini,
   .watch-modal__episode-actions {
-    position: absolute;
-    z-index: 2;
-    top: 0.7rem;
-    right: 3rem;
+    position: static;
+    display: inline-flex;
+    flex-shrink: 0;
   }
 
   .watch-modal__episode-mini {
-    width: 1.9rem;
-    height: 1.9rem;
-    background: color-mix(in srgb, $color-bg 80%, transparent);
+    width: 1.8rem;
+    height: 1.8rem;
+    background: color-mix(in srgb, var(--ui-canvas) 78%, transparent);
 
     &:focus-visible {
-      outline: 2px solid $color-text;
+      outline: 2px solid var(--ui-text);
       outline-offset: 2px;
     }
   }
 
-  /* Галочка «просмотрено»: на просмотренных — всегда, на остальных — на ховере. */
+  /* Галочка «просмотрено»: на просмотренных — всегда, на остальных схлопнута до ховера. */
   .watch-modal__episode-watch {
-    position: absolute;
-    top: 0.7rem;
-    right: 0.7rem;
-    width: 1.9rem;
-    height: 1.9rem;
+    position: static;
+    width: 0;
+    min-width: 0;
+    height: 1.8rem;
+    margin-left: -0.28rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid color-mix(in srgb, $color-text 18%, transparent);
-    border-radius: 50%;
-    background: transparent;
-    color: $color-text-muted;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-canvas) 74%, transparent);
+    color: var(--ui-fg-muted);
     cursor: pointer;
     opacity: 0;
-    transition: opacity $transition, background $transition, color $transition, border-color $transition;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      width 0.16s ease,
+      margin-left 0.16s ease,
+      opacity 0.16s ease,
+      background-color $transition,
+      color $transition;
 
     &:hover {
-      color: $color-text;
-      background: color-mix(in srgb, $color-text 10%, transparent);
+      color: var(--ui-text);
+      background: color-mix(in srgb, var(--ui-canvas) 92%, transparent);
     }
 
     &:focus-visible {
+      width: 1.8rem;
+      margin-left: 0;
       opacity: 1;
-      outline: 2px solid $color-text;
+      pointer-events: auto;
+      outline: 2px solid var(--ui-text);
       outline-offset: 2px;
     }
 
     &--on {
+      width: 1.8rem;
+      margin-left: 0;
       opacity: 1;
-      border-color: transparent;
-      background: color-mix(in srgb, $color-success 18%, transparent);
+      pointer-events: auto;
+      background: color-mix(in srgb, $color-success 22%, transparent);
       color: $color-success;
 
       &:hover {
-        background: color-mix(in srgb, $color-success 28%, transparent);
+        background: color-mix(in srgb, $color-success 32%, transparent);
         color: $color-success;
       }
     }
   }
 
-  .watch-modal__episode-card:hover .watch-modal__episode-watch {
+  .watch-modal__episode-card:hover .watch-modal__episode-watch,
+  .watch-modal__episode-card:focus-within .watch-modal__episode-watch {
+    width: 1.8rem;
+    margin-left: 0;
     opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .watch-modal__episode-more,
+    .watch-modal__episode-watch {
+      width: 1.8rem;
+      margin-left: 0;
+      opacity: 0.9;
+      pointer-events: auto;
+    }
   }
 
   /* Сервер ещё снимает кадры: полоска над сеткой и мерцающие заглушки на месте обложек. */
@@ -1606,9 +2043,9 @@
     gap: 0.6rem;
     margin: 0 0.2rem 0.75rem;
     padding: 0.6rem 0.9rem;
-    border-radius: 12px;
-    background: color-mix(in srgb, $color-text 6%, transparent);
-    color: $color-text-muted;
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    color: var(--ui-fg-muted);
     font-size: 0.82rem;
     line-height: 1.35;
   }
@@ -1617,8 +2054,8 @@
     flex: none;
     width: 0.95rem;
     height: 0.95rem;
-    border: 2px solid color-mix(in srgb, $color-text 25%, transparent);
-    border-top-color: $color-text;
+    border: 2px solid color-mix(in srgb, var(--ui-text) 25%, transparent);
+    border-top-color: var(--ui-text);
     border-radius: 50%;
     animation: watch-modal-cover-spin 0.9s linear infinite;
   }
@@ -1628,7 +2065,7 @@
     min-height: 0;
     overflow: hidden;
     background:
-      linear-gradient(100deg, transparent 30%, color-mix(in srgb, $color-text 7%, transparent) 50%, transparent 70%)
+      linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-text) 7%, transparent) 50%, transparent 70%)
         0 0 / 250% 100% no-repeat,
       var(--wm-card);
     animation: watch-modal-cover-shimmer 1.6s ease-in-out infinite;
@@ -1643,7 +2080,7 @@
       repeating-linear-gradient(
         135deg,
         transparent 0 10px,
-        color-mix(in srgb, $color-text 4%, transparent) 10px 20px
+        color-mix(in srgb, var(--ui-text) 4%, transparent) 10px 20px
       ),
       var(--wm-card);
   }
@@ -1651,7 +2088,7 @@
   .watch-modal__episode-pending {
     font-size: 0.72rem;
     font-weight: 500;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
   }
 
   @keyframes watch-modal-cover-spin {
@@ -1678,7 +2115,8 @@
 
   /* Обложки серий (кадр из серии): карточки шире, номер и название — поверх кадра. */
   .watch-modal__episodes--covers {
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.75rem), 1fr));
+    gap: 0.6rem;
   }
 
   .watch-modal__episode-card--cover {
@@ -1693,20 +2131,19 @@
     }
 
     .watch-modal__episode-name {
-      color: #fff;
-      text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+      color: var(--ui-on-image-fg);
+      text-shadow: var(--ui-on-image-shadow);
     }
 
     .watch-modal__episode-watch {
       z-index: 2;
-      border-color: rgb(255 255 255 / 0.35);
-      background: rgb(0 0 0 / 0.35);
-      color: #fff;
+      background: var(--ui-media-control-bg);
+      color: var(--ui-on-image-fg);
     }
 
     .watch-modal__episode-watch--on {
       background: color-mix(in srgb, $color-success 70%, #000);
-      color: #fff;
+      color: var(--ui-on-image-fg);
     }
   }
 
@@ -1728,7 +2165,7 @@
     border-radius: inherit;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.25s ease, transform 0.3s ease, filter 0.2s ease;
+    transition: opacity 0.25s ease, transform 0.3s ease;
   }
 
   .watch-modal__episode-cover--on {
@@ -1742,7 +2179,7 @@
   .watch-modal__episode-cover--alt,
   .watch-modal__episode-cover--alt.watch-modal__episode-cover--on {
     opacity: 0;
-    transition: opacity 0.35s ease, transform 0.3s ease, filter 0.2s ease;
+    transition: opacity 0.35s ease, transform 0.3s ease;
   }
 
   .watch-modal__episode-card:hover .watch-modal__episode-cover--alt.watch-modal__episode-cover--on,
@@ -1751,7 +2188,7 @@
   }
 
   .watch-modal__episode-card--cover:hover .watch-modal__episode-cover {
-    transform: scale(1.03);
+    :where(:root[data-ui-motion='1']) & { transform: scale(1.03); }
   }
 
   .watch-modal__episode-card--watched .watch-modal__episode-cover {

@@ -1,16 +1,16 @@
 <script lang="ts">
   /** «Коллекции с релизом» (ReleaseCollectionsFragment): collection/all/release/{id}/{page}?sort= */
   import { onMount } from 'svelte';
-  import CollectionCard from '../components/CollectionCard.svelte';
-  import UiV2CollectionCardSkeleton from '../components/uikit-v2/UiV2CollectionCardSkeleton.svelte';
+  import CollectionCard from '../components/collections/CollectionCard.svelte';
+  import CollectionCardSkeleton from '../components/collections/CollectionCardSkeleton.svelte';
   import { segmentedGrid } from '../utils/segmented-grid';
   import CollectionsSortSelect from '../components/collections/CollectionsSortSelect.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { mapCollectionCard } from '../utils/collection';
   import { resolveJacksonRefs } from '../utils/jackson-refs';
   import { infiniteScroll } from '../actions/infiniteScroll';
-  import type { CollectionCardData } from '../components/CollectionCard.svelte';
+  import type { CollectionCardData } from '../components/collections/CollectionCard.svelte';
 
   interface Props {
     releaseId: number;
@@ -105,10 +105,10 @@
 
   {#if loadState === 'loading' && items.length === 0}
     <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-      <UiV2CollectionCardSkeleton count={6} />
+      <CollectionCardSkeleton count={6} />
     </div>
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={retry} />
+    <UiRetryOverlay message={errorMsg} onRetry={retry} />
   {:else if loadState === 'empty'}
     <div class="discover-page__empty">Этот релиз пока не добавили ни в одну коллекцию</div>
   {:else}
@@ -124,7 +124,7 @@
     {/if}
     {#if isLoading}
       <div class="collections-feed" aria-busy="true" use:segmentedGrid={{ active: true, centerFew: false }}>
-        <UiV2CollectionCardSkeleton count={3} />
+        <CollectionCardSkeleton count={3} />
       </div>
     {/if}
   {/if}

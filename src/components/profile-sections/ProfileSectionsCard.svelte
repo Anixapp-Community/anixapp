@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { uiScrollBehavior } from '../../platform/tv';
+  import { isTvMode, uiScrollBehavior } from '../../platform/tv';
+  import { mobileViewport } from '../../stores/mobile-viewport';
+  import { uiDuration } from '../../utils/ui-motion';
   /**
    * Разделы профиля как в Android 11 (item_profile_header_middle): «Статистика · Оценки релизов ·
    * Коллекции · Комментарии · Видео · Значки», закреплённый раздел первым, превью и «Показать все».
-   * Всё собрано из uikit-v2: UiV2Tabs, UiV2ReleaseCarousel, ReleaseCardUiV2, CollectionCard, UiV2CommentThread.
    */
   import { navigate } from '../../stores/navigation';
   import { flip } from 'svelte/animate';
@@ -11,11 +12,10 @@
   import { prepareTabFade, swipeTabs } from '../../actions/swipeTabs';
   import { fetchThemePatch, parseAnixColor, type ProfileThemeFields } from '../../utils/profile-showcase-theme';
   import ShowcaseThemeLayer from './ShowcaseThemeLayer.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import { isMobileMode } from '../../platform/mobile';
   import TabPeek from '../TabPeek.svelte';
   import { showToast } from '../../stores/toast';
-  import { resolveCdnAssetUrl } from '../../utils/posterUrl';
   import { toPosterDisplayUrl } from '../../utils/posterUrl';
   import { fmtDate } from '../../views/Profile/_utils';
   import { mapCollectionCard } from '../../utils/collection';
@@ -23,10 +23,15 @@
   import { resolveJacksonEntity, resolveJacksonRefsByKey } from '../../utils/jackson-refs';
   import ProfileStatsSection from '../../views/Profile/v2/components/ProfileStatsSection.svelte';
   import ProfileWatchActivity from './ProfileWatchActivity.svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
-  import UiV2ReleaseCarousel from '../uikit-v2/UiV2ReleaseCarousel.svelte';
-  import CollectionCard from '../CollectionCard.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiChoiceSheet from '../uikit-v3/UiChoiceSheet.svelte';
+  import UiEmptyState from '../uikit-v3/UiEmptyState.svelte';
+  import UiIcon from '../uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
+  import UiIslandBar from '../uikit-v3/UiIslandBar.svelte';
+  import { navigateTabs } from '../uikit-v3/tab-keys';
+  import ReleaseCarousel from '../anime/ReleaseCarousel.svelte';
+  import CollectionCard from '../collections/CollectionCard.svelte';
   import OverviewCommentsWeek from '../overview/OverviewCommentsWeek.svelte';
   import BadgeTile from '../profile-badges/BadgeTile.svelte';
   import BadgeDetailSheet from '../profile-badges/BadgeDetailSheet.svelte';
@@ -35,7 +40,7 @@
   import ProfileVideos from '../../views/ProfileVideos.svelte';
   import { normalizeVideo, type ReleaseVideoItem } from '../../views/Release/_videoUtils';
   import VideoList from '../video/VideoList.svelte';
-  import { iconArrowRight, iconGripVertical, iconPalette, iconPin, iconSettings, iconStar } from '../icons';
+  import { iconGripVertical, iconPalette, iconPin, type IconName } from '../uikit-v3/icons';
   import type { ApiBadge } from '../../types/api';
 
   type SectionId = 0 | 1 | 2 | 3 | 4 | 5;
@@ -68,13 +73,13 @@
   };
 
   /** Значки разделов как у чипов в Android */
-  const CHIP_ICONS: Record<SectionId, string> = {
-    0: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20v-6"/><path d="M12 20V6"/><path d="M18 20v-10"/></svg>',
-    1: iconStar(18, false),
-    2: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/></svg>',
-    3: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    4: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>',
-    5: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 8 5-3 5 3-1.5-8"/></svg>',
+  const CHIP_ICONS: Record<SectionId, IconName> = {
+    0: 'chart-column',
+    1: 'star',
+    2: 'layout-grid',
+    3: 'message-circle',
+    4: 'play',
+    5: 'award',
   };
 
   const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -172,17 +177,18 @@
     return [...previewBadges].sort((a, b) => rank(a) - rank(b));
   });
 
-  /** В профиле нет общего числа оценок — как ProfileStatsSection, берём total_count первой страницы */
-  let votesTotal = $state(0);
+  /** Один счётчик и для кнопки «Показать все», и для статистики в превью соседней вкладки. */
+  let votesTotal = $state<number | null>(null);
   $effect(() => {
     const id = profileId;
     const api = window.anixApi?.profile;
+    votesTotal = null;
     if (!id || countsHidden || !api?.getVotedReleases) return;
     let cancelled = false;
     void api
       .getVotedReleases(id, 0, 1)
       .then((data: { total_count?: number }) => {
-        if (!cancelled) votesTotal = Number(data?.total_count ?? 0) || 0;
+        if (!cancelled && data?.total_count != null) votesTotal = Number(data.total_count) || 0;
       })
       .catch(() => {});
     return () => {
@@ -192,17 +198,14 @@
 
   const counts = $derived<Record<SectionId, number>>({
     0: 0,
-    1: votesTotal || votes.length,
+    1: countsHidden ? 0 : (votesTotal ?? votes.length),
     2: num(profile.collection_count) || collections.length,
     3: num(profile.comment_count) || comments.length,
     4: num(profile.video_count) || videos.length,
     5: num(profile.badge_count) || badges.length,
   });
 
-  let pinned = $state<number>(-1);
-  $effect(() => {
-    pinned = num(profile.pinned_section_id);
-  });
+  let pinned = $derived(num(profile.pinned_section_id));
 
   /** Как в приложении: при скрытой статистике/счётчиках чужого профиля эти разделы не показываются */
   const sections = $derived.by(() => {
@@ -232,7 +235,9 @@
     return true;
   }
 
-  let chipsEl = $state<HTMLElement | null>(null);
+  const tabPrefix = $props.id();
+  const tvMode = isTvMode();
+  let chipsEl = $state<HTMLDivElement | null>(null);
   let statsHelpOpen = $state(false);
   const STATS_HELP = "Здесь собираются данные о количестве релизов в ваших списках, времени просмотра и ваших жанровых предпочтениях.\n\nПросмотренные серии, время и жанры рассчитывается ежедневно на основе релизов из вашего списка «Просмотрено».\n\nВаши жанровые предпочтения рассчитываются, если в списке «Просмотрено» есть не менее 10 релизов. Система анализирует все жанры этих аниме, вычисляет их процентное соотношение и показывает до 3-х самых популярных основных жанров, а также по одному для аудитории и тематики.\n\nНапример, вы посмотрели аниме «Самурай чамплу» (26 серий по 24 мин.) и добавили его в «Просмотрено». Только на следующий день к вашей статистике прибавится 10,4 часа и 26 серий, а жанры этого аниме будут учтены в общем подсчете предпочтений.\n\nОбратите внимание, что ваши списки просмотра доступны в нижнем меню «Закладки».";
 
@@ -260,7 +265,7 @@
   let themes = $state<{ value: number; label: string }[]>([]);
   let selectedTheme = $state(1);
 
-  const menuItems: UiV2PopupMenuItem[] = [
+  const menuItems: UiPopupMenuItem[] = [
     { id: 'theme', label: 'Тема витрины', icon: iconPalette(20) },
     { id: 'pin', label: 'Закрепить секцию', icon: iconPin(20) },
     { id: 'reorder', label: 'Изменить порядок', icon: iconGripVertical(20) },
@@ -549,18 +554,6 @@
     swipeMs = ms;
   }
 
-  function onChipsWheel(e: WheelEvent) {
-    const el = chipsEl;
-    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
-    const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (!dx) return;
-    const next = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + dx));
-    if (next !== el.scrollLeft) {
-      e.preventDefault();
-      el.scrollLeft = next;
-    }
-  }
-
   function runAction(id: SectionId) {
     if (id === 0) openLists();
     else showAll(id);
@@ -574,13 +567,14 @@
             {profile}
             {profileId}
             {isMyProfile}
+            votesCount={counts[1]}
             plain
             onOpenHelp={isMyProfile ? () => (statsHelpOpen = true) : undefined}
           />
           {#if !profile.is_stats_hidden || isMyProfile}
             <ProfileWatchActivity {watchDynamics} {history} embedded />
           {:else}
-            <p class="pp-sections__empty">Статистика скрыта настройками приватности.</p>
+            <UiEmptyState class="pp-sections__empty" title="Статистика скрыта настройками приватности." />
           {/if}
         </div>
       {:else if id === 1}
@@ -595,13 +589,13 @@
                     <span class="profile-v2__recent-title">{item.title_ru || item.title_original || 'Без названия'}</span>
                     <!-- Оценка звёздами, как в закладках -->
                     <span class="profile-v2__recent-meta pp-sections__vote">
-                      <span class="uiv2-anime-card__my-vote-stars" role="img" aria-label="Оценка {num(item.my_vote)} из 5">
+                      <span class="ui-anime-card__my-vote-stars" role="img" aria-label="Оценка {num(item.my_vote)} из 5">
                         {#each [1, 2, 3, 4, 5] as n (n)}
                           <span
-                            class="uiv2-anime-card__my-vote-star"
-                            class:uiv2-anime-card__my-vote-star--on={n <= num(item.my_vote)}
+                            class="ui-anime-card__my-vote-star"
+                            class:ui-anime-card__my-vote-star--on={n <= num(item.my_vote)}
                             aria-hidden="true"
-                          >{@html iconStar(13)}</span>
+                          ><UiIcon name="star" size={13} active /></span>
                         {/each}
                       </span>
                       {#if num(item.voted_at)}<span>{fmtDate(num(item.voted_at))}</span>{/if}
@@ -612,32 +606,32 @@
             {/each}
           </ul>
         {:else}
-          <p class="pp-sections__empty">Оценок пока нет</p>
+          <UiEmptyState class="pp-sections__empty" title="Оценок пока нет" />
         {/if}
       {:else if id === 2}
         {#if collections.length}
-          <UiV2ReleaseCarousel measureKey={collections.length} class="pp-sections__carousel--wide" scrollbar={false}>
+          <ReleaseCarousel measureKey={collections.length} class="pp-sections__carousel--wide" scrollbar={false}>
             {#each collections as c (c.id)}
-              <div class="uiv2-carousel__item">
+              <div class="ui-carousel__item">
                 <CollectionCard data={c} />
               </div>
             {/each}
-          </UiV2ReleaseCarousel>
+          </ReleaseCarousel>
         {:else}
-          <p class="pp-sections__empty">Коллекций пока нет</p>
+          <UiEmptyState class="pp-sections__empty" title="Коллекций пока нет" />
         {/if}
       {:else if id === 3}
         {#if comments.length}
           <OverviewCommentsWeek items={comments} />
         {:else}
-          <p class="pp-sections__empty">Комментариев пока нет</p>
+          <UiEmptyState class="pp-sections__empty" title="Комментариев пока нет" />
         {/if}
       {:else if id === 4}
         {#if videos.length}
           <!-- Как в приложении: видео строками (превью, название, автор • дата, релиз, категория, «⋮») -->
           <VideoList {videos} />
         {:else}
-          <p class="pp-sections__empty">Видео пока нет</p>
+          <UiEmptyState class="pp-sections__empty" title="Видео пока нет" />
         {/if}
       {:else if id === 5}
         {#if badges.length}
@@ -655,7 +649,7 @@
                 class:pp-sections__badge--dragging={dragId === b.id}
                 data-badge-id={b.is_showcased ? b.id : undefined}
                 style={`--wiggle-delay:${-i * 90}ms`}
-                animate:flip={{ duration: dragId === b.id ? 0 : 200 }}
+                animate:flip={{ duration: dragId === b.id ? 0 : uiDuration(200) }}
                 onpointerdown={(e) => onBadgeDown(e, b)}
                 onpointermove={onBadgeMove}
                 onpointerup={onBadgeUp}
@@ -665,63 +659,80 @@
               </div>
             {/each}
             {#if !reordering && hasMoreBadges}
-              <button type="button" class="pp-sections__badges-more" aria-label="Все значки" onclick={() => showAll(5)}>
-                {@html iconArrowRight(20)}
-              </button>
+              <UiIconButton class="pp-sections__badges-more" label="Все значки" onclick={() => showAll(5)}>
+                <UiIcon name="arrow-right" />
+              </UiIconButton>
             {/if}
           </div>
         {:else}
-          <p class="pp-sections__empty">
-            {isMyProfile ? 'Закрепите значки на витрине — они появятся здесь' : 'Значков пока нет'}
-          </p>
+          <UiEmptyState
+            class="pp-sections__empty"
+            title={isMyProfile ? 'Закрепите значки на витрине — они появятся здесь' : 'Значков пока нет'}
+          />
         {/if}
       {/if}
 {/snippet}
 
 {#if sections.length && current != null}
-  <section class="pp-sections uiv2-card" class:pp-sections--themed={themed} style={showcaseThemeStyle} aria-label="Разделы профиля">
+  <section class="pp-sections ui-card" class:pp-sections--themed={themed} style={showcaseThemeStyle} aria-label="Разделы профиля">
     <ShowcaseThemeLayer profile={profile as ProfileThemeFields} {paused} />
     <div class="pp-sections__head">
-      <div class="pp-sections__chips" role="tablist" bind:this={chipsEl} onwheel={onChipsWheel}>
+      <UiIslandBar
+        class="pp-sections__chips"
+        role="tablist"
+        ariaLabel="Разделы профиля"
+        bind:ref={chipsEl}
+        onkeydown={tvMode || reordering ? undefined : navigateTabs}
+      >
         {#each sections as id (id)}
           <button
             type="button"
             class="pp-sections__chip"
             class:pp-sections__chip--on={id === current}
             role="tab"
+            id="{tabPrefix}-tab-{id}"
+            aria-controls="{tabPrefix}-panel"
             aria-selected={id === current}
+            aria-disabled={reordering && id !== current}
+            tabindex={tvMode || id === current ? 0 : -1}
             data-section={id}
             onclick={() => selectSection(id)}
           >
-            <span class="pp-sections__chip-icon" aria-hidden="true">{@html CHIP_ICONS[id]}</span>
+            <UiIcon name={CHIP_ICONS[id]} size={16} />
             {LABELS[id]}
             {#if id === pinned}
-              <span class="pp-sections__chip-pin" aria-label="Закреплено">{@html iconPin(12)}</span>
+              <span class="pp-sections__chip-pin" role="img" aria-label="Закреплено"><UiIcon name="pin" size={12} /></span>
             {/if}
           </button>
         {/each}
-      </div>
+      </UiIslandBar>
       {#if reordering}
-        <button type="button" class="pp-sections__done" disabled={reorderBusy} onclick={() => void finishReorder()}>Готово</button>
+        <UiButton label="Готово" variant="ghost" size="sm" disabled={reorderBusy} onclick={() => void finishReorder()} />
       {/if}
       {#if isMyProfile}
-        <button type="button" class="pp-sections__gear" aria-label="Настройки витрины" aria-haspopup="menu" onclick={openMenu}>
-          {@html iconSettings(22)}
-        </button>
+        <UiIconButton class="pp-sections__gear" label="Настройки витрины" ariaHaspopup="menu" ariaExpanded={menuOpen} onclick={openMenu}>
+          <UiIcon name="settings" size={22} />
+        </UiIconButton>
       {/if}
     </div>
 
-    <div class="pp-sections__body" role="tabpanel" use:swipeTabs={{ onSwipe: swipeToSection, enabled: isMobileMode() && !reordering, activeId: String(current), followHeight: true, onSwipeProgress }}>
+    <div
+      class="pp-sections__body"
+      id="{tabPrefix}-panel"
+      role="tabpanel"
+      aria-labelledby="{tabPrefix}-tab-{current}"
+      use:swipeTabs={{ onSwipe: swipeToSection, enabled: $mobileViewport && !reordering, activeId: String(current), followHeight: true, onSwipeProgress }}
+    >
       {@render sectionBody(current)}
-      {#if isMobileMode() && !reordering && peekSections.prev != null}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev)}</TabPeek>{/if}
-      {#if isMobileMode() && !reordering && peekSections.next != null}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
+      {#if !reordering && peekSections.prev != null}<TabPeek dir={-1}>{@render sectionBody(peekSections.prev)}</TabPeek>{/if}
+      {#if !reordering && peekSections.next != null}<TabPeek dir={1}>{@render sectionBody(peekSections.next)}</TabPeek>{/if}
     </div>
 
     <div class="pp-sections__foot" class:pp-sections__foot--joined={footSection === 0} style={footStyle} inert={footVisible === 0 ? true : undefined}>
       <div bind:clientHeight={footHeight}>
         {#if footSection != null}
           {@const section = footSection}
-          <UiV2Button label={actionLabel(section)} variant="chrome" block onclick={() => runAction(section)} />
+          <UiButton label={actionLabel(section)} variant="chrome" block onclick={() => runAction(section)} />
         {/if}
       </div>
     </div>
@@ -729,7 +740,7 @@
 {/if}
 
 {#if pinSheetOpen}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Закрепить секцию"
     options={pinOptions}
     value={pinned}
@@ -740,7 +751,7 @@
 {/if}
 
 {#if statsHelpOpen}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Как работает статистика"
     summary={STATS_HELP}
     options={[]}
@@ -751,7 +762,7 @@
 {/if}
 
 {#if themeSheetOpen}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Тема витрины"
     summary="Доступные темы зависят от предпочитаемых вами жанров, аудитории и тематик в статистике профиля. Для формирования этой статистики необходимо иметь не менее 10 релизов в списке «Просмотрено». Данные обновляются раз в сутки."
     options={themes}
@@ -762,7 +773,7 @@
   />
 {/if}
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={menuOpen}
   x={menuX}
   y={menuY}
@@ -800,7 +811,7 @@
     padding-left: var(--pp-pad-x);
     padding-right: var(--pp-pad-x);
     /* Fade карусели под цвет карточки (по умолчанию — фон страницы) */
-    --carousel-fade-color: color-mix(in srgb, var(--uikit-v2-text) 4%, var(--color-bg));
+    --carousel-fade-color: color-mix(in srgb, var(--ui-text) 4%, var(--color-bg));
   }
 
   .pp-sections--themed {
@@ -820,23 +831,18 @@
     min-width: 0;
   }
 
-  .pp-sections__chips {
-    display: flex;
+  .pp-sections__head :global(.pp-sections__chips) {
+    position: relative;
     flex: 1 1 auto;
-    gap: 0.35rem;
-    min-width: 0;
-    overflow-x: auto;
+    max-width: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     /* Слева строка выходит к краю карточки (поле — внутри прокрутки), иначе вкладки обрывались по полю */
     margin-left: calc(-1 * var(--pp-pad-x));
-    padding-left: var(--pp-pad-x);
-    scroll-padding-left: var(--pp-pad-x);
-    padding-right: 1.5rem;
-    scrollbar-width: none;
+    padding: 0 1.5rem 0 var(--pp-pad-x);
+    scroll-padding-inline: var(--pp-pad-x) 1.5rem;
     mask-image: linear-gradient(to left, transparent, #000 1.5rem);
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
   }
 
   .pp-sections__chip {
@@ -844,40 +850,35 @@
     flex: none;
     align-items: center;
     gap: 0.38rem;
-    height: 2.05rem;
+    min-height: var(--ui-target);
     padding: 0 0.72rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font: inherit;
     font-size: 0.82rem;
     font-weight: 500;
     cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
+    transition: color var(--ui-duration) ease, background var(--ui-duration) ease;
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
 
     &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+      color: var(--ui-text);
+      background: color-mix(in srgb, var(--ui-text) 7%, transparent);
     }
   }
 
   .pp-sections__chip--on {
-    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
-    color: var(--uikit-v2-text);
+    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+    color: var(--ui-text);
     font-weight: 600;
 
     &:hover {
-      background: color-mix(in srgb, var(--uikit-v2-text) 15%, transparent);
-    }
-  }
-
-  .pp-sections__chip-icon {
-    display: inline-flex;
-
-    :global(svg) {
-      width: 16px;
-      height: 16px;
+      background: color-mix(in srgb, var(--ui-text) 15%, transparent);
     }
   }
 
@@ -885,40 +886,13 @@
     display: inline-flex;
     margin-left: 0.05rem;
     opacity: 0.65;
-
-    :global(svg) {
-      width: 12px;
-      height: 12px;
-    }
   }
 
-  .pp-sections__gear,
-  .pp-sections__done {
-    flex: none;
-    border: 0;
-    background: none;
-    color: var(--uikit-v2-text);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .pp-sections__gear {
-    display: inline-flex;
-    padding: 0.4rem;
-    border-radius: 50%;
-    color: var(--uiv2-fg-muted);
-    transition: color 0.15s ease, background 0.15s ease;
-
-    &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
-    }
-  }
-
-  .pp-sections__done {
-    padding: 0.4rem 0.5rem;
+  .pp-sections__head :global(.pp-sections__gear) {
+    --ui-chrome-bg: transparent;
+    --ui-chrome-fg: var(--ui-fg-muted);
+    --ui-chrome-bg-hover: var(--ui-hover-bg);
+    --ui-chrome-shadow: none;
   }
 
   .pp-sections__body {
@@ -927,73 +901,53 @@
 
   .pp-sections__foot {
     overflow: clip;
-    transition: height 0.22s ease, opacity 0.22s ease, margin-top 0.22s ease;
+    transition: height var(--ui-duration) ease, opacity var(--ui-duration) ease, margin-top var(--ui-duration) ease;
   }
 
   /* «Показать все» — мягкая тональная кнопка в стиле приложения */
-  .pp-sections__foot :global(.uiv2-btn) {
+  .pp-sections__foot :global(.ui-btn) {
     height: 2.4rem;
     border: 0 !important;
-    border-radius: 12px !important;
-    background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent) !important;
+    border-radius: var(--ui-radius-md) !important;
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent) !important;
     box-shadow: none !important;
-    color: var(--uikit-v2-text) !important;
+    color: var(--ui-text) !important;
     font-weight: 600;
     font-size: 0.86rem;
     transition: background 0.15s ease, transform 0.15s ease;
   }
 
-  .pp-sections__foot :global(.uiv2-btn:hover),
-  .pp-sections__foot :global(.uiv2-btn:focus-visible) {
-    background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent) !important;
+  .pp-sections__foot :global(.ui-btn:hover),
+  .pp-sections__foot :global(.ui-btn:focus-visible) {
+    background: color-mix(in srgb, var(--ui-text) 14%, transparent) !important;
   }
 
-  .pp-sections__foot--joined :global(.uiv2-btn) {
-    border-radius: 5px 5px 14px 14px !important;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)) !important;
+  .pp-sections__foot--joined :global(.ui-btn) {
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-lg) var(--ui-radius-lg) !important;
+    background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045)) !important;
   }
 
-  .pp-sections__foot--joined :global(.uiv2-btn:hover),
-  .pp-sections__foot--joined :global(.uiv2-btn:focus-visible) {
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))) !important;
+  .pp-sections__foot--joined :global(.ui-btn:hover),
+  .pp-sections__foot--joined :global(.ui-btn:focus-visible) {
+    background: color-mix(in srgb, var(--ui-text) 7%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045))) !important;
   }
 
-  .pp-sections__details {
-    display: block;
-    margin: 0.35rem auto 0;
-    padding: 0.35rem 0.85rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--uiv2-fg-muted);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
-
-    &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
-    }
-  }
-
-  .pp-sections__empty {
+  .pp-sections__body :global(.pp-sections__empty) {
     margin: 0;
     padding: 1.2rem 0.5rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.84rem;
     text-align: center;
   }
 
   /* Лента раздела — до краёв карточки: карточки уезжают под край, а не обрываются по внутреннему полю.
      Первая карточка при этом стоит вровень с содержимым (поле переехало внутрь прокрутки) */
-  .pp-sections__body :global(.uiv2-carousel:not(.pp-recent-carousel)) {
+  .pp-sections__body :global(.ui-carousel:not(.pp-recent-carousel)) {
     width: auto;
     margin-inline: calc(-1 * var(--pp-pad-x));
   }
 
-  .pp-sections__body :global(.uiv2-carousel:not(.pp-recent-carousel) .uiv2-carousel__scroll) {
+  .pp-sections__body :global(.ui-carousel:not(.pp-recent-carousel) .ui-carousel__scroll) {
     padding-inline: var(--pp-pad-x);
     scroll-padding-inline: var(--pp-pad-x);
   }
@@ -1005,7 +959,7 @@
   }
 
   /* Коллекции и видео шире постеров */
-  .pp-sections :global(.pp-sections__carousel--wide .uiv2-carousel__item) {
+  .pp-sections :global(.pp-sections__carousel--wide .ui-carousel__item) {
     flex-basis: 15rem;
     width: 15rem;
   }
@@ -1024,7 +978,7 @@
     }
   }
 
-  .pp-sections__badge--wiggle {
+  :global(:root[data-ui-motion='1']) .pp-sections__badge--wiggle {
     /* Значения из res/anim/shaking.xml */
     animation: pp-badge-wiggle 0.15s var(--wiggle-delay, 0ms) ease-in-out infinite alternate;
   }
@@ -1047,19 +1001,14 @@
     }
   }
 
-  .pp-sections__badges-more {
+  .pp-sections__badges :global(.pp-sections__badges-more) {
     align-self: center;
     justify-self: center;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 3rem;
     height: 3rem;
-    border: 0;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
-    color: var(--uikit-v2-text);
-    cursor: pointer;
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+    color: var(--ui-text);
   }
 
   /* Витрина значков */

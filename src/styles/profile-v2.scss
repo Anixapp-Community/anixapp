@@ -107,7 +107,7 @@
     height: 100%;
     border-radius: 50%;
     background: $color-surface-hover center / cover no-repeat;
-    border: 5px solid $color-bg;
+    border: none;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 
     &--empty {
@@ -123,7 +123,7 @@
     height: 16px;
     border-radius: 50%;
     background: #22c55e;
-    border: 3px solid $color-bg;
+    border: none;
   }
 
   &__identity {
@@ -191,7 +191,7 @@
     min-width: 1.5rem;
     height: 1.35rem;
     padding: 0 0.4rem;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(34, 197, 94, 0.2);
     color: #4ade80;
     font-weight: 700;
@@ -227,8 +227,8 @@
   &__friend-btn {
     width: 100%;
     padding: 0.65rem 1rem;
-    border-radius: 999px;
-    border: 1px solid $color-border;
+    border-radius: var(--ui-radius-sm);
+    border: none;
     background: $color-surface;
     color: $color-text;
     font: inherit;
@@ -265,8 +265,8 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.15rem 0.45rem;
-    border-radius: 999px;
-    border: 1px solid;
+    border-radius: var(--ui-radius-sm);
+    border: none;
     font-size: 0.72rem;
     font-weight: 600;
   }
@@ -287,8 +287,8 @@
   &__social-btn {
     width: 2.25rem;
     height: 2.25rem;
-    border-radius: 50%;
-    border: 1px solid $color-border;
+    border-radius: var(--ui-radius-sm);
+    border: none;
     background: $color-surface;
     color: $color-text-muted;
     font-size: 0.65rem;
@@ -371,11 +371,11 @@
   &__friends-stack-av {
     width: 36px;
     height: 36px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     display: block;
     background: $color-border center / cover no-repeat;
-    border: 2px solid $color-bg;
-    box-shadow: 0 0 0 1px var(--pp-divider);
+    border: none;
+    box-shadow: none;
   }
 
   &__friends-stack-online {
@@ -384,9 +384,9 @@
     bottom: 0;
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: #22c55e;
-    border: 2px solid $color-bg;
+    border: none;
   }
 
   // ——— Tabs ———
@@ -413,7 +413,7 @@
     min-width: 5.5rem;
     padding: 0.55rem 0.65rem;
     border-radius: $radius-md;
-    border: 1px solid transparent;
+    border: none;
     background: $color-surface;
     color: $color-text-muted;
     font: inherit;
@@ -538,7 +538,7 @@
 
   // ——— Stats ———
   &__stats {
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
 
     &--themed {
@@ -733,7 +733,7 @@
     }
 
     .profile__chart-svg {
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm);
       min-height: 148px;
     }
   }
@@ -770,7 +770,7 @@
     width: 44px;
     height: 62px;
     flex-shrink: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
     background: $color-surface-hover center / cover no-repeat;
 
@@ -895,12 +895,12 @@
   max-width: 24rem;
   margin-right: auto;
 
-  .uiv2-pill-field {
+  .ui-search-field {
     width: 100%;
     padding-right: 2.2rem;
   }
 
-  .uiv2-pill-field__input::-webkit-search-cancel-button {
+  .ui-search-field__input::-webkit-search-cancel-button {
     display: none;
   }
 }
@@ -916,15 +916,15 @@
   height: 1.6rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   transform: translateY(-50%);
   cursor: pointer;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
-    color: var(--uiv2-fg-strong);
+    background: var(--ui-hover-bg);
+    color: var(--ui-fg-strong);
   }
 }
 

@@ -3,7 +3,7 @@
   import { sourcePlayerLabel } from '../../../utils/dubber-sources';
   import { formatQualityHeight, qualityHeight } from '../../../utils/dubber-meta';
   import { sourceAvailabilityLabels } from '../source-availability';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
 
   interface Props {
     open: boolean;
@@ -25,7 +25,7 @@
     loading, onselect, onclose,
   }: Props = $props();
 
-  const items = $derived.by((): UiV2PopupMenuItem[] => {
+  const items = $derived.by((): UiPopupMenuItem[] => {
     if (loading) return [];
     if (sources.length === 0) {
       return [{ id: 'empty', label: 'Нет источников', disabled: true }];
@@ -34,7 +34,7 @@
       id: `src:${src.id}`,
       label: sourcePlayerLabel(src.name, dubberName),
       badgeText: formatQualityHeight(Math.max(src.episodeQuality ?? 0, qualityHeight(src.max_quality), qualityHeight(src.quality))) ?? undefined,
-      valueText: src.availability ? sourceAvailabilityLabels[src.availability] : undefined,
+      subtitle: src.availability ? sourceAvailabilityLabels[src.availability] : undefined,
       type: 'radio' as const,
       checked: String(src.id) === String(currentSourceId) || src.name === currentSourceName,
       keepOpen: false,
@@ -42,7 +42,7 @@
   });
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   mediaMenu="sources"
   {open}
   {x}

@@ -2,8 +2,8 @@
   import { uiScrollBehavior } from '../../platform/tv';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
-  import UiV2FeedPersonTile from '../uikit-v2/UiV2FeedPersonTile.svelte';
-  import { iconChevronLeft, iconChevronRight, iconPin } from '../icons';
+  import FeedPersonTile from './FeedPersonTile.svelte';
+  import { iconChevronLeft, iconChevronRight, iconPin } from '../uikit-v3/icons';
 
   export type FeedSubsItem = {
     id: number;
@@ -215,7 +215,7 @@
           {@const active = selectedId === item.id}
           <li class="feed-subs__cell" animate:subsFlip>
             <div class="feed-subs__frame">
-              <UiV2FeedPersonTile
+              <FeedPersonTile
                 title={item.title}
                 avatar={item.avatar}
                 shape={item.isBlog ? 'circle' : 'channel'}

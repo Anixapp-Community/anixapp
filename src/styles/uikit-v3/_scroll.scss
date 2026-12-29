@@ -1,0 +1,589 @@
+.ui-scroll-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  --ui-scroll-offset: 4px;
+}
+
+.ui-scroll-area__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
+.ui-scroll-area--y > .ui-scroll-area__viewport {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+// Края гаснут маской там, где за ними есть контент
+
+.ui-scroll-area--fade {
+  --ui-scroll-fade-top: 0px;
+  --ui-scroll-fade-bottom: 0px;
+
+  &.ui-scroll-area--can-up {
+    --ui-scroll-fade-top: var(--ui-scroll-fade-size, 2rem);
+  }
+
+  &.ui-scroll-area--can-down {
+    --ui-scroll-fade-bottom: var(--ui-scroll-fade-size, 2rem);
+  }
+
+  > .ui-scroll-area__viewport {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--ui-scroll-fade-top),
+      #000 calc(100% - var(--ui-scroll-fade-bottom)),
+      transparent 100%
+    );
+  }
+}
+
+.ui-scroll-area--x > .ui-scroll-area__viewport,
+.ui-scroll-area--x:not(:has(> .ui-scroll-area__viewport)) {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ui-scroll-area--y.ui-scroll-area--x > .ui-scroll-area__viewport {
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+body.ui-scroll-dragging,
+body.ui-scroll-dragging * {
+  cursor: grabbing !important;
+}
+
+.ui-scroll-area__v-track,
+.ui-scroll-area__h-track {
+  position: absolute;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.ui-scroll-area--v-visible .ui-scroll-area__v-track,
+.ui-scroll-area--h-visible .ui-scroll-area__h-track {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .ui-scroll-area__v-track,
+  .ui-scroll-area__h-track,
+  .ui-scroll-jog {
+    display: none !important;
+    pointer-events: none !important;
+  }
+}
+
+.ui-scroll-area__v-track {
+  top: var(--ui-scroll-offset);
+  right: var(--ui-scroll-offset);
+  bottom: var(--ui-scroll-offset);
+  width: var(--ui-scroll-track-size);
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.ui-scroll-area__h-track {
+  left: var(--ui-scroll-offset);
+  right: var(--ui-scroll-offset);
+  bottom: var(--ui-scroll-offset);
+  height: var(--ui-scroll-track-size);
+  padding: 0 3px;
+  cursor: pointer;
+}
+
+.ui-scroll-area--has-h-scroll.ui-scroll-area--v-visible .ui-scroll-area__v-track {
+  bottom: calc(var(--ui-scroll-offset) + var(--ui-scroll-track-size) + 2px);
+}
+
+.ui-scroll-area--h-visible.ui-scroll-area--v-visible .ui-scroll-area__h-track {
+  right: calc(var(--ui-scroll-offset) + var(--ui-scroll-track-size) + 2px);
+}
+
+.ui-scroll-area__v-thumb,
+.ui-scroll-area__h-thumb {
+  position: absolute;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-scroll-thumb);
+  transition:
+    background 0.18s ease, height 0.18s ease, right 0.18s ease;
+
+  &:hover {
+    background: var(--ui-scroll-thumb-hover);
+  }
+}
+
+.ui-scroll-area__v-thumb {
+  left: 1px;
+  right: 1px;
+  min-height: 20px;
+  cursor: grab;
+}
+
+.ui-scroll-area__h-thumb {
+  top: 1px;
+  bottom: 1px;
+  min-width: 20px;
+  cursor: grab;
+}
+
+.ui-scroll-area__v-thumb--active,
+.ui-scroll-area__h-thumb--active {
+  background: var(--ui-scroll-thumb-active) !important;
+}
+
+@keyframes ui-scroll-thumb-release {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-scroll-thumb-active) 40%, transparent);
+  }
+
+  50% {
+    box-shadow: none;
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ui-scroll-area__v-thumb--release,
+.ui-scroll-area__h-thumb--release {
+  animation: ui-scroll-thumb-release 0.35s ease forwards;
+}
+
+// ── Сегментный Jog-Wheel скроллбар (UIKit v3) ──
+
+.ui-scroll-area--v-jog > .ui-scroll-area__v-track,
+.ui-scroll-area__v-track--jog {
+  top: 50% !important;
+  bottom: auto !important;
+  right: 6px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 4px 0 4px 18px !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none !important;
+  transform: translateY(-50%) scale(0.92);
+  transition:
+    opacity 0.26s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+// В левых выдвижных панелях (Уведомления, Настройки, Расписание, Профиль) — выносим скролл за правую границу панели
+
+// Точки идут справа от колеса, а ручка ресайза слева остаётся полностью свободной для перетаскивания
+
+.ui-scroll-area__v-track--drawer-outside {
+  right: -42px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.ui-scroll-area__v-track--visible {
+    transition-delay: 0.07s !important;
+  }
+}
+
+// В правых выдвижных панелях (Комментарии, Фильтры, Модальные шторки справа) — выносим скролл за левую границу панели
+
+.ui-scroll-area__v-track--drawer-outside-left {
+  left: -42px !important;
+  right: auto !important;
+  z-index: 6 !important;
+  padding: 4px 2px 4px 18px !important;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.ui-scroll-area__v-track--visible {
+    transition-delay: 0.07s !important;
+  }
+}
+
+// В выпадающих меню и поповерах (UiPopupMenu, выбор озвучки, оценки) — скролл с внешней стороны
+
+.ui-scroll-area__v-track--popup-outside {
+  right: -40px !important;
+  z-index: 6 !important;
+  padding: 4px 18px 4px 2px !important;
+}
+
+.ui-scroll-area__v-track--popup-outside-left {
+  left: -40px !important;
+  right: auto !important;
+  z-index: 6 !important;
+  padding: 4px 2px 4px 18px !important;
+}
+
+// В правой колонке «Каналы» — колесо с внешней правой стороны карточки (без зазора для плавного наведения)
+
+.ui-scroll-area__v-track--rail-outside {
+  right: -46px !important;
+  z-index: 6 !important;
+  padding: 6px 20px 6px 14px !important;
+
+  &.ui-scroll-area__v-track--visible {
+    pointer-events: auto !important;
+  }
+}
+
+.ui-scroll-area__v-track--rail-tight {
+  right: -42px !important;
+}
+
+// В узком окне, когда активно внешнее колесо «Каналов», основное колесо страницы плавно скрывается
+
+.page.ui-scroll-area--nested-jog-active > .ui-scroll-area__v-track--jog {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.ui-scroll-area--v-jog.ui-scroll-area--v-visible > .ui-scroll-area__v-track,
+.ui-scroll-area__v-track--jog.ui-scroll-area__v-track--visible {
+  opacity: 0.86;
+  transform: translateY(-50%) scale(1);
+
+  .ui-scroll-jog__wheel,
+  .ui-scroll-jog__dot {
+    pointer-events: auto;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.ui-scroll-area--v-jog.ui-scroll-area--dragging > .ui-scroll-area__v-track,
+.ui-scroll-area__v-track--jog.ui-scroll-area__v-track--dragging {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+
+  .ui-scroll-jog__wheel,
+  .ui-scroll-jog__dot {
+    pointer-events: auto;
+  }
+}
+
+.ui-scroll-jog {
+  --jog-shift: 0px;
+  --jog-intensity: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  min-height: 84px;
+  user-select: none;
+  transform: translateY(var(--jog-shift));
+  transition: transform 0.38s cubic-bezier(0.22, 1.4, 0.36, 1);
+
+  &--dragging {
+    transition: none;
+
+    .ui-scroll-jog__wheel {
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--ui-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.ui-scroll-jog__dots-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ui-scroll-jog__dot {
+  --dot-active: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 10px;
+  margin-left: -6px;
+  margin-top: -5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: none;
+  will-change: transform;
+
+  &::before {
+    content: '';
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(64% + var(--dot-active) * 36%),
+      transparent
+    );
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(0, 0, 0, 0.32);
+    transform: scale(calc(1 + var(--dot-active) * 0.25));
+    transition:
+      background-color 0.14s ease,
+      transform 0.14s ease;
+  }
+
+  &:hover::before,
+  &:focus-visible::before {
+    background: #fff;
+    transform: scale(1.42);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+@keyframes ui-scroll-jog-dot-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.ui-scroll-jog__dot--new {
+  animation: ui-scroll-jog-dot-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-scroll-jog--dragging .ui-scroll-jog__dot::before {
+  background: color-mix(
+    in srgb,
+    var(--ui-accent, #5ea2ff) calc(var(--dot-active) * var(--jog-intensity) * 85%),
+    color-mix(
+      in srgb,
+      var(--color-text, #fff) calc(40% + var(--dot-active) * 56%),
+      transparent
+    )
+  );
+}
+
+.ui-scroll-jog__wheel {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 2;
+  width: 13px;
+  height: 92px;
+  transform: translateY(-50%);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: none;
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.34) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.34) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 28%, transparent);
+  }
+}
+
+.ui-scroll-jog__tick {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 2px;
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: top, transform, opacity;
+}
+
+// ── Горизонтальное Jog-Wheel колёсико над каруселью (в линии заголовка по центру) ──
+
+.ui-carousel-jog {
+  --jog-shift-x: 0px;
+  --jog-intensity: 0;
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px 14px;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(4px) scale(0.94);
+  transition:
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1.35, 0.36, 1);
+
+  &--visible {
+    opacity: 0.94;
+    pointer-events: auto;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .ui-carousel-jog__wheel {
+      pointer-events: auto;
+    }
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+
+  &--dragging {
+    opacity: 1;
+    transition: opacity 0.16s ease;
+    transform: translateX(calc(-50% + var(--jog-shift-x))) translateY(0) scale(1);
+
+    .ui-carousel-jog__wheel {
+      pointer-events: auto;
+      cursor: grabbing;
+      border-color: color-mix(
+        in srgb,
+        var(--ui-accent, #5ea2ff) calc(36% + var(--jog-intensity) * 50%),
+        color-mix(in srgb, var(--color-text, #fff) 24%, transparent)
+      );
+      background: color-mix(in srgb, var(--color-surface, #141418) 92%, transparent);
+    }
+  }
+}
+
+.ui-carousel-jog__wheel {
+  position: relative;
+  width: 92px;
+  height: 15px;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
+  border: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
+  overflow: hidden;
+  cursor: grab;
+  pointer-events: none;
+  transition:
+    background-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.36) 0%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.36) 100%
+    );
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-text, #fff) 30%, transparent);
+  }
+}
+
+.ui-carousel-jog__tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--color-text, #fff) 94%, transparent);
+  pointer-events: none;
+  will-change: left, transform, opacity;
+}
+
+// Carousel: horizontal custom scroll on nested viewport
+
+.ui-carousel.ui-scroll-area {
+  .ui-scroll-area__h-track {
+    z-index: 6;
+  }
+
+  .release-page__carousel-nav--can-right + .ui-scroll-area__h-track,
+  &.ui-scroll-area--h-visible .ui-scroll-area__h-track {
+    opacity: 1;
+  }
+}
+
+.ui-reactions__scroll.ui-scroll-area {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+
+  .ui-scroll-area__viewport {
+    padding: 0 0.35rem;
+  }
+}
+
+// Без фильтров (репосты): высота по содержимому, длинный список скроллится.
+
+.ui-reactions.ui-reactions--auto {
+  height: auto;
+
+  // flex-basis 0 у вложенных блоков растягивает их до max-height — берём по содержимому.
+  .ui-reactions__body,
+  .ui-reactions__scroll.ui-scroll-area,
+  .ui-scroll-area__viewport {
+    flex: 0 1 auto;
+    height: auto;
+  }
+
+  .ui-scroll-area__viewport {
+    max-height: min(70vh, 25rem);
+  }
+}
+
+// ── Skeleton loaders ─────────────────────────────────────────────────────────

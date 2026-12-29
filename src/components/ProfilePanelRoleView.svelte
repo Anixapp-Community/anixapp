@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import UiV2BackBar from './uikit-v2/UiV2BackBar.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiBackBar from './uikit-v3/UiBackBar.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import UserBadge from './UserBadge.svelte';
   import AppBadges from './AppBadges.svelte';
   import {
     iconChevronDown,
     iconRefreshCw,
     iconVerifiedSeal,
-  } from './icons';
+  } from './uikit-v3/icons';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { infiniteScroll } from '../actions/infiniteScroll';
@@ -58,8 +58,8 @@
       : `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="${safe}"/></svg>`;
   }
 
-  const roleMenuItems = $derived.by<UiV2PopupMenuItem[]>(() => {
-    const list: UiV2PopupMenuItem[] = allRoles.map((r) => ({
+  const roleMenuItems = $derived.by<UiPopupMenuItem[]>(() => {
+    const list: UiPopupMenuItem[] = allRoles.map((r) => ({
       id: String(r.id),
       label: r.name,
       icon: roleDotSvg(r.color, r.id === activeRole.id),
@@ -245,7 +245,7 @@
 
 <div class="profile-role-view" bind:this={rootEl}>
   <div class="profile-panel__friends-head profile-role-view__topbar">
-    <UiV2BackBar
+    <UiBackBar
       segments={[{ label: 'Роли', active: true }]}
       {onBack}
     />
@@ -271,7 +271,7 @@
     </button>
   </div>
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={roleMenuOpen}
     x={roleMenuPos.x}
     y={roleMenuPos.y}

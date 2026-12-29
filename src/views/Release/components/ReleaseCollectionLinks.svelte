@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
   /**
    * Строки под связанными релизами (как в Anixart 11): «Значки», «Показать в коллекциях»,
    * «Добавить к себе в коллекцию» и раскрываемый блок «Друзья».
@@ -11,12 +12,12 @@
   import { isAuthenticated, requireAuth } from '../../../stores/auth';
   import { handleUserProfileClick } from '../../../stores/user-profile';
   import UserBadge from '../../../components/UserBadge.svelte';
-  import UiV2ReleaseFriends from '../../../components/uikit-v2/UiV2ReleaseFriends.svelte';
+  import ReleaseFriends from '../../../components/anime/ReleaseFriends.svelte';
   import {
     iconChevronDown,
     iconChevronRight,
     iconPlus,
-  } from '../../../components/icons';
+  } from '../../../components/uikit-v3/icons';
   import type { ApiBadge } from '../../../types/api';
   import { badgeImage } from '../../../utils/badge-collection';
   import {
@@ -234,8 +235,8 @@
         </button>
 
         {#if friendsOpen}
-          <div class="release-links__friends-panel" transition:slide={{ duration: 220, easing: cubicOut }}>
-            <UiV2ReleaseFriends
+          <div class="release-links__friends-panel" transition:slide={{ duration: uiDuration(220), easing: cubicOut }}>
+            <ReleaseFriends
               hideHeaderTitle
               friends={friendsMatches}
               scanning={friendsScanning}
@@ -266,18 +267,18 @@
   }
 
   .release-links__segment {
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
     background: transparent;
     overflow: hidden;
 
     &:first-child {
-      border-top-left-radius: 18px;
-      border-top-right-radius: 18px;
+      border-top-left-radius: var(--ui-radius-xl);
+      border-top-right-radius: var(--ui-radius-xl);
     }
 
     &:last-child {
-      border-bottom-left-radius: 18px;
-      border-bottom-right-radius: 18px;
+      border-bottom-left-radius: var(--ui-radius-xl);
+      border-bottom-right-radius: var(--ui-radius-xl);
     }
   }
 
@@ -291,8 +292,8 @@
     min-height: 3.75rem;
     padding: 0.85rem 1.15rem;
     border: 0;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
-    color: var(--uikit-v2-text);
+    background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
+    color: var(--ui-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -301,12 +302,12 @@
     &:hover {
       background: color-mix(
         in srgb,
-        var(--uikit-v2-text, #fff) 8%,
-        var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))
+        var(--ui-text, #fff) 8%,
+        var(--ui-surface-raised, rgba(255, 255, 255, 0.045))
       );
 
       .release-links__icon {
-        color: var(--uikit-v2-text);
+        color: var(--ui-text);
       }
     }
 
@@ -314,8 +315,8 @@
       outline: none;
       background: color-mix(
         in srgb,
-        var(--uikit-v2-text, #fff) 12%,
-        var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))
+        var(--ui-text, #fff) 12%,
+        var(--ui-surface-raised, rgba(255, 255, 255, 0.045))
       );
     }
   }
@@ -347,7 +348,7 @@
     font-size: 0.84rem;
     font-weight: 400;
     line-height: 1.3;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -370,7 +371,7 @@
   .release-links__icon {
     display: grid;
     place-items: center;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     transition: color 0.16s ease, transform 0.2s ease;
 
     &--accordion.release-links__icon--rotated {
@@ -380,7 +381,7 @@
 
   .release-links__friends-panel {
     padding: 0.85rem 1.15rem 1.05rem;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
-    border-top: 1px solid var(--uiv2-border-subtle);
+    background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
+    border-top: 1px solid var(--ui-border-subtle);
   }
 </style>

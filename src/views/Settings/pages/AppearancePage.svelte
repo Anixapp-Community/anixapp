@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
+  import AppearanceControls from '../AppearanceControls.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -60,14 +62,14 @@
     clearCustomWallpaperBlob,
     extractWallpaperPaletteHexes,
   } from '../../../utils/custom-wallpaper';
-  import UiV2Select, { type UiV2SelectOption } from '../../../components/uikit-v2/UiV2Select.svelte';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsSlider from '../../../components/uikit-v2/UiV2SettingsSlider.svelte';
-  import UiV2AngleDial from '../../../components/uikit-v2/UiV2AngleDial.svelte';
-  import UiV2ZoomScaleSlider from '../../../components/uikit-v2/UiV2ZoomScaleSlider.svelte';
-  import UiV2ColorPicker from '../../../components/uikit-v2/UiV2ColorPicker.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconMoreVertical, iconPalette, iconDownload, iconShare, iconTrash2, iconCheck, iconStar, iconRefreshCw } from '../../../components/icons';
+  import UiSelect, { type UiSelectOption } from '../../../components/uikit-v3/UiSelect.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsSlider from '../../../components/uikit-v3/UiSettingsSlider.svelte';
+  import UiAngleDial from '../../../components/uikit-v3/UiAngleDial.svelte';
+  import ZoomScaleSlider from '../../../components/settings/ZoomScaleSlider.svelte';
+  import UiColorPicker from '../../../components/uikit-v3/UiColorPicker.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
+  import { iconMoreVertical, iconPalette, iconDownload, iconShare, iconTrash2, iconCheck, iconStar, iconRefreshCw } from '../../../components/uikit-v3/icons';
   import { DEFAULT_ZOOM, normalizeZoom, type ZoomLevel } from '../../../utils/zoom';
   import {
     uploadUserBackground,
@@ -113,7 +115,7 @@
   let customBgAutoColor = $state(getCustomBgAutoColor());
   let pageMaxWidthPx = $state(getPageMaxWidthPx());
 
-  const CUSTOM_BG_LAYOUT_OPTIONS: UiV2SelectOption[] = [
+  const CUSTOM_BG_LAYOUT_OPTIONS: UiSelectOption[] = [
     { value: 'full', label: 'На всё окно' },
     { value: 'top-fixed', label: 'Сверху (фиксированный)' },
     { value: 'top-scroll', label: 'Сверху (при прокрутке)' },
@@ -169,6 +171,12 @@
     return savedPresets.find((p) => p.is_primary) ?? savedPresets[0] ?? null;
   });
 
+  function resolvedThemeId() {
+    const id = getActiveThemeId();
+    return BUILT_IN_THEMES.some((t) => t.id === id) ? id : 'auto';
+  }
+
+  let activeThemeId = $state(resolvedThemeId());
   const currentAppearanceSig = $derived(
     JSON.stringify([
       activeThemeId || 'auto',
@@ -286,7 +294,7 @@
     dismissedRemoteUpdates = { ...dismissedRemoteUpdates, [item.id]: item.latest_version };
   }
 
-  const themeHeaderMenuItems = $derived<UiV2PopupMenuItem[]>([
+  const themeHeaderMenuItems = $derived<UiPopupMenuItem[]>([
     {
       id: 'create',
       label: 'Создать тему',
@@ -301,10 +309,10 @@
     },
   ]);
 
-  const tileContextMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const tileContextMenuItems = $derived.by((): UiPopupMenuItem[] => {
     const item = tileMenuItem;
     const isPrim = !!item?.is_primary;
-    const out: UiV2PopupMenuItem[] = [
+    const out: UiPopupMenuItem[] = [
       { id: 'apply', label: 'Применить', icon: iconCheck(15) },
     ];
     if (item && hasLocalThemeChanges && editableActivePreset?.id === item.id) {
@@ -529,7 +537,7 @@
   );
 
   /** Тот же список, что в настройках телефона. */
-  const BOOKMARKS_OPTIONS: UiV2SelectOption[] = [
+  const BOOKMARKS_OPTIONS: UiSelectOption[] = [
     { value: 'watching', label: 'Смотрю' },
     { value: 'planned', label: 'В планах' },
     { value: 'completed', label: 'Просмотрено' },
@@ -541,12 +549,6 @@
     { value: 'favorites', label: 'Избранное' },
   ];
 
-  const resolvedThemeId = () => {
-    const id = getActiveThemeId();
-    return BUILT_IN_THEMES.some((t) => t.id === id) ? id : 'auto';
-  };
-
-  let activeThemeId = $state(resolvedThemeId());
   const isAmoledTheme = $derived(activeThemeId === 'amoled');
   let uiZoom = $state<ZoomLevel>(DEFAULT_ZOOM);
   let zoomLoaded = $state(false);
@@ -803,11 +805,15 @@
   });
 </script>
 
-<div class="uiv2-settings uiv2-settings--appearance">
-  <section class="uiv2-settings__block">
+<div class="ui-settings ui-settings--appearance">
+  <section class="ui-settings__block">
+    <h3 class="ui-settings__title">Оформление и отклик</h3>
+    <AppearanceControls />
+  </section>
+  <section class="ui-settings__block">
     <div class="tg-themes-head">
       <div class="tg-themes-head__left">
-        <h3 class="uiv2-settings__title">Пользовательские темы</h3>
+        <h3 class="ui-settings__title">Пользовательские темы</h3>
         <span class="tg-themes-count">{savedPresets.length}/{MAX_THEME_PRESETS}</span>
       </div>
       <button
@@ -820,7 +826,7 @@
       </button>
     </div>
 
-    <div class="uiv2-settings__group uiv2-settings__group--pad tg-themes-card" class:tg-themes-card--empty={!presetsLoading && savedPresets.length === 0}>
+    <div class="ui-settings__group ui-settings__group--pad tg-themes-card" class:tg-themes-card--empty={!presetsLoading && savedPresets.length === 0}>
       {#if presetStatus}
         <div class="user-presets-status" role="status">{presetStatus}</div>
       {/if}
@@ -998,9 +1004,9 @@
   </section>
 
   <!-- Тема — то, что меняют чаще всего, поэтому сразу после пользовательских -->
-  <section class="uiv2-settings__block">
-    <div class="uiv2-settings__group">
-      <UiV2Select
+  <section class="ui-settings__block">
+    <div class="ui-settings__group">
+      <UiSelect
         appearance="row"
         label="Тема оформления"
         options={BUILT_IN_THEMES.map(({ id, name }) => ({ value: id, label: name }))}
@@ -1008,7 +1014,7 @@
         onChange={selectTheme}
       />
       {#if !touchOnly && !isAmoledTheme}
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Цвета темы под страницу релиза"
           description="Плавно подстраивать цвета интерфейса и акцентов под обложку открытого тайтла"
           checked={releaseAdaptiveTheme}
@@ -1022,8 +1028,8 @@
 
   {#if !touchOnly}
     {#if !isAmoledTheme}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Палитра темы</h3>
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Палитра темы</h3>
       <div class="theme-palette-card">
         <div class="theme-palette-grid" role="radiogroup" aria-label="Палитра темы">
           {#each PALETTE_PRESETS as preset (preset.hex || 'default')}
@@ -1081,8 +1087,8 @@
         </div>
 
         {#if pickerOpen}
-          <div transition:slide={{ duration: 220, easing: cubicOut }}>
-            <UiV2ColorPicker
+          <div transition:slide={{ duration: uiDuration(220), easing: cubicOut }}>
+            <UiColorPicker
               value={paletteColor || '#4f8cff'}
               onChange={(hex, live) => selectPalette(hex, !!live)}
             />
@@ -1097,10 +1103,10 @@
     {/if}
 
     {#if !isTvMode()}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Фон и боковая панель</h3>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Фон и боковая панель</h3>
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="Прозрачная боковая панель"
           description="Убрать фон и границу левой панели на всех страницах, как на странице релиза"
           checked={transparentSidebar}
@@ -1188,8 +1194,8 @@
             </div>
           </div>
 
-          <div class="custom-bg-card__controls" transition:slide={{ duration: 220, easing: cubicOut }}>
-            <UiV2SettingsToggle
+          <div class="custom-bg-card__controls" transition:slide={{ duration: uiDuration(220), easing: cubicOut }}>
+            <UiSettingsToggle
               label="Показывать фоновую картинку"
               checked={customBgEnabled}
               onChange={(checked) => {
@@ -1198,7 +1204,7 @@
             />
 
             {#if !isAmoledTheme && customBgPaletteColors.length > 0}
-              <div class="custom-bg-palette" transition:slide={{ duration: 200, easing: cubicOut }}>
+              <div class="custom-bg-palette" transition:slide={{ duration: uiDuration(200), easing: cubicOut }}>
                 <span class="custom-bg-palette__label">Оттенки с картинки</span>
                 <div class="theme-palette-grid" role="radiogroup" aria-label="Оттенки с фоновой картинки">
                   {#each customBgPaletteColors as hex, idx (hex)}
@@ -1225,7 +1231,7 @@
               </div>
             {/if}
 
-            <UiV2Select
+            <UiSelect
               appearance="row"
               label="Расположение фона"
               options={CUSTOM_BG_LAYOUT_OPTIONS}
@@ -1236,7 +1242,7 @@
               }}
             />
 
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Градиентная яркость"
               description="Плавное затухание яркости фона в выбранном направлении"
               checked={customBgGradient}
@@ -1251,9 +1257,9 @@
                 class="bg-preview-item"
                 class:bg-preview-item--active={activePreviewControl === 'angle'}
                 class:bg-preview-item--elevated={elevatedPreviewControl === 'angle'}
-                transition:slide={{ duration: 200, easing: cubicOut }}
+                transition:slide={{ duration: uiDuration(200), easing: cubicOut }}
               >
-                <UiV2AngleDial
+                <UiAngleDial
                   label="Направление градиента"
                   description="Потяните по кругу или прокрутите колесом (Shift — шаг 15°)"
                   value={customBgGradientAngle}
@@ -1272,7 +1278,7 @@
               class:bg-preview-item--active={activePreviewControl === 'opacity'}
               class:bg-preview-item--elevated={elevatedPreviewControl === 'opacity'}
             >
-              <UiV2SettingsSlider
+              <UiSettingsSlider
                 label={customBgGradient ? 'Яркость (начало)' : 'Яркость фона'}
                 min={customBgGradient ? 0 : 1}
                 max={85}
@@ -1293,9 +1299,9 @@
                 class="bg-preview-item"
                 class:bg-preview-item--active={activePreviewControl === 'opacityEnd'}
                 class:bg-preview-item--elevated={elevatedPreviewControl === 'opacityEnd'}
-                transition:slide={{ duration: 200, easing: cubicOut }}
+                transition:slide={{ duration: uiDuration(200), easing: cubicOut }}
               >
-                <UiV2SettingsSlider
+                <UiSettingsSlider
                   label="Яркость (конец)"
                   min={0}
                   max={85}
@@ -1317,7 +1323,7 @@
               class:bg-preview-item--active={activePreviewControl === 'blur'}
               class:bg-preview-item--elevated={elevatedPreviewControl === 'blur'}
             >
-              <UiV2SettingsSlider
+              <UiSettingsSlider
                 label="Размытие фона"
                 min={0}
                 max={40}
@@ -1349,9 +1355,9 @@
     {/if}
   {/if}
 
-  <section class="uiv2-settings__block">
-    <div class="uiv2-settings__group">
-      <UiV2Select
+  <section class="ui-settings__block">
+    <div class="ui-settings__group">
+      <UiSelect
         appearance="row"
         label="Списки релизов"
         options={[{ value: 'wide', label: 'Списком' }, { value: 'mini', label: 'Карточками' }]}
@@ -1361,10 +1367,10 @@
     </div>
   </section>
 
-  <section class="uiv2-settings__block">
-    <h3 class="uiv2-settings__title">Закладки</h3>
-    <div class="uiv2-settings__group">
-      <UiV2Select
+  <section class="ui-settings__block">
+    <h3 class="ui-settings__title">Закладки</h3>
+    <div class="ui-settings__group">
+      <UiSelect
         appearance="row"
         label="Вкладка по умолчанию"
         description="Какой список открывать первым в разделе «Закладки»"
@@ -1375,15 +1381,15 @@
     </div>
   </section>
 
-  <section class="uiv2-settings__block">
-    <h3 class="uiv2-settings__title">Интерфейс</h3>
-    <div class="uiv2-settings__group">
+  <section class="ui-settings__block">
+    <h3 class="ui-settings__title">Интерфейс</h3>
+    <div class="ui-settings__group">
       <div
         class="bg-preview-item"
         class:bg-preview-item--active={activePreviewControl === 'pageWidth'}
         class:bg-preview-item--elevated={elevatedPreviewControl === 'pageWidth'}
       >
-        <UiV2SettingsSlider
+        <UiSettingsSlider
           label="Ширина страниц"
           value={pageMaxWidthPx}
           valueText={`${pageMaxWidthPx} px`}
@@ -1397,42 +1403,42 @@
       </div>
       {#if !isTvMode()}
         {#if zoomLoaded}
-          <UiV2ZoomScaleSlider
+          <ZoomScaleSlider
             value={uiZoom}
             onChange={(next) => { uiZoom = next; }}
             onCommit={saveZoom}
           />
         {:else}
-          <div class="uiv2-settings__row">
-            <div class="uiv2-settings__row-info">
-              <p class="uiv2-settings__row-title">Масштаб интерфейса</p>
-              <p class="uiv2-settings__row-desc">Загрузка…</p>
+          <div class="ui-settings__row">
+            <div class="ui-settings__row-info">
+              <p class="ui-settings__row-title">Масштаб интерфейса</p>
+              <p class="ui-settings__row-desc">Загрузка…</p>
             </div>
           </div>
         {/if}
       {/if}
     </div>
     {#if !isTvMode() && zoomLoaded}
-      <p class="uiv2-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
+      <p class="ui-settings__hint">Также можно нажать {modKey} + / {modKey} − / {modKey} 0.</p>
     {/if}
   </section>
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={themeMenuOpen}
   x={themeMenuX}
   y={themeMenuY}
-  placement="bottom-end"
+  align="right"
   items={themeHeaderMenuItems}
   onClose={() => { themeMenuOpen = false; }}
   onSelect={onThemeHeaderMenuSelect}
 />
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={tileMenuOpen}
   x={tileMenuX}
   y={tileMenuY}
-  placement="bottom-end"
+  align="right"
   items={tileContextMenuItems}
   onClose={() => { tileMenuOpen = false; }}
   onSelect={onTileMenuSelect}
@@ -1525,8 +1531,8 @@
     flex-direction: column;
     gap: 0.7rem;
     padding: 0.85rem 0.95rem;
-    border-radius: 14px;
-    background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
     border: 0;
   }
 
@@ -1544,8 +1550,8 @@
     width: 2.15rem;
     height: 2.15rem;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent);
-    border-radius: 10px;
+    border: none;
+    border-radius: var(--ui-radius-md);
     background: var(--swatch, var(--color-surface));
     color: #fff;
     cursor: pointer;
@@ -1581,7 +1587,7 @@
 
     &--active {
       border-color: color-mix(in srgb, var(--color-text) 85%, #fff);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-text) 24%, transparent);
+      box-shadow: none;
     }
   }
 
@@ -1611,8 +1617,8 @@
     flex-direction: column;
     gap: 0.65rem;
     padding: 0.85rem 0.95rem;
-    border-radius: 14px;
-    background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
     border: 0;
   }
 
@@ -1629,8 +1635,8 @@
     width: 100%;
     min-height: 84px;
     padding: 0.9rem 1rem;
-    border: 1px dashed color-mix(in srgb, var(--color-text) 18%, transparent);
-    border-radius: 11px;
+    border: none;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, var(--color-text) 3%, transparent);
     color: var(--color-text);
     font: inherit;
@@ -1666,9 +1672,9 @@
     flex: 1;
     min-width: 0;
     height: 112px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
+    border: none;
     background: var(--color-bg);
   }
 
@@ -1678,10 +1684,10 @@
     flex: 0 0 28px;
     width: 28px;
     height: 112px;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
-    background: var(--uiv2-chrome-bg, color-mix(in srgb, var(--color-text) 8%, var(--color-surface)));
-    border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
+    background: var(--ui-chrome-bg, color-mix(in srgb, var(--color-text) 8%, var(--color-surface)));
+    border: none;
     cursor: ns-resize;
     touch-action: none;
     user-select: none;
@@ -1713,8 +1719,8 @@
     top: calc(var(--vslider-thumb) / 2 + (100% - var(--vslider-thumb)) * var(--vslider-default, 0.25));
     width: 10px;
     height: 2px;
-    border-radius: 2px;
-    background: var(--uiv2-fg-muted, var(--color-text-muted));
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-fg-muted, var(--color-text-muted));
     transform: translate(-50%, -50%);
     pointer-events: none;
   }
@@ -1725,7 +1731,7 @@
     right: 3px;
     top: calc((100% - var(--vslider-thumb) - 6px) * var(--vslider-fill, 0.25) + 3px);
     height: var(--vslider-thumb);
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
     background: var(--color-accent);
     pointer-events: none;
   }
@@ -1747,11 +1753,11 @@
 
   .custom-bg-card__btn {
     padding: 0.34rem 0.7rem;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 8px;
+    border: none;
+    border-radius: var(--ui-radius-sm);
     background: rgba(16, 16, 20, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     color: #fff;
     font: inherit;
     font-size: 0.76rem;
@@ -1794,8 +1800,8 @@
     flex-direction: column;
     gap: 0.7rem;
     padding: 0.85rem 1rem;
-    border-radius: 16px;
-    background: var(--uiv2-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle, color-mix(in srgb, var(--color-text) 4%, transparent));
 
     &--empty {
       gap: 0.5rem;
@@ -1832,7 +1838,7 @@
     z-index: 2;
     width: 18px;
     height: 18px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.58);
     color: #facc15;
     display: inline-flex;
@@ -1857,7 +1863,7 @@
 
   .tg-themes-count {
     padding: 0.1rem 0.45rem;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     background: color-mix(in srgb, var(--color-text) 7%, transparent);
     color: var(--color-text-muted);
     font-size: 0.69rem;
@@ -1870,7 +1876,7 @@
     height: 1.75rem;
     padding: 0;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1923,7 +1929,7 @@
       &:hover .tg-theme-thumb--add {
         color: var(--color-text);
         background: color-mix(in srgb, var(--tg-accent) 14%, transparent);
-        box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tg-accent) 50%, transparent);
+        box-shadow: none;
       }
 
       &:hover .tg-theme-name {
@@ -1942,7 +1948,7 @@
     height: 78px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     cursor: pointer;
     background:
@@ -1952,7 +1958,7 @@
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 8%, transparent);
+    box-shadow: none;
     transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
 
     &:hover {
@@ -1971,7 +1977,7 @@
 
     &--add {
       background: color-mix(in srgb, var(--color-text) 4.5%, transparent);
-      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-text) 12%, transparent);
+      box-shadow: none;
       color: var(--color-text-muted);
       justify-content: center;
 
@@ -1983,7 +1989,7 @@
   }
 
   .tg-theme-item--active .tg-theme-thumb {
-    box-shadow: inset 0 0 0 2px var(--color-accent);
+    box-shadow: none;
   }
 
   .tg-theme-thumb__bg {
@@ -2016,9 +2022,9 @@
   .tg-theme-bubble {
     display: block;
     height: 14px;
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(4px);
+    backdrop-filter: var(--ui-backdrop);
 
     &--in {
       width: 60%;
@@ -2042,8 +2048,8 @@
     width: 20px;
     height: 20px;
     margin-bottom: 9px;
-    border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.82);
+    border-radius: var(--ui-radius-sm);
+    border: none;
     background: rgba(0, 0, 0, 0.25);
     display: inline-flex;
     align-items: center;
@@ -2058,7 +2064,7 @@
       i {
         width: 10px;
         height: 10px;
-        border-radius: 50%;
+        border-radius: var(--ui-radius-sm);
         background: var(--color-accent);
       }
     }
@@ -2073,7 +2079,7 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(12, 12, 16, 0.65);
     color: rgba(255, 255, 255, 0.9);
     display: inline-flex;
@@ -2102,7 +2108,7 @@
 
   .user-presets-status {
     padding: 0.46rem 0.72rem;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     font-size: 0.78rem;
     font-weight: 500;
     background: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -2116,9 +2122,9 @@
     justify-content: space-between;
     gap: 0.5rem 0.75rem;
     padding: 0.52rem 0.75rem;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, var(--color-accent) 13%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-accent) 26%, transparent);
+    border: none;
 
     &--remote {
       background: color-mix(in srgb, #3b82f6 14%, transparent);
@@ -2143,7 +2149,7 @@
     height: 1.85rem;
     padding: 0 0.7rem;
     font-size: 0.76rem;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .tg-theme-update-dot {
@@ -2168,8 +2174,8 @@
     inset: 0;
     z-index: 1200;
     background: rgba(0, 0, 0, 0.62);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2179,7 +2185,7 @@
   .tg-modal {
     width: min(380px, 100%);
     padding: 1.2rem 1.25rem 1.05rem;
-    border-radius: 18px;
+    border-radius: var(--ui-radius-xl);
     background: var(--color-surface);
     box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
     display: flex;
@@ -2202,7 +2208,7 @@
 
     code {
       padding: 0.1rem 0.35rem;
-      border-radius: 5px;
+      border-radius: var(--ui-radius-xs);
       background: color-mix(in srgb, var(--color-text) 8%, transparent);
       color: var(--color-text);
       font-size: 0.78rem;
@@ -2252,7 +2258,7 @@
     height: 2.35rem;
     padding: 0 0.85rem;
     border: 0;
-    border-radius: 11px;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, var(--color-text) 7%, transparent);
     color: var(--color-text);
     font: inherit;
@@ -2276,7 +2282,7 @@
     width: 60px;
     height: 60px;
     flex-shrink: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     background:
       radial-gradient(ellipse 90% 80% at 80% 10%, color-mix(in srgb, var(--tg-accent) 28%, transparent), transparent 70%),
@@ -2319,7 +2325,7 @@
     height: 2.2rem;
     padding: 0 0.95rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;

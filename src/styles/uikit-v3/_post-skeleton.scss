@@ -1,0 +1,73 @@
+.ui-feed-post-skeleton-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.ui-feed-post-skeleton__head {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0 0.7rem;
+  padding: 0.9rem 1rem 0.45rem;
+}
+
+.ui-feed-post-skeleton__avatar {
+  grid-column: 1;
+  grid-row: 1;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.ui-feed-post-skeleton__meta {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  padding-top: 0.15rem;
+}
+
+.ui-feed-post-skeleton__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.15rem 1rem 0.85rem;
+}
+
+.ui-feed-post-skeleton__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding-top: 0.15rem;
+}
+
+.ui-feed-post-skeleton__line {
+  height: 0.75rem;
+  width: 100%;
+
+  &--title {
+    width: 42%;
+    height: 0.95rem;
+  }
+
+  &--time {
+    width: 24%;
+  }
+
+  &--short {
+    width: 72%;
+  }
+}
+
+.ui-feed-post-skeleton__media {
+  margin: 0.15rem -1rem 0;
+  width: calc(100% + 2rem);
+  height: 12.5rem;
+  border-radius: 0;
+}
+
+.ui-feed-post-skeleton__chip {
+  width: 3.25rem;
+  height: 1.85rem;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onDestroy, untrack } from 'svelte';
   import { fade, fly, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -15,7 +16,7 @@
     type BulletinMorphSource,
   } from '../stores/bulletins';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
-  import { iconSparkles } from './icons';
+  import { iconSparkles } from './uikit-v3/icons';
   import HomeBulletinBanner from './HomeBulletinBanner.svelte';
 
   let btnEl = $state<HTMLButtonElement | null>(null);
@@ -152,8 +153,8 @@
 {#if bulletin}
   <div
     class="sidebar-bulletin"
-    in:scale={{ duration: 200, start: 0.78, opacity: 0, easing: cubicOut }}
-    out:fade={{ duration: 130 }}
+    in:scale={{ duration: uiDuration(200), start: 0.78, opacity: 0, easing: cubicOut }}
+    out:fade={{ duration: uiDuration(130) }}
   >
     <button
       bind:this={btnEl}
@@ -199,8 +200,8 @@
       tabindex="-1"
       onpointerenter={keepOpen}
       onpointerleave={scheduleClose}
-      in:fly={{ x: -6, duration: 180, easing: cubicOut }}
-      out:fade={{ duration: 120 }}
+      in:fly={{ x: -6, duration: uiDuration(180), easing: cubicOut }}
+      out:fade={{ duration: uiDuration(120) }}
     >
       <HomeBulletinBanner
         {bulletin}
@@ -230,7 +231,7 @@
     height: 38px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
     cursor: pointer;
     -webkit-app-region: no-drag;
@@ -264,7 +265,7 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.42));
     transition: filter 0.2s ease;
   }
@@ -285,10 +286,9 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 11px;
+    border-radius: var(--ui-radius-md);
     background: #0b0a0e;
     box-shadow:
-      inset 0 0 0 1.5px var(--sb-stroke-start, #f05a78),
       0 4px 12px rgba(0, 0, 0, 0.45);
     transition: box-shadow 0.2s ease;
   }

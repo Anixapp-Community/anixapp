@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import UserBadge from '../UserBadge.svelte';
   import AppBadges from '../AppBadges.svelte';
@@ -27,7 +27,7 @@
     iconUserPlus,
     iconUserX,
     iconVerifiedSeal,
-  } from '../icons';
+  } from '../uikit-v3/icons';
 
   type Props = {
     channel: FeedChannel;
@@ -168,8 +168,8 @@
     return friendButton.label;
   });
 
-  const moreItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const items: UiV2PopupMenuItem[] = [];
+  const moreItems = $derived.by((): UiPopupMenuItem[] => {
+    const items: UiPopupMenuItem[] = [];
     if (resolvedProfileId > 0) {
       items.push({ id: 'copy_profile', label: 'Скопировать ссылку на профиль' });
     }
@@ -412,7 +412,7 @@
           <AppBadges userId={resolvedProfileId} size="sm" />
         {/if}
         {#if isVerified}
-          <span class="uiv2-feed-post__verified" title="Подтверждённый профиль" aria-hidden="true">
+          <span class="ui-feed-post__verified" title="Подтверждённый профиль" aria-hidden="true">
             {@html iconVerifiedSeal(16)}
           </span>
         {/if}
@@ -598,7 +598,7 @@
   </section>
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={moreOpen}
   x={moreX}
   y={moreY}

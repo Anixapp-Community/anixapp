@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { ChatMode } from '../_chatMode';
   import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, NextEpAltDub, PopoverType, SourceItem } from '../_types';
   import type { VideoEnhancement } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
@@ -102,9 +103,9 @@
     onseekForward: () => void;
     onseekRewind: () => void;
     inLobby?: boolean;
-    sidebarOpen?: boolean;
-    chatUnread?: number;
-    onopenLobby?: () => void;
+    chatMode?: ChatMode;
+    chatMenuOpen?: boolean;
+    onopenLobby?: (event: MouseEvent) => void;
     onback?: () => void;
     lobby?: Snippet;
   }
@@ -128,7 +129,15 @@
   }
 </script>
 
-<div class="watch-page__gui-overlay">
+<div class="watch-page__gui-overlay" data-ukv3="PlayerChrome">
+  <div
+    class="watch-page__tap-layer"
+    role="presentation"
+    inert={props.popoverType != null}
+    onclick={onTapClick}
+    ondblclick={(e) => e.preventDefault()}
+  ></div>
+
   <TopBar
     winFullscreen={props.isFullscreen}
     playbackLocked={props.playbackLocked}
@@ -150,8 +159,8 @@
     popoverLoading={props.popoverLoading}
     lastEpisodeTypeUpdateId={props.lastEpisodeTypeUpdateId}
     inLobby={props.inLobby === true}
-    sidebarOpen={props.sidebarOpen === true}
-    chatUnread={props.chatUnread}
+    chatMode={props.chatMode}
+    chatMenuOpen={props.chatMenuOpen}
     onopenSeries={props.onopenSeries}
     onopenDubbing={props.onopenDubbing}
     onopenSource={props.onopenSource}
@@ -164,13 +173,6 @@
     ontogglePinDub={props.ontogglePinDub}
     onclosePopover={props.onclosePopover}
   />
-
-  <div
-    class="watch-page__tap-layer"
-    role="presentation"
-    onclick={onTapClick}
-    ondblclick={(e) => e.preventDefault()}
-  ></div>
 
   {@render lobby?.()}
 

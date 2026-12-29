@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { cubicIn, cubicOut, quintOut } from 'svelte/easing';
+  import { cubicIn, cubicOut } from 'svelte/easing';
   import { get } from 'svelte/store';
   import type { Snippet } from 'svelte';
   import { navigate, goBack, goForward, navigateSidebarTab } from '../stores/navigation';
@@ -12,8 +12,12 @@
     notificationsModalOpen,
     openSettingsModal,
     settingsModalOpen,
+    watchModalOpen,
+    watchModalReleaseId,
+    watchModalReleaseTitle,
+    closeWatchModal,
   } from '../stores/modals';
-  import { isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
+  import { requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
   import { showToast } from '../stores/toast';
   import { ensureProfileId } from '../utils/profile';
@@ -30,8 +34,9 @@
   import NotificationsModal from '../components/NotificationsModal.svelte';
   import SidebarProfilePanel from '../components/SidebarProfilePanel.svelte';
   import CommentsPanel from '../components/CommentsPanel.svelte';
+  import WatchModal from '../components/WatchModal.svelte';
   import SettingsModal from '../components/SettingsModal.svelte';
-  import SidebarPanelResizeHandle from '../components/SidebarPanelResizeHandle.svelte';
+  import UiSidePanel from '../components/uikit-v3/UiSidePanel.svelte';
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
   import SidebarContinueButton from '../components/SidebarContinueButton.svelte';
   import SidebarBulletinButton from '../components/SidebarBulletinButton.svelte';
@@ -41,13 +46,14 @@
   import TvSidebar from '../components/TvSidebar.svelte';
   import ControllerHintsBar from '../components/ControllerHintsBar.svelte';
   import TopSnowfall from '../components/TopSnowfall.svelte';
+  import { isMobileViewport } from '../platform/mobile';
   import { isTvMode } from '../platform/tv';
+  import { motionRestricted, uiAppearance } from '../stores/ui-appearance';
   import Page from '../components/Page.svelte';
-  import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
-  import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
+  import UiTooltip from '../components/uikit-v3/UiTooltip.svelte';
+  import MediaLightbox from '../components/media/MediaLightbox.svelte';
   import AniAiSpaceBg from '../views/AniAI/AniAiSpaceBg.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
-  import { initShellIconHover } from '../utils/shell-icon-hover';
   import {
     profilePanelOpen,
     profilePanelUserId,
@@ -67,10 +73,14 @@
     getProfilePanelWidthPx,
     getSettingsPanelWidthPx,
     getSchedulePanelWidthPx,
+    getWatchPanelWidthPx,
     setCommentsPanelWidthPx,
     setProfilePanelWidthPx,
     setSettingsPanelWidthPx,
     setSchedulePanelWidthPx,
+    setWatchPanelWidthPx,
+    SIDEBAR_PANEL_WIDTH_MIN_PX,
+    WATCH_PANEL_WIDTH_MAX_PX,
     getTransparentSidebar,
     getCustomBgEnabled,
     getCustomBgOpacity,
@@ -101,7 +111,6 @@
 
   onMount(() => {
     const cleanupDl = canDownloadTitles() ? downloads.init() : undefined;
-    const cleanupIconHover = initShellIconHover();
     void (async () => {
       try {
         const versions = await window.electron?.getVersions?.();
@@ -113,41 +122,24 @@
     })();
     return () => {
       cleanupDl?.();
-      cleanupIconHover();
     };
   });
 
   const SCHEDULE_ANIM_MS = 340;
+  const motion = $derived($uiAppearance.motion && !$motionRestricted);
 
-  /** Панель в DOM (для outro-анимации) */
-  let scheduleVisible = $state(false);
-  /** Визуально открыта (CSS-класс --open) */
+  // Svelte оставляет закрывающуюся панель в DOM до конца drawerSlide.
   let scheduleActive = $state(false);
-  let scheduleCloseTimer: ReturnType<typeof setTimeout> | null = null;
-
-  let profileVisible = $state(false);
   let profileActive = $state(false);
-  let profileCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let panelUserId = $state<number | null>(null);
-  let settingsVisible = $state(false);
   let settingsActive = $state(false);
-  let settingsCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  let notificationsVisible = $state(false);
   let notificationsActive = $state(false);
-  let notificationsCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  /** После анимации закрытия профиля открыть расписание */
-  let openScheduleAfterProfileClose = $state(false);
-  /** После анимации закрытия расписания открыть профиль */
-  let openProfileAfterScheduleClose = $state<number | null>(null);
-  let openSettingsAfterProfileClose = $state(false);
-  let openSettingsAfterScheduleClose = $state(false);
-  let openScheduleAfterSettingsClose = $state(false);
-  let openProfileAfterSettingsClose = $state<number | null>(null);
 
   let schedulePanelWidthPx = $state(getSchedulePanelWidthPx());
   let profilePanelWidthPx = $state(getProfilePanelWidthPx());
   let settingsPanelWidthPx = $state(getSettingsPanelWidthPx());
   let commentsPanelWidthPx = $state(getCommentsPanelWidthPx());
+  let watchPanelWidthPx = $state(getWatchPanelWidthPx());
 
   /** Комментарии: панель в DOM (outro) и визуально открытая (CSS --open). */
   let commentsVisible = $state(false);
@@ -155,26 +147,10 @@
   let commentsCloseTimer: ReturnType<typeof setTimeout> | null = null;
   const commentsTarget = $derived($commentsPanelTarget);
 
-  function clearScheduleCloseTimer() {
-    if (scheduleCloseTimer != null) {
-      clearTimeout(scheduleCloseTimer);
-      scheduleCloseTimer = null;
-    }
-  }
-
-  function clearProfileCloseTimer() {
-    if (profileCloseTimer != null) {
-      clearTimeout(profileCloseTimer);
-      profileCloseTimer = null;
-    }
-  }
-
-  function clearSettingsCloseTimer() {
-    if (settingsCloseTimer != null) {
-      clearTimeout(settingsCloseTimer);
-      settingsCloseTimer = null;
-    }
-  }
+  /** «Смотреть»: та же правая выдвижная панель UiSidePanel, что и комментарии. */
+  let watchVisible = $state(false);
+  let watchActive = $state(false);
+  let watchCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   function clearCommentsCloseTimer() {
     if (commentsCloseTimer != null) {
@@ -182,85 +158,45 @@
       commentsCloseTimer = null;
     }
   }
-
-  function finishScheduleClose() {
-    if (!scheduleActive) scheduleVisible = false;
-    clearScheduleCloseTimer();
-    if (openSettingsAfterScheduleClose) {
-      openSettingsAfterScheduleClose = false;
-      actuallyOpenSettings();
-      return;
-    }
-    const pendingId = openProfileAfterScheduleClose;
-    if (pendingId != null) {
-      openProfileAfterScheduleClose = null;
-      actuallyOpenProfile(pendingId);
+  function clearWatchCloseTimer() {
+    if (watchCloseTimer != null) {
+      clearTimeout(watchCloseTimer);
+      watchCloseTimer = null;
     }
   }
-
-  function finishProfileClose() {
-    if (!profileActive) {
-      profileVisible = false;
-      panelUserId = null;
-      profilePanelUserId.set(null);
-      resetProfilePanelHistory();
-    }
-    clearProfileCloseTimer();
-    if (openSettingsAfterProfileClose) {
-      openSettingsAfterProfileClose = false;
-      actuallyOpenSettings();
-      return;
-    }
-    if (openScheduleAfterProfileClose) {
-      openScheduleAfterProfileClose = false;
-      actuallyOpenSchedule();
-    }
-  }
-
-  function finishSettingsClose() {
-    if (!settingsActive) settingsVisible = false;
-    clearSettingsCloseTimer();
-    if (openScheduleAfterSettingsClose) {
-      openScheduleAfterSettingsClose = false;
-      actuallyOpenSchedule();
-      return;
-    }
-    const pendingId = openProfileAfterSettingsClose;
-    if (pendingId != null) {
-      openProfileAfterSettingsClose = null;
-      actuallyOpenProfile(pendingId);
-    }
-  }
+  onDestroy(() => {
+    clearCommentsCloseTimer();
+    clearWatchCloseTimer();
+  });
 
   function finishCommentsClose() {
     if (!commentsActive) commentsVisible = false;
     clearCommentsCloseTimer();
   }
 
-  function actuallyOpenComments() {
-    if (!commentsTarget) return;
+  function finishWatchClose() {
+    if (!watchActive) watchVisible = false;
+    clearWatchCloseTimer();
+  }
+
+  function openComments() {
+    if (!commentsTarget || commentsActive) return;
+    closeWatchDrawer(true);
+    if (settingsActive) closeSettings();
+    if (profileActive) closeProfile();
+    if (scheduleActive) closeSchedule();
     clearCommentsCloseTimer();
-    if (commentsVisible && commentsActive) return;
     commentsVisible = true;
-    if (tvMode) {
+    if (!motion) {
       commentsActive = true;
       return;
     }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (!commentsVisible || !get(commentsPanelOpen)) return;
         commentsActive = true;
       });
     });
-  }
-
-  function openComments() {
-    if (!commentsTarget || commentsActive) return;
-    // Комментарии живут в той же правой колонке, что расписание/профиль/настройки:
-    // остальные панели убираем сразу, без обратной анимации.
-    if (settingsVisible) closeSettings(true);
-    if (profileVisible) closeProfile(true);
-    if (scheduleVisible) closeSchedule(true);
-    actuallyOpenComments();
   }
 
   function closeComments(immediate = false) {
@@ -270,26 +206,44 @@
     // иначе эффект `$commentsPanelOpen` тут же откроет её снова.
     if (get(commentsPanelOpen)) commentsPanelOpen.set(false);
     clearCommentsCloseTimer();
-    if (immediate || tvMode) {
+    if (immediate || !motion) {
       commentsVisible = false;
       return;
     }
     commentsCloseTimer = setTimeout(finishCommentsClose, SCHEDULE_ANIM_MS + 50);
   }
 
-  function actuallyOpenSchedule() {
-    if (scheduleVisible && scheduleActive) return;
-    clearScheduleCloseTimer();
-    scheduleVisible = true;
-    if (tvMode) {
-      scheduleActive = true;
+  function openWatchDrawer() {
+    if ($watchModalReleaseId <= 0 || watchActive) return;
+    closeComments(true);
+    if (settingsActive) closeSettings();
+    if (profileActive) closeProfile();
+    if (scheduleActive) closeSchedule();
+    if (notificationsActive) closeNotifications();
+    clearWatchCloseTimer();
+    watchVisible = true;
+    if (!motion) {
+      watchActive = true;
       return;
     }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        scheduleActive = true;
+        if (!watchVisible || !get(watchModalOpen)) return;
+        watchActive = true;
       });
     });
+  }
+
+  function closeWatchDrawer(immediate = false) {
+    if (!watchVisible) return;
+    watchActive = false;
+    if (get(watchModalOpen)) watchModalOpen.set(false);
+    clearWatchCloseTimer();
+    if (immediate || !motion) {
+      watchVisible = false;
+      return;
+    }
+    watchCloseTimer = setTimeout(finishWatchClose, SCHEDULE_ANIM_MS + 50);
   }
 
   /** Команды из меню трея. Аккаунты меняются тем же путём, что в панели профиля. */
@@ -328,49 +282,22 @@
     }
   }
 
-  function closeAllLeftExcept(keep: 'schedule' | 'notifications' | 'profile' | 'settings' | null) {
+  function closeAllLeftExcept(keep: 'schedule' | 'notifications' | 'profile' | 'settings') {
     closeComments(true);
-    if (keep !== 'schedule' && (scheduleActive || scheduleVisible)) {
-      clearScheduleCloseTimer();
-      scheduleActive = false;
-      scheduleVisible = false;
-    }
-    if (keep !== 'notifications' && (notificationsActive || notificationsVisible || get(notificationsModalOpen))) {
-      if (notificationsCloseTimer != null) {
-        clearTimeout(notificationsCloseTimer);
-        notificationsCloseTimer = null;
-      }
-      notificationsActive = false;
-      notificationsVisible = false;
-      if (get(notificationsModalOpen)) closeNotificationsModal();
-    }
-    if (keep !== 'profile' && (profileActive || profileVisible || get(profilePanelOpen))) {
-      clearProfileCloseTimer();
-      profileActive = false;
-      profileVisible = false;
-      panelUserId = null;
-      profilePanelOpen.set(false);
-      profilePanelUserId.set(null);
-      resetProfilePanelHistory();
-    }
-    if (keep !== 'settings' && (settingsActive || settingsVisible || get(settingsModalOpen))) {
-      clearSettingsCloseTimer();
-      settingsActive = false;
-      settingsVisible = false;
-      if (get(settingsModalOpen)) settingsModalOpen.set(false);
-    }
+    closeWatchDrawer(true);
+    if (keep !== 'schedule' && scheduleActive) closeSchedule();
+    if (keep !== 'notifications' && (notificationsActive || get(notificationsModalOpen))) closeNotifications();
+    if (keep !== 'profile' && (profileActive || get(profilePanelOpen))) closeProfile();
+    if (keep !== 'settings' && (settingsActive || get(settingsModalOpen))) closeSettings();
   }
 
   function openSchedule() {
     closeAllLeftExcept('schedule');
-    scheduleVisible = true;
     scheduleActive = true;
   }
 
-  function closeSchedule(_immediate = false) {
-    clearScheduleCloseTimer();
+  function closeSchedule() {
     scheduleActive = false;
-    scheduleVisible = false;
   }
 
   function openProfile(userId: number) {
@@ -378,14 +305,11 @@
     panelUserId = userId;
     profilePanelUserId.set(userId);
     profilePanelOpen.set(true);
-    profileVisible = true;
     profileActive = true;
   }
 
-  function closeProfile(_immediate = false) {
-    clearProfileCloseTimer();
+  function closeProfile() {
     profileActive = false;
-    profileVisible = false;
     panelUserId = null;
     profilePanelOpen.set(false);
     profilePanelUserId.set(null);
@@ -395,14 +319,11 @@
   function openSettings() {
     closeAllLeftExcept('settings');
     if (!get(settingsModalOpen)) settingsModalOpen.set(true);
-    settingsVisible = true;
     settingsActive = true;
   }
 
-  function closeSettings(_immediate = false) {
-    clearSettingsCloseTimer();
+  function closeSettings() {
     settingsActive = false;
-    settingsVisible = false;
     if (get(settingsModalOpen)) settingsModalOpen.set(false);
   }
 
@@ -414,17 +335,11 @@
   function openNotifications() {
     closeAllLeftExcept('notifications');
     if (!get(notificationsModalOpen)) openNotificationsModal();
-    notificationsVisible = true;
     notificationsActive = true;
   }
 
-  function closeNotifications(_immediate = false) {
-    if (notificationsCloseTimer != null) {
-      clearTimeout(notificationsCloseTimer);
-      notificationsCloseTimer = null;
-    }
+  function closeNotifications() {
     notificationsActive = false;
-    notificationsVisible = false;
     if (get(notificationsModalOpen)) closeNotificationsModal();
   }
 
@@ -453,7 +368,7 @@
 
   $effect(() => {
     if ($settingsModalOpen) openSettings();
-    else if (settingsVisible && settingsActive) closeSettings();
+    else if (settingsActive) closeSettings();
   });
 
   const isReleasePage = $derived(/^\/release\/\d+$/.test(currentPath));
@@ -565,7 +480,7 @@
 
   $effect(() => {
     if ($notificationsModalOpen) openNotifications();
-    else if (notificationsVisible && notificationsActive) closeNotifications();
+    else if (notificationsActive) closeNotifications();
   });
 
   // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы и очищаем кнопки шапки
@@ -579,25 +494,23 @@
   // Панель комментариев открывается стором (страница тайтла, «Показать всё», прямой адрес).
   $effect(() => {
     if ($commentsPanelOpen && commentsTarget) openComments();
-    else if (commentsVisible && commentsActive) closeComments();
+    else if (commentsVisible) closeComments();
+  });
+
+  // Окно «Смотреть» на ПК/Веб/мобилке открывается той же правой панелью UiSidePanel.
+  $effect(() => {
+    if ($watchModalOpen && $watchModalReleaseId > 0 && !isTvMode()) openWatchDrawer();
+    else if (watchVisible) closeWatchDrawer();
   });
 
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Профиль закрывается только крестиком или расписанием — Esc только для расписания
-      if (e.key === 'Escape' && mediaPreviewOpen) return;
-      if (e.key === 'Escape' && settingsVisible && settingsActive) {
-        closeSettings();
-      }
-      const hasTopSheet = Boolean(
-        document.querySelector('.uiv2-menu-sheet__panel, .uiv2-popup-menu, .uiv2-lightbox, .uiv2-choice-sheet'),
-      );
-      if (e.key === 'Escape' && scheduleVisible && scheduleActive && !hasTopSheet) closeSchedule();
-      if (e.key === 'Escape' && profileVisible && profileActive) {
-        // Если поверх профиля открыта шторка/попап/модалка — закрываем только её, не сам профиль
-        if (hasTopSheet) {
-          return;
-        }
+      if (e.key !== 'Escape' || e.defaultPrevented || mediaPreviewOpen) return;
+      // Escape обслуживает только верхний слой, не закрывая вместе с ним панель.
+      if (document.querySelector('dialog[open], .ui-menu-sheet__panel, .ui-popup-menu, .ui-select__panel, .ui-media-lightbox, .ui-choice-sheet')) return;
+      if (settingsActive) closeSettings();
+      else if (scheduleActive) closeSchedule();
+      else if (profileActive) {
         if ($profilePanelInnerView !== 'overview') {
           window.dispatchEvent(new CustomEvent('anix:profilePanelInnerBack'));
           return;
@@ -607,9 +520,9 @@
           return;
         }
         closeProfile();
-      }
-      if (e.key === 'Escape' && notificationsVisible && notificationsActive && !hasTopSheet) closeNotifications();
-      if (e.key === 'Escape' && commentsVisible && commentsActive && !hasTopSheet) closeCommentsPanel();
+      } else if (notificationsActive) closeNotifications();
+      else if (commentsVisible && commentsActive) closeCommentsPanel();
+      else if (watchVisible && watchActive) closeWatchModal();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -680,25 +593,6 @@
     };
   });
 
-  function drawerSlide(
-    _node: HTMLElement,
-    params: { width: number; duration?: number; easing?: (t: number) => number }
-  ) {
-    if (tvMode) return { duration: 0 };
-    const { width, duration = 340, easing = quintOut } = params;
-    const travel = width + 24;
-    return {
-      duration,
-      easing,
-      css: (t: number) => {
-        const x = -((1 - t) * travel);
-        const shadowAlpha = (0.52 * t).toFixed(3);
-        const opacity = t < 0.25 ? (t / 0.25).toFixed(3) : '1';
-        return `transform: translate3d(${x.toFixed(1)}px, 0, 0); box-shadow: 20px 0 48px rgba(0, 0, 0, ${shadowAlpha}); opacity: ${opacity}; --drawer-t: ${t.toFixed(3)};`;
-      },
-    };
-  }
-
   async function onProfileClick(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
@@ -715,23 +609,33 @@
   let sidebarPinnedCount = $state(5);
   let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
   const tvMode = isTvMode();
-  const isMobileViewport = $derived(!tvMode && viewportWidth > 0 && viewportWidth <= 640);
-  const isTabletViewport = $derived(!tvMode && viewportWidth > 640 && viewportWidth <= 900);
+  let mobileLayout = $state(isMobileViewport());
+  let coarsePointer = $state(false);
+  const isTabletViewport = $derived(!tvMode && !mobileLayout && viewportWidth > 640 && viewportWidth <= 900);
   let mobileMenuOpen = $state(false);
+  let mobileSectionsOpen = $state(false);
 
   $effect(() => {
-    if (!isMobileViewport && mobileMenuOpen) {
+    if (!mobileLayout && mobileMenuOpen) {
       mobileMenuOpen = false;
     }
   });
 
   $effect(() => {
+    if (tvMode) return;
+    const pointer = window.matchMedia('(pointer: coarse)');
     const onWinResize = () => {
       viewportWidth = window.innerWidth;
+      mobileLayout = isMobileViewport();
+      coarsePointer = pointer.matches;
     };
     onWinResize();
     window.addEventListener('resize', onWinResize);
-    return () => window.removeEventListener('resize', onWinResize);
+    pointer.addEventListener('change', onWinResize);
+    return () => {
+      window.removeEventListener('resize', onWinResize);
+      pointer.removeEventListener('change', onWinResize);
+    };
   });
 
   $effect(() => {
@@ -747,7 +651,7 @@
   });
 
   const sidebarBudget = $derived.by(() => {
-    if (isMobileViewport) {
+    if (mobileLayout) {
       return {
         hiddenBottom: new Set<string>(SIDEBAR_BOTTOM_OVERFLOW_ORDER),
         maxTopPinned: 4,
@@ -756,8 +660,8 @@
     if (sidebarHeight <= 0) {
       return { hiddenBottom: new Set<string>(), maxTopPinned: null as number | null };
     }
-    const SLOT_H = 44;
-    const BASE_H = 228;
+    const SLOT_H = coarsePointer ? 48 : 44;
+    const BASE_H = coarsePointer ? 252 : 228;
     const totalSlots = Math.max(0, Math.floor((sidebarHeight - BASE_H) / SLOT_H));
     const totalDesired = sidebarPinnedCount + SIDEBAR_BOTTOM_OVERFLOW_ORDER.length;
     let overflow = Math.max(0, totalDesired - totalSlots);
@@ -778,7 +682,7 @@
   class="layout"
   class:layout--tv={tvMode}
   class:layout--tv-topbar={tvMode && (currentPath.startsWith('/search') || isReleasePage || currentPath.startsWith('/collection/') || mediaPreviewOpen)}
-  class:layout--mobile={isMobileViewport}
+  class:layout--mobile={mobileLayout}
   class:layout--tablet={isTabletViewport}
   class:layout--release-immersive={isReleasePage}
   class:layout--aniai-space={isAniAiPage}
@@ -805,14 +709,14 @@
           alt=""
           class="layout__custom-bg-img"
           decoding="async"
-          transition:fade={{ duration: 480, easing: cubicOut }}
+          transition:fade={{ duration: motion ? 480 : 0, easing: cubicOut }}
         />
       {/key}
     </div>
   {/if}
 
   {#if isAniAiPage}
-    <div transition:fade={{ duration: 420, easing: cubicOut }}>
+    <div transition:fade={{ duration: motion ? 420 : 0, easing: cubicOut }}>
       <AniAiSpaceBg />
     </div>
   {/if}
@@ -830,7 +734,7 @@
           profileOpen={profileActive}
           onNavigate={closeSchedule}
           onSchedule={() => {
-            if (notificationsActive) closeNotifications(true);
+            if (notificationsActive) closeNotifications();
             toggleSchedule();
           }}
           onNotifications={() => {
@@ -840,12 +744,12 @@
           onSettings={() => openSettingsModal()}
           onProfile={onProfileClick}
         />
-      {:else if isMobileViewport}
-        <MobileArcNav {currentPath} onNavigate={closeSchedule} />
+      {:else if mobileLayout}
+        <MobileArcNav {currentPath} onNavigate={closeSchedule} onExpandedChange={(open) => { mobileSectionsOpen = open; }} />
       {:else}
         <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
           <div class="sidebar__brand">
-            <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
+            <UiTooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
               <a
                 href="#/"
                 class="sidebar__logo-btn"
@@ -854,12 +758,12 @@
                   e.preventDefault();
                   closeSchedule();
                   navigateSidebarTab('/');
-                  (e.currentTarget as HTMLElement).blur();
+                  if (e.detail) e.currentTarget.blur();
                 }}
               >
                 <img src={appLogoSrc} alt="" class="sidebar__logo-img" />
               </a>
-            </UiV2Tooltip>
+            </UiTooltip>
           </div>
 
           <SidebarNavRail
@@ -879,7 +783,7 @@
             settingsOpen={settingsActive}
             hiddenBottomIds={sidebarBudget.hiddenBottom}
             onSchedule={() => {
-              if (notificationsActive) closeNotifications(true);
+              if (notificationsActive) closeNotifications();
               toggleSchedule();
             }}
             onNotifications={() => {
@@ -893,9 +797,10 @@
       {/if}
     </div>
 
-    <main class="layout__main">
+    <main class="layout__main" inert={mobileSectionsOpen}>
       <TitleBar
-        mobileLayout={isMobileViewport}
+        {mobileLayout}
+        {mobileMenuOpen}
         {appLogoSrc}
         {currentPath}
         profileOpen={profileActive}
@@ -904,10 +809,6 @@
         onHome={() => {
           closeSchedule();
           navigateSidebarTab('/');
-        }}
-        onSearch={() => {
-          closeSchedule();
-          navigateSidebarTab('/search');
         }}
         onSearchUsers={() => {
           closeSchedule();
@@ -934,7 +835,7 @@
     </main>
   </div>
 
-  <TopSnowfall />
+  {#if motion}<TopSnowfall />{/if}
   <ControllerHintsBar />
 
   {#if scheduleActive || notificationsActive || (profileActive && panelUserId) || settingsActive}
@@ -942,8 +843,8 @@
       type="button"
       class="schedule-panel-backdrop schedule-panel-backdrop--open schedule-panel-backdrop--from-left"
       aria-label="Закрыть панель"
-      in:fade={{ duration: 300, easing: cubicOut }}
-      out:fade={{ duration: 240, easing: cubicIn }}
+      in:fade={{ duration: motion ? 300 : 0, easing: cubicOut }}
+      out:fade={{ duration: motion ? 240 : 0, easing: cubicIn }}
       onclick={() => {
         if (scheduleActive) closeSchedule();
         else if (notificationsActive) closeNotifications();
@@ -961,164 +862,159 @@
         if (commentsActive) closeCommentsPanel();
       }}
     ></button>
+  {:else if watchVisible && $watchModalReleaseId > 0}
+    <button
+      type="button"
+      class="schedule-panel-backdrop"
+      class:schedule-panel-backdrop--open={watchActive}
+      aria-label="Закрыть панель"
+      onclick={() => {
+        if (watchActive) closeWatchModal();
+      }}
+    ></button>
   {/if}
 
   {#if scheduleActive}
-    <aside
-      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--open"
-      aria-label="Расписание"
+    <UiSidePanel
+      side="left"
+      widthPx={schedulePanelWidthPx}
+      ariaLabel="Расписание"
+      resizeLabel="Ширина расписания"
+      {motion}
+      onOutroStart={onDrawerOutroStart}
+      onOutroEnd={onDrawerOutroEnd}
+      onWidthChange={(w) => {
+        schedulePanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        schedulePanelWidthPx = setSchedulePanelWidthPx(w);
+      }}
     >
-      <div
-        class="schedule-panel-shell schedule-panel-shell--left"
-        style={`width: ${schedulePanelWidthPx}px`}
-        in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
-        out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
-        onoutrostart={onDrawerOutroStart}
-        onoutroend={onDrawerOutroEnd}
-      >
-        <div class="schedule-panel-shell__body">
-          <SidebarSchedulePanel onClose={() => closeSchedule()} />
-        </div>
-        <SidebarPanelResizeHandle
-          side="right"
-          widthPx={schedulePanelWidthPx}
-          label="Ширина расписания"
-          onWidthChange={(w) => {
-            schedulePanelWidthPx = w;
-          }}
-          onWidthCommit={(w) => {
-            schedulePanelWidthPx = setSchedulePanelWidthPx(w);
-          }}
-        />
-      </div>
-    </aside>
+      <SidebarSchedulePanel onClose={() => closeSchedule()} />
+    </UiSidePanel>
   {/if}
 
   {#if notificationsActive}
-    <aside
-      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--notifications schedule-panel-wrap--open"
-      aria-label="Уведомления"
+    <UiSidePanel
+      side="left"
+      wrapClass="schedule-panel-wrap--notifications"
+      widthPx={schedulePanelWidthPx}
+      ariaLabel="Уведомления"
+      resizeLabel="Ширина уведомлений"
+      {motion}
+      onOutroStart={onDrawerOutroStart}
+      onOutroEnd={onDrawerOutroEnd}
+      onWidthChange={(w) => {
+        schedulePanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        schedulePanelWidthPx = setSchedulePanelWidthPx(w);
+      }}
     >
-      <div
-        class="schedule-panel-shell schedule-panel-shell--left"
-        style={`width: ${schedulePanelWidthPx}px`}
-        in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
-        out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
-        onoutrostart={onDrawerOutroStart}
-        onoutroend={onDrawerOutroEnd}
-      >
-        <div class="schedule-panel-shell__body">
-          <NotificationsModal drawer onClose={() => closeNotifications()} />
-        </div>
-        <SidebarPanelResizeHandle
-          side="right"
-          widthPx={schedulePanelWidthPx}
-          label="Ширина уведомлений"
-          onWidthChange={(w) => {
-            schedulePanelWidthPx = w;
-          }}
-          onWidthCommit={(w) => {
-            schedulePanelWidthPx = setSchedulePanelWidthPx(w);
-          }}
-        />
-      </div>
-    </aside>
+      <NotificationsModal drawer onClose={() => closeNotifications()} />
+    </UiSidePanel>
   {/if}
 
   {#if profileActive && panelUserId}
-    <aside
-      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--profile schedule-panel-wrap--open"
-      aria-label="Профиль"
+    <UiSidePanel
+      side="left"
+      wrapClass="schedule-panel-wrap--profile"
+      shellClass="schedule-panel-shell--profile"
+      widthPx={profilePanelWidthPx}
+      ariaLabel="Профиль"
+      resizeLabel="Ширина профиля"
+      {motion}
+      onOutroStart={onDrawerOutroStart}
+      onOutroEnd={onDrawerOutroEnd}
+      onWidthChange={(w) => {
+        profilePanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        profilePanelWidthPx = setProfilePanelWidthPx(w);
+      }}
     >
-      <div
-        class="schedule-panel-shell schedule-panel-shell--left schedule-panel-shell--profile"
-        style={`width: ${profilePanelWidthPx}px`}
-        in:drawerSlide={{ width: profilePanelWidthPx, duration: 340, easing: quintOut }}
-        out:drawerSlide={{ width: profilePanelWidthPx, duration: 260, easing: cubicIn }}
-        onoutrostart={onDrawerOutroStart}
-        onoutroend={onDrawerOutroEnd}
-      >
-        <div class="schedule-panel-shell__body">
-          <SidebarProfilePanel userId={panelUserId} onClose={() => closeProfile()} />
-        </div>
-        <SidebarPanelResizeHandle
-          side="right"
-          widthPx={profilePanelWidthPx}
-          label="Ширина профиля"
-          onWidthChange={(w) => {
-            profilePanelWidthPx = w;
-          }}
-          onWidthCommit={(w) => {
-            profilePanelWidthPx = setProfilePanelWidthPx(w);
-          }}
-        />
-      </div>
-    </aside>
+      <SidebarProfilePanel userId={panelUserId} onClose={() => closeProfile()} />
+    </UiSidePanel>
   {/if}
 
   {#if settingsActive}
-    <aside
-      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--profile schedule-panel-wrap--open"
-      aria-label="Настройки"
+    <UiSidePanel
+      side="left"
+      wrapClass="schedule-panel-wrap--profile"
+      shellClass="schedule-panel-shell--profile"
+      widthPx={settingsPanelWidthPx}
+      ariaLabel="Настройки"
+      resizeLabel="Ширина настроек"
+      {motion}
+      onOutroStart={onDrawerOutroStart}
+      onOutroEnd={onDrawerOutroEnd}
+      onWidthChange={(w) => {
+        settingsPanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        settingsPanelWidthPx = setSettingsPanelWidthPx(w);
+      }}
     >
-      <div
-        class="schedule-panel-shell schedule-panel-shell--left schedule-panel-shell--profile"
-        style={`width: ${settingsPanelWidthPx}px`}
-        in:drawerSlide={{ width: settingsPanelWidthPx, duration: 340, easing: quintOut }}
-        out:drawerSlide={{ width: settingsPanelWidthPx, duration: 260, easing: cubicIn }}
-        onoutrostart={onDrawerOutroStart}
-        onoutroend={onDrawerOutroEnd}
-      >
-        <div class="schedule-panel-shell__body">
-          <SettingsModal onClose={() => closeSettings()} />
-        </div>
-        <SidebarPanelResizeHandle
-          side="right"
-          widthPx={settingsPanelWidthPx}
-          label="Ширина настроек"
-          onWidthChange={(w) => {
-            settingsPanelWidthPx = w;
-          }}
-          onWidthCommit={(w) => {
-            settingsPanelWidthPx = setSettingsPanelWidthPx(w);
-          }}
-        />
-      </div>
-    </aside>
+      <SettingsModal onClose={() => closeSettings()} />
+    </UiSidePanel>
   {/if}
 
   {#if commentsVisible && commentsTarget}
-    <aside
-      class="schedule-panel-wrap schedule-panel-wrap--comments"
-      class:schedule-panel-wrap--open={commentsActive}
-      aria-label="Комментарии"
-      aria-hidden={!commentsActive}
+    <UiSidePanel
+      side="right"
+      open={commentsActive}
+      wrapClass="schedule-panel-wrap--comments"
+      shellClass="schedule-panel-shell--comments"
+      widthPx={commentsPanelWidthPx}
+      ariaLabel="Комментарии"
+      resizeLabel="Ширина комментариев"
+      onWidthChange={(w) => {
+        commentsPanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        commentsPanelWidthPx = setCommentsPanelWidthPx(w);
+      }}
     >
-      <div class="schedule-panel-shell schedule-panel-shell--comments" style={`width: ${commentsPanelWidthPx}px`}>
-        <div class="schedule-panel-shell__body">
-          {#key `${commentsTarget.kind}-${commentsTarget.id}-${commentsTarget.replyId ?? 0}`}
-            <CommentsPanel target={commentsTarget} />
-          {/key}
-        </div>
-        <SidebarPanelResizeHandle
-          widthPx={commentsPanelWidthPx}
-          label="Ширина комментариев"
-          onWidthChange={(w) => {
-            commentsPanelWidthPx = w;
-          }}
-          onWidthCommit={(w) => {
-            commentsPanelWidthPx = setCommentsPanelWidthPx(w);
-          }}
+      {#key `${commentsTarget.kind}-${commentsTarget.id}-${commentsTarget.replyId ?? 0}`}
+        <CommentsPanel target={commentsTarget} />
+      {/key}
+    </UiSidePanel>
+  {/if}
+
+  {#if watchVisible && $watchModalReleaseId > 0}
+    <UiSidePanel
+      side="right"
+      open={watchActive}
+      wrapClass="schedule-panel-wrap--comments"
+      shellClass="schedule-panel-shell--comments"
+      widthPx={watchPanelWidthPx}
+      minWidthPx={SIDEBAR_PANEL_WIDTH_MIN_PX}
+      maxWidthPx={WATCH_PANEL_WIDTH_MAX_PX}
+      ariaLabel="Смотреть"
+      resizeLabel="Ширина панели просмотра"
+      onWidthChange={(w) => {
+        watchPanelWidthPx = w;
+      }}
+      onWidthCommit={(w) => {
+        watchPanelWidthPx = setWatchPanelWidthPx(w);
+      }}
+    >
+      {#key $watchModalReleaseId}
+        <WatchModal
+          drawer
+          releaseId={$watchModalReleaseId}
+          releaseTitle={$watchModalReleaseTitle}
+          onClose={closeWatchModal}
         />
-      </div>
-    </aside>
+      {/key}
+    </UiSidePanel>
   {/if}
 
   <MobileAccountDrawer
-    open={mobileMenuOpen && isMobileViewport}
+    open={mobileMenuOpen && mobileLayout}
     onClose={() => { mobileMenuOpen = false; }}
     onSchedule={() => {
-      if (notificationsActive) closeNotifications(true);
+      if (notificationsActive) closeNotifications();
       toggleSchedule();
     }}
     onNotifications={() => {
@@ -1129,5 +1025,5 @@
     onSettings={() => openSettingsModal()}
   />
 
-  <UiV2MediaLightbox />
+  <MediaLightbox />
 </div>

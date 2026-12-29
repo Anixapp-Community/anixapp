@@ -1,5 +1,7 @@
 import { mediaTicketUrl } from '../../../services/anixapp-proxy';
+import { isCustomSourceId } from '../../../../electron/lib/custom-sources.mjs';
 import { notifyHistoryChanged } from '../../../utils/favorites-events';
+import { resolveOfficialHistorySourceId } from '../../../utils/official-history-source';
 import { isLocalMediaUrl } from '../../../utils/local-media-url';
 import { canRetryViaProxy, isHlsUrl } from '../_utils';
 import { bufferAheadAtPlayhead, detachHls, startHlsFromTime, swapMediaSource, type StreamQuality } from './hls-engine';
@@ -27,6 +29,7 @@ export type PlayerCorePlayOpts = {
   syncPlaybackRate: () => void;
   releaseId?: string;
   sourceId?: string;
+  dubberName?: string;
 };
 
 const WD_DELAY_MS = 5_000;
@@ -328,7 +331,7 @@ export class PlayerCore {
     video.addEventListener('playing', () => {
       if (myGen === this.wdGen) this.wdClear();
       if (opts.releaseId && opts.sourceId) {
-        this.recordHistory(opts.releaseId, opts.sourceId, opts.ep);
+        this.recordHistory(opts.releaseId, opts.sourceId, opts.ep, opts.dubberName);
       }
     }, { once: true, signal });
 
@@ -353,14 +356,23 @@ export class PlayerCore {
     }
   }
 
-  recordHistory(releaseId: string, sourceId: string, ep: number): void {
+  recordHistory(releaseId: string, sourceId: string, ep: number, dubberName?: string): void {
     const rId = Number.parseInt(releaseId, 10);
     const sId = Number.parseInt(sourceId, 10);
     if (!Number.isFinite(rId) || rId <= 0 || !Number.isFinite(sId) || sId <= 0) return;
-    const api = (window as unknown as { anixApi?: { history?: { add?: (a: number, b: number, c: number) => void; markWatched?: (a: number, b: number, c: number) => Promise<unknown> } } }).anixApi;
-    api?.history?.add?.(rId, sId, ep);
-    api?.history?.markWatched?.(rId, sId, ep)?.catch?.(() => {});
-    if (Number.isFinite(rId)) notifyHistoryChanged({ releaseId: rId });
+    const send = (targetSourceId: number) => {
+      const api = (window as unknown as { anixApi?: { history?: { add?: (a: number, b: number, c: number) => void; markWatched?: (a: number, b: number, c: number) => Promise<unknown> } } }).anixApi;
+      api?.history?.add?.(rId, targetSourceId, ep);
+      api?.history?.markWatched?.(rId, targetSourceId, ep)?.catch?.(() => {});
+      notifyHistoryChanged({ releaseId: rId });
+    };
+    if (!isCustomSourceId(sId)) {
+      send(sId);
+      return;
+    }
+    void resolveOfficialHistorySourceId(rId, sId, { dubberName, ep }).then((officialId) => {
+      if (officialId != null) send(officialId);
+    });
   }
 
   stopUpscale(): void {

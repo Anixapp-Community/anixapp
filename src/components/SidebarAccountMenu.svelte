@@ -15,8 +15,8 @@
   import { requestOpenExternal } from '../utils/external-link';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import BadgeTip from './BadgeTip.svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import {
     shellIconBell,
@@ -29,8 +29,8 @@
     shellIconSwitch,
     shellIconTelegram,
     shellIconUser,
-  } from './shell-icons';
-  import { iconVerifiedSeal } from './icons';
+  } from './uikit-v3/icons';
+  import { iconVerifiedSeal } from './uikit-v3/icons';
 
   interface Props {
     scheduleOpen?: boolean;
@@ -121,8 +121,8 @@
     return '';
   });
 
-  const menuItems = $derived.by<UiV2PopupMenuItem[]>(() => {
-    const list: UiV2PopupMenuItem[] = [];
+  const menuItems = $derived.by<UiPopupMenuItem[]>(() => {
+    const list: UiPopupMenuItem[] = [];
     if ($isAuthenticated) {
       list.push({
         id: 'edit-profile',
@@ -130,7 +130,7 @@
         icon: shellIconEdit(19),
       });
       if (canSwitchAccounts) {
-        const accountChildren: UiV2PopupMenuItem[] = savedAccounts.map((acc) => ({
+        const accountChildren: UiPopupMenuItem[] = savedAccounts.map((acc) => ({
           id: `acc:${acc.id}`,
           label: acc.login,
           type: 'radio',
@@ -161,7 +161,7 @@
     });
 
     // Скрытые из-за нехватки высоты нижние кнопки переносятся сюда
-    const overflowItems: UiV2PopupMenuItem[] = [];
+    const overflowItems: UiPopupMenuItem[] = [];
     if (!showNotifications) {
       overflowItems.push({
         id: 'overflow-notifications',
@@ -483,7 +483,7 @@
       in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      <UiV2Tooltip text="Discord" placement="right" class="sidebar__tooltip">
+      <UiTooltip text="Discord" placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link sidebar__link--social sidebar__link--discord"
@@ -495,7 +495,7 @@
         >
           {@html shellIconDiscord(22)}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   {/if}
 
@@ -505,7 +505,7 @@
       in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      <UiV2Tooltip text="Telegram" placement="right" class="sidebar__tooltip">
+      <UiTooltip text="Telegram" placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link sidebar__link--social sidebar__link--telegram"
@@ -517,7 +517,7 @@
         >
           {@html shellIconTelegram(22)}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   {/if}
 
@@ -527,7 +527,7 @@
       in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      <UiV2Tooltip text="Поддержать AnixApp" placement="right" class="sidebar__tooltip">
+      <UiTooltip text="Поддержать AnixApp" placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link sidebar__link--social sidebar__link--support"
@@ -540,13 +540,13 @@
         >
           {@html shellIconDiamond(22)}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   {/if}
 
   {#if showSocialDivider}
     <div
-      class="uiv2-sidenav__divider"
+      class="ui-sidenav__divider"
       aria-hidden="true"
       in:slotReveal={{ duration: reducedMotion ? 0 : 180, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 160, easing: cubicInOut }}
@@ -559,7 +559,7 @@
       in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      <UiV2Tooltip text="Расписание" placement="right" class="sidebar__tooltip">
+      <UiTooltip text="Расписание" placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link"
@@ -574,7 +574,7 @@
         >
           {@html shellIconCalendar(22)}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   {/if}
 
@@ -584,7 +584,7 @@
       in:slotReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicOut }}
       out:slotReveal={{ duration: reducedMotion ? 0 : 200, easing: cubicInOut }}
     >
-      <UiV2Tooltip text={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'} placement="right" class="sidebar__tooltip">
+      <UiTooltip text={hasUnread ? 'Уведомления (есть новые)' : 'Уведомления'} placement="right" class="sidebar__tooltip">
         <button
           type="button"
           class="sidebar__link sidebar__link--notif"
@@ -602,11 +602,11 @@
             <span class="sidebar__notif-dot" aria-hidden="true"></span>
           {/if}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     </div>
   {/if}
 
-  <UiV2Tooltip text={profileLogin || 'Профиль и меню'} placement={mobileDock ? 'top' : 'right'} disabled={menuOpen || mobileDock} class="sidebar__tooltip">
+  <UiTooltip text={profileLogin || 'Профиль и меню'} placement={mobileDock ? 'top' : 'right'} disabled={menuOpen || mobileDock} class="sidebar__tooltip">
     <button
       bind:this={avatarBtnEl}
       type="button"
@@ -629,19 +629,19 @@
         <span class="sidebar__notif-dot" aria-hidden="true"></span>
       {/if}
     </button>
-  </UiV2Tooltip>
+  </UiTooltip>
 </div>
 
 {#snippet accountCardHeader()}
-  <div class="uiv2-sidenav__account-card">
+  <div class="ui-sidenav__account-card">
     <div
-      class="uiv2-sidenav__account-banner"
-      class:uiv2-sidenav__account-banner--has-img={Boolean(coverUrl)}
+      class="ui-sidenav__account-banner"
+      class:ui-sidenav__account-banner--has-img={Boolean(coverUrl)}
       style={bannerStyle}
     ></div>
     <button
       type="button"
-      class="uiv2-sidenav__account-card-body"
+      class="ui-sidenav__account-card-body"
       role="menuitem"
       onclick={(e) => {
         menuOpen = false;
@@ -649,27 +649,27 @@
       }}
     >
       <span
-        class="uiv2-sidenav__account-avatar-lg {avatarUrl ? 'uiv2-sidenav__account-avatar-lg--image' : ''}"
+        class="ui-sidenav__account-avatar-lg {avatarUrl ? 'ui-sidenav__account-avatar-lg--image' : ''}"
         style={avatarUrl ? `background-image:url(${avatarUrl})` : ''}
       >
         {#if !avatarUrl}{@html shellIconUser(22)}{/if}
         {#if $isAuthenticated}
-          <span class="uiv2-sidenav__account-online" aria-hidden="true"></span>
+          <span class="ui-sidenav__account-online" aria-hidden="true"></span>
         {/if}
       </span>
 
-      <div class="uiv2-sidenav__account-identity">
-        <div class="uiv2-sidenav__account-name-row">
-          <span class="uiv2-sidenav__account-name">{profileLogin || ($isAuthenticated ? 'Профиль' : 'Гость')}</span>
+      <div class="ui-sidenav__account-identity">
+        <div class="ui-sidenav__account-name-row">
+          <span class="ui-sidenav__account-name">{profileLogin || ($isAuthenticated ? 'Профиль' : 'Гость')}</span>
           {#if badge?.image_url}
             {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
             <BadgeTip name={badgeTitle} url={badge.image_url}>
-              <span class="uiv2-sidenav__account-badge" aria-label={badgeTitle}>
+              <span class="ui-sidenav__account-badge" aria-label={badgeTitle}>
                 {#if isLottieBadgeUrl(badge.image_url)}
-                  <span class="uiv2-sidenav__account-badge-lottie" bind:this={badgeLottieEl}></span>
+                  <span class="ui-sidenav__account-badge-lottie" bind:this={badgeLottieEl}></span>
                 {:else}
                   <img
-                    class="uiv2-sidenav__account-badge-img"
+                    class="ui-sidenav__account-badge-img"
                     src={toCdnProxyUrl(badge.image_url)}
                     alt={badgeTitle}
                   />
@@ -678,13 +678,13 @@
             </BadgeTip>
           {/if}
           {#if isVerified}
-            <span class="uiv2-sidenav__account-verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(16)}</span>
+            <span class="ui-sidenav__account-verified" title="Подтверждён" aria-label="Подтверждён">{@html iconVerifiedSeal(16)}</span>
           {/if}
           {#each appBadges as ab (ab.slug)}
             {#if ab.status !== 'pending'}
               <BadgeTip name={ab.name} imageSrc={resolveAnixbackUploadUrl(ab.image_url)}>
                 <img
-                  class="uiv2-sidenav__account-badge-img"
+                  class="ui-sidenav__account-badge-img"
                   src={resolveAnixbackUploadUrl(ab.image_url)}
                   alt={ab.name}
                   loading="lazy"
@@ -693,7 +693,7 @@
             {/if}
           {/each}
         </div>
-        <span class="uiv2-sidenav__account-sub">
+        <span class="ui-sidenav__account-sub">
           {statusText || ($isAuthenticated ? 'Открыть профиль' : 'Войти в аккаунт')}
         </span>
       </div>
@@ -701,7 +701,7 @@
   </div>
 {/snippet}
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={menuOpen}
   x={menuAnchor.x}
   y={menuAnchor.y}

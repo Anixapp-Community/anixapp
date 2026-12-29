@@ -172,8 +172,8 @@
     display: flex;
     flex-direction: column;
     background: $color-surface;
-    border: 1px solid $color-border;
-    border-radius: 12px;
+    border: none;
+    border-radius: var(--ui-radius-md);
     box-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
     overflow: hidden;
     z-index: 1001;
@@ -199,8 +199,8 @@
     padding: 0.5rem 0.75rem 0.5rem 2.25rem;
     font-size: 0.85rem;
     background: $color-bg;
-    border: 1px solid $color-border;
-    border-radius: 8px;
+    border: none;
+    border-radius: var(--ui-radius-sm);
     color: $color-text;
     outline: none;
     transition: border-color $transition;
@@ -282,7 +282,7 @@
     padding: 0;
     background: $color-border;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
     cursor: pointer;
     transition: transform $transition;

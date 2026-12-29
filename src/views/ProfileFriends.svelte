@@ -5,13 +5,13 @@
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
-  import Tabs from '../components/Tabs.svelte';
+  import UiTabs from '../components/uikit-v3/UiTabs.svelte';
   import UserBadge from '../components/UserBadge.svelte';
   import AppBadges from '../components/AppBadges.svelte';
-  import Checkbox from '../components/Checkbox.svelte';
-  import UiV2PillField from '../components/uikit-v2/UiV2PillField.svelte';
-  import { iconSearch, iconX } from '../components/icons';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiCheckbox from '../components/uikit-v3/UiCheckbox.svelte';
+  import UiSearchField from '../components/uikit-v3/UiSearchField.svelte';
+  import { iconSearch, iconX } from '../components/uikit-v3/icons';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import {
     getProfileBanDurationLabel,
@@ -270,12 +270,12 @@
       </div>
     </div>
 
-    <Tabs tabs={profileTabs} activeId="friends" onChange={onProfileTabChange} />
+    <UiTabs class="bookmarks__tabs" tabs={profileTabs} activeId="friends" onChange={onProfileTabChange} />
 
     <div class="profile-friends__toolbar">
       {#if canSearchFriends}
         <div class="profile-friends__search">
-          <UiV2PillField
+          <UiSearchField
             type="search"
             label="Поиск по друзьям"
             value={searchQuery}
@@ -285,7 +285,7 @@
             onkeydown={onSearchKeydown}
           >
             {#snippet icon()}{@html iconSearch(16)}{/snippet}
-          </UiV2PillField>
+          </UiSearchField>
           {#if searchQuery}
             <button type="button" class="profile-friends__search-clear" aria-label="Очистить поиск" onclick={onSearchClear}>
               {@html iconX(14)}
@@ -296,8 +296,8 @@
       {#if scanningBanned}
         <span class="profile-friends__scan" aria-live="polite">{scanLabel}</span>
       {/if}
-      <Checkbox
-        className="profile-friends__ban-filter"
+      <UiCheckbox
+        class="profile-friends__ban-filter"
         bind:checked={showBannedOnly}
         label="Забаненные"
       />
@@ -335,7 +335,7 @@
       {#if loadState === 'loading'}
         <div class="search-page__loading">Загрузка…</div>
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void load(false)} />
       {:else if loadState === 'empty'}
         <p class="search-page__empty">{showBannedOnly ? 'Нет забаненных друзей' : 'Ничего не найдено'}</p>
       {:else if showBannedOnly && !visibleFriends.length}
@@ -345,23 +345,24 @@
       {:else}
         <div class="search-page__profiles">
           {#each visibleFriends as fr}
-            {@const badgeUrl = resolveProfileBadgeUrl(fr as Record<string, unknown>)}
+            {@const friendId = Number(fr.id)}
+            {@const badgeUrl = resolveProfileBadgeUrl(fr)}
             {@const banLabel = getProfileBanDurationLabel(fr)}
             {@const banNotice = getProfileBanNotice(fr)}
             <button
               type="button"
               class="search-page__profile"
-              onclick={(event) => handleUserProfileClick(fr.id, event)}
+              onclick={(event) => handleUserProfileClick(friendId, event)}
             >
               <div
                 class="search-page__profile-avatar"
-                style={fr.avatar ? `background-image:url('${resolveCdnAssetUrl(fr.avatar)}')` : ''}
+                style={typeof fr.avatar === 'string' && fr.avatar ? `background-image:url('${resolveCdnAssetUrl(fr.avatar)}')` : ''}
               ></div>
               <div class="search-page__profile-info">
                 <span class="search-page__profile-name-row">
                   <span class="search-page__profile-name">{fr.login || ''}</span>
-                  <UserBadge url={badgeUrl} name={resolveBadgeName(fr.badge)} profileId={fr.id} size="sm" />
-                  <AppBadges userId={fr.id} size="sm" />
+                  <UserBadge url={badgeUrl} name={resolveBadgeName(fr.badge)} profileId={friendId} size="sm" />
+                  <AppBadges userId={friendId} size="sm" />
                   {#if banLabel}
                     <span class="search-page__profile-ban" title={banNotice ?? undefined}>{banLabel}</span>
                   {/if}

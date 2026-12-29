@@ -1,18 +1,18 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
-  import { iconMessageCircle, iconSearch, iconX } from './icons';
+  import { iconMessageCircle, iconSearch, iconX } from './uikit-v3/icons';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
-  import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import TabPeek from './TabPeek.svelte';
   import { tabNeighbors } from '../utils/tab-prefetch.svelte';
-  import UiV2PillField from './uikit-v2/UiV2PillField.svelte';
+  import UiSearchField from './uikit-v3/UiSearchField.svelte';
   import UserBadge from './UserBadge.svelte';
   import AppBadges from './AppBadges.svelte';
-  import Checkbox from './Checkbox.svelte';
+  import UiCheckbox from './uikit-v3/UiCheckbox.svelte';
   import { resolveBadgeName, resolveProfileBadgeUrl } from '../utils/badge';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
-  import UiV2BackBar from './uikit-v2/UiV2BackBar.svelte';
-  import UiV2Tabs from './uikit-v2/UiV2Tabs.svelte';
+  import UiBackBar from './uikit-v3/UiBackBar.svelte';
+  import UiTabs from './uikit-v3/UiTabs.svelte';
   import { setFriendStatus } from '../stores/friend-status';
   import {
     getProfileBanDurationLabel,
@@ -348,7 +348,7 @@
 <div class="profile-panel__friends-view" bind:this={rootEl}>
   <div class="profile-panel__friends-top">
     <header class="profile-panel__friends-head">
-      <UiV2BackBar
+      <UiBackBar
         segments={[
           { label: 'Друзья', active: true },
           { label: login },
@@ -360,7 +360,7 @@
     <div class="profile-panel__friends-controls">
       {#if canSearchFriends}
         <div class="profile-friends__search profile-panel__friends-search">
-          <UiV2PillField
+          <UiSearchField
             type="search"
             label="Поиск по друзьям"
             value={searchQuery}
@@ -370,7 +370,7 @@
             onkeydown={onSearchKeydown}
           >
             {#snippet icon()}{@html iconSearch(16)}{/snippet}
-          </UiV2PillField>
+          </UiSearchField>
           {#if searchQuery}
             <button type="button" class="profile-friends__search-clear" aria-label="Очистить поиск" onclick={onSearchClear}>
               {@html iconX(14)}
@@ -379,7 +379,7 @@
         </div>
       {/if}
       {#if isMyProfile}
-        <UiV2Tabs {tabs} activeId={activeTab} swipe={tabSwipe} onChange={setTab} />
+        <UiTabs {tabs} activeId={activeTab} swipe={tabSwipe} onChange={setTab} />
       {/if}
     </div>
   </div>
@@ -484,8 +484,8 @@
       {#if scanningBanned}
         <span class="profile-panel__friends-scan" aria-live="polite">{scanLabel}</span>
       {/if}
-      <Checkbox
-        className="profile-panel__friends-ban-filter"
+      <UiCheckbox
+        class="profile-panel__friends-ban-filter"
         bind:checked={showBannedOnly}
         label="Забаненные"
       />
@@ -575,7 +575,7 @@
   {/snippet}
 
   {#if isMyProfile}
-    <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+    <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: $mobileViewport, activeId: activeTab, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
       {@render friendsTabBody(activeTab)}
       {#if peekTabs.prev}<TabPeek dir={-1}>{@render friendsTabBody(peekTabs.prev)}</TabPeek>{/if}
       {#if peekTabs.next}<TabPeek dir={1}>{@render friendsTabBody(peekTabs.next)}</TabPeek>{/if}

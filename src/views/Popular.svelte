@@ -2,16 +2,17 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { prepareTabFade, swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import { getCardLayout, type CardLayout } from '../prefs';
   import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { segmentedGrid } from '../utils/segmented-grid';
   import TabPeek from '../components/TabPeek.svelte';
   import { createTabPrefetch, tabNeighbors, TAB_PEEK_ITEMS } from '../utils/tab-prefetch.svelte';
-  import UiV2Tabs from '../components/uikit-v2/UiV2Tabs.svelte';
+  import UiTabs from '../components/uikit-v3/UiTabs.svelte';
   import PopularFiltersButton, { type PopularFilterRow } from '../components/PopularFilters.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import ReleaseCardUiV2 from '../components/ReleaseCardUiV2.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import ReleaseCard from '../components/anime/ReleaseCard.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
   import DiscoverHero from '../components/DiscoverHero.svelte';
   import {
@@ -23,10 +24,10 @@
     iconSun,
     iconTags,
     iconX,
-  } from '../components/icons';
-  import { shellIconSliders } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
+  import { shellIconSliders } from '../components/uikit-v3/icons';
   import { browseCatalog } from '../services/catalog-search';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { mapCardData } from './Release/_utils';
   import type { ReleaseCardData } from '../types/release';
@@ -210,7 +211,7 @@
     dockMenuKind = kind;
   }
 
-  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const dockMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (dockMenuKind === 'source') {
       return [
         {
@@ -242,7 +243,7 @@
         { id: 'genre', icon: iconTags(18) },
         { id: 'status', icon: iconFlag(18) },
       ];
-      const menu: UiV2PopupMenuItem[] = rowsMeta.map(({ id, icon }) => {
+      const menu: UiPopupMenuItem[] = rowsMeta.map(({ id, icon }) => {
         const row = filterRows.find((r) => r.id === id)!;
         return {
           id: row.id,
@@ -368,7 +369,7 @@
   const peekTabs = $derived(tabNeighbors(tabs.map((t) => t.id), activeTab));
 
   $effect(() => {
-    if (!isMobileMode() || loadState === 'loading') return;
+    if (!$mobileViewport || loadState === 'loading') return;
     void popularFiltersKey(applied);
     const { prev, next } = peekTabs;
     untrack(() => {
@@ -473,7 +474,7 @@
   /** Показать список для текущих вкладки и фильтров: из кеша или заново. */
   function showCurrent() {
     resetScrollTop();
-    const prefetched = isMobileMode() ? tabPrefetch.get(activeTab) : undefined;
+    const prefetched = $mobileViewport ? tabPrefetch.get(activeTab) : undefined;
     if (prefetched?.length) {
       loadGen += 1;
       isLoading = false;
@@ -589,20 +590,20 @@
     <DiscoverHero title="Популярное" subtitle={filtersSummary || 'Топ релизов по категориям'}>
       {#snippet actions()}
         <div role="group" aria-label="Чья статистика">
-          <UiV2Tabs
+          <UiTabs
             tabs={sourceTabs}
             activeId={filters.source}
             onChange={onSourceChange}
-            class="uiv2-tabs--static popular-source__tabs"
+            class="ui-tabs--static popular-source__tabs"
           />
         </div>
       {/snippet}
 
-      <UiV2Tabs
+      <UiTabs
         {tabs}
         activeId={activeTab} swipe={tabSwipe}
         onChange={onTabChange}
-        class="uiv2-tabs--static popular-main-tabs"
+        class="ui-tabs--static popular-main-tabs"
         leftActions={filtersButton}
       />
     </DiscoverHero>
@@ -622,17 +623,17 @@
     </div>
   {/if}
 
-  <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: isMobileMode(), activeId: `${activeTab}|${popularFiltersKey(applied)}`, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+  <div use:swipeTabs={{ onSwipe: swipeToTab, enabled: $mobileViewport, activeId: `${activeTab}|${popularFiltersKey(applied)}`, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
     {#if loadState === 'loading' && items.length === 0}
       <ReleaseCardsGridSkeleton count={cardLayout === 'mini' ? 18 : 6} />
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
+      <UiRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
     {:else if loadState === 'empty'}
       <div class="discover-empty">
         <span class="discover-empty__icon" aria-hidden="true">{@html iconFlame(26)}</span>
         <p class="discover-empty__title">Ничего не найдено</p>
         {#if filtersDirty}
-          <UiV2Button label="Сбросить фильтры" size="sm" onclick={resetFilters} />
+          <UiButton label="Сбросить фильтры" size="sm" onclick={resetFilters} />
         {/if}
       </div>
     {:else}
@@ -650,7 +651,7 @@
   {#if cardLayout === 'mini'}
     <div class="release-cards-grid-root release-cards-grid" use:segmentedGrid={true}>
       {#each list as item, index (item.id)}
-        <ReleaseCardUiV2
+        <ReleaseCard
           data={item}
           variant="vertical"
           rank={index + 1}
@@ -660,7 +661,7 @@
   {:else}
     <div class="release-cards-grid-root release-cards-grid-root--wide">
       {#each list as item, index (item.id)}
-        <ReleaseCardUiV2
+        <ReleaseCard
           data={item}
           variant="horizontal"
           compact
@@ -681,7 +682,7 @@
 {/snippet}
 
 {#if desktopLayout}
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={dockMenuKind !== null}
     x={dockMenuX}
     y={dockMenuY}
