@@ -95,7 +95,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 12px;
+  gap: 10px 12px;
   padding: var(--player-edge) var(--player-gutter) 0;
 }
 
@@ -143,15 +143,55 @@
   min-width: 0;
 }
 
-.watch-page__title-row { grid-area: 1 / 1; position: relative; z-index: 1; container: player-title / inline-size; }
+.watch-page__top-left-bar {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.watch-page__title-row {
+  grid-area: 2 / 1 / auto / -1;
+  position: relative;
+  z-index: 1;
+  padding-inline: 2px;
+  container: player-title / inline-size;
+  pointer-events: none;
+}
+
+.watch-page__title-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(100%, 46rem);
+}
+
 .watch-page__title {
   margin: 0;
   color: var(--watch-ink);
-  font-size: clamp(1.05rem, 0.75rem + 0.75cqw, 1.55rem);
-  font-weight: 750;
-  line-height: 1.25;
+  font-size: clamp(1rem, 0.72rem + 0.65cqw, 1.4rem);
+  font-weight: 760;
+  line-height: 1.22;
   letter-spacing: -0.02em;
-  text-shadow: 0 1px 5px #000b;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-page__ep-title {
+  margin: 0;
+  min-width: 0;
+  color: color-mix(in srgb, var(--watch-ink) 78%, transparent);
+  font-size: clamp(0.8rem, 0.68rem + 0.32cqw, 0.96rem);
+  font-weight: 560;
+  line-height: 1.28;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.72);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -178,6 +218,7 @@
   .watch-page__control-lock span { display: none; }
 }
 
+.watch-page__top-left-bar .watch-page__back-btn,
 .watch-page__title-row .watch-page__back-btn,
 .watch-page__loading-top-left .watch-page__back-btn {
   --ui-chrome-bg: var(--watch-float);
@@ -211,8 +252,7 @@
 .watch-page__selects {
   position: relative;
   z-index: 2;
-  grid-area: 2 / 1 / auto / -1;
-  justify-self: start;
+  min-width: 0;
   max-width: 100%;
   -webkit-app-region: no-drag;
 
@@ -797,6 +837,7 @@
   --player-control: 54px;
   --player-clearance: 148px;
   .watch-page__title { font-size: 1.6rem; }
+  .watch-page__ep-title { font-size: 1.05rem; }
   .watch-page__selects .ui-btn { font-size: 1.05rem; padding-inline: 18px; }
   .watch-page__time-pill, .watch-page__quality { font-size: 1.1rem; }
   .watch-page__btn-row svg { width: 25px; height: 25px; }

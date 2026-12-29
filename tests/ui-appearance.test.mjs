@@ -29,7 +29,8 @@ test('stored appearance is constrained, including broken and partial preferences
   }
   const values = { motion: false, opacity: 76, radius: 1.45, blur: 16 };
   assert.deepEqual(ui.readAppearance(JSON.stringify(values), defaults), values);
-  assert.deepEqual(ui.readAppearance('{"radius":0}', defaults), { ...defaults, radius: 0 });
+  assert.deepEqual(ui.readAppearance('{"radius":0}', defaults), { ...defaults, radius: 0.55 });
+  assert.deepEqual(ui.readAppearance('{"radius":0.55}', defaults), { ...defaults, radius: 0.55 });
   assert.deepEqual(ui.readAppearance('{"radius":2}', defaults), { ...defaults, radius: 2 });
   assert.deepEqual(ui.readAppearance('{"radius":0.75}', defaults), { ...defaults, radius: 0.75 });
   assert.deepEqual(ui.readAppearance('{"liquid":3}', defaults), { ...defaults, blur: 24 });

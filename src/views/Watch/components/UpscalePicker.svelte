@@ -192,7 +192,7 @@
           </div>
           {#if (!auto || unlocked) && enhancement.model !== 'lite'}
             <fieldset class="limits">
-              <legend>Предел разрешения</legend>
+              <legend>Целевое разрешение</legend>
               {#each ANIME4K_TARGET_RES as res (res.id)}
                 <label class:chosen={enhancement.target === res.id} data-ukv3="UiChip">
                   <input type="radio" name="{group}-target" value={res.id} checked={enhancement.target === res.id}

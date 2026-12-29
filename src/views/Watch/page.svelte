@@ -2039,6 +2039,7 @@
       muted: player.muted,
       releaseId: watchState.releaseId,
       sourceId: watchState.sourceId,
+      dubberName: watchState.dubberName,
       syncPlaybackRate: syncVideoPlaybackRate,
       onReconnect: setPlayerReconnecting,
       manualHeight,

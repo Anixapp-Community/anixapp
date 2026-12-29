@@ -43,7 +43,7 @@ export function targetFor(input: Size, area: Size, dpr: number, limit: number | 
   const zoom = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const fit = Math.min(area.width / width, area.height / height) * zoom;
   const maxRatio = Math.min(2, 3840 / Math.max(width, height), limit ? limit / height : 2);
-  const rawRatio = Math.min(fit, maxRatio);
+  const rawRatio = limit ? maxRatio : Math.min(fit, maxRatio);
   // Even when targeting 1440p a CNN would create a 2× intermediate. Never allocate 8K.
   if (!(rawRatio > 1.2) || Math.max(width, height) * 2 > 3840 || width * height > 1920 * 1080) return input;
   const maxHeight = height * maxRatio;

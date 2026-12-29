@@ -43,10 +43,10 @@
 | Группа | Компоненты |
 | --- | --- |
 | Действия | `UiButton`, `UiIconButton`, `UiIcon`, `UiChip`, `UiBadge` |
-| Навигация | `UiIslandBar`, `UiIslandTabs`, `UiTabs`, `UiSegmentedControl`, `UiBreadcrumbs`, `UiBackBar`, `UiSectionHeader` |
+| Навигация | `UiIslandBar`, `UiIslandTabs`, `UiTabs`, `UiBreadcrumbs`, `UiBackBar`, `UiSectionHeader` |
 | Поверхность | `UiSurface`, `UiCard`, `UiCallout`, `UiScrollArea` |
-| Ввод | `UiInput`, `UiSearchField`, `UiTextarea`, `UiSelect`, `UiCheckbox`, `UiToggle`, `UiSlider`, `UiColorPicker`, `UiAngleDial` |
-| Слои | `UiPopupMenu`, `UiTooltip`, `UiModal`, `UiSheet`, `UiChoiceSheet`, `UiDrawer` |
+| Ввод | `UiInput`, `UiSearchField`, `UiTextarea`, `UiSelect`, `UiCheckbox`, `UiToggle`, `UiColorPicker`, `UiAngleDial` |
+| Слои | `UiPopupMenu`, `UiTooltip`, `UiModal`, `UiChoiceSheet`, `UiDrawer`, `UiSidePanel` |
 | Состояния | `UiToast`, `UiSkeleton`, `UiEmptyState`, `UiRetryOverlay` |
 | Настройки | `UiSettingsRow`, `UiSettingsToggle`, `UiSettingsSlider`, `UiSettingsNumber`, `UiSettingsKey` |
 

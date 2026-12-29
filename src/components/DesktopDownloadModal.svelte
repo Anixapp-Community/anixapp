@@ -396,8 +396,8 @@
   @use '../styles/variables' as *;
 
   .dl-modal {
-    --dl-card: color-mix(in srgb, #{$color-text} 6%, transparent);
-    --dl-card-hover: color-mix(in srgb, #{$color-text} 10%, transparent);
+    --dl-card: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    --dl-card-hover: color-mix(in srgb, var(--ui-text) 10%, transparent);
 
     position: fixed;
     inset: 0;
@@ -413,7 +413,7 @@
     inset: 0;
     border: 0;
     padding: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--ui-overlay);
     backdrop-filter: var(--ui-backdrop);
     cursor: pointer;
   }
@@ -425,10 +425,10 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: color-mix(in srgb, #{$color-surface} 94%, black);
+    background: var(--ui-panel-bg);
     border: none;
     border-radius: var(--ui-radius-xl);
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.68);
+    box-shadow: var(--ui-panel-shadow);
     animation: dl-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
@@ -454,12 +454,12 @@
     font-size: 1.5rem;
     font-weight: 800;
     line-height: 1.2;
-    color: $color-text;
+    color: var(--ui-text);
   }
 
   .dl-modal__subtitle {
     margin: 0.3rem 0 0;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.9rem;
     font-weight: 600;
     white-space: nowrap;
@@ -475,15 +475,19 @@
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: var(--ui-radius-xl);
+    border-radius: var(--ui-radius-md);
     background: var(--dl-card);
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     cursor: pointer;
-    transition: background $transition, color $transition;
+    transition: background-color $transition, color $transition;
 
     &:hover:not(:disabled) {
       background: var(--dl-card-hover);
-      color: $color-text;
+      color: var(--ui-text);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.96);
     }
   }
 
@@ -517,20 +521,20 @@
 
   .dl-modal__label {
     margin: 0 0 0.7rem;
-    color: $color-text;
+    color: var(--ui-text);
     font-size: 1rem;
     font-weight: 800;
   }
 
   .dl-modal__note {
     margin: 0.25rem 0;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.9rem;
   }
 
   .dl-modal__hint {
     margin: 0.55rem 0 0;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.78rem;
   }
 
@@ -548,17 +552,21 @@
     border: 0;
     border-radius: var(--ui-radius-md);
     background: var(--dl-card);
-    color: color-mix(in srgb, #{$color-text} 80%, transparent);
+    color: color-mix(in srgb, var(--ui-text) 80%, transparent);
     font: inherit;
     font-size: 0.82rem;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
-    transition: background $transition, color $transition;
+    transition: background-color $transition, color $transition;
 
     &:hover:not(:disabled) {
       background: var(--dl-card-hover);
-      color: $color-text;
+      color: var(--ui-text);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
     }
 
     &:disabled {
@@ -573,17 +581,17 @@
     align-items: center;
     gap: 0.6rem;
     margin: 0 0 0.8rem;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.85rem;
 
     select {
       max-width: 6rem;
       min-width: 3.75rem;
-      padding: 0.45rem;
+      padding: 0.4rem 0.6rem;
       border: none;
       border-radius: var(--ui-radius-md);
-      color: $color-text;
-      background: $color-surface;
+      color: var(--ui-text);
+      background: var(--dl-card);
       font: inherit;
       font-variant-numeric: tabular-nums;
     }
@@ -602,28 +610,31 @@
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: var(--ui-radius-lg);
+    border-radius: var(--ui-radius-md);
     background: var(--dl-card);
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font: inherit;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     font-weight: 800;
     cursor: pointer;
     user-select: none;
-    transition: background $transition, color $transition, box-shadow $transition;
+    transition: background-color $transition, color $transition;
 
     &:hover:not(:disabled) {
       background: var(--dl-card-hover);
-      color: $color-text;
+      color: var(--ui-text);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.96);
     }
 
     &--on {
-      background: color-mix(in srgb, #{$color-accent} 22%, transparent);
-      box-shadow: none;
-      color: $color-text;
+      background: var(--ui-tint);
+      color: var(--ui-accent);
 
       &:hover:not(:disabled) {
-        background: color-mix(in srgb, #{$color-accent} 30%, transparent);
+        background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
       }
     }
 
@@ -670,7 +681,7 @@
       height: 0.5rem;
       top: 0.45rem;
       right: 0.45rem;
-      background: $color-accent;
+      background: var(--ui-accent);
     }
   }
 
@@ -687,18 +698,18 @@
     gap: 0.15rem;
     padding: 0.65rem 0.4rem;
     border: 0;
-    border-radius: var(--ui-radius-lg);
+    border-radius: var(--ui-radius-md);
     background: var(--dl-card);
-    color: $color-text;
+    color: var(--ui-text);
     font: inherit;
     font-size: 1rem;
     font-weight: 800;
     cursor: pointer;
-    transition: background $transition, box-shadow $transition;
+    transition: background-color $transition, color $transition;
 
     small {
       min-height: 0.9rem;
-      color: $color-text-muted;
+      color: var(--ui-fg-muted);
       font-size: 0.72rem;
       font-weight: 600;
     }
@@ -707,9 +718,21 @@
       background: var(--dl-card-hover);
     }
 
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
     &--on {
-      background: var(--dl-card-hover);
-      box-shadow: none;
+      background: var(--ui-tint);
+      color: var(--ui-accent);
+
+      small {
+        color: color-mix(in srgb, var(--ui-accent) 82%, var(--ui-text));
+      }
+
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+      }
     }
 
     &:disabled {
@@ -722,7 +745,8 @@
     align-items: center;
     gap: 0.6rem;
     padding: 0.9rem 1.5rem 1.1rem;
-    border-top: 1px solid color-mix(in srgb, #{$color-border} 70%, transparent);
+    border-top: 0;
+    background: color-mix(in srgb, var(--ui-text) 3%, transparent);
   }
 
   .dl-modal__summary {
@@ -731,18 +755,18 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    color: $color-text;
+    color: var(--ui-text);
     font-size: 0.9rem;
     font-weight: 600;
   }
 
   .dl-modal__summary-warn {
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
   }
 
   .dl-modal__summary-folder {
     flex-basis: 100%;
-    color: $color-text-muted;
+    color: var(--ui-fg-muted);
     font-size: 0.75rem;
     font-weight: 500;
     white-space: nowrap;

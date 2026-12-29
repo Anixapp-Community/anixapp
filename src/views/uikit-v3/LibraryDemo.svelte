@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { ComponentProps } from 'svelte';
   import {
-    UiBackBar, UiBadge, UiButton, UiCallout, UiCard, UiCheckbox, UiChip, UiIcon,
-    UiIconButton, UiIslandBar, UiIslandTabs, UiSearchField, UiSegmentedControl,
-    UiSlider, UiSurface, UiToggle, UiTooltip,
+    UiBackBar, UiBadge, UiBreadcrumbs, UiButton, UiCallout, UiCard, UiCheckbox, UiChip, UiIcon,
+    UiIconButton, UiIslandBar, UiIslandTabs, UiSearchField, UiSectionHeader,
+    UiSettingsSlider, UiSurface, UiTabs, UiToggle, UiTooltip,
   } from '../../components/uikit-v3';
   import AnimeCard from '../../components/anime/AnimeCard.svelte';
   import poster from '../../assets/media/notifbanner.png';
 
   let { devices, profile, playing = $bindable(), volume = $bindable(), autoNext = $bindable(), onPlay }: {
-    devices: { value: string; label: string }[];
+    devices: { id: string; label: string }[];
     profile: string;
     playing: boolean;
     volume: number;
@@ -33,6 +33,19 @@
   let search = $state(false);
   let sorted = $state(false);
   let notify = $state(true);
+  let standardTab = $state('overview');
+  let crumbIndex = $state(2);
+  let sectionHint = $state('12 серий · 2026');
+  const crumbs = [
+    { id: 'home', label: 'Главная' },
+    { id: 'release', label: 'Лето у моря' },
+    { id: 'episodes', label: 'Серии' },
+  ];
+  const standardTabs = [
+    { id: 'overview', label: 'Обзор' },
+    { id: 'episodes', label: 'Серии', count: 12 },
+    { id: 'related', label: 'Связанные', count: 3 },
+  ];
   const tabs = $derived.by(() => {
     const visible = bookmarks.filter(({ label }) => !search || label.toLowerCase().includes(query.trim().toLowerCase()));
     return sorted ? visible.sort((a, b) => b.badge - a.badge) : visible;
@@ -81,7 +94,8 @@
             <UiToggle label="Уведомления о сериях" checked={notify} onChange={(value) => notify = value} />
           </div>
         </div>
-        <UiSlider label="Громкость" value={volume} suffix="%" onChange={(value) => volume = value} />
+        <UiSettingsSlider label="Громкость" value={volume} valueText="{volume}%" min={0} max={100}
+          defaultValue={72} defaultText="72%" onChange={(value) => volume = value} />
       </div>
     </UiSurface>
   </div>
@@ -93,7 +107,9 @@
     <UiBackBar backLabel="К предыдущему списку" segments={[
       { label: 'Закладки' }, { label: active?.label ?? 'Поиск', active: true },
     ]} onBack={() => { search = false; choose(previous); }} />
-    <UiSegmentedControl options={devices} value={exampleProfile} ariaLabel="Размер островка" onChange={(value) => exampleProfile = value} />
+    <UiIslandBar ariaLabel="Размер островка" compact>
+      <UiIslandTabs tabs={devices} activeId={exampleProfile} ariaLabel="Размер островка" onChange={(value) => exampleProfile = value} />
+    </UiIslandBar>
   </div>
   <div class="example" data-ui-profile={exampleProfile}>
     <UiIslandBar ariaLabel="Панель закладок">
@@ -118,6 +134,29 @@
       </UiIconButton>
     </UiIslandBar>
     {#if search}<UiSearchField label="Название списка" type="search" bind:value={query} />{/if}
+  </div>
+  <div class="pair nav-extras">
+    <UiCard label="Вкладки и хлебные крошки">
+      <div class="stack">
+        <UiTabs tabs={standardTabs} activeId={standardTab} onChange={(id) => standardTab = id} />
+        <UiBreadcrumbs
+          items={crumbs}
+          activeIndex={crumbIndex}
+          alwaysShowArrows
+          onBack={() => crumbIndex = Math.max(0, crumbIndex - 1)}
+          onForward={() => crumbIndex = Math.min(crumbs.length - 1, crumbIndex + 1)}
+          onSelect={(index) => crumbIndex = index}
+        />
+      </div>
+    </UiCard>
+    <UiCard label="Заголовок секции">
+      <UiSectionHeader
+        title="Популярное сейчас"
+        subtitle={sectionHint}
+        moreLabel="Показать всё"
+        onShowAll={() => sectionHint = sectionHint === '12 серий · 2026' ? 'Открыт полный список' : '12 серий · 2026'}
+      />
+    </UiCard>
   </div>
 </section>
 
@@ -174,6 +213,7 @@
   .example[data-ui-profile='mobile'] { max-width: 25rem; }
   .example[data-ui-profile='tv'] { font-size: 1.2rem; }
   .example :global([data-ukv3='UiIslandTabs']) { background: none; }
+  .nav-extras { --ui-card-bg: var(--ui-surface-1); margin-top: var(--kit-gap); }
   .no-lists { min-width: 0; flex: 1; text-align: center; font-size: 0.9em; }
   .cards :global(article) { min-width: 0; }
   .cards .row { margin: 0.5rem 0.15rem; }

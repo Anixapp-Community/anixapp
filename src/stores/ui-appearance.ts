@@ -15,7 +15,7 @@ export const defaultAppearance = (lightweight: boolean): UiAppearance => ({
 
 function clampRadius(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2) return fallback;
-  return Math.round(value * 100) / 100;
+  return Math.max(0.55, Math.round(value * 100) / 100);
 }
 
 export function readAppearance(raw: string | null, defaults: UiAppearance): UiAppearance {

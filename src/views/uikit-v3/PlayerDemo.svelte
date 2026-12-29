@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import {
-    UiBadge, UiButton, UiIcon, UiIconButton, UiInput, UiPopupMenu, UiSlider, UiSurface,
+    UiBadge, UiButton, UiIcon, UiIconButton, UiInput, UiPopupMenu, UiSettingsSlider, UiSurface,
   } from '../../components/uikit-v3';
   import poster from '../../assets/media/notifbanner.png';
 
@@ -75,7 +75,8 @@
       </UiIconButton>
     </div>
     <div class="bottom">
-      <UiSlider label="Позиция в серии" max={duration} value={seconds} suffix=" с" onChange={(value) => progress[episode] = value} />
+      <UiSettingsSlider label="Позиция в серии" max={duration} value={seconds} valueText={clock(seconds)}
+        defaultValue={0} defaultText="0:00" onChange={(value) => progress[episode] = value} />
       <div class="tools">
         <UiIconButton label={playing ? 'Приостановить' : 'Продолжить'} onclick={() => playing = !playing}>
           <UiIcon name="play" active={playing} size={18} />

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import {
     UiButton, UiCallout, UiCard, UiIcon, UiIconButton, UiIslandBar, UiIslandTabs,
-    UiSegmentedControl, UiSurface, UiTooltip,
+    UiSurface, UiTooltip,
   } from '../../components/uikit-v3';
   import { getCssZoom, isTvMode, uiScrollBehavior } from '../../platform/tv';
   import { isMobileMode } from '../../platform/mobile';
@@ -26,14 +26,14 @@
     { id: 'manifest', label: 'Манифест' },
   ];
   const devices = [
-    { value: 'desktop', label: 'ПК' },
-    { value: 'mobile', label: 'Мобилка' },
-    { value: 'tv', label: 'Телик' },
+    { id: 'desktop', label: 'ПК' },
+    { id: 'mobile', label: 'Мобилка' },
+    { id: 'tv', label: 'Телик' },
   ];
   const themes = [
-    { value: 'current', label: 'Моя тема' },
-    { value: 'dark', label: 'Тёмная' },
-    { value: 'light', label: 'Светлая' },
+    { id: 'current', label: 'Моя тема' },
+    { id: 'dark', label: 'Тёмная' },
+    { id: 'light', label: 'Светлая' },
   ];
   const accents = [
     { color: '', label: 'Из темы' },
@@ -138,8 +138,12 @@
         </UiButton>
       </div>
       <div class="kit-header__tools">
-        <UiSegmentedControl options={devices} value={profile} onChange={(value) => profile = value} ariaLabel="Профиль предпросмотра" />
-        <UiSegmentedControl options={themes} value={themeId} onChange={(value) => themeId = value} ariaLabel="Тема предпросмотра" />
+        <UiIslandBar ariaLabel="Профиль предпросмотра" compact>
+          <UiIslandTabs tabs={devices} activeId={profile} onChange={(value) => profile = value} ariaLabel="Профиль предпросмотра" />
+        </UiIslandBar>
+        <UiIslandBar ariaLabel="Тема предпросмотра" compact>
+          <UiIslandTabs tabs={themes} activeId={themeId} onChange={(value) => themeId = value} ariaLabel="Тема предпросмотра" />
+        </UiIslandBar>
         <UiIslandBar ariaLabel="Акцентный цвет" compact>
           {#each accents as item (item.label)}
             <UiIconButton size="sm" label="Акцент: {item.label}" title={item.label} class="kit-color"
@@ -260,7 +264,7 @@
         <p>Только статичный пул <code>UiIcon</code> / <code>renderIcon()</code> — никаких анимаций наведения, дубликатов <code>shell-*</code> и ручных inline <code>&lt;svg&gt;</code> для UI-иконок. Для прокручиваемых списков, меню и модалок используйте <code>UiScrollArea</code> с кастомным jog-wheel и умным внешним выносом на свободную сторону.</p>
       </UiCard>
       <UiCard label="Контролы, островки и проверка">
-        <p>Единые <code>UiInput</code>, <code>UiSelect</code>, <code>UiSettingsToggle</code>, <code>UiSettingsSlider</code> и фирменные островки <code>UiIslandBar</code> + <code>UiIslandTabs</code>. Адаптивность обязательна для ПК, Веб, Мобилки и ТВ. Покрытие проверяйте инспектором <strong>UKV3</strong> (<code>Ctrl + Shift + ;</code> на любой раскладке).</p>
+        <p>Единые <code>UiInput</code>, <code>UiSelect</code>, <code>UiSettingsToggle</code>, <code>UiSettingsSlider</code>, островки <code>UiIslandBar</code> + <code>UiIslandTabs</code> и выдвижная панель <code>UiSidePanel</code>. Адаптивность обязательна для ПК, Веб, Мобилки и ТВ. Покрытие проверяйте инспектором <strong>UKV3</strong> (<code>Ctrl + Shift + ;</code> на любой раскладке).</p>
       </UiCard>
     </div>
     <div class="manifest-note">

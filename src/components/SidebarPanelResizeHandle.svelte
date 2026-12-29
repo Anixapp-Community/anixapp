@@ -10,6 +10,8 @@
     onWidthCommit?: (widthPx: number) => void;
     label?: string;
     side?: 'left' | 'right';
+    minWidthPx?: number;
+    maxWidthPx?: number;
   }
 
   let {
@@ -18,6 +20,8 @@
     onWidthCommit,
     label = 'Изменить ширину панели',
     side = 'left',
+    minWidthPx,
+    maxWidthPx,
   }: Props = $props();
 
   let dragging = $state(false);
@@ -27,12 +31,29 @@
   let startWidth = 0;
   let bounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  function clampWidth(next: number): number {
+    if (minWidthPx != null || maxWidthPx != null) {
+      const min = minWidthPx ?? SIDEBAR_PANEL_WIDTH_MIN_PX;
+      const cap = maxWidthPx ?? 720;
+      const max =
+        typeof window !== 'undefined'
+          ? Math.min(cap, Math.max(min, window.innerWidth - 96))
+          : cap;
+      return Math.round(Math.min(max, Math.max(min, next)));
+    }
+    return clampSidebarPanelWidthPx(next);
+  }
+
+  function effectiveMinWidth(): number {
+    return minWidthPx ?? SIDEBAR_PANEL_WIDTH_MIN_PX;
+  }
+
   function maxWidth(): number {
-    return clampSidebarPanelWidthPx(Number.POSITIVE_INFINITY);
+    return clampWidth(Number.POSITIVE_INFINITY);
   }
 
   function applyWidth(next: number) {
-    onWidthChange(clampSidebarPanelWidthPx(next));
+    onWidthChange(clampWidth(next));
   }
 
   function clearBounceTimer() {
@@ -44,7 +65,7 @@
 
   function followPointerY(e: PointerEvent) {
     const el = e.currentTarget as HTMLElement;
-    const shell = el.closest('.schedule-panel-shell') as HTMLElement | null;
+    const shell = el.closest('.schedule-panel-shell, .watch-modal__panel') as HTMLElement | null;
     const bounds = (shell ?? el.parentElement)?.getBoundingClientRect();
     if (!bounds) return;
     const centerY = bounds.top + bounds.height / 2;
@@ -105,7 +126,7 @@
     } catch {
       /* already released */
     }
-    onWidthCommit?.(clampSidebarPanelWidthPx(widthPx));
+    onWidthCommit?.(clampWidth(widthPx));
     bounceHome();
   }
 
@@ -113,17 +134,17 @@
     const step = e.shiftKey ? 32 : 16;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const next = clampSidebarPanelWidthPx(widthPx + step);
+      const next = clampWidth(widthPx + step);
       onWidthChange(next);
       onWidthCommit?.(next);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const next = clampSidebarPanelWidthPx(widthPx - step);
+      const next = clampWidth(widthPx - step);
       onWidthChange(next);
       onWidthCommit?.(next);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      const next = clampSidebarPanelWidthPx(SIDEBAR_PANEL_WIDTH_MIN_PX);
+      const next = clampWidth(effectiveMinWidth());
       onWidthChange(next);
       onWidthCommit?.(next);
     } else if (e.key === 'End') {
@@ -144,7 +165,7 @@
   role="slider"
   aria-orientation="vertical"
   aria-valuenow={Math.round(widthPx)}
-  aria-valuemin={SIDEBAR_PANEL_WIDTH_MIN_PX}
+  aria-valuemin={effectiveMinWidth()}
   aria-valuemax={maxWidth()}
   aria-label={label}
   tabindex="0"

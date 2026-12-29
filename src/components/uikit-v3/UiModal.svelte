@@ -9,7 +9,7 @@
     alert = false, describedBy, initialFocus,
     'data-ukv3': component = 'UiModal', side = 'right',
   }: DialogProps & {
-    'data-ukv3'?: 'UiModal' | 'UiSheet' | 'UiDrawer' | 'UiChoiceSheet';
+    'data-ukv3'?: 'UiModal' | 'UiDrawer' | 'UiChoiceSheet';
     alert?: boolean;
     describedBy?: string;
     initialFocus?: 'first-action' | 'last-action';
@@ -131,7 +131,6 @@
 
   dialog[data-ukv3='UiChoiceSheet'] { width: 25rem; }
 
-  dialog[data-ukv3='UiSheet'],
   :global(:is(.mobile-mode, [data-ui-profile='mobile'])) dialog:is([data-ukv3='UiModal'], [data-ukv3='UiChoiceSheet']) {
     @include bottom-sheet;
     overflow: hidden;

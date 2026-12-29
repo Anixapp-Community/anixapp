@@ -1117,7 +1117,7 @@
     {/key}
   </Layout>
 
-  {#if $watchModalOpen}
+  {#if $watchModalOpen && isTvMode()}
     <WatchModal
       releaseId={$watchModalReleaseId}
       releaseTitle={$watchModalReleaseTitle}

@@ -44,13 +44,13 @@
   />
   <UiSettingsSlider
     label="Скругление углов"
-    min={0}
+    min={55}
     max={200}
     defaultValue={100}
     value={radiusPercent}
     valueText="{radiusPercent}%"
     defaultText="100%"
-    onChange={value => change({ radius: Math.round(value) / 100 })}
+    onChange={value => change({ radius: Math.max(55, Math.min(200, Math.round(value))) / 100 })}
   />
   <div class="material-controls__actions">
     <UiButton label="Сбросить к стандарту" size="sm" variant="chrome" onclick={resetAppearance} />

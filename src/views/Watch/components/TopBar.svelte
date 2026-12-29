@@ -17,6 +17,12 @@
   import DubbingPopover from './DubbingPopover.svelte';
   import SourcesPopover from './SourcesPopover.svelte';
   import { episodeHistoryLabel } from '../../../utils/episode-display';
+  import {
+    episodeMetaTitle,
+    fetchReleaseEpisodeMeta,
+    peekReleaseEpisodeMeta,
+    type EpisodeMeta,
+  } from '../../../services/episode-metadata';
   import { isTvMode } from '../../../platform/tv';
 
   interface Props {
@@ -215,6 +221,31 @@
     const current = episodes.find((e) => e.position === ep);
     return episodeHistoryLabel(current ?? { position: ep, name: null }, episodes);
   });
+  let episodeMetaByNum = $state<Map<number, EpisodeMeta>>(new Map());
+
+  $effect(() => {
+    const id = releaseId;
+    if (localMode || !Number.isFinite(id) || id <= 0) {
+      episodeMetaByNum = new Map();
+      return;
+    }
+    const warm = peekReleaseEpisodeMeta(id);
+    if (warm) episodeMetaByNum = warm;
+    let alive = true;
+    void fetchReleaseEpisodeMeta(id).then((map) => {
+      if (alive && releaseId === id) episodeMetaByNum = map;
+    });
+    return () => { alive = false; };
+  });
+
+  const currentEpisodeMetaTitle = $derived.by(() => {
+    const fromMeta = episodeMetaTitle(episodeMetaByNum.get(ep));
+    if (fromMeta) return fromMeta;
+    const raw = episodes.find((e) => e.position === ep)?.name?.trim() ?? '';
+    if (!raw || /^\d+$/.test(raw) || /^(?:серия|эпизод|episode|ep\.?)\s*\d+$/i.test(raw)) return null;
+    return { text: raw, lang: 'ru' as const };
+  });
+
   const dubLabel = $derived(dubberName || (localMode ? 'Локальные' : 'Озвучка'));
   const sourceLabel = $derived.by(() => {
     if (localMode) return sourceName || 'Файл';
@@ -240,7 +271,7 @@
     <span class="watch-page__grab-pill" aria-hidden="true"></span>
   {/if}
   <div class="watch-page__top-main">
-    <div class="watch-page__title-row">
+    <div class="watch-page__top-left-bar">
       {#if onback && !tvMode}
         <UiIconButton
           size="sm"
@@ -251,72 +282,78 @@
           {@html iconArrowLeft(18)}
         </UiIconButton>
       {/if}
-      <h1 class="watch-page__title">{title}</h1>
       {#if playbackLocked}
         <span class="watch-page__control-lock" role="status" aria-label="Управляет ведущий">
           {@html iconLock(15)} <span>Управляет ведущий</span>
         </span>
+      {:else}
+        <div class="watch-page__selects">
+          <div
+            bind:this={dubbingAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={dubLabel}
+              title={dubberName ? `Озвучка: ${dubLabel}` : dubLabel}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'dubbing'}
+              onclick={(e) => toggleTrigger('dubbing', e)}
+            >
+              {#snippet icon()}{@html iconMic(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
+
+          <div
+            bind:this={sourceAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={sourceLabel}
+              title={sourceLabel === 'Источник' ? sourceLabel : `Источник: ${sourceLabel}`}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'source'}
+              onclick={(e) => toggleTrigger('source', e)}
+            >
+              {#snippet icon()}{@html iconTv(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
+
+          <div
+            bind:this={seriesAnchor}
+            class="watch-page__popover-anchor"
+          >
+            <UiButton
+              size="sm"
+              variant="chrome"
+              label={isFillerEpisode(title, episodes.find((episode) => episode.position === ep) ?? { position: ep })
+                ? `${episodeLabel} · Филлер`
+                : episodeLabel}
+              title={`Список серий: ${episodeLabel}`}
+              ariaHaspopup="menu"
+              ariaExpanded={popoverType === 'series'}
+              onclick={(e) => toggleTrigger('series', e)}
+            >
+              {#snippet icon()}{@html iconListVideo(17)}{/snippet}
+              {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
+            </UiButton>
+          </div>
+        </div>
       {/if}
     </div>
-    {#if !playbackLocked}
-    <div class="watch-page__selects">
-      <div
-        bind:this={dubbingAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiButton
-          size="sm"
-          variant="chrome"
-          label={dubLabel}
-          title={dubberName ? `Озвучка: ${dubLabel}` : dubLabel}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'dubbing'}
-          onclick={(e) => toggleTrigger('dubbing', e)}
-        >
-          {#snippet icon()}{@html iconMic(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiButton>
-      </div>
-
-      <div
-        bind:this={sourceAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiButton
-          size="sm"
-          variant="chrome"
-          label={sourceLabel}
-          title={sourceLabel === 'Источник' ? sourceLabel : `Источник: ${sourceLabel}`}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'source'}
-          onclick={(e) => toggleTrigger('source', e)}
-        >
-          {#snippet icon()}{@html iconTv(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiButton>
-      </div>
-
-      <div
-        bind:this={seriesAnchor}
-        class="watch-page__popover-anchor"
-      >
-        <UiButton
-          size="sm"
-          variant="chrome"
-          label={isFillerEpisode(title, episodes.find((episode) => episode.position === ep) ?? { position: ep })
-            ? `${episodeLabel} · Филлер`
-            : episodeLabel}
-          title={`Список серий: ${episodeLabel}`}
-          ariaHaspopup="menu"
-          ariaExpanded={popoverType === 'series'}
-          onclick={(e) => toggleTrigger('series', e)}
-        >
-          {#snippet icon()}{@html iconListVideo(17)}{/snippet}
-          {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-        </UiButton>
+    <div class="watch-page__title-row">
+      <div class="watch-page__title-stack">
+        <h1 class="watch-page__title">{title}</h1>
+        {#if currentEpisodeMetaTitle}
+          <p class="watch-page__ep-title">{currentEpisodeMetaTitle.text}</p>
+        {/if}
       </div>
     </div>
-    {/if}
   </div>
 
   <div class="watch-page__top-actions">

@@ -12,7 +12,7 @@ test('every primitive is public, documented and has an inspector target in its t
   const registry = read(join(kit, 'index.ts'));
   const docs = read('.claude/uikit-v3.md');
   const exports = [...registry.matchAll(/export \{ default as (Ui\w+) \} from '\.\/(\w+\.svelte)'/g)];
-  assert.ok(files.length >= 40);
+  assert.ok(files.length >= 38);
   assert.deepEqual(exports.map(match => match[2]).sort(), files.sort());
   for (const [, name, file] of exports) {
     assert.equal(file, `${name}.svelte`);

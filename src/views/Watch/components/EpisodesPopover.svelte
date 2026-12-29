@@ -1,8 +1,17 @@
 <script lang="ts">
   import { releaseMedia } from '../../../services/release-media';
+  import {
+    episodeMetaTitle,
+    fetchReleaseEpisodeMeta,
+    formatEpisodeDate,
+    formatEpisodeDuration,
+    peekReleaseEpisodeMeta,
+    type EpisodeMeta,
+  } from '../../../services/episode-metadata';
   import type { EpisodeItem } from '../_types';
   import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
-  import { iconCircleCheck, iconDownload } from '../../../components/uikit-v3/icons';
+  import EpisodeInfoPopover from '../../../components/EpisodeInfoPopover.svelte';
+  import { iconCircleCheck, iconDownload, iconMoreHorizontal } from '../../../components/uikit-v3/icons';
   import { episodeDisplayLabel } from '../../../utils/episode-display';
   import { isFillerEpisode } from '../../../utils/episode-filler';
 
@@ -29,6 +38,20 @@
     localMode = false,
     onselect, onclose,
   }: Props = $props();
+
+  let metaByNum = $state<Map<number, EpisodeMeta>>(new Map());
+  let infoEpisode = $state<EpisodeItem | null>(null);
+
+  $effect(() => {
+    if (!open || localMode || !Number.isFinite(releaseId) || releaseId <= 0) return;
+    const warm = peekReleaseEpisodeMeta(releaseId);
+    if (warm) metaByNum = warm;
+    let alive = true;
+    void fetchReleaseEpisodeMeta(releaseId).then((map) => {
+      if (alive) metaByNum = map;
+    });
+    return () => { alive = false; };
+  });
 
   const frames = $derived(open && !localMode ? $releaseMedia[releaseId]?.episodes : undefined);
   const blur = $derived.by(() => {
@@ -75,18 +98,31 @@
     if (localMode && downloadedPositions.length === 0) {
       return [{ id: 'empty-local', label: 'Нет скачанных серий', disabled: true }];
     }
-    return baseEpisodes.map((ep) => ({
-      id: `ep:${ep.position}`,
-      label: episodeDisplayLabel(ep, baseEpisodes),
-      badgeText: isFillerEpisode(title, ep) ? 'Филлер' : undefined,
-      type: 'radio' as const,
-      checked: ep.position === currentEp,
-      icon: episodeIcon(ep),
-      thumbnail: frames?.[String(ep.position)]?.url,
-      blurThumbnail: blur && !ep.is_watched,
-      subtitle: ep.position === currentEp ? 'Сейчас смотрите' : ep.is_watched ? 'Просмотрено' : undefined,
-      keepOpen: false,
-    }));
+    return baseEpisodes.map((ep) => {
+      const meta = localMode ? undefined : metaByNum.get(ep.position);
+      const mt = episodeMetaTitle(meta);
+      const baseLabel = episodeDisplayLabel(ep, baseEpisodes);
+      const label = mt ? `${baseLabel} — ${mt.text}` : baseLabel;
+      const status = ep.position === currentEp ? 'Сейчас смотрите' : ep.is_watched ? 'Просмотрено' : '';
+      const dur = formatEpisodeDuration(meta?.duration_sec);
+      const date = formatEpisodeDate(meta?.aired_at);
+      const subtitleParts = [status, dur, date, mt?.lang === 'en' ? 'EN' : ''].filter(Boolean);
+      const filler = isFillerEpisode(title, ep) || meta?.is_filler === true;
+      return {
+        id: `ep:${ep.position}`,
+        label,
+        badgeText: filler ? 'Филлер' : meta?.is_recap ? 'Рекап' : undefined,
+        type: 'radio' as const,
+        checked: ep.position === currentEp,
+        icon: episodeIcon(ep),
+        thumbnail: frames?.[String(ep.position)]?.url,
+        blurThumbnail: blur && !ep.is_watched,
+        subtitle: subtitleParts.join(' · ') || undefined,
+        trailingIcon: meta ? iconMoreHorizontal(16) : undefined,
+        trailingLabel: meta ? 'Подробнее о серии' : undefined,
+        keepOpen: false,
+      };
+    });
   });
 </script>
 
@@ -101,8 +137,8 @@
   loadingRows={8}
   title={loading ? 'Серии' : headerTitle}
   searchable={!loading}
-  searchPlaceholder="Номер серии…"
-  searchInputMode="numeric"
+  searchPlaceholder="Номер или название серии…"
+  searchInputMode="text"
   emptyLabel="Нет результатов"
   wide
   placement="anchor"
@@ -112,4 +148,26 @@
     const n = Number(id.slice(3));
     if (Number.isFinite(n)) onselect(n);
   }}
+  onTrailingClick={(id) => {
+    if (!id.startsWith('ep:')) return;
+    const n = Number(id.slice(3));
+    const found = baseEpisodes.find((e) => e.position === n);
+    if (found) infoEpisode = found;
+  }}
 />
+
+{#if infoEpisode}
+  <EpisodeInfoPopover
+    open={true}
+    episodePosition={infoEpisode.position}
+    fallbackTitle={infoEpisode.name}
+    meta={metaByNum.get(infoEpisode.position)}
+    isFiller={isFillerEpisode(title, infoEpisode)}
+    onPlay={() => {
+      const pos = infoEpisode?.position;
+      infoEpisode = null;
+      if (pos != null) onselect(pos);
+    }}
+    onClose={() => { infoEpisode = null; }}
+  />
+{/if}

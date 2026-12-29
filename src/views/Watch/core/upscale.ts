@@ -18,7 +18,7 @@ interface Playback {
 const labels: Record<Tier, string> = { lite: 'Лёгкого', s: 'Быстрого', m: 'Стабильного', high: 'Высокого' };
 const disabled = 'Улучшение отключено: устройство не справляется с нагрузкой';
 
-function layout({ host, video, limit, aspect, model }: Playback): Dimensions {
+function layout({ host, video, limit, aspect, model, unlocked }: Playback): Dimensions {
   const input = { width: video.videoWidth, height: video.videoHeight };
   // CSS container queries own display sizing; clear any stale inline dimensions.
   host.style.width = '';
@@ -26,7 +26,7 @@ function layout({ host, video, limit, aspect, model }: Playback): Dimensions {
   const parent = host.parentElement;
   const area = parent?.getBoundingClientRect() ?? video.getBoundingClientRect();
   const box = aspect === 'auto' ? area : host.getBoundingClientRect();
-  const target = targetFor(input, box, window.devicePixelRatio, model === 'auto' ? null : limit);
+  const target = targetFor(input, box, window.devicePixelRatio, model === 'auto' && !unlocked ? null : limit);
   return { input, target };
 }
 

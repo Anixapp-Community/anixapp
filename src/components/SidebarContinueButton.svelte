@@ -26,6 +26,7 @@
   let historyEpisodePosition: number | null = null;
 
   let btnEl = $state<HTMLButtonElement | null>(null);
+  let popoverEl = $state<HTMLDivElement | null>(null);
   let hoverOpen = $state(false);
   let anchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
   let openTimer: ReturnType<typeof setTimeout> | null = null;
@@ -119,8 +120,9 @@
     if (closeTimer) clearTimeout(closeTimer);
     closeTimer = setTimeout(() => {
       closeTimer = null;
+      if (btnEl?.matches(':hover') || popoverEl?.matches(':hover')) return;
       hoverOpen = false;
-    }, 150);
+    }, 260);
   }
 
   function keepOpen() {
@@ -271,6 +273,7 @@
 
   {#if hoverOpen}
     <div
+      bind:this={popoverEl}
       use:portal
       class="sidebar-continue__popover"
       style={`left:${anchor.x}px;top:${anchor.y}px`}
@@ -278,6 +281,7 @@
       aria-label="Продолжить просмотр"
       tabindex="-1"
       onpointerenter={keepOpen}
+      onpointermove={keepOpen}
       onpointerleave={scheduleClose}
       in:fly={{ x: -6, duration: uiDuration(180), easing: cubicOut }}
       out:fade={{ duration: uiDuration(120) }}

@@ -106,6 +106,13 @@ export function closeWatchModal(): void {
   watchModalOpen.set(false);
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('anix:beforeNavigate', (e) => {
+    const kind = (e as CustomEvent<{ kind?: string }>).detail?.kind;
+    if (kind === 'push') closeWatchModal();
+  });
+}
+
 export const profileModalOpen = writable(false);
 export const profileModalUserId = writable<number | null>(null);
 

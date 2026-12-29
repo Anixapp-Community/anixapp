@@ -30,6 +30,9 @@ test('native, HiDPI, 1.2 cutoff, portrait, user cap and 4K intermediate limit', 
   assert.deepEqual(targetFor(hd, size(1920, 864), 1, null), hd);
   assert.deepEqual(targetFor(hd, size(960, 540), 2, null), full);
   assert.deepEqual(targetFor(hd, uhd, 3, 1080), full);
+  assert.deepEqual(targetFor(full, size(2560, 1440), 1, 2160), uhd);
+  assert.deepEqual(targetFor(full, size(1920, 1080), 1, 1440), size(2560, 1440));
+  assert.deepEqual(targetFor(full, size(2560, 1440), 1, 1080), full);
   assert.deepEqual(targetFor(full, uhd, 2, null), uhd);
   assert.deepEqual(targetFor(size(2560, 1440), uhd, 1, null), size(2560, 1440));
   assert.deepEqual(targetFor(size(540, 960), size(1080, 1920), 2, null), size(1080, 1920));
