@@ -6,6 +6,7 @@ const { spawn } = require('child_process');
 const { session, net, dialog, shell, app, ipcMain } = require('electron');
 const { BROWSER_UA } = require('../cdn-proxy');
 const { ANIXART_UA } = require('../lib/constants');
+const { getDynamicMediaHeaders, getSourceHeaders, matchesSourceHost } = require('../lib/source-domains.mjs');
 const { getDirectVideoLink, isHtmlPlayerPage } = require('../lib/direct-video-link');
 const { resolveViaAnixback } = require('../lib/stream-resolve-remote');
 const config = require('../lib/config-store');
@@ -134,7 +135,11 @@ function downloadHeadersForUrl(url, extra = {}) {
   let host = '';
   try { host = new URL(url).host; } catch { /* ignore */ }
   if (!headers.Referer) {
-    if (/sibnet/i.test(host)) headers.Referer = 'https://video.sibnet.ru/';
+    const dynHeaders = getDynamicMediaHeaders(host);
+    if (dynHeaders?.Referer) {
+      headers.Referer = dynHeaders.Referer;
+      if (!headers.Origin && dynHeaders.Origin) headers.Origin = dynHeaders.Origin;
+    } else if (/sibnet/i.test(host)) headers.Referer = 'https://video.sibnet.ru/';
     else if (/kodik|solodcdn|kodik-storage|zerocdn|animedia/i.test(host)) headers.Referer = 'https://kodikplayer.com/';
     else if (/libria|anilib/i.test(host)) headers.Referer = 'https://anilibria.top/';
     else if (/^vkvd/i.test(host) || /vkuservideo|userapi/i.test(host)) headers.Referer = 'https://vk.com/';
@@ -143,7 +148,45 @@ function downloadHeadersForUrl(url, extra = {}) {
     else if (/mail\.ru|imgsmail/i.test(host)) headers.Referer = 'https://my.mail.ru/';
     else if (/myvi/i.test(host)) headers.Referer = 'https://www.myvi.top/';
     else if (/secvideo1|csst\.online|sstrge/i.test(host)) headers.Referer = 'https://secvideo1.online/';
-    else if (/sovetromantica/i.test(host)) headers.Referer = 'https://sovetromantica.com/';
+    else if (matchesSourceHost(host, 'aniboom')) {
+      const aniboomHeaders = getSourceHeaders('aniboom');
+      headers.Referer = aniboomHeaders.Referer;
+      if (!headers.Origin && aniboomHeaders.Origin) headers.Origin = aniboomHeaders.Origin;
+    } else if (matchesSourceHost(host, 'dreamcast')) {
+      const h = getSourceHeaders('dreamcast');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'sameband')) {
+      const h = getSourceHeaders('sameband');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'shiza')) {
+      const h = getSourceHeaders('shiza');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'animaunt')) {
+      const h = getSourceHeaders('animaunt');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'anistar')) {
+      const h = getSourceHeaders('anistar');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'anidub')) {
+      const h = getSourceHeaders('anidub');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'animejoy')) {
+      const h = getSourceHeaders('animejoy');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'telegram')) {
+      const h = getSourceHeaders('telegram');
+      headers.Referer = h.Referer;
+      if (!headers.Origin && h.Origin) headers.Origin = h.Origin;
+    } else if (matchesSourceHost(host, 'sovetromantica')) {
+      headers.Referer = getSourceHeaders('sovetromantica').Referer;
+    }
   }
   if (!headers['User-Agent']) headers['User-Agent'] = BROWSER_UA;
   return headers;

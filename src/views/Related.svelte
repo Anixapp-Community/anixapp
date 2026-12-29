@@ -8,6 +8,7 @@
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import { infiniteScroll } from '../actions/infiniteScroll';
+  import { titlebarPageDock } from '../stores/titlebar-page-dock';
 
   interface Props {
     /** Franchise related id (GET /related/{id}/{page}) */
@@ -41,56 +42,19 @@
   let wrapEl: HTMLElement | undefined = $state();
 
   let currentRowEl = $state<HTMLElement | undefined>();
-  let bgVisible = $state(false);
-  let bgTop = $state(0);
-  let bgWidth = $state(0);
-  let bgHeight = $state(0);
-
-  function getScrollEl(): HTMLElement | null {
-    return wrapEl?.closest('.page__scroll') as HTMLElement | null;
-  }
-
-  function syncCurrentBg() {
-    const scroll = getScrollEl();
-    const row = currentRowEl;
-    if (!scroll || !row || currentReleaseId == null) {
-      bgVisible = false;
-      return;
-    }
-
-    const scrollRect = scroll.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-
-    bgTop = rowRect.top - scrollRect.top + scroll.scrollTop;
-    bgWidth = scroll.offsetWidth;
-    bgHeight = row.offsetHeight;
-    bgVisible = true;
-  }
 
   $effect(() => {
-    items.length;
-    currentReleaseId;
-    const row = currentRowEl;
-    const scroll = getScrollEl();
-    if (!row || !scroll || currentReleaseId == null) {
-      bgVisible = false;
-      return;
+    if (isMobileMode()) return;
+    if (loadState === 'loading') {
+      titlebarPageDock.set({ pageTitle: 'Загрузка франшизы', loading: true });
+    } else {
+      titlebarPageDock.set({
+        pageTitle: 'Связанные релизы',
+        subtitle: 'Франшиза и спин-оффы',
+      });
     }
-
-    const update = () => requestAnimationFrame(syncCurrentBg);
-
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(row);
-    ro.observe(scroll);
-
-    scroll.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-
     return () => {
-      ro.disconnect();
-      scroll.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
+      titlebarPageDock.set(null);
     };
   });
 
@@ -166,25 +130,19 @@
 </script>
 
 <div class="view view-related" bind:this={wrapEl}>
-  {#if bgVisible}
-    <div
-      class="related__current-bg"
-      aria-hidden="true"
-      style:top="{bgTop}px"
-      style:width="{bgWidth}px"
-      style:height="{bgHeight}px"
-    ></div>
+  {#if isMobileMode()}
+    <div class="view-header">
+      <h1 class="view-header__title">Связанные релизы</h1>
+      <p class="view-header__subtitle">Франшиза и спин-оффы</p>
+    </div>
   {/if}
-
-  <div class="view-header">
-    <h1 class="view-header__title">Связанные релизы</h1>
-    <p class="view-header__subtitle">Франшиза и спин-оффы</p>
-  </div>
 
   <div class="related__content">
     <div class="related__list">
       {#if loadState === 'loading'}
-        <div class="related__loading">Загрузка…</div>
+        {#if isMobileMode()}
+          <div class="related__loading">Загрузка…</div>
+        {/if}
       {:else if loadState === 'error'}
         <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
       {:else if loadState === 'empty'}
@@ -195,6 +153,7 @@
           <div class="related__row" use:relatedRowRef={isCurrent}>
             <RelatedReleaseRow
               data={item}
+              order={index + 1}
               isFirst={index === 0}
               isLast={index === items.length - 1 && !hasMore}
               isCurrent={isCurrent}

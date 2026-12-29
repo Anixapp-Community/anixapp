@@ -1,10 +1,34 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
-  import { iconArrowLeft, iconArrowRight, iconRefreshCw, iconBell, iconCalendar, iconTv, iconUser, iconSettings, iconDownload } from './icons';
-  import { checkForUpdate, type UpdateInfo } from '../services/update-checker';
-  import type { AppUpdateProgress } from '../types/electron';
-  import { isMac } from '../utils/platform';
+  import {
+    shellNavIcon,
+    shellIconBack,
+    shellIconForward,
+    shellIconRefresh,
+    shellIconBell,
+    shellIconCalendar,
+    shellIconTv,
+    shellIconUser,
+    shellIconSettings,
+    shellIconSearch,
+    shellIconComments,
+    shellIconCollectionAdd,
+    shellIconStatus,
+  } from './shell-icons';
+  import {
+    iconChevronDown,
+    iconChevronLeft,
+    iconChevronRight,
+    iconCopy,
+    iconDownload,
+    iconSparkles,
+    iconX,
+  } from './icons';
+  import { isMac, shortcutLabel } from '../utils/platform';
+  import { platformPreview, fullscreenPreview } from '../stores/admin-helper';
   import { enterBigPicture } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
@@ -19,13 +43,25 @@
   import ConnectionBanner from './ConnectionBanner.svelte';
   import TitleBarSearchIsland from './TitleBarSearchIsland.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import TitleInfoTrigger from './TitleInfoTrigger.svelte';
+  import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
+  import { titlebarPageDock } from '../stores/titlebar-page-dock';
+  import { titlebarMediaDock } from '../stores/titlebar-media-dock';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import { refreshAccountBan, resetAccountBan } from '../stores/account-ban';
+  import { computeTitlebarZoneColors, type TitlebarZoneColors } from '../utils/titlebar-luminance';
 
   const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
+  const effectiveIsMac = $derived($platformPreview === 'mac' || ($platformPreview === 'auto' && isMac));
+  const showMacPreviewTrafficLights = $derived($platformPreview === 'mac' && !isMac && !$fullscreenPreview && !$titlebarMediaDock);
+  const previewSearchShortcut = $derived(
+    $platformPreview === 'mac' ? '⌘K' : $platformPreview === 'win' ? 'Ctrl+K' : shortcutLabel('Ctrl+K'),
+  );
 
   interface Props {
     onNotifications?: () => void;
+    notificationsOpen?: boolean;
     onSchedule?: () => void;
     scheduleOpen?: boolean;
     onSettings?: () => void;
@@ -36,6 +72,7 @@
 
   let {
     onNotifications,
+    notificationsOpen = false,
     onSchedule,
     scheduleOpen = false,
     onSettings,
@@ -44,11 +81,6 @@
     onConnectionRetry,
   }: Props = $props();
 
-  let updateInfo: UpdateInfo | null = $state(null);
-  let updateDownloading = $state(false);
-  let updatePct = $state(0);
-  let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
-  let installType: string | null = $state(null);
   let avatarUrl: string | null = $state(null);
   let hasUnreadNotifications = $state(false);
   let appVersion = $state('');
@@ -87,32 +119,6 @@
     }
   }
 
-  async function loadUpdateInfo() {
-    const currentVersion =
-      (await window.electron?.getVersions?.().then((v: any) => v?.app).catch(() => undefined))
-      ?? (await window.electron?.getAppVersion?.().catch(() => undefined));
-    if (!currentVersion) return;
-    const info = await checkForUpdate(String(currentVersion)).catch(() => null);
-    if (info) updateInfo = info;
-  }
-
-  /** Человекочитаемая подпись кнопки установки для текущего типа пакета. */
-  function installLabel(): string {
-    if (installType === 'appimage') return 'Установить и перезапустить';
-    if (installType === 'pacman')   return 'Установить (Arch)';
-    if (installType === 'flatpak')  return 'Обновить (Flatpak)';
-    return 'Установить';
-  }
-
-  /** Подсказка в тултипе кнопки "готово к установке". */
-  function installTooltip(): string {
-    if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
-    if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
-    if (installType === 'flatpak')  return 'Запустится flatpak update';
-    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
-    return 'Откроется установщик пакета';
-  }
-
   onMount(() => {
     syncAvatarFromGlobalProfile();
     void refreshAccountBan();
@@ -130,39 +136,6 @@
     };
     window.addEventListener('anix:minimizeToTrayChanged', onMinimizeToTrayChanged);
 
-    // Получаем тип установки для правильных подписей кнопки
-    window.electron?.getLinuxInstallType?.().then((t) => {
-      if (t) installType = t;
-    }).catch(() => {});
-
-    // Check for app updates
-    void loadUpdateInfo();
-
-    // App update progress listener
-    const onProgress = (ev: Event) => {
-      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
-      // Синхронизируем тип установки из прогресс-события (если ещё не получен)
-      if (data.installType && !installType) installType = data.installType;
-      if (data.state === 'downloading') {
-        updatePct = data.total > 0 ? Math.round((data.received / data.total) * 100) : data.percent || 0;
-        updateState = 'downloading';
-      } else if (data.state === 'ready') {
-        updateState = 'ready';
-        updatePct = 100;
-        // Не устанавливаем автоматически — пользователь должен явно нажать кнопку.
-      } else if (data.state === 'error') {
-        updateState = 'error';
-        updateDownloading = false;
-      } else if (data.state === 'installing') {
-        // Ждём ввода пароля пользователем — показываем индикатор
-        updateState = 'installing';
-      } else if (data.state === 'install-error') {
-        // Пользователь отменил или установка упала — возвращаемся в ready
-        updateState = 'ready';
-        updateDownloading = false;
-      }
-    };
-    window.addEventListener('app-update-progress', onProgress);
     const onProfileUpdated = () => {
       syncAvatarFromGlobalProfile();
       void refreshAccountBan(true);
@@ -196,7 +169,6 @@
     const stopSound = startNotificationSoundListener();
 
     return () => {
-      window.removeEventListener('app-update-progress', onProgress);
       window.removeEventListener('anix:profileUpdated', onProfileUpdated);
       window.removeEventListener('anix:minimizeToTrayChanged', onMinimizeToTrayChanged);
       stopMaximizedChanges?.();
@@ -209,23 +181,337 @@
     };
   });
 
-  function handleStartUpdate() {
-    if (updateState === 'ready') {
-      // Download done — now install
-      (window.electron as any)?.installUpdate?.();
-      return;
+  let isRefreshing = $state(false);
+  let searchHidden = $state(false);
+  let searchFocused = $state(false);
+  let dragHovered = $state(false);
+  let titlebarHovered = $state(false);
+  let releaseSearchExpanded = $state(false);
+  let pageDockSearchExpanded = $state(false);
+  let scrolledSearchExpanded = $state(false);
+  let titlebarEl = $state<HTMLDivElement | null>(null);
+  let lastScrollTop = 0;
+
+  const mediaDock = $derived($titlebarMediaDock);
+  const releaseActions = $derived($titlebarReleaseActions);
+  const pageDock = $derived($titlebarPageDock);
+  const showMediaDock = $derived(!!mediaDock);
+  const showReleaseDock = $derived(!mediaDock && !!releaseActions && !releaseSearchExpanded);
+  const showPageDock = $derived(!mediaDock && !releaseActions && !!pageDock && !pageDockSearchExpanded);
+  const showCompactSearchBtn = $derived(
+    !mediaDock
+    && (
+      showReleaseDock
+      || showPageDock
+      || (!releaseActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
+    )
+  );
+  const islandMode = $derived<'media' | 'release' | 'page' | 'search'>(
+    showMediaDock && mediaDock
+      ? 'media'
+      : showReleaseDock && releaseActions
+        ? 'release'
+        : showPageDock && pageDock
+          ? 'page'
+          : 'search'
+  );
+  const islandHidden = $derived(
+    islandMode === 'search'
+    && !releaseSearchExpanded
+    && !pageDockSearchExpanded
+    && !scrolledSearchExpanded
+    && searchHidden
+    && !searchFocused
+  );
+  let spaceEl = $state<HTMLDivElement | null>(null);
+  let leftZoneEl = $state<HTMLDivElement | null>(null);
+  let islandEl = $state<HTMLDivElement | null>(null);
+  let rightZoneEl = $state<HTMLDivElement | null>(null);
+  let mediaPaneEl = $state<HTMLDivElement | null>(null);
+  let releasePaneEl = $state<HTMLDivElement | null>(null);
+  let pagePaneEl = $state<HTMLDivElement | null>(null);
+  let islandWidth = $state<number | null>(null);
+  let islandAnimated = $state(false);
+  let zoneColors = $state<TitlebarZoneColors | null>(null);
+
+  function measureChildrenNaturalWidth(container: HTMLElement): number {
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const gap = parseFloat(cs.columnGap || cs.gap) || 0;
+    const kids = Array.from(container.children) as HTMLElement[];
+    let total = padX + Math.max(0, kids.length - 1) * gap;
+    for (const kid of kids) {
+      const kcs = getComputedStyle(kid);
+      const marginX = (parseFloat(kcs.marginLeft) || 0) + (parseFloat(kcs.marginRight) || 0);
+      total += marginX;
+      if (kid.classList.contains('titlebar__page-tabs')) {
+        const tcs = getComputedStyle(kid);
+        const tPad = (parseFloat(tcs.paddingLeft) || 0) + (parseFloat(tcs.paddingRight) || 0);
+        const tGap = parseFloat(tcs.columnGap || tcs.gap) || 0;
+        const tabs = Array.from(kid.querySelectorAll<HTMLElement>('.titlebar__page-tab-item'));
+        total += tPad + Math.max(0, tabs.length - 1) * tGap;
+        for (const tab of tabs) {
+          total += Math.ceil(tab.getBoundingClientRect().width);
+        }
+      } else {
+        total += Math.ceil(kid.getBoundingClientRect().width);
+      }
     }
-    if (updateDownloading || !updateInfo) return;
-    updateDownloading = true;
-    updateState = 'downloading';
-    updatePct = 0;
-    (window.electron as any)?.startUpdateDownload?.().catch(() => {
-      updateDownloading = false;
-      updateState = 'error';
+    return Math.ceil(total);
+  }
+
+  function measureIslandWidth() {
+    const space = spaceEl;
+    if (!space) return;
+    const avail = Math.max(120, Math.floor(space.clientWidth));
+    let next: number | null = null;
+    if (islandMode === 'search') {
+      next = Math.min(avail, 420);
+    } else if (islandMode === 'media' && mediaPaneEl) {
+      const natural = measureChildrenNaturalWidth(mediaPaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, natural + 2);
+      }
+    } else if (islandMode === 'page' && pagePaneEl) {
+      const natural = measureChildrenNaturalWidth(pagePaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, 896, natural + 2);
+      }
+    } else if (islandMode === 'release' && releasePaneEl) {
+      const natural = measureChildrenNaturalWidth(releasePaneEl);
+      if (natural > 0) {
+        next = Math.min(avail, natural + 2);
+      }
+    }
+    if (next != null) {
+      if (next !== islandWidth) islandWidth = next;
+      if (!islandAnimated) {
+        requestAnimationFrame(() => {
+          islandAnimated = true;
+        });
+      }
+    }
+  }
+
+  let lumRaf = 0;
+  function scheduleLuminanceUpdate() {
+    if (lumRaf) return;
+    lumRaf = requestAnimationFrame(() => {
+      lumRaf = 0;
+      if (!titlebarEl) return;
+      zoneColors = computeTitlebarZoneColors(
+        titlebarEl,
+        leftZoneEl,
+        islandEl,
+        rightZoneEl,
+        () => scheduleLuminanceUpdate()
+      );
     });
   }
 
-  let isRefreshing = $state(false);
+  $effect(() => {
+    void islandMode;
+    void mediaDock;
+    void releaseActions;
+    void pageDock;
+    void pageDock?.tabs;
+    void tick().then(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+      requestAnimationFrame(() => {
+        measureIslandWidth();
+        if (showPageDock) {
+          syncPageTabIndicator(false);
+          updatePageTabsFade();
+        }
+      });
+    });
+  });
+
+  $effect(() => {
+    const space = spaceEl;
+    if (!space) return;
+    const ro = new ResizeObserver(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+      if (showPageDock) {
+        syncPageTabIndicator(false);
+        updatePageTabsFade();
+      }
+    });
+    ro.observe(space);
+    return () => ro.disconnect();
+  });
+
+  onMount(() => {
+    scheduleLuminanceUpdate();
+    const t1 = window.setTimeout(() => {
+      measureIslandWidth();
+      scheduleLuminanceUpdate();
+    }, 180);
+    const t2 = window.setTimeout(() => scheduleLuminanceUpdate(), 550);
+    void document.fonts?.ready?.then(() => measureIslandWidth());
+
+    const onTrigger = () => scheduleLuminanceUpdate();
+    window.addEventListener('scroll', onTrigger, { capture: true, passive: true });
+    window.addEventListener('resize', onTrigger, { passive: true });
+    window.addEventListener('anix:customBgChanged', onTrigger);
+    window.addEventListener('anix:releaseBackdropReady', onTrigger);
+    window.addEventListener('anix:themeChanged', onTrigger);
+    window.addEventListener('hashchange', onTrigger);
+    window.addEventListener('popstate', onTrigger);
+
+    const mo = new MutationObserver(() => scheduleLuminanceUpdate());
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme-id', 'style', 'class'],
+    });
+    const layoutEl = document.querySelector('.layout');
+    if (layoutEl) {
+      mo.observe(layoutEl, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      if (lumRaf) cancelAnimationFrame(lumRaf);
+      window.removeEventListener('scroll', onTrigger, { capture: true });
+      window.removeEventListener('resize', onTrigger);
+      window.removeEventListener('anix:customBgChanged', onTrigger);
+      window.removeEventListener('anix:releaseBackdropReady', onTrigger);
+      window.removeEventListener('anix:themeChanged', onTrigger);
+      window.removeEventListener('hashchange', onTrigger);
+      window.removeEventListener('popstate', onTrigger);
+      mo.disconnect();
+    };
+  });
+  const searchShortcut = shortcutLabel('Ctrl+K');
+  let statusMenuOpen = $state(false);
+  let statusBtnEl = $state<HTMLButtonElement | null>(null);
+  let pageTabsEl = $state<HTMLDivElement | null>(null);
+  let pageTabIndicator = $state<{ left: number; width: number; ready: boolean }>({ left: 0, width: 0, ready: false });
+  let pageTabsFadeLeft = $state(false);
+  let pageTabsFadeRight = $state(false);
+
+  const pageDockLeftActions = $derived(
+    (pageDock?.actions ?? []).filter((a) => a.position === 'left')
+  );
+  const pageDockRightActions = $derived(
+    (pageDock?.actions ?? []).filter((a) => a.position !== 'left')
+  );
+
+  function updatePageTabsFade() {
+    const el = pageTabsEl;
+    if (!el) {
+      pageTabsFadeLeft = false;
+      pageTabsFadeRight = false;
+      return;
+    }
+    pageTabsFadeLeft = el.scrollLeft > 4;
+    pageTabsFadeRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+  }
+
+  function syncPageTabIndicator(scrollActiveIntoView = false) {
+    const el = pageTabsEl;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLButtonElement>('.titlebar__page-tab-item--active');
+    if (!activeBtn) {
+      pageTabIndicator = { left: 0, width: 0, ready: false };
+      return;
+    }
+    pageTabIndicator = {
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    };
+    if (scrollActiveIntoView) {
+      const targetLeft = activeBtn.offsetLeft - (el.clientWidth - activeBtn.offsetWidth) / 2;
+      el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+    updatePageTabsFade();
+  }
+
+  $effect(() => {
+    const _tabs = pageDock?.tabs;
+    const _active = pageDock?.activeTabId;
+    const _show = showPageDock;
+    void _tabs;
+    void _active;
+    if (!_show) return;
+    void tick().then(() => {
+      syncPageTabIndicator(true);
+      requestAnimationFrame(() => syncPageTabIndicator(false));
+    });
+  });
+
+  function handlePageTabsWheel(e: WheelEvent) {
+    const el = pageTabsEl;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (delta === 0) return;
+    e.preventDefault();
+    el.scrollLeft += delta;
+    updatePageTabsFade();
+  }
+
+  const STATUS_COLORS: Record<string, string> = {
+    watching: '#6fa873',
+    planned: '#a76fac',
+    completed: '#6974ac',
+    on_hold: '#d29742',
+    dropped: '#c24e4d',
+  };
+
+  const releaseStatusColor = $derived(
+    releaseActions?.currentStatus ? (STATUS_COLORS[releaseActions.currentStatus] ?? '#8f8f8f') : '#7a7a85'
+  );
+
+  const releaseStatusLabel = $derived.by(() => {
+    if (!releaseActions) return 'Не в списке';
+    const current = releaseActions.currentStatus ?? '';
+    return releaseActions.statusOptions.find((o) => o.value === current)?.label ?? 'Не в списке';
+  });
+
+  const releaseStatusMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+    if (!releaseActions) return [];
+    const current = releaseActions.currentStatus ?? '';
+    return releaseActions.statusOptions.map((opt) => ({
+      id: `status:${opt.value}`,
+      label: opt.label,
+      type: 'radio',
+      icon: shellIconStatus(opt.value, 18, opt.value ? (STATUS_COLORS[opt.value] ?? '#8f8f8f') : '#8f8f99'),
+      checked: current === opt.value,
+    }));
+  });
+
+  function toggleStatusMenu(e: MouseEvent) {
+    e.stopPropagation();
+    statusMenuOpen = !statusMenuOpen;
+  }
+
+  function handleStatusMenuSelect(id: string) {
+    if (!releaseActions || !id.startsWith('status:')) return;
+    releaseActions.onSetStatus(id.slice('status:'.length));
+    statusMenuOpen = false;
+  }
+
+  $effect(() => {
+    if (!releaseActions && releaseSearchExpanded) {
+      releaseSearchExpanded = false;
+    }
+    if (!pageDock) {
+      pageDockSearchExpanded = false;
+    }
+  });
+
+  async function expandReleaseSearch() {
+    if (releaseActions) releaseSearchExpanded = true;
+    else if (pageDock) pageDockSearchExpanded = true;
+    else scrolledSearchExpanded = true;
+    searchFocused = true;
+    await tick();
+    window.dispatchEvent(new CustomEvent('anix:openSearchIsland'));
+  }
 
   function handleRefresh() {
     if (isRefreshing) return;
@@ -242,9 +528,128 @@
   }
 
   onMount(() => {
+    const onPageScroll = (event: Event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.closest('.schedule-panel-shell, [role="dialog"]')) return;
+      if (el.id !== 'content' && !(el.hasAttribute('data-page-scroll') && el.closest('.content-panel'))) return;
+      const top = el.scrollTop;
+      lastScrollTop = top;
+      if (top <= 28) {
+        searchHidden = false;
+        scrolledSearchExpanded = false;
+      } else if (top > 48) {
+        searchHidden = true;
+      }
+    };
+
+    const resetSearchVisibility = () => {
+      searchHidden = false;
+      scrolledSearchExpanded = false;
+      lastScrollTop = 0;
+    };
+
+    // В Electron на Windows -webkit-app-region: drag перехватывает pointermove (HTCAPTION),
+    // поэтому отслеживаем вход в drag-зону через mouseleave документа, уход с кнопок и траекторию курсора.
+    let lastClientY = 9999;
+
+    const isInsideTitlebarX = (x: number): boolean => {
+      if (!titlebarEl) return false;
+      const rect = titlebarEl.getBoundingClientRect();
+      return x >= rect.left + 1 && x <= rect.right - 1;
+    };
+
+    const isInsideTitlebarDragZone = (x: number, y: number): boolean => {
+      if (!titlebarEl) return false;
+      const rect = titlebarEl.getBoundingClientRect();
+      return isInsideTitlebarX(x) && y > rect.top + 2 && y <= rect.bottom + 14;
+    };
+
+    const onDocMouseLeave = (event: MouseEvent) => {
+      if (!titlebarEl) return;
+      const rect = titlebarEl.getBoundingClientRect();
+      const enteringFromBelow =
+        isInsideTitlebarX(event.clientX)
+        && event.clientY > rect.top + 2
+        && (event.clientY <= rect.bottom + 16 || lastClientY <= rect.bottom + 44);
+      dragHovered = enteringFromBelow;
+      titlebarHovered = enteringFromBelow;
+    };
+
+    const onWindowMouseMove = (event: MouseEvent) => {
+      lastClientY = event.clientY;
+      if (!titlebarEl) return;
+      const rect = titlebarEl.getBoundingClientRect();
+      if (event.clientY > rect.bottom + 4 || event.clientX < rect.left) {
+        if (dragHovered) dragHovered = false;
+        if (titlebarHovered) titlebarHovered = false;
+        return;
+      }
+      const inBar = isInsideTitlebarDragZone(event.clientX, event.clientY);
+      titlebarHovered = inBar;
+      const target = event.target as HTMLElement | null;
+      const overInteractive = !!target?.closest(
+        '.titlebar__nav, .titlebar__search-btn, .titlebar__release-dock, .titlebar-island, .titlebar__menu, .titlebar__controls, .schedule-panel-shell, .schedule-panel-backdrop'
+      );
+      dragHovered = !overInteractive && inBar;
+    };
+
+    const onOpenSearchIsland = () => {
+      if (releaseActions) {
+        releaseSearchExpanded = true;
+      } else if (pageDock) {
+        pageDockSearchExpanded = true;
+      } else if (searchHidden) {
+        scrolledSearchExpanded = true;
+      }
+    };
+
+    const clearDragHover = () => {
+      dragHovered = false;
+      titlebarHovered = false;
+    };
+
     window.addEventListener('keydown', handleRefreshShortcut, true);
-    return () => window.removeEventListener('keydown', handleRefreshShortcut, true);
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
+    window.addEventListener('popstate', resetSearchVisibility);
+    window.addEventListener('hashchange', resetSearchVisibility);
+    window.addEventListener('anix:openSearchIsland', onOpenSearchIsland);
+    document.documentElement.addEventListener('mouseleave', onDocMouseLeave);
+    window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
+    window.addEventListener('blur', clearDragHover);
+    return () => {
+      window.removeEventListener('keydown', handleRefreshShortcut, true);
+      document.removeEventListener('scroll', onPageScroll, true);
+      window.removeEventListener('popstate', resetSearchVisibility);
+      window.removeEventListener('hashchange', resetSearchVisibility);
+      window.removeEventListener('anix:openSearchIsland', onOpenSearchIsland);
+      document.documentElement.removeEventListener('mouseleave', onDocMouseLeave);
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('blur', clearDragHover);
+    };
   });
+
+  function onInteractiveEnter() {
+    dragHovered = false;
+    titlebarHovered = true;
+  }
+
+  function onInteractiveLeave(event: PointerEvent) {
+    if (!titlebarEl) return;
+    if (event.relatedTarget !== null) return;
+    const rect = titlebarEl.getBoundingClientRect();
+    if (
+      event.clientX >= rect.left + 1
+      && event.clientX <= rect.right - 1
+      && event.clientY > rect.top + 2
+      && event.clientY <= rect.bottom + 6
+    ) {
+      dragHovered = true;
+      titlebarHovered = true;
+    } else {
+      titlebarHovered = false;
+    }
+  }
 
   function handleBack() { goBack(); }
   function handleForward() { goForward(); }
@@ -254,23 +659,15 @@
 
 </script>
 
-<div
-  class="titlebar"
-  role="banner"
->
-  <div class="titlebar__drag">
-    <span class="titlebar__logo" aria-hidden="true">
-      <img src="logo/512x512.png" alt="" class="titlebar__logo-img" />
-    </span>
-    <div class="titlebar__brand" title={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}>
-      <span class="titlebar__title">AnixApp</span>
-      {#if appVersion}
-        <span class="titlebar__version">v{appVersion}</span>
-      {/if}
-    </div>
-  </div>
-
-  <div class="titlebar__nav" id="titlebar-nav">
+{#snippet navButtons()}
+  <div
+    class="titlebar__nav"
+    id="titlebar-nav"
+    role="group"
+    aria-label="Навигация"
+    onpointerenter={onInteractiveEnter}
+    onpointerleave={onInteractiveLeave}
+  >
     <UiV2Tooltip text="Назад">
       <button
         type="button"
@@ -279,7 +676,7 @@
         aria-label="Назад"
         onclick={handleBack}
       >
-        {@html iconArrowLeft(16)}
+        {@html shellIconBack(19)}
       </button>
     </UiV2Tooltip>
     <UiV2Tooltip text="Вперёд">
@@ -290,7 +687,7 @@
         aria-label="Вперёд"
         onclick={handleForward}
       >
-        {@html iconArrowRight(16)}
+        {@html shellIconForward(19)}
       </button>
     </UiV2Tooltip>
     <UiV2Tooltip text="Обновить (F5)">
@@ -302,185 +699,537 @@
         aria-label="Обновить страницу"
         onclick={() => void handleRefresh()}
       >
-        {@html iconRefreshCw(16)}
+        {@html shellIconRefresh(18)}
       </button>
     </UiV2Tooltip>
   </div>
+{/snippet}
 
-  <!-- Явная зона drag / dblclick между навигацией и меню -->
-  <div class="titlebar__space">
-    <TitleBarSearchIsland />
-  </div>
-
-  <div class="titlebar__menu" id="titlebar-menu">
-    <ConnectionBanner onRetry={onConnectionRetry} />
-    <!-- Update button -->
-    {#if updateInfo}
-      {#if updateState === 'downloading'}
-        <!-- Downloading: inline progress bar, no click -->
-        <button
-          type="button"
-          class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-          aria-label="Загрузка обновления {updatePct}%"
-        >
-          <span class="titlebar__update-fill" style="width:{updatePct}%"></span>
-          {@html iconDownload(14)}
-          <span class="titlebar__update-label">{updatePct}%</span>
-        </button>
-      {:else if updateState === 'installing'}
-        <UiV2Tooltip text="Введите пароль в диалоге авторизации">
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading"
-            aria-label="Установка обновления…"
-          >
-            <span class="titlebar__update-fill titlebar__update-fill--pulse" style="width:100%"></span>
-            {@html iconDownload(14)}
-            <span class="titlebar__update-label">Установка…</span>
-          </button>
-        </UiV2Tooltip>
-      {:else if updateState === 'ready'}
-        <UiV2Tooltip text={installTooltip()}>
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update titlebar__menu-item--update-downloading titlebar__menu-item--update-ready"
-            aria-label={installLabel()}
-            onclick={handleStartUpdate}
-          >
-            <span class="titlebar__update-fill" style="width:100%"></span>
-            {@html iconDownload(14)}
-            <span class="titlebar__update-label">{installLabel()}</span>
-          </button>
-        </UiV2Tooltip>
-      {:else}
-        <UiV2Tooltip
-          text={updateState === 'error'
-            ? 'Ошибка загрузки. Нажмите для повтора'
-            : `Доступна версия ${updateInfo.version}. Нажмите для загрузки.`}
-        >
-          <button
-            type="button"
-            class="titlebar__menu-item titlebar__menu-item--update"
-            id="titlebar-update"
-            aria-label="Доступно обновление"
-            onclick={handleStartUpdate}
-          >
-            <span class="titlebar__update-icon">{@html iconDownload(18)}</span>
-            <span class="titlebar__update-dot" aria-hidden="true"></span>
-          </button>
-        </UiV2Tooltip>
-      {/if}
-    {/if}
-
-    {#if hasWindowApi}
-      <!-- TV-интерфейс в разработке: предупреждаем, чтобы о его багах не сообщали -->
-      <UiV2Tooltip
-        title="Режим большого экрана"
-        meta="Beta"
-        description="Очень сырая сборка: идёт активная разработка. Сообщать о багах в этом режиме пока не нужно."
-      >
-        <button
-          type="button"
-          class="titlebar__menu-item"
-          id="titlebar-big-picture"
-          aria-label="Режим большого экрана (бета)"
-          onclick={enterBigPicture}
-        >
-          {@html iconTv(18)}
-        </button>
-      </UiV2Tooltip>
-    {/if}
-
-    <UiV2Tooltip text="Расписание">
+{#snippet compactSearchBtn(flyX: number)}
+  {#if showCompactSearchBtn}
+    <UiV2Tooltip text={`Поиск (${previewSearchShortcut})`}>
       <button
         type="button"
-        class="titlebar__menu-item"
-        class:titlebar__menu-item--active={scheduleOpen}
-        id="titlebar-schedule"
-        aria-label="Расписание"
-        aria-expanded={scheduleOpen}
-        onclick={onSchedule}
+        class="titlebar__search-btn"
+        aria-label="Поиск"
+        in:fly={{ x: flyX, duration: 240, easing: cubicOut }}
+        out:fly={{ x: flyX, duration: 170, easing: cubicOut }}
+        onpointerenter={onInteractiveEnter}
+        onpointerleave={onInteractiveLeave}
+        onclick={() => void expandReleaseSearch()}
       >
-        {@html iconCalendar(18)}
+        {@html shellIconSearch(16)}
       </button>
     </UiV2Tooltip>
-
-    <UiV2Tooltip text="Уведомления">
-      <button
-        type="button"
-        class="titlebar__menu-item"
-        class:titlebar__menu-item--has-badge={hasUnreadNotifications}
-        id="titlebar-notifications"
-        aria-label={hasUnreadNotifications ? 'Уведомления (есть новые)' : 'Уведомления'}
-        onclick={onNotifications}
-      >
-        {@html iconBell(18)}
-        {#if hasUnreadNotifications}
-          <span class="titlebar__notif-dot" aria-hidden="true"></span>
-        {/if}
-      </button>
-    </UiV2Tooltip>
-
-    <UiV2Tooltip text="Профиль">
-      <button
-        type="button"
-        class="titlebar__menu-item titlebar__menu-item--avatar"
-        id="titlebar-profile"
-        aria-label="Профиль"
-        onclick={onProfile}
-      >
-        <span
-          class="titlebar__avatar {avatarUrl ? 'titlebar__avatar--image' : 'titlebar__avatar--placeholder'}"
-          style={avatarUrl ? `background-image:url(${avatarUrl})` : ''}
-        >
-          {#if !avatarUrl}{@html iconUser(16)}{/if}
-          <AccountBanBadge size={14} />
-        </span>
-      </button>
-    </UiV2Tooltip>
-
-    <UiV2Tooltip text="Настройки">
-      <button
-        type="button"
-        class="titlebar__menu-item"
-        id="titlebar-settings"
-        class:titlebar__menu-item--active={settingsOpen}
-        aria-label="Настройки"
-        aria-expanded={settingsOpen}
-        onclick={onSettings}
-      >
-        {@html iconSettings(18)}
-      </button>
-    </UiV2Tooltip>
-  </div>
-
-  {#if hasWindowApi}
-    <div class="titlebar__controls">
-      <UiV2Tooltip text="Свернуть">
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--min"
-          aria-label="Свернуть"
-          onclick={handleMinimize}
-        ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--max"
-          class:titlebar__btn--max-restore={isMaximized}
-          aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
-          onclick={handleMaximize}
-        ></button>
-      </UiV2Tooltip>
-      <UiV2Tooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
-        <button
-          type="button"
-          class="titlebar__btn titlebar__btn--close"
-          aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
-          onclick={handleClose}
-        ></button>
-      </UiV2Tooltip>
-    </div>
   {/if}
+{/snippet}
+
+{#if showMacPreviewTrafficLights}
+  <div class="titlebar__mac-traffic-preview" role="group" aria-label="macOS traffic lights (превью)">
+    <UiV2Tooltip text="Закрыть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--close"
+        aria-label="Закрыть"
+        onclick={handleClose}
+      ></button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Свернуть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--min"
+        aria-label="Свернуть"
+        onclick={handleMinimize}
+      ></button>
+    </UiV2Tooltip>
+    <UiV2Tooltip text="Развернуть (macOS превью)">
+      <button
+        type="button"
+        class="titlebar__mac-dot titlebar__mac-dot--max"
+        aria-label="Развернуть"
+        onclick={handleMaximize}
+      ></button>
+    </UiV2Tooltip>
+  </div>
+{/if}
+
+<div class="titlebar__scrim" aria-hidden="true"></div>
+<div
+  class="titlebar__grab-bar"
+  class:titlebar__grab-bar--visible={dragHovered}
+  aria-hidden="true"
+></div>
+
+<div
+  bind:this={titlebarEl}
+  class="titlebar"
+  class:titlebar--drag-hover={dragHovered}
+  class:titlebar--page-dock={showPageDock}
+  class:titlebar--media-lightbox={showMediaDock}
+  style:--titlebar-pill-bg-left={zoneColors?.left}
+  style:--titlebar-pill-bg-center={zoneColors?.center}
+  style:--titlebar-pill-bg-right={zoneColors?.right}
+  role="banner"
+>
+  <div class="titlebar__drag-surface" aria-hidden="true"></div>
+  <span class="titlebar__grab-pill" aria-hidden="true"></span>
+
+  <div class="titlebar__left" bind:this={leftZoneEl}>
+    {#if !effectiveIsMac}
+      {@render navButtons()}
+      {@render compactSearchBtn(-10)}
+    {/if}
+  </div>
+
+  <!-- Прозрачная середина: единый динамический островок (поиск ↔ вкладки страницы ↔ действия релиза) -->
+  <div class="titlebar__space" bind:this={spaceEl}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      bind:this={islandEl}
+      class="titlebar__dynamic-island"
+      class:titlebar__dynamic-island--animated={islandAnimated}
+      class:titlebar__dynamic-island--hidden={islandHidden}
+      class:titlebar__dynamic-island--focused={islandMode === 'search' && searchFocused}
+      class:titlebar__dynamic-island--search={islandMode === 'search'}
+      style:width={islandWidth != null ? `${islandWidth}px` : undefined}
+      onpointerenter={onInteractiveEnter}
+      onpointerleave={onInteractiveLeave}
+    >
+      {#if islandMode === 'media' && mediaDock}
+        <div
+          bind:this={mediaPaneEl}
+          class="titlebar__island-pane titlebar__release-dock titlebar__media-dock"
+          role="group"
+          aria-label="Управление предпросмотром"
+          in:fade={{ duration: 160, delay: 30 }}
+          out:fade={{ duration: 110 }}
+        >
+          {#if mediaDock.total > 1}
+            <UiV2Tooltip text="Предыдущее (← или колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Предыдущее"
+                onclick={mediaDock.onPrev}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronLeft(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__media-count">{mediaDock.index + 1} / {mediaDock.total}</span>
+            <UiV2Tooltip text="Следующее (→ или колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Следующее"
+                onclick={mediaDock.onNext}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronRight(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if mediaDock.canZoom}
+            <UiV2Tooltip text="Уменьшить (Ctrl + колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Уменьшить"
+                disabled={mediaDock.zoomPct <= 100}
+                onclick={mediaDock.onZoomOut}
+              >
+                <span class="titlebar__media-sign" aria-hidden="true">−</span>
+              </button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text="Сбросить масштаб (0)">
+              <button
+                type="button"
+                class="titlebar__media-zoom"
+                class:titlebar__media-zoom--active={mediaDock.zoomPct > 100}
+                aria-label={`Масштаб ${mediaDock.zoomPct}%`}
+                onclick={mediaDock.onZoomReset}
+              >
+                {mediaDock.zoomPct}%
+              </button>
+            </UiV2Tooltip>
+            <UiV2Tooltip text="Увеличить (Ctrl + колёсико)">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Увеличить"
+                disabled={mediaDock.zoomPct >= 500}
+                onclick={mediaDock.onZoomIn}
+              >
+                <span class="titlebar__media-sign" aria-hidden="true">+</span>
+              </button>
+            </UiV2Tooltip>
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if mediaDock.canUpscale}
+            <UiV2Tooltip text="Anime4K улучшение" disabled={mediaDock.upscaleOpen}>
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                class:titlebar__release-btn--active={mediaDock.upscaleShowing || mediaDock.upscaleOpen}
+                aria-label="Anime4K"
+                aria-haspopup="menu"
+                aria-expanded={mediaDock.upscaleOpen}
+                disabled={mediaDock.upscaleBusy}
+                onclick={(e) => mediaDock.onToggleUpscale(e.currentTarget as HTMLElement)}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconSparkles(16)}</span>
+              </button>
+            </UiV2Tooltip>
+            {#if mediaDock.upscaleActive}
+              <UiV2Tooltip
+                text={mediaDock.upscaleShowing ? 'Показать оригинал (Пробел)' : 'Показать Anime4K (Пробел)'}
+              >
+                <button
+                  type="button"
+                  class="titlebar__media-a4k-toggle"
+                  class:titlebar__media-a4k-toggle--active={mediaDock.upscaleShowing}
+                  aria-pressed={mediaDock.upscaleShowing}
+                  onclick={mediaDock.onToggleUpscaleView}
+                >
+                  {mediaDock.upscaleShowing ? 'Anime4K' : 'Оригинал'}
+                </button>
+              </UiV2Tooltip>
+            {/if}
+          {/if}
+
+          <UiV2Tooltip
+            text={mediaDock.upscaleActive ? 'Сохранить (оригинал / Anime4K)' : 'Сохранить как…'}
+            disabled={mediaDock.downloadMenuOpen}
+          >
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              class:titlebar__release-btn--active={mediaDock.downloadMenuOpen}
+              aria-label="Скачать"
+              aria-haspopup={mediaDock.upscaleActive ? 'menu' : undefined}
+              aria-expanded={mediaDock.upscaleActive ? mediaDock.downloadMenuOpen : undefined}
+              disabled={mediaDock.downloadBusy}
+              onclick={(e) => mediaDock.onDownload(e.currentTarget as HTMLElement)}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconDownload(16)}</span>
+            </button>
+          </UiV2Tooltip>
+
+          <UiV2Tooltip text="Скопировать ссылку">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              aria-label="Скопировать ссылку"
+              disabled={mediaDock.copyBusy}
+              onclick={mediaDock.onCopy}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconCopy(16)}</span>
+            </button>
+          </UiV2Tooltip>
+
+          <span class="titlebar__release-sep" aria-hidden="true"></span>
+
+          <UiV2Tooltip text="Закрыть (Esc)">
+            <button
+              type="button"
+              class="titlebar__release-btn titlebar__media-close"
+              aria-label="Закрыть предпросмотр"
+              onclick={mediaDock.onClose}
+            >
+              <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconX(16)}</span>
+            </button>
+          </UiV2Tooltip>
+        </div>
+      {:else if islandMode === 'release' && releaseActions}
+        <div
+          bind:this={releasePaneEl}
+          class="titlebar__island-pane titlebar__release-dock"
+          role="group"
+          aria-label="Действия с релизом"
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
+        >
+          <button
+            bind:this={statusBtnEl}
+            type="button"
+            class="titlebar__release-btn titlebar__release-btn--status"
+            class:titlebar__release-btn--status-set={!!releaseActions.currentStatus}
+            class:titlebar__release-btn--status-open={statusMenuOpen}
+            style={releaseActions.currentStatus ? `--status-color: ${releaseStatusColor}` : undefined}
+            aria-haspopup="menu"
+            aria-expanded={statusMenuOpen}
+            aria-label="Статус в списке"
+            onclick={toggleStatusMenu}
+          >
+            <span class="titlebar__release-btn-icon" aria-hidden="true">
+              {@html shellIconStatus(releaseActions.currentStatus ?? '', 16)}
+            </span>
+            <span class="titlebar__release-status-label">{releaseStatusLabel}</span>
+            <span class="titlebar__release-status-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
+          </button>
+
+          <UiV2PopupMenu
+            open={statusMenuOpen}
+            dropdown
+            anchor={statusBtnEl}
+            items={releaseStatusMenuItems}
+            onSelect={handleStatusMenuSelect}
+            onClose={() => { statusMenuOpen = false; }}
+            ariaLabel="Статус в списке"
+          />
+
+          <span class="titlebar__release-sep" aria-hidden="true"></span>
+
+          <UiV2Tooltip text={releaseActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
+            <button
+              type="button"
+              class="titlebar__release-btn titlebar__release-btn--fav"
+              class:titlebar__release-btn--active={releaseActions.isFavorite}
+              aria-label={releaseActions.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+              aria-pressed={releaseActions.isFavorite}
+              onclick={releaseActions.onToggleFavorite}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellNavIcon('bookmarks', releaseActions.isFavorite, 16)}</span>
+              {#if releaseActions.favLabel}
+                <span class="titlebar__release-btn-label">{releaseActions.favLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          <UiV2Tooltip text="Комментарии">
+            <button
+              type="button"
+              class="titlebar__release-btn"
+              class:titlebar__release-btn--counted={!!releaseActions.commentsLabel}
+              aria-label="Комментарии"
+              onclick={releaseActions.onScrollToComments}
+            >
+              <span class="titlebar__release-btn-icon">{@html shellIconComments(16)}</span>
+              {#if releaseActions.commentsLabel}
+                <span class="titlebar__release-btn-label">{releaseActions.commentsLabel}</span>
+              {/if}
+            </button>
+          </UiV2Tooltip>
+
+          {#if releaseActions.showNotify}
+            <UiV2Tooltip text={releaseActions.notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}>
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                class:titlebar__release-btn--active={releaseActions.notifyEnabled}
+                aria-label="Уведомления о сериях"
+                onclick={releaseActions.onOpenNotify}
+              >
+                <span class="titlebar__release-btn-icon">
+                  {@html shellIconBell(16, releaseActions.notifyEnabled)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
+          {#if releaseActions.onAddToCollection}
+            <UiV2Tooltip text="Добавить в коллекцию">
+              <button
+                type="button"
+                class="titlebar__release-btn"
+                aria-label="Добавить в коллекцию"
+                onclick={releaseActions.onAddToCollection}
+              >
+                <span class="titlebar__release-btn-icon" aria-hidden="true">
+                  {@html shellIconCollectionAdd(16)}
+                </span>
+              </button>
+            </UiV2Tooltip>
+          {/if}
+
+          <div class="titlebar__release-more">
+            <TitleInfoTrigger
+              titleRu={releaseActions.titleRu}
+              titleEn={releaseActions.titleEn}
+              titleAlt={releaseActions.titleAlt}
+              releaseId={releaseActions.releaseId}
+            />
+          </div>
+        </div>
+      {:else if islandMode === 'page' && pageDock}
+        <div
+          bind:this={pagePaneEl}
+          class="titlebar__island-pane titlebar__release-dock titlebar__page-dock"
+          role="group"
+          aria-label={pageDock.pageTitle}
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
+        >
+          {#if pageDockLeftActions.length > 0}
+            {#each pageDockLeftActions as act (act.id)}
+              <UiV2Tooltip text={act.label}>
+                <button
+                  type="button"
+                  class="titlebar__release-btn"
+                  class:titlebar__release-btn--active={!!act.active}
+                  aria-label={act.label}
+                  disabled={!!act.disabled}
+                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                >
+                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                </button>
+              </UiV2Tooltip>
+            {/each}
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+          {/if}
+
+          {#if pageDock.tabs && pageDock.tabs.length > 0}
+            <div
+              bind:this={pageTabsEl}
+              class="titlebar__page-tabs"
+              class:titlebar__page-tabs--fade-left={pageTabsFadeLeft}
+              class:titlebar__page-tabs--fade-right={pageTabsFadeRight}
+              role="tablist"
+              aria-label={pageDock.pageTitle}
+              onscroll={updatePageTabsFade}
+              onwheel={handlePageTabsWheel}
+            >
+              {#if pageTabIndicator.ready}
+                <span
+                  class="titlebar__page-tabs-indicator"
+                  style={`transform:translate3d(${pageTabIndicator.left}px, 0, 0);width:${pageTabIndicator.width}px;`}
+                  aria-hidden="true"
+                ></span>
+              {/if}
+              {#each pageDock.tabs as tab (tab.id)}
+                {@const isOn = tab.id === pageDock.activeTabId}
+                <button
+                  type="button"
+                  role="tab"
+                  class="titlebar__page-tab-item"
+                  class:titlebar__page-tab-item--active={isOn}
+                  aria-selected={isOn}
+                  onclick={() => pageDock.onSelectTab?.(tab.id)}
+                  oncontextmenu={(e) => {
+                    if (pageDock.onTabContextMenu) {
+                      e.preventDefault();
+                      pageDock.onTabContextMenu(tab.id, e);
+                    }
+                  }}
+                >
+                  {tab.label}
+                </button>
+              {/each}
+            </div>
+          {:else if pageDock.loading}
+            <span class="titlebar__page-loading" role="status" aria-live="polite">
+              <span class="titlebar__page-spinner" aria-hidden="true"></span>
+              <span class="titlebar__page-loading-text">{pageDock.pageTitle}</span>
+            </span>
+          {:else}
+            <span class="titlebar__page-title-only">
+              <span class="titlebar__page-title-main">{pageDock.pageTitle}</span>
+              {#if pageDock.subtitle}
+                <span class="titlebar__page-title-sep" aria-hidden="true">·</span>
+                <span class="titlebar__page-title-sub">{pageDock.subtitle}</span>
+              {/if}
+            </span>
+          {/if}
+
+          {#if pageDockRightActions.length > 0}
+            <span class="titlebar__release-sep" aria-hidden="true"></span>
+            {#each pageDockRightActions as act (act.id)}
+              <UiV2Tooltip text={act.label}>
+                <button
+                  type="button"
+                  class="titlebar__release-btn"
+                  class:titlebar__release-btn--active={!!act.active}
+                  aria-label={act.label}
+                  disabled={!!act.disabled}
+                  onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
+                >
+                  <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
+                </button>
+              </UiV2Tooltip>
+            {/each}
+          {/if}
+        </div>
+      {:else}
+        <div
+          class="titlebar__island-pane titlebar__search-slot"
+          role="search"
+          in:fade={{ duration: 200, delay: 45 }}
+          out:fade={{ duration: 120 }}
+          onfocusin={() => {
+            searchFocused = true;
+            if (searchHidden && !pageDock) scrolledSearchExpanded = true;
+          }}
+          onfocusout={(e) => {
+            const container = e.currentTarget;
+            if (!container.contains(e.relatedTarget as Node | null)) {
+              searchFocused = false;
+              if (releaseSearchExpanded || pageDockSearchExpanded || scrolledSearchExpanded) {
+                window.setTimeout(() => {
+                  const active = document.activeElement;
+                  const inSearch =
+                    container.contains(active)
+                    || !!active?.closest('#titlebar-search-drop');
+                  if (!inSearch) {
+                    releaseSearchExpanded = false;
+                    pageDockSearchExpanded = false;
+                    scrolledSearchExpanded = false;
+                  }
+                }, 140);
+              }
+            }
+          }}
+        >
+          <TitleBarSearchIsland />
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  <div
+    class="titlebar__right"
+    role="group"
+    aria-label="Управление окном"
+    onpointerenter={onInteractiveEnter}
+    onpointerleave={onInteractiveLeave}
+  >
+    <div class="titlebar__menu" id="titlebar-menu">
+      <ConnectionBanner onRetry={onConnectionRetry} />
+    </div>
+
+    {#if effectiveIsMac}
+      <div class="titlebar__mac-right-nav" bind:this={rightZoneEl}>
+        {@render compactSearchBtn(10)}
+        {@render navButtons()}
+      </div>
+    {:else if hasWindowApi}
+      <div class="titlebar__controls" bind:this={rightZoneEl}>
+        <UiV2Tooltip text="Свернуть">
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--min"
+            aria-label="Свернуть"
+            onclick={handleMinimize}
+          ></button>
+        </UiV2Tooltip>
+        <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--max"
+            class:titlebar__btn--max-restore={isMaximized}
+            aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
+            onclick={handleMaximize}
+          ></button>
+        </UiV2Tooltip>
+        <UiV2Tooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
+          <button
+            type="button"
+            class="titlebar__btn titlebar__btn--close"
+            aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
+            onclick={handleClose}
+          ></button>
+        </UiV2Tooltip>
+      </div>
+    {/if}
+  </div>
 </div>

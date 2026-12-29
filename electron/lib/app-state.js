@@ -8,7 +8,6 @@ module.exports = {
   tray: null,
   anixart: null,
   isQuitting: false,
-  themeEditorWindow: null,
   upscaleToolWindow: null,
   overviewEditorWindow: null,
   overviewEditorPayload: null,

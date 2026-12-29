@@ -5,13 +5,14 @@
    * «⋮» — меню как bottom_sheet_release_video: к релизу, открыть в…, копировать ссылку, к себе / убрать.
    */
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
-  import { iconExternalLink, iconInfo, iconLink, iconMinus, iconMoreVertical, iconPlus } from '../icons';
+  import InlineVideoPlayer from './InlineVideoPlayer.svelte';
+  import { iconExternalLink, iconInfo, iconLink, iconMoreVertical, iconPlay, iconPlus, iconTrash2, iconX } from '../icons';
   import { navigate } from '../../stores/navigation';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
   import { requestOpenExternal } from '../../utils/external-link';
   import { formatCommentTimestamp } from '../../utils/comment';
-  import type { ReleaseVideoItem } from '../../views/Release/_videoUtils';
+  import { resolveFallbackVideoThumb, videoEmbedUrl, type ReleaseVideoItem } from '../../views/Release/_videoUtils';
 
   interface Props {
     video: ReleaseVideoItem;
@@ -22,31 +23,79 @@
   let { video, onFavoriteChange }: Props = $props();
 
   let menuOpen = $state(false);
+  let menuCoords = $state<{ x: number; y: number } | null>(null);
   let moreEl = $state<HTMLButtonElement | null>(null);
   let favorite = $state<boolean | null>(null);
   let busy = $state(false);
+  let playingInline = $state(false);
+  let hostIconFailed = $state(false);
+  let fallbackThumb = $state<string | null>(null);
+  let thumbFailed = $state(false);
+  let thumbTriedFallback = false;
+
+  const posterSrc = $derived(fallbackThumb || video.image || '');
+
+  async function handleThumbError() {
+    if (thumbTriedFallback) {
+      thumbFailed = true;
+      return;
+    }
+    thumbTriedFallback = true;
+    const fresh = await resolveFallbackVideoThumb(video);
+    if (fresh) {
+      fallbackThumb = fresh;
+      return;
+    }
+    thumbFailed = true;
+  }
 
   const isFavorite = $derived(favorite ?? !!video.isFavorite);
   const title = $derived(video.title.trim() || 'Без названия');
   const author = $derived(video.profile?.login || video.profile?.nickname || '');
   const date = $derived(video.timestamp ? formatCommentTimestamp(video.timestamp) : '');
   const metaLine = $derived([author, date].filter(Boolean).join(' • '));
+  const embedSrc = $derived(videoEmbedUrl(video));
+
+  const hostKind = $derived.by<'youtube' | 'vk' | 'other'>(() => {
+    const raw = `${video.hosting?.name ?? ''} ${video.url ?? ''} ${video.player_url ?? ''}`.toLowerCase();
+    if (raw.includes('youtube') || raw.includes('youtu.be')) return 'youtube';
+    if (raw.includes('vk.com') || raw.includes('vkvideo') || raw.includes('вконтакте')) return 'vk';
+    return 'other';
+  });
 
   const description = $derived(
     [metaLine, video.release?.title ?? '', video.category?.name ?? ''].filter(Boolean),
   );
 
   const menuItems = $derived<UiV2PopupMenuItem[]>([
-    ...(video.release ? [{ id: 'release', label: 'Перейти к релизу', icon: iconInfo(18) }] : []),
-    { id: 'open', label: 'Открыть в…', icon: iconExternalLink(18) },
-    { id: 'copy', label: 'Скопировать ссылку', icon: iconLink(18) },
+    ...(embedSrc ? [{ id: 'play', label: 'Смотреть здесь', icon: iconPlay(17) }] : []),
+    ...(video.release ? [{ id: 'release', label: 'Перейти к релизу', icon: iconInfo(17) }] : []),
+    { id: 'open', label: 'Открыть в…', icon: iconExternalLink(17), disabled: !video.url },
+    { id: 'copy', label: 'Скопировать ссылку', icon: iconLink(17), disabled: !video.url },
     isFavorite
-      ? { id: 'unfav', label: 'Убрать от себя', icon: iconMinus(18) }
-      : { id: 'fav', label: 'Добавить к себе', icon: iconPlus(18) },
+      ? { id: 'unfav', label: 'Удалить из своих видео', icon: iconTrash2(17), danger: true, dividerBefore: true, disabled: busy }
+      : { id: 'fav', label: 'Добавить к себе', icon: iconPlus(17), dividerBefore: true, disabled: busy },
   ]);
 
-  function open() {
+  function openExternal() {
     if (video.url) requestOpenExternal(video.url);
+  }
+
+  function handleMainClick() {
+    if (embedSrc) playingInline = !playingInline;
+    else openExternal();
+  }
+
+  function openContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    menuCoords = { x: e.clientX, y: e.clientY };
+    menuOpen = true;
+  }
+
+  function toggleAnchorMenu() {
+    menuCoords = null;
+    menuOpen = !menuOpen;
   }
 
   async function toggleFavorite(next: boolean) {
@@ -63,7 +112,7 @@
       if (res && res.code != null && res.code !== 0) throw new Error(String(res.code));
       favorite = next;
       onFavoriteChange?.(video, next);
-      showToast(next ? 'Видео добавлено к себе' : 'Видео убрано');
+      showToast(next ? 'Добавлено в ваши видео' : 'Удалено из ваших видео');
     } catch {
       showToast('Не удалось изменить', 'err');
     } finally {
@@ -73,26 +122,58 @@
 
   async function onSelect(id: string) {
     menuOpen = false;
-    if (id === 'release' && video.release) navigate(`/release/${video.release.id}`);
-    else if (id === 'open') open();
+    menuCoords = null;
+    if (id === 'play' && embedSrc) playingInline = true;
+    else if (id === 'release' && video.release) navigate(`/release/${video.release.id}`);
+    else if (id === 'open') openExternal();
     else if (id === 'copy') {
       try {
         await navigator.clipboard.writeText(video.url);
-        showToast('Скопировано');
+        showToast('Ссылка скопирована');
       } catch {
-        showToast('Не удалось скопировать', 'err');
+        showToast('Не удалось скопировать ссылку', 'err');
       }
     } else if (id === 'fav') void toggleFavorite(true);
     else if (id === 'unfav') void toggleFavorite(false);
   }
 </script>
 
-<div class="video-row">
-  <button type="button" class="video-row__main" onclick={open}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="video-row" oncontextmenu={openContextMenu}>
+  <button type="button" class="video-row__main" onclick={handleMainClick}>
     <span class="video-row__thumb">
-      {#if video.image}<img src={video.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
-      {#if video.hosting?.icon}
-        <img class="video-row__hosting" src={video.hosting.icon} alt={video.hosting.name} loading="lazy" referrerpolicy="no-referrer" />
+      {#if posterSrc && !thumbFailed}
+        <img
+          src={posterSrc}
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror={() => void handleThumbError()}
+        />
+      {/if}
+      {#if hostKind === 'youtube'}
+        <span class="video-row__hosting video-row__hosting--svg" aria-label="YouTube">
+          <svg viewBox="0 0 24 17" width="22" height="16" aria-hidden="true">
+            <rect width="24" height="17" rx="4.2" fill="#ff0033" />
+            <path d="M9.6 4.7v7.6L16 8.5 9.6 4.7Z" fill="#fff" />
+          </svg>
+        </span>
+      {:else if hostKind === 'vk'}
+        <span class="video-row__hosting video-row__hosting--svg" aria-label="VK Видео">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <rect width="20" height="20" rx="5" fill="#0077ff" />
+            <path d="M8 6.3v7.4L14.2 10 8 6.3Z" fill="#fff" />
+          </svg>
+        </span>
+      {:else if video.hosting?.icon && !hostIconFailed}
+        <img
+          class="video-row__hosting"
+          src={video.hosting.icon}
+          alt={video.hosting.name}
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror={() => { hostIconFailed = true; }}
+        />
       {/if}
     </span>
     <span class="video-row__info">
@@ -109,21 +190,38 @@
     aria-label="Действия с видео"
     aria-haspopup="menu"
     aria-expanded={menuOpen}
-    onclick={() => { menuOpen = !menuOpen; }}
+    onclick={toggleAnchorMenu}
   >{@html iconMoreVertical(20)}</button>
 </div>
 
+{#if playingInline && embedSrc}
+  <div class="video-row__player">
+    <div class="video-row__player-frame">
+      <InlineVideoPlayer {video} poster={posterSrc} />
+    </div>
+    <button
+      type="button"
+      class="video-row__player-close"
+      aria-label="Закрыть плеер"
+      onclick={() => { playingInline = false; }}
+    >
+      {@html iconX(15)}
+      <span>Скрыть плеер</span>
+    </button>
+  </div>
+{/if}
+
 <UiV2PopupMenu
   open={menuOpen}
-  x={0}
-  y={0}
-  dropdown
-  placement="anchor"
-  anchor={moreEl}
+  x={menuCoords?.x ?? 0}
+  y={menuCoords?.y ?? 0}
+  dropdown={!menuCoords}
+  placement={menuCoords ? 'point' : 'anchor'}
+  anchor={menuCoords ? null : moreEl}
   {title}
   {description}
   items={menuItems}
-  onClose={() => { menuOpen = false; }}
+  onClose={() => { menuOpen = false; menuCoords = null; }}
   onSelect={(id) => void onSelect(id)}
 />
 
@@ -153,9 +251,60 @@
     &:hover .video-row__title {
       color: var(--uikit-v2-text);
     }
+  }
 
-    &:active .video-row__thumb {
-      transform: scale(0.98);
+  .video-row__hosting--svg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+  }
+
+  .video-row__player {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 0.55rem;
+  }
+
+  .video-row__player-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+
+    iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  }
+
+  .video-row__player-close {
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.65rem;
+    border: 0;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
+      color: var(--uikit-v2-text);
     }
   }
 

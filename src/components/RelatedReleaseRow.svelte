@@ -6,6 +6,7 @@
 
   interface Props {
     data: ReleaseCardData;
+    order?: number;
     isFirst?: boolean;
     isLast?: boolean;
     isCurrent?: boolean;
@@ -17,6 +18,7 @@
 
   let {
     data,
+    order,
     isFirst = false,
     isLast = false,
     isCurrent = false,
@@ -113,7 +115,7 @@
   </div>
 
   <div class="related-v2-row__card">
-    <ReleaseCardUiV2 data={data} variant="horizontal" disableOpen={isCurrent} />
+    <ReleaseCardUiV2 data={data} variant="horizontal" compact disableOpen={isCurrent} />
   </div>
 </div>
 {/if}

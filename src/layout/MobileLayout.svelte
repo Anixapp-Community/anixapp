@@ -31,7 +31,7 @@
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { ensureProfileId, loadSelfProfileGlobal } from '../utils/profile';
   import { iconHomeNav, iconDownload, iconPlus, iconShuffle, iconCircleUser, iconSearch, iconSettings, iconBell } from '../components/icons';
-  import { SIDEBAR_NAV_ITEMS, type SidebarNavId } from '../constants/sidebar-nav';
+  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS, type SidebarNavId } from '../constants/sidebar-nav';
   import MobileSettings from './MobileSettings.svelte';
   import MobileFeedCompose from '../views/MobileFeedCompose.svelte';
   import MobileSearch from './MobileSearch.svelte';
@@ -150,12 +150,12 @@
   const canShuffle = $derived(floatBack && $randomReleaseId === Number(path.split('/').pop()));
   /** Разделы со своей шапкой (DiscoverHero): заголовок уже в ней, назад ведёт системная кнопка. */
   const ownHeader = $derived(
-    ['/fluo', '/agent', '/notifications'].includes(path)
+    ['/fluo', ...(AGENT_ENABLED ? ['/agent'] : []), '/notifications'].includes(path)
     // Все комментарии / видео профиля: своя шапка «стрелка · аватар · экран / ник»
     || /^\/profile\/\d+\/(comments|videos)$/.test(path),
   );
   /** Чат занимает ровно экран: прокручивает сообщения сам, поле ввода внизу. */
-  const fitPage = $derived(path === '/agent');
+  const fitPage = $derived(AGENT_ENABLED && path === '/agent');
   /** Пока пишут в чате, панель разделов уходит, а высота учитывает клавиатуру, если WebView сам не сжался. */
   let typing = $state(false);
   let keyboardInset = $state(0);
@@ -186,7 +186,7 @@
     if (path === '/overview' || path === '/schedule') return 'overview';
     if (path === '/bookmarks' || path.startsWith('/bookmarks/')) return 'bookmarks';
     if (path === '/feed') return 'feed';
-    if (path === '/agent' || path.startsWith('/agent/')) return 'agent';
+    if (AGENT_ENABLED && (path === '/agent' || path.startsWith('/agent/'))) return 'agent';
     if (path === '/fluo' || path.startsWith('/fluo/')) return 'fluo';
     if (path === '/collections' || path.startsWith('/collections/')) return 'collections';
     if (path === '/downloads') return 'downloads';

@@ -929,6 +929,11 @@ export function catchUpFluoPlayback(force = true): void {
   applyClockToPlayer(clock, force);
 }
 
+/** Продлить grace-окно защиты от случайного отката часов комнаты к t≈0 при повторном открытии плеера. */
+export function armFluoJoinGrace(ms = 8000): void {
+  joinGraceUntil = Math.max(joinGraceUntil, Date.now() + Math.max(0, ms));
+}
+
 function leaveFluoLocal(emitLeft: boolean): void {
   intentionalClose = true;
   stopDriftLoop();

@@ -1,4 +1,5 @@
 import {
+  armFluoJoinGrace,
   createFluoRoom,
   joinFluoRoom,
   leaveFluoRoomHttp,
@@ -107,6 +108,11 @@ export function pushLobbySessionToPlayer(): void {
 }
 
 export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean }): Promise<void> {
+  const applyRoom = opts?.applyRoomPlayback === true;
+  if (applyRoom) {
+    // Защита от случайного отката живых часов комнаты к 0:00, пока открывается окно плеера.
+    armFluoJoinGrace(8000);
+  }
   const pb = getLastPlayback();
   const payload = pb?.releaseId
     ? {
@@ -118,7 +124,7 @@ export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean
         ...(pb.dubberId ? { dubberId: String(pb.dubberId) } : {}),
         currentTime: typeof pb.currentTime === 'number' ? pb.currentTime : 0,
         paused: pb.paused !== false,
-        applyRoomPlayback: opts?.applyRoomPlayback === true,
+        applyRoomPlayback: applyRoom,
       }
     : {
         releaseId: '',
@@ -129,22 +135,33 @@ export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean
         lobbyIdle: true,
       };
 
+  const scheduleCatchUp = () => {
+    if (!applyRoom) return;
+    window.setTimeout(() => catchUpFluoPlayback(true), 400);
+    window.setTimeout(() => catchUpFluoPlayback(true), 1200);
+    window.setTimeout(() => catchUpFluoPlayback(true), 2500);
+    window.setTimeout(() => catchUpFluoPlayback(true), 5000);
+  };
+
   const openWindow = playerWindowOpener();
   if (openWindow) {
     await openWindow(payload);
     isPlayerWindowOpen.set(true);
     pushLobbySessionToPlayer();
     window.setTimeout(() => pushLobbySessionToPlayer(), 400);
+    scheduleCatchUp();
     return;
   }
 
   if (isEmbeddedWebPlayer()) {
     window.dispatchEvent(new CustomEvent('lobby:session', { detail: getLobbySession() }));
+    scheduleCatchUp();
     return;
   }
 
   await openInAppPlayer(payload);
   window.dispatchEvent(new CustomEvent('lobby:session', { detail: getLobbySession() }));
+  scheduleCatchUp();
 }
 
 export async function createLobbyRoomAndOpenPlayer(
@@ -211,11 +228,6 @@ export async function joinLobbyRoomAndOpenPlayer(
     settings: room.settings ?? undefined,
   });
   await openLobbyPlayerWindow({ applyRoomPlayback: true });
-  // Догон после открытия окна плеера (IPC мог уйти в пустоту).
-  window.setTimeout(() => catchUpFluoPlayback(true), 400);
-  window.setTimeout(() => catchUpFluoPlayback(true), 1200);
-  window.setTimeout(() => catchUpFluoPlayback(true), 2500);
-  window.setTimeout(() => catchUpFluoPlayback(true), 5000);
 }
 
 export async function leaveLobbyRoomFromUi(): Promise<void> {

@@ -8,6 +8,12 @@ const {
   BROWSER_UA,
 } = require('../cdn-proxy');
 const { ANIXART_UA, VIDEO_HOSTS, EMBED_MEDIA_HOSTS } = require('../lib/constants');
+const {
+  getDynamicMediaHeaders,
+  getSourceHeaders,
+  hasDynamicMediaHost,
+  matchesSourceHost,
+} = require('../lib/source-domains.mjs');
 
 function hostMatchesList(host, list) {
   return list.some((h) => host === h || host.endsWith('.' + h));
@@ -15,7 +21,7 @@ function hostMatchesList(host, list) {
 
 function isEmbedMediaReferer(ref) {
   if (!ref || typeof ref !== 'string') return false;
-  return /video_ext|videoembed|vkvideo\.ru|ok\.ru\/video|kodikplayer|shell\.php|studiomir|rutube\.ru\/play\/embed|anilib|myvi\.|secvideo1|csst\.online|sstrge|mail\.ru|sovetromantica/i.test(ref);
+  return /video_ext|videoembed|vkvideo\.ru|ok\.ru\/video|kodikplayer|shell\.php|studiomir|rutube\.ru\/play\/embed|anilib|myvi\.|secvideo1|csst\.online|sstrge|mail\.ru|sovetromantica|aniboom|animego|dreamerscast|sameband|shiza-project|animaunt|anistar|anidub|animejoy|t\.me|telegram\.me/i.test(ref);
 }
 
 function upsertHeader(headers, name, value) {
@@ -74,7 +80,7 @@ function setupSessionRequestHeaders() {
 
   ses.webRequest.onBeforeSendHeaders({ urls: videoPatterns }, (details, callback) => {
     let host;
-    try { host = new URL(details.url).host.replace(/^www\./, ''); } catch (_) { callback({ requestHeaders: details.requestHeaders }); return; }
+    try { host = new URL(details.url).hostname.replace(/^www\./, '').toLowerCase(); } catch (_) { callback({ requestHeaders: details.requestHeaders }); return; }
     const requestHeaders = { ...details.requestHeaders };
     let preservedReferer = '';
     for (const k of Object.keys(requestHeaders)) {
@@ -118,8 +124,50 @@ function setupSessionRequestHeaders() {
       upsertHeader(requestHeaders, 'Referer', preservedReferer || 'https://www.myvi.top/');
     } else if (/secvideo1|csst\.online|sstrge/.test(host)) {
       upsertHeader(requestHeaders, 'Referer', preservedReferer || 'https://secvideo1.online/');
-    } else if (host.includes('sovetromantica')) {
-      upsertHeader(requestHeaders, 'Referer', preservedReferer || 'https://sovetromantica.com/');
+    } else if (matchesSourceHost(host, 'sovetromantica')) {
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || getSourceHeaders('sovetromantica').Referer);
+    } else if (matchesSourceHost(host, 'animego')) {
+      const animegoHeaders = getSourceHeaders('animego');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || animegoHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', animegoHeaders.Origin);
+    } else if (matchesSourceHost(host, 'aniboom')) {
+      const aniboomHeaders = getSourceHeaders('aniboom');
+      const animegoHeaders = getSourceHeaders('animego');
+      const isEmbedPage = /\/embed\//i.test(details.url);
+      upsertHeader(requestHeaders, 'Referer', isEmbedPage ? (preservedReferer || animegoHeaders.Referer) : aniboomHeaders.Referer);
+      if (!isEmbedPage) upsertHeader(requestHeaders, 'Origin', aniboomHeaders.Origin);
+    } else if (matchesSourceHost(host, 'dreamcast')) {
+      const dreamcastHeaders = getSourceHeaders('dreamcast');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || dreamcastHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', dreamcastHeaders.Origin);
+    } else if (matchesSourceHost(host, 'sameband')) {
+      const samebandHeaders = getSourceHeaders('sameband');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || samebandHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', samebandHeaders.Origin);
+    } else if (matchesSourceHost(host, 'shiza')) {
+      const shizaHeaders = getSourceHeaders('shiza');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || shizaHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', shizaHeaders.Origin);
+    } else if (matchesSourceHost(host, 'animaunt')) {
+      const animauntHeaders = getSourceHeaders('animaunt');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || animauntHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', animauntHeaders.Origin);
+    } else if (matchesSourceHost(host, 'anistar')) {
+      const anistarHeaders = getSourceHeaders('anistar');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || anistarHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', anistarHeaders.Origin);
+    } else if (matchesSourceHost(host, 'anidub')) {
+      const anidubHeaders = getSourceHeaders('anidub');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || anidubHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', anidubHeaders.Origin);
+    } else if (matchesSourceHost(host, 'animejoy')) {
+      const animejoyHeaders = getSourceHeaders('animejoy');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || animejoyHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', animejoyHeaders.Origin);
+    } else if (matchesSourceHost(host, 'telegram')) {
+      const telegramHeaders = getSourceHeaders('telegram');
+      upsertHeader(requestHeaders, 'Referer', preservedReferer || telegramHeaders.Referer);
+      upsertHeader(requestHeaders, 'Origin', telegramHeaders.Origin);
     } else if (host.includes('libria') || host.includes('anilib')) {
       upsertHeader(requestHeaders, 'Referer', preservedReferer || details.referrer || 'https://anilibria.top/');
     } else if (host === 'cdnlibs.org' || host.endsWith('.cdnlibs.org') || host === 'imglib.info' || host.endsWith('.imglib.info')) {
@@ -150,7 +198,17 @@ function setupSessionRequestHeaders() {
       || host.includes('imgsmail')
       || host.includes('myvi')
       || /secvideo1|csst\.online|sstrge/.test(host)
-      || host.includes('sovetromantica');
+      || matchesSourceHost(host, 'sovetromantica')
+      || matchesSourceHost(host, 'aniboom')
+      || matchesSourceHost(host, 'animego')
+      || matchesSourceHost(host, 'dreamcast')
+      || matchesSourceHost(host, 'sameband')
+      || matchesSourceHost(host, 'shiza')
+      || matchesSourceHost(host, 'animaunt')
+      || matchesSourceHost(host, 'anistar')
+      || matchesSourceHost(host, 'anidub')
+      || matchesSourceHost(host, 'animejoy')
+      || matchesSourceHost(host, 'telegram');
     if (useBrowserUa) {
       upsertHeader(requestHeaders, 'User-Agent', BROWSER_UA);
     } else if (host === 'cdnlibs.org' || host.endsWith('.cdnlibs.org') || host === 'imglib.info' || host.endsWith('.imglib.info')) {
@@ -166,7 +224,7 @@ function setupSessionRequestHeaders() {
 
   ses.webRequest.onHeadersReceived({ urls: videoPatterns }, (details, callback) => {
     let host;
-    try { host = new URL(details.url).host.replace(/^www\./, ''); } catch (_) { callback({ responseHeaders: details.responseHeaders }); return; }
+    try { host = new URL(details.url).host.replace(/^www\./, ''); } catch { callback({ responseHeaders: details.responseHeaders }); return; }
     if (hostMatchesList(host, EMBED_MEDIA_HOSTS)) {
       const rutubeCdn = host.endsWith('.rutube.ru') && host !== 'rutube.ru' && host !== 'www.rutube.ru';
       if (!rutubeCdn) {
@@ -190,7 +248,7 @@ function setupSessionRequestHeaders() {
     const { getExternalPlayContext } = require('../lib/external-play');
     const { hostIsExtraVideoHost } = require('../lib/extra-video-hosts');
     const ctx = getExternalPlayContext();
-    let host = '';
+    let host;
     try { host = new URL(details.url).hostname.replace(/^www\./, '').toLowerCase(); } catch {
       callback({ requestHeaders: details.requestHeaders });
       return;
@@ -204,18 +262,22 @@ function setupSessionRequestHeaders() {
     const current = !!(ctx?.host && (
       host === ctx.host || host.endsWith('.' + ctx.host) || ctx.host.endsWith('.' + host)
     ));
+    const dynHeaders = getDynamicMediaHeaders(host);
     const extra = hostIsExtraVideoHost(host);
-    if (!ctx?.referer || (!current && !extra)) {
+    if ((!ctx?.referer && !dynHeaders) || (!current && !extra && !dynHeaders)) {
       callback({ requestHeaders: details.requestHeaders });
       return;
     }
     const requestHeaders = { ...details.requestHeaders };
-    upsertHeader(requestHeaders, 'Referer', ctx.referer);
+    if (dynHeaders?.Referer) upsertHeader(requestHeaders, 'Referer', dynHeaders.Referer);
+    else if (ctx?.referer) upsertHeader(requestHeaders, 'Referer', ctx.referer);
+    if (dynHeaders?.Origin) upsertHeader(requestHeaders, 'Origin', dynHeaders.Origin);
+    if (dynHeaders?.['User-Agent']) upsertHeader(requestHeaders, 'User-Agent', dynHeaders['User-Agent']);
     callback({ requestHeaders });
   });
 
   ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
-    let host = '';
+    let host;
     try { host = new URL(details.url).host.replace(/^www\./, '').toLowerCase(); } catch {
       callback({ responseHeaders: details.responseHeaders });
       return;
@@ -230,7 +292,20 @@ function setupSessionRequestHeaders() {
     const current = !!(ctx?.host && (
       host === ctx.host || host.endsWith('.' + ctx.host) || ctx.host.endsWith('.' + host)
     ));
-    if (!current && !hostIsExtraVideoHost(host)) {
+    if (
+      !current
+      && !hostIsExtraVideoHost(host)
+      && !hasDynamicMediaHost(host)
+      && !matchesSourceHost(host, 'aniboom')
+      && !matchesSourceHost(host, 'dreamcast')
+      && !matchesSourceHost(host, 'sameband')
+      && !matchesSourceHost(host, 'shiza')
+      && !matchesSourceHost(host, 'animaunt')
+      && !matchesSourceHost(host, 'anistar')
+      && !matchesSourceHost(host, 'anidub')
+      && !matchesSourceHost(host, 'animejoy')
+      && !matchesSourceHost(host, 'telegram')
+    ) {
       callback({ responseHeaders: details.responseHeaders });
       return;
     }

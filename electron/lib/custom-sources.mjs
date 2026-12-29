@@ -1,5 +1,19 @@
-﻿const SOURCE_BASE = 100_000_000;
+﻿import { getSourceHeaders, isSourceEnabled } from './source-domains.mjs';
+import { domainMediaUrl as studioMediaUrl, episodePosition, secureUrl } from './providers/provider-utils.mjs';
+import { findAnimeGoForRelease, resolveAniboomStream } from './providers/animego.mjs';
+import { fetchDreamCastEpisodes } from './providers/dreamcast.mjs';
+import { findShizaForRelease, resolveShizaStream } from './providers/shiza.mjs';
+import { findAniMauntForRelease, resolveAniMauntStream } from './providers/animaunt.mjs';
+import { findAniStarForRelease, resolveAniStarStream } from './providers/anistar.mjs';
+import { findAniDubForRelease, resolveAniDubStream } from './providers/anidub.mjs';
+import { findAnimeJoyForRelease, resolveAnimeJoyStream } from './providers/animejoy.mjs';
+import { fetchTelegramEpisodes, resolveTelegramChannel, resolveTelegramStream } from './providers/telegram.mjs';
+
+const SOURCE_BASE = 100_000_000;
 const SOURCE_STRIDE = 10;
+// Keep the IDs stored by earlier versions valid when adding more providers.
+const EXTRA_SOURCE_BASE = 30_000_000_000;
+const EXTRA_SOURCE_STRIDE = 20;
 const cvhHost = 'ru.yummyani.me';
 const providers = [
   ['Aksor', 'player.aksor.tv'],
@@ -17,6 +31,21 @@ const DEFAULT_ANIMELIB_VIDEO_BASE = 'https://video1.cdnlibs.org';
 const DEFAULT_ANIMELIB_VIDEO_PREFIX = '/.%D0%B0s';
 const ANIME_LIB_BATCH_SIZE = 6;
 const ANIME_LIB_EAGER_LIMIT = 24;
+const DREAMCAST_INDEX = 7;
+const DREAMCAST_NAME = 'DreamCast';
+const ANIMEGO_INDEX = 8;
+const ANIMEGO_NAME = 'AnimeGO';
+const studioProviders = [
+  { id: 'shiza', index: 10, name: 'SHIZA Project', find: findShizaForRelease, resolve: resolveShizaStream },
+  { id: 'animaunt', index: 11, name: 'AniMaunt', find: findAniMauntForRelease, resolve: resolveAniMauntStream },
+  { id: 'anistar', index: 12, name: 'AniStar', find: findAniStarForRelease, resolve: resolveAniStarStream },
+  { id: 'anidub', index: 13, name: 'AniDUB', find: findAniDubForRelease, resolve: resolveAniDubStream },
+  { id: 'animejoy', index: 14, name: 'AnimeJoy', find: findAnimeJoyForRelease, resolve: resolveAnimeJoyStream },
+];
+const TELEGRAM_INDEX = 15;
+const TELEGRAM_NAME = 'Telegram';
+const directProviderResolvers = new Map(studioProviders.map(({ id, resolve }) => [id, resolve]));
+directProviderResolvers.set('telegram', resolveTelegramStream);
 const CACHE_MS = 5 * 60_000;
 
 export function isCustomSourceId(value) {
@@ -26,6 +55,7 @@ export function isCustomSourceId(value) {
 
 export function supportsSourceWebPlayer(value) {
   if (!isCustomSourceId(value)) return true;
+  if (Number(value) >= EXTRA_SOURCE_BASE) return false;
   const index = (Number(value) - SOURCE_BASE) % SOURCE_STRIDE;
   return index === 0 || index === 1;
 }
@@ -40,7 +70,46 @@ const TEAM_ALIASES = {
   anilibertyanilibria: 'aniliberty',
   aniliberty: 'aniliberty',
   studioband: 'sameband',
+  студийнаябанда: 'sameband',
   sameband: 'sameband',
+  dreamerscast: 'dreamcast',
+  jam: 'jamclub',
+  jamclub: 'jamclub',
+  shizaproject: 'shiza',
+  shiza: 'shiza',
+  шизапроджект: 'shiza',
+  шиза: 'shiza',
+  шизаproject: 'shiza',
+  animaunt: 'animaunt',
+  анимаунт: 'animaunt',
+  animaunttv: 'animaunt',
+  animauntorg: 'animaunt',
+  anistar: 'anistar',
+  анистар: 'anistar',
+  anistarorg: 'anistar',
+  anidub: 'anidub',
+  анидаб: 'anidub',
+  anidubpro: 'anidub',
+  anidubonline: 'anidub',
+  animejoy: 'animejoy',
+  анимеджой: 'animejoy',
+  animejoyru: 'animejoy',
+  anirise: 'anirise',
+  анирайз: 'anirise',
+  anilot: 'anilot',
+  анилот: 'anilot',
+  forcemedia: 'forcemedia',
+  форсмедиа: 'forcemedia',
+  kansai: 'kansaistudio',
+  kansaistudio: 'kansaistudio',
+  кансай: 'kansaistudio',
+  freedub: 'freedub',
+  фридаб: 'freedub',
+  dreamcast: 'dreamcast',
+  dreamcastteam: 'dreamcast',
+  дримкаст: 'dreamcast',
+  джем: 'jamclub',
+  джемклаб: 'jamclub',
 };
 
 function translationName(value) {
@@ -63,23 +132,6 @@ function translationKey(value, subtitles = false) {
   return `${sub ? 'sub' : 'voice'}:${label}`;
 }
 
-function secureUrl(value, hostname) {
-  try {
-    const url = new URL(String(value).replace(/^\/\//, 'https://'));
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port
-      && (!hostname || url.hostname === hostname) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-function studioMediaUrl(value, domain) {
-  const url = secureUrl(value);
-  if (!url) return null;
-  const host = new URL(url).hostname;
-  return host === domain || host.endsWith('.' + domain) ? url : null;
-}
-
 function sameBandTitleKey(value) {
   const words = String(value ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   return words.sort().join(' ');
@@ -90,13 +142,8 @@ function animeVostMediaUrl(value) {
   return secureUrl(url, 'video.animetop.info') ?? studioMediaUrl(url, 'animevost.org');
 }
 
-function episodePosition(name, index) {
-  const match = /(?:^|\s)(\d+)\s*(?:серия|episode|$)/i.exec(String(name ?? '').trim());
-  return match ? Number(match[1]) : index + 1;
-}
-
 export function createCustomSources({
-  fetcher = globalThis.fetch, fetchMedia = fetcher,
+  fetcher = globalThis.fetch, fetchMedia = fetcher, fetchProvider = fetcher,
   aniLibToken = '', animeLibVideoBaseUrl = DEFAULT_ANIMELIB_VIDEO_BASE,
   animeLibVideoPathPrefix = DEFAULT_ANIMELIB_VIDEO_PREFIX,
   resolveAlloha, resolveAnimeLibStream, prepareStream = (url) => url,
@@ -105,13 +152,14 @@ export function createCustomSources({
   const videoBase = String(animeLibVideoBaseUrl || DEFAULT_ANIMELIB_VIDEO_BASE).replace(/\/+$/, '');
   const videoPrefix = String(animeLibVideoPathPrefix || DEFAULT_ANIMELIB_VIDEO_PREFIX).replace(/\/+$/, '');
 
-  function cached(key, load, ttl = CACHE_MS) {
+  function cached(key, load, ttl = CACHE_MS, rethrow = false) {
     const now = Date.now();
     const hit = cache.get(key);
     if (hit && hit.expires > now) return hit.result;
     if (cache.size >= 48) cache.delete(cache.keys().next().value);
-    const result = Promise.resolve().then(load).catch(() => {
+    const result = Promise.resolve().then(load).catch((error) => {
       if (cache.get(key)?.result === result) cache.delete(key);
+      if (rethrow) throw error;
       return null;
     });
     cache.set(key, { expires: now + ttl, result });
@@ -471,6 +519,40 @@ export function createCustomSources({
     });
   }
 
+  const EXTERNAL_DUBBERS_BUDGET_MS = 6500;
+  const PROVIDER_COOLDOWN_MS = 60_000;
+  const providerCooldownUntil = new Map();
+
+  function isProviderCoolingDown(name) {
+    return (providerCooldownUntil.get(name) ?? 0) > Date.now();
+  }
+
+  function tripProviderCooldown(name, err) {
+    const msg = String(err?.name ?? err?.message ?? '');
+    if (/TimeoutError|AbortError|fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|HTTP 5\d\d/i.test(msg)) {
+      providerCooldownUntil.set(name, Date.now() + PROVIDER_COOLDOWN_MS);
+    }
+  }
+
+  function withCooldown(name, load, fallback) {
+    if (isProviderCoolingDown(name)) return Promise.resolve(fallback);
+    return Promise.resolve().then(load).catch((err) => {
+      tripProviderCooldown(name, err);
+      return fallback;
+    });
+  }
+
+  function dreamcastEpisodes(detail, releaseId) {
+    if (!detail || !isSourceEnabled('dreamcast')) return Promise.resolve([]);
+    const cacheKey = `dreamcast:episodes:${releaseId}`;
+    return cached(cacheKey, () => fetchDreamCastEpisodes(detail, { fetcher: fetchProvider, timeoutMs: 3500, throwOnError: true }))
+      .then((rows) => {
+        if (rows) return rows;
+        cache.set(cacheKey, { expires: Date.now() + 10_000, result: Promise.resolve([]) });
+        return [];
+      });
+  }
+
   function yummyVideos({ shikiId, title }) {
     return cached(`yummy:${shikiId}`, async () => {
       const search = await json(`https://api.yani.tv/search?limit=20&offset=0&q=${encodeURIComponent(title)}`);
@@ -498,18 +580,88 @@ export function createCustomSources({
     return Math.max(0, ...heights.filter(Number.isFinite));
   }
 
-  async function getDubbers(release, releaseId) {
-    const [official, detail, entry] = await Promise.all([
-      cached(`types:${releaseId}`, () => release.getDubbers(releaseId)),
-      releaseDetail(release, releaseId),
-      catalog(release, releaseId),
+  function animeGoEpisodes(detail, releaseId) {
+    if (!detail || !isSourceEnabled('animego')) return Promise.resolve(null);
+    const cacheKey = `animego:episodes:${releaseId}`;
+    return cached(cacheKey, () => findAnimeGoForRelease(detail, { fetcher: fetchProvider, throwOnError: true }))
+      .then((res) => {
+        if (res) return res;
+        cache.set(cacheKey, { expires: Date.now() + 10_000, result: Promise.resolve(null) });
+        return null;
+      });
+  }
+
+  async function providerEpisodes(provider, detail, releaseId) {
+    if (!detail || !isSourceEnabled(provider.id)) return [];
+    return (await cached(`${provider.id}:episodes:${releaseId}`, () =>
+      provider.find(detail, { fetcher: fetchProvider, timeoutMs: 4500, throwOnError: true })))?.episodes ?? [];
+  }
+
+  function telegramEpisodes(detail, releaseId, channel) {
+    if (!detail || !isSourceEnabled('telegram')) return Promise.resolve([]);
+    const cacheKey = `telegram:episodes:${releaseId}:${channel || 'all'}`;
+    return cached(
+      cacheKey,
+      () => fetchTelegramEpisodes(detail, { ...(channel ? { channel } : {}), fetcher: fetchProvider, timeoutMs: 4000, throwOnError: true }),
+    ).then((rows) => {
+      if (rows) return rows;
+      cache.set(cacheKey, { expires: Date.now() + 10_000, result: Promise.resolve([]) });
+      return [];
+    });
+  }
+
+  async function getDubbers(release, releaseId, officialOnly = false) {
+    const officialPromise = cached(`types:${releaseId}`, () => release.getDubbers(releaseId));
+    if (officialOnly) return officialPromise;
+    const externalState = {
+      videos: [],
+      libData: { sampled: [], all: [], isPartial: false },
+      vost: [],
+      band: [],
+      dream: [],
+      animeGo: null,
+      telegram: [],
+      studio: new Map(),
+    };
+    const externalPromise = (async () => {
+      const detail = await releaseDetail(release, releaseId);
+      await Promise.allSettled([
+        withCooldown('yummy', async () => {
+          const entry = await catalog(release, releaseId);
+          return entry ? yummyVideos(entry) : [];
+        }, []).then((val) => { externalState.videos = val ?? []; }),
+        withCooldown('animelib', () => animeLibEpisodes(detail, releaseId), { sampled: [], all: [], isPartial: false })
+          .then((val) => { externalState.libData = val ?? { sampled: [], all: [], isPartial: false }; }),
+        withCooldown('animevost', () => studioEpisodes(detail, 'AnimeVost', detail?.shikiId), [])
+          .then((val) => { externalState.vost = val ?? []; }),
+        withCooldown('sameband', () => studioEpisodes(detail, 'SameBand', detail?.shikiId), [])
+          .then((val) => { externalState.band = val ?? []; }),
+        withCooldown('dreamcast', () => dreamcastEpisodes(detail, releaseId), [])
+          .then((val) => { externalState.dream = val ?? []; }),
+        withCooldown('animego', () => animeGoEpisodes(detail, releaseId), null)
+          .then((val) => { externalState.animeGo = val ?? null; }),
+        ...studioProviders.map(async (provider) => {
+          const rows = await withCooldown(provider.id, () => providerEpisodes(provider, detail, releaseId), []);
+          externalState.studio.set(provider.id, rows);
+        }),
+        withCooldown('telegram', () => telegramEpisodes(detail, releaseId), [])
+          .then((val) => { externalState.telegram = val ?? []; }),
+      ]);
+      return externalState;
+    })();
+
+    const official = await officialPromise;
+    let timer;
+    await Promise.race([
+      externalPromise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), EXTERNAL_DUBBERS_BUDGET_MS);
+      }),
     ]);
-    const [videos, libData, vost, band] = await Promise.all([
-      entry ? yummyVideos(entry) : [],
-      animeLibEpisodes(detail, releaseId),
-      studioEpisodes(detail, 'AnimeVost', entry?.shikiId),
-      studioEpisodes(detail, 'SameBand', entry?.shikiId),
-    ]);
+    clearTimeout(timer);
+    const {
+      videos, libData, vost, band, dream, animeGo, telegram, studio,
+    } = externalState;
     const types = official?.types ?? [];
     const known = new Set(types.map((item) => translationKey(item.name, item.is_sub === true || item.isSub === true)));
     const external = new Map();
@@ -522,6 +674,28 @@ export function createCustomSources({
       for (const row of rows ?? []) recordQuality(key, maxQuality(row.qualities));
       const positions = new Set((rows ?? []).filter((row) => Object.values(row.qualities).some(Boolean)).map((row) => row.position));
       if (!known.has(key) && positions.size) external.set(key, { name, positions });
+    }
+    if (dream?.length) {
+      const key = translationKey(DREAMCAST_NAME);
+      const positions = new Set(dream.map((row) => row.position));
+      if (!known.has(key) && positions.size) external.set(key, { name: DREAMCAST_NAME, positions });
+    }
+    for (const { id, name: providerName } of studioProviders) {
+      const rows = studio.get(id);
+      if (!rows?.length) continue;
+      const key = translationKey(providerName);
+      for (const ep of rows) recordQuality(key, maxQuality(ep.qualities));
+      const positions = new Set(rows.map((ep) => ep.position));
+      if (!known.has(key) && positions.size) external.set(key, { name: providerName, positions });
+    }
+    for (const ep of telegram ?? []) {
+      const name = ep.studioName || ep.channel;
+      const key = translationKey(name);
+      if (!key) continue;
+      recordQuality(key, maxQuality(ep.qualities));
+      if (known.has(key)) continue;
+      if (!external.has(key)) external.set(key, { name, positions: new Set() });
+      external.get(key).positions.add(ep.position);
     }
     for (const video of videos ?? []) {
       const name = translationName(video.data?.dubbing);
@@ -539,6 +713,14 @@ export function createCustomSources({
         if (!external.has(key)) external.set(key, { name, positions: new Set() });
         external.get(key).positions.add(ep.position);
       }
+    }
+    for (const tr of animeGo?.translations ?? []) {
+      const name = translationName(tr.name);
+      const isSub = /субтитр|subtitles?/i.test(tr.name);
+      const key = translationKey(name, isSub);
+      if (!key || known.has(key) || !tr.episodes?.length) continue;
+      if (!external.has(key)) external.set(key, { name, positions: new Set() });
+      for (const ep of tr.episodes) external.get(key).positions.add(ep.position);
     }
     const used = new Set(types.map((type) => Number(type.id)));
     const additions = [...external].sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => {
@@ -562,21 +744,29 @@ export function createCustomSources({
       const [detail, entry, types] = await Promise.all([
         releaseDetail(release, releaseId),
         catalog(release, releaseId),
-        getDubbers(release, releaseId),
+        dubberId >= 1_000_000_000 ? getDubbers(release, releaseId) : cached(`types:${releaseId}`, () => release.getDubbers(releaseId)),
       ]);
       const type = types?.types?.find((item) => Number(item.id) === dubberId);
       const dub = translationKey(type?.name, type?.is_sub === true || type?.isSub === true);
       if (!dub || (!entry && !detail)) return [];
       const shikiId = entry?.shikiId;
-      const [videos, libData] = await Promise.all([
-        entry ? yummyVideos(entry) : [],
-        animeLibEpisodes(detail, releaseId),
+      const tgMatch = resolveTelegramChannel(type?.name);
+      const studioProvider = studioProviders.find(({ name }) => translationKey(name) === dub);
+      const [videos, libData, dream, animeGo, studioRows, telegram] = await Promise.all([
+        entry ? withCooldown('yummy', () => yummyVideos(entry), []) : [],
+        withCooldown('animelib', () => animeLibEpisodes(detail, releaseId), { sampled: [], all: [], isPartial: false }),
+        dub === translationKey(DREAMCAST_NAME) ? withCooldown('dreamcast', () => dreamcastEpisodes(detail, releaseId), []) : [],
+        isSourceEnabled('animego') ? withCooldown('animego', () => animeGoEpisodes(detail, releaseId), null) : null,
+        studioProvider ? withCooldown(studioProvider.id, () => providerEpisodes(studioProvider, detail, releaseId), []) : [],
+        tgMatch ? withCooldown('telegram', () => telegramEpisodes(detail, releaseId, tgMatch.channel), []) : [],
       ]);
       const groups = new Map();
       function add(index, name, number, url, iframe, extra = {}) {
         const position = Number(number);
         if (!url || number == null || number === '' || !Number.isSafeInteger(position) || position < 0) return;
-        const id = SOURCE_BASE + dubberId * SOURCE_STRIDE + index;
+        const id = index < DREAMCAST_INDEX
+          ? SOURCE_BASE + dubberId * SOURCE_STRIDE + index
+          : EXTRA_SOURCE_BASE + dubberId * EXTRA_SOURCE_STRIDE + index;
         const group = groups.get(id) ?? { id, name, episodes: new Map() };
         if (!group.episodes.has(position)) {
           group.episodes.set(position, { position, name: `Серия ${position}`, url, iframe, ...extra });
@@ -585,18 +775,22 @@ export function createCustomSources({
       }
       const studio = [['AnimeVost', 'AnimeVost', 5], ['Studio Band', 'SameBand', 6]]
         .find(([name]) => translationKey(name) === dub);
+      const effectiveShikiId = shikiId || detail?.shikiId || 0;
       if (studio) {
         const [, name, index] = studio;
         for (const row of (await studioEpisodes(detail, name, shikiId)) ?? []) {
           const url = Object.values(row.qualities).find(Boolean);
-          add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities });
+          add(index, name, row.position, url, false, { provider: 'studio', studio: name, qualities: row.qualities, shikiId: effectiveShikiId });
         }
       }
       for (const video of videos ?? []) {
         if (translationKey(video.data?.dubbing) !== dub) continue;
         const provider = yummyProvider(video);
         if (!provider) continue;
-        add(provider.index, `${provider.name} (YummyAnime)`, video.number, provider.url, true);
+        add(provider.index, `${provider.name} (YummyAnime)`, video.number, provider.url, true, {
+          skips: video.skips,
+          shikiId: effectiveShikiId,
+        });
       }
       const dubFoundInSample = (libData.sampled ?? []).some((ep) =>
         ep.players.some((player) => animeLibTeamInfo(player).key === dub));
@@ -611,6 +805,8 @@ export function createCustomSources({
               epId: ep.epId,
               dub,
               qualities: matched.video?.quality ?? [],
+              timecodes: matched.timecode ?? [],
+              shikiId: effectiveShikiId,
             });
           } else if (libData.isPartial) {
             const epUrl = `${animeLibApiOrigin}/api/episodes/${ep.epId}`;
@@ -620,8 +816,49 @@ export function createCustomSources({
               dub,
               lazy: true,
               qualities: null,
+              timecodes: null,
+              shikiId: effectiveShikiId,
             });
           }
+        }
+      }
+      if (dub === translationKey(DREAMCAST_NAME)) {
+        for (const row of dream ?? []) {
+          add(DREAMCAST_INDEX, DREAMCAST_NAME, row.position, row.url, false, {
+            provider: 'dreamcast',
+            shikiId: effectiveShikiId,
+          });
+        }
+      }
+      if (studioProvider) {
+        for (const ep of studioRows) {
+          add(studioProvider.index, studioProvider.name, ep.position, ep.embedUrl, Boolean(ep.iframe), {
+            provider: studioProvider.id,
+            qualities: ep.qualities,
+            downloadHeaders: ep.downloadHeaders,
+            playerType: ep.playerType,
+            shikiId: effectiveShikiId,
+          });
+        }
+      }
+      if (tgMatch && telegram?.length) {
+        for (const ep of telegram) {
+          add(TELEGRAM_INDEX, `${TELEGRAM_NAME} (${tgMatch.studioName || tgMatch.channel})`, ep.position, ep.embedUrl, Boolean(ep.iframe), {
+            provider: 'telegram',
+            channel: ep.channel || tgMatch.channel,
+            ...(ep.qualities ? { qualities: ep.qualities } : {}),
+            shikiId: effectiveShikiId,
+          });
+        }
+      }
+      for (const tr of animeGo?.translations ?? []) {
+        const trKey = translationKey(tr.name, /субтитр|subtitles?/i.test(tr.name));
+        if (trKey !== dub) continue;
+        for (const ep of tr.episodes ?? []) {
+          add(ANIMEGO_INDEX, ANIMEGO_NAME, ep.position, ep.embedUrl, false, {
+            provider: 'animego',
+            shikiId: effectiveShikiId,
+          });
         }
       }
       return [...groups.values()];
@@ -629,20 +866,26 @@ export function createCustomSources({
   }
 
   async function getSource(release, releaseId, sourceId) {
-    const dubberId = Math.floor((sourceId - SOURCE_BASE) / SOURCE_STRIDE);
+    const dubberId = sourceId < EXTRA_SOURCE_BASE
+      ? Math.floor((sourceId - SOURCE_BASE) / SOURCE_STRIDE)
+      : Math.floor((sourceId - EXTRA_SOURCE_BASE) / EXTRA_SOURCE_STRIDE);
     if (dubberId <= 0) return null;
     return (await getSources(release, releaseId, dubberId)).find((item) => item.id === sourceId) ?? null;
   }
 
   async function resolveCvh(url) {
-    const params = new URL(url).searchParams;
+    const { origin, searchParams: params } = new URL(url);
     const id = params.get('anime_id');
     const position = params.get('episode');
     const dub = params.get('dubbing_code')?.replace(/\+/g, ' ').trim();
     const season = params.get('season');
     if (!id || !position || !dub) return null;
     const api = 'https://plapi.cdnvideohub.com/api/v1/player/sv';
-    const cvhHeaders = { 'User-Agent': BROWSER_UA };
+    const cvhHeaders = {
+      'User-Agent': BROWSER_UA,
+      Origin: origin,
+      Referer: `${origin}/`,
+    };
     const playlist = await cached(`cvh:${id}`, () =>
       json(`${api}/playlist?pub=1&aggr=mali&id=${encodeURIComponent(id)}`, cvhHeaders));
     const matchingEpisode = (Array.isArray(playlist?.items) ? playlist.items : []).filter((entry) =>
@@ -709,6 +952,73 @@ export function createCustomSources({
     return adaptiveUrl ? { url: adaptiveUrl } : null;
   }
 
+  function toSkipRange(start, end) {
+    const a = Number(start);
+    const b = Number(end);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b - a < 2) return null;
+    return { start: a, end: b };
+  }
+
+  function normalizeSkipMarksObj(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const parseRange = (v) => {
+      if (v == null) return null;
+      if (Array.isArray(v) && v.length >= 2) return toSkipRange(v[0], v[1]);
+      if (typeof v === 'object') return toSkipRange(v.start ?? v.from ?? v.begin, v.stop ?? v.end ?? v.to ?? v.finish);
+      return null;
+    };
+    let opening = parseRange(raw.opening);
+    const ending = parseRange(raw.ending);
+    if (opening && opening.end - opening.start < 45 && opening.start < 90) opening = null;
+    if (!opening && !ending) return null;
+    return { opening, ending };
+  }
+
+  function skipFromAnimeLibTimecodes(timecodes) {
+    if (!Array.isArray(timecodes) || timecodes.length === 0) return null;
+    const op = timecodes.find((t) => /op|opening/i.test(String(t?.type ?? '')));
+    const ed = timecodes.find((t) => /ed|ending/i.test(String(t?.type ?? '')));
+    return normalizeSkipMarksObj({ opening: op, ending: ed });
+  }
+
+  function attachNativeSkip(resolved, nativeSkip = null) {
+    if (!resolved) return null;
+    const skip = normalizeSkipMarksObj(nativeSkip);
+    return skip ? { ...resolved, skip } : resolved;
+  }
+
+  function formatResolvedEpisode(episode, resolved) {
+    if (!resolved?.directUrl) return null;
+    const playable = prepareStream(resolved.directUrl);
+    if (!playable) return null;
+    const qualityMap = {};
+    for (const [height, qUrl] of Object.entries(resolved.qualityMap ?? {})) {
+      const stream = qUrl && prepareStream(qUrl);
+      if (stream) qualityMap[height] = stream;
+    }
+    const currentQuality = (resolved.quality && qualityMap[resolved.quality]
+      ? resolved.quality
+      : Object.keys(qualityMap).at(-1)) || resolved.quality || undefined;
+    return attachNativeSkip({
+      position: episode.position,
+      name: episode.name,
+      url: playable,
+      iframe: false,
+      ...(currentQuality ? { currentQuality } : {}),
+      ...(Object.keys(qualityMap).length ? { qualityMap } : {}),
+      downloadHeaders: resolved.downloadHeaders,
+    }, episode.skips);
+  }
+
+  async function resolveDirectProviderEpisode(episode, cacheKey, load) {
+    try {
+      const resolved = await cached(cacheKey, load, 20_000);
+      return formatResolvedEpisode(episode, resolved);
+    } catch {
+      return null;
+    }
+  }
+
   async function resolveEpisode(episode) {
     if (!episode) return null;
     if (episode.provider === 'studio') {
@@ -728,7 +1038,15 @@ export function createCustomSources({
         return stream ? [[height, stream]] : [];
       }));
       const currentQuality = Object.keys(qualityMap).at(-1);
-      return currentQuality ? { ...episode, url: qualityMap[currentQuality], qualityMap, currentQuality } : null;
+      return currentQuality
+        ? {
+            ...episode,
+            url: qualityMap[currentQuality],
+            qualityMap,
+            currentQuality,
+            ...(episode.studio === 'SameBand' ? { downloadHeaders: getSourceHeaders('sameband') } : {}),
+          }
+        : null;
     }
     if (episode.iframe) {
       try {
@@ -737,7 +1055,9 @@ export function createCustomSources({
         if (embed.hostname === cvhHost) {
           const resolved = await cached(`cvh-stream:${embed.href}`, () => resolveCvh(embed.href), 20_000);
           const playable = resolved?.qualityMap ? resolved.url : resolved?.url && prepareStream(resolved.url);
-          return playable ? { ...episode, ...resolved, url: playable, iframe: false } : null;
+          return playable
+            ? attachNativeSkip({ ...episode, ...resolved, url: playable, iframe: false }, episode.skips)
+            : null;
         }
         if (embed.hostname === 'alloha.yani.tv' && resolveAlloha) {
           url = await cached(`alloha:${embed.href}`, () => resolveAlloha(embed.href), 20_000);
@@ -754,10 +1074,12 @@ export function createCustomSources({
             if (stream) qualityMap[height] = stream;
           }
           const currentQuality = Object.keys(qualityMap).at(-1);
-          return currentQuality ? { ...episode, url: qualityMap[currentQuality], iframe: false, qualityMap, currentQuality } : null;
+          return currentQuality
+            ? attachNativeSkip({ ...episode, url: qualityMap[currentQuality], iframe: false, qualityMap, currentQuality }, episode.skips)
+            : null;
         }
         const playable = url && prepareStream(url);
-        return playable ? { ...episode, url: playable, iframe: false } : null;
+        return playable ? attachNativeSkip({ ...episode, url: playable, iframe: false }, episode.skips) : null;
       } catch {
         return null;
       }
@@ -765,6 +1087,7 @@ export function createCustomSources({
     if (episode.provider === 'animelib') {
       try {
         let rawQualities = Array.isArray(episode.qualities) ? episode.qualities : null;
+        let rawTimecodes = Array.isArray(episode.timecodes) ? episode.timecodes : null;
         if ((!rawQualities || rawQualities.length === 0) && episode.epId) {
           const full = await cached(`animelib:ep:${episode.epId}`, () =>
             animeLibJson(`/api/episodes/${episode.epId}`, {}, { useToken: true, anonymousFallback: true })
@@ -775,6 +1098,7 @@ export function createCustomSources({
             player.video.quality.length > 0 &&
             (!episode.dub || animeLibTeamInfo(player).key === episode.dub));
           rawQualities = matched?.video?.quality ?? [];
+          if (!rawTimecodes && Array.isArray(matched?.timecode)) rawTimecodes = matched.timecode;
         }
         const entries = await Promise.all((rawQualities ?? []).map(async (item) => {
           const height = Number(item?.quality);
@@ -788,7 +1112,7 @@ export function createCustomSources({
         const qualityMap = Object.fromEntries(entries.filter(Boolean));
         const currentQuality = Object.keys(qualityMap).at(-1);
         if (!currentQuality) return null;
-        return {
+        return attachNativeSkip({
           position: episode.position,
           name: episode.name,
           url: qualityMap[currentQuality],
@@ -796,19 +1120,69 @@ export function createCustomSources({
           availabilityVerified: Boolean(resolveAnimeLibStream),
           qualityMap,
           currentQuality,
-        };
+        }, skipFromAnimeLibTimecodes(rawTimecodes));
       } catch {
         return null;
       }
     }
-    return null;
+    if (episode.provider === 'dreamcast') {
+      const stream = prepareStream(episode.url);
+      return stream
+        ? {
+            position: episode.position,
+            name: episode.name,
+            url: stream,
+            iframe: false,
+            downloadHeaders: getSourceHeaders('dreamcast'),
+          }
+        : null;
+    }
+    if (episode.provider === 'animego') {
+      return resolveDirectProviderEpisode(
+        episode,
+        `aniboom:stream:${episode.url}`,
+        () => resolveAniboomStream(episode.url, { fetcher: fetchProvider }),
+      );
+    }
+    const resolveProvider = directProviderResolvers.get(episode.provider);
+    if (!resolveProvider) return null;
+    if (episode.provider === 'anidub' && episode.playerType && episode.playerType !== 'anidub') {
+      const headerSource = episode.playerType === 'kodik' ? 'kodik' : 'anidub';
+      return {
+        position: episode.position,
+        name: episode.name,
+        url: episode.url,
+        iframe: true,
+        playerType: episode.playerType,
+        downloadHeaders: getSourceHeaders(headerSource),
+      };
+    }
+    const bestKey = Object.keys(episode.qualities ?? {}).sort((a, b) => Number(b) - Number(a))[0];
+    const directUrl = episode.qualities?.[bestKey];
+    if (directUrl) {
+      return formatResolvedEpisode(episode, {
+        directUrl,
+        quality: bestKey,
+        qualityMap: episode.qualities,
+        downloadHeaders: episode.downloadHeaders ?? getSourceHeaders(episode.provider),
+      });
+    }
+    return resolveDirectProviderEpisode(
+      episode,
+      `${episode.provider}:stream:${episode.position}:${episode.url}`,
+      () => resolveProvider(episode.url, { fetcher: fetchProvider, episodePosition: episode.position }),
+    );
   }
 
   return {
     getDubbers,
-    async getDubberSources(release, releaseId, dubberId) {
+    async getDubberSources(release, releaseId, dubberId, officialOnly = false) {
+      const baselineRequest = dubberId >= 1_000_000_000
+        ? Promise.resolve({ sources: [] })
+        : cached(`officialSources:${releaseId}:${dubberId}`, () => release.getDubberSources(releaseId, dubberId), 60_000, true);
+      if (officialOnly) return baselineRequest;
       const [official, custom] = await Promise.allSettled([
-        dubberId >= 1_000_000_000 ? Promise.resolve({ sources: [] }) : release.getDubberSources(releaseId, dubberId),
+        baselineRequest,
         getSources(release, releaseId, dubberId),
       ]);
       const extra = custom.status === 'fulfilled' ? custom.value : [];

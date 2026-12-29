@@ -83,4 +83,37 @@ async function assertPublicHttpUrl(rawUrl) {
   return u.href;
 }
 
-module.exports = { isPrivateAddress, assertPublicHttpUrl };
+async function fetchPublicProviderUrl(rawUrl, options = {}) {
+  let url = new URL(rawUrl);
+  let { method = 'GET', body, headers } = options;
+  method = method.toUpperCase();
+  for (let hop = 0; hop <= 5; hop++) {
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) {
+      throw new Error('Invalid provider URL');
+    }
+    await assertPublicHttpUrl(url.href);
+    const response = await fetch(url, { ...options, method, body, headers, redirect: 'manual' });
+    const location = response.headers.get('location');
+    if (options.redirect !== 'follow' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+      return response;
+    }
+    await response.body?.cancel();
+    const next = new URL(location, url);
+    if (next.origin !== url.origin && headers) {
+      headers = new Headers(headers);
+      headers.delete('authorization');
+      headers.delete('cookie');
+    }
+    if (method !== 'HEAD' && (response.status === 303 || ([301, 302].includes(response.status) && method === 'POST'))) {
+      method = 'GET';
+      body = undefined;
+      headers = new Headers(headers);
+      headers.delete('content-type');
+      headers.delete('content-length');
+    }
+    url = next;
+  }
+  throw new Error('Too many provider redirects');
+}
+
+module.exports = { isPrivateAddress, assertPublicHttpUrl, fetchPublicProviderUrl };

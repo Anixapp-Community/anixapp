@@ -2,7 +2,8 @@
   import { tick } from 'svelte';
   import { scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { iconMoreHorizontal, iconCopy, iconCheck, iconHash, iconCodeXml, iconShare, iconDownload } from './icons';
+  import { iconCopy, iconCheck, iconHash, iconCodeXml, iconShare, iconDownload } from './icons';
+  import { shellIconMore } from './shell-icons';
   import { parseAltTitles } from '../utils/titleInfo';
   import { showToast } from '../stores/toast';
   import { DEFAULT_API_ENDPOINT } from '../constants/apiEndpoints';
@@ -208,7 +209,7 @@
     aria-expanded={open}
     onclick={toggle}
   >
-    <span class="release-page__actions-chip-icon" aria-hidden="true">{@html iconMoreHorizontal(20)}</span>
+    <span class="release-page__actions-chip-icon" aria-hidden="true">{@html shellIconMore(19)}</span>
   </button>
 
   <UiV2PopupMenu
