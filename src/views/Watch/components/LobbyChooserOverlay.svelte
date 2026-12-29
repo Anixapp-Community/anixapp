@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { portal } from '../../../actions/portal';
   import FluoCreateRoomModal from '../../../components/FluoCreateRoomModal.svelte';
+  import { focusPanel } from './fluo-chat/chat-actions';
   import type { FluoCreateRoomOptions } from '../../../fluo/types';
   import {
     createLobbyRoomAndOpenPlayer,
@@ -59,7 +60,18 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.isComposing) return;
     if (e.key === 'Escape') onClose();
+    if (e.key !== 'Tab' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+    // UiV2Select mounts the listbox outside the dialog's tab order.
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('.lobby-create-options:not([inert]) [role="option"]:enabled'));
+    if (!options.length) return;
+    e.preventDefault();
+    const index = options.findIndex((option) => option === document.activeElement);
+    const backward = e.key === 'ArrowUp' || e.shiftKey;
+    if (backward) options.at(Math.max(0, index) - 1)?.focus();
+    else options[(index + 1) % options.length].focus();
   }
 
   onMount(() => {
@@ -74,8 +86,9 @@
   });
 </script>
 
-<div class="lobby-create-portal" use:portal>
+<div class="lobby-create-portal" use:portal use:focusPanel>
   <FluoCreateRoomModal
+    player
     busy={createBusy}
     hint={createHint}
     onClose={onClose}

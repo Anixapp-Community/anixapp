@@ -34,7 +34,7 @@
       id: `src:${src.id}`,
       label: sourcePlayerLabel(src.name, dubberName),
       badgeText: formatQualityHeight(Math.max(src.episodeQuality ?? 0, qualityHeight(src.max_quality), qualityHeight(src.quality))) ?? undefined,
-      valueText: src.availability ? sourceAvailabilityLabels[src.availability] : undefined,
+      subtitle: src.availability ? sourceAvailabilityLabels[src.availability] : undefined,
       type: 'radio' as const,
       checked: String(src.id) === String(currentSourceId) || src.name === currentSourceName,
       keepOpen: false,

@@ -65,7 +65,7 @@
   function episodeIcon(ep: EpisodeItem): string | undefined {
     if (localMode && downloadedSet.has(ep.position)) return iconDownload(18);
     if (ep.is_watched) {
-      return `<span style="color:#22c55e">${iconCircleCheck(18)}</span>`;
+      return `<span class="uiv2-popup-menu__watched">${iconCircleCheck(18)}</span>`;
     }
     return undefined;
   }

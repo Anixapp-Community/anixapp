@@ -1,0 +1,55 @@
+@use 'variables';
+
+// Меню и селекты могут переноситься в body или в полноэкранный контейнер.
+// Оставляем поверхности тёмными рядом с видео даже в светлой теме приложения.
+.watch-page,
+[data-media-menu],
+.lobby-create-portal,
+.lobby-create-options,
+body:has(.watch-page) .uiv2-tooltip {
+  color-scheme: dark;
+  --watch-base: color-mix(in srgb, var(--uikit-v2-surface, var(--color-surface)) 6%, #17181b);
+  --watch-panel: color-mix(in srgb, var(--watch-base) 96%, white);
+  --watch-raised: color-mix(in srgb, var(--watch-base) 91%, white);
+  --watch-float: color-mix(in srgb, var(--watch-base) 83%, transparent);
+  --watch-line: rgb(255 255 255 / 8%);
+  --watch-hover: rgb(255 255 255 / 8%);
+  --watch-ink: #f3f3f5;
+  --watch-muted: #b6b7bf;
+  --watch-accent: var(--uikit-v2-accent, var(--color-accent));
+  --watch-on-accent: var(--uiv2-chrome-on-accent-fg, white);
+  --watch-icon-on-accent: var(--watch-on-accent);
+  --watch-active: color-mix(in srgb, var(--watch-accent) 48%, white);
+  --watch-tint: color-mix(in srgb, var(--watch-accent) 18%, transparent);
+  --watch-danger: color-mix(in srgb, var(--color-error) 58%, white);
+  --watch-success: color-mix(in srgb, var(--color-success) 64%, white);
+  --watch-warning: color-mix(in srgb, var(--uiv2-status-medium, #f4c02a) 72%, white);
+  --watch-radius: 16px;
+  --watch-shadow: 0 6px 24px rgb(0 0 0 / 22%);
+  --watch-overlay: rgb(8 9 12 / 56%);
+
+  @supports (color: contrast-color(red)) {
+    --watch-on-accent: contrast-color(var(--watch-accent));
+    // Белый символ на фирменном красном, тёмный — на светлых пользовательских акцентах.
+    --watch-icon-on-accent: contrast-color(color-mix(in srgb, var(--watch-accent) 82%, black));
+  }
+
+  // Внутренний контур не обрезается в прокручиваемых списках. У пульта
+  // своя сплошная подсветка в tv-and-input; не удваиваем её на кнопках.
+  :where(button, a, [role='button'], [role='slider'], [role='option'], input[type='range']):focus-visible {
+    outline: 2px solid var(--watch-active) !important;
+    outline-offset: -2px !important;
+  }
+}
+
+body:has(.watch-page) .uiv2-tooltip:not(.uiv2-tooltip--danger) {
+  background: var(--watch-panel);
+  color: var(--watch-ink);
+  border: 1px solid var(--watch-line);
+  border-radius: 12px;
+  box-shadow: var(--watch-shadow);
+  backdrop-filter: none;
+}
+
+// Оставляем место для двух строк внизу кадра только на дорожках с субтитрами.
+.watch-page--captions { --watch-captions-inset: 16cqh; }

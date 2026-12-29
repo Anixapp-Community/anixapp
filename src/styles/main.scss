@@ -37,6 +37,8 @@
 @use 'auth-desktop';
 @use 'tv-and-input';
 @use 'playback';
+@use 'player-menus';
+@use 'player-room';
 
 *,
 *::before,
@@ -120,4 +122,3 @@ img {
   height: auto;
   display: block;
 }
-

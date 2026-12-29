@@ -8,8 +8,6 @@
   import { fmtTime, isDashUrl, isHlsUrl } from '../_utils';
   import { buildHlsConfig } from '../core/hls-config';
 
-  const SKIP_ROW_OUT_MS = 540;
-
   interface Props {
     currentTime: string;
     totalTime: string;
@@ -242,46 +240,9 @@
     tearDownPreview();
   });
 
-  let skipRowOn = $state(false);
-  let skipRowIn = $state(false);
-  let skipRowKind = $state<SkipMarkKind | null>(null);
-  let skipRowNextEp = $state<number | null>(null);
-  const wantSkipRow = $derived(!!skipPrompt);
-
-  $effect(() => {
-    if (skipPrompt) {
-      skipRowKind = skipPrompt;
-      skipRowNextEp = skipNextEp;
-    }
-  });
-
-  $effect(() => {
-    if (isTvMode()) {
-      skipRowOn = skipRowIn = wantSkipRow;
-      return;
-    }
-    if (wantSkipRow) {
-      skipRowOn = true;
-      skipRowIn = false;
-      const id = requestAnimationFrame(() => {
-        skipRowIn = true;
-      });
-      return () => cancelAnimationFrame(id);
-    }
-    skipRowIn = false;
-    // Мгновенно убираем, если промпт сняли (превью следующей серии) — без «хвоста» анимации позади
-    if (!skipPrompt) {
-      skipRowOn = false;
-      return;
-    }
-    if (!skipRowOn) return;
-    const t = window.setTimeout(() => { skipRowOn = false; }, SKIP_ROW_OUT_MS);
-    return () => window.clearTimeout(t);
-  });
-
-  const watchLabel = $derived(skipRowKind === 'ending' ? 'Смотреть эндинг' : 'Смотреть опенинг');
+  const watchPart = $derived(skipPrompt === 'ending' ? 'эндинг' : 'опенинг');
   const skipLabel = $derived(
-    skipRowNextEp != null ? `Следующая серия ${skipRowNextEp}` : 'Пропустить',
+    skipNextEp != null ? `Следующая серия ${skipNextEp}` : 'Пропустить',
   );
   const track = $derived(
     sausages.length > 0
@@ -296,7 +257,12 @@
         : [],
   );
 
-  function hoverFromEvent(e: MouseEvent) {
+  function hoverFromEvent(e: PointerEvent) {
+    // A touch seek also generates mouse events, leaving a preview over the controls.
+    if (e.pointerType === 'touch') {
+      hovering = false;
+      return;
+    }
     const el = e.currentTarget as HTMLElement;
     const r = el.getBoundingClientRect();
     if (!(r.width > 0)) return;
@@ -308,26 +274,22 @@
 </script>
 
 <div class="watch-page__timeline-row">
-  {#if skipRowOn && onskipMark && onwatchSkip}
-    <div
-      class="watch-page__skip-row"
-      class:watch-page__skip-row--in={skipRowIn}
-      class:watch-page__skip-row--out={!skipRowIn}
-    >
+  {#if skipPrompt && onskipMark && onwatchSkip}
+    <div class="watch-page__skip-row" role="group" aria-label="Пропуск фрагмента">
       <button
         type="button"
         class="watch-page__skip-watch"
-        aria-label={watchLabel}
+        aria-label={`Смотреть ${watchPart}`}
         onclick={(e) => { e.stopPropagation(); onwatchSkip(); }}
       >
         {#if watchCountdownPct > 0}
           <span
             class="watch-page__skip-watch-fill"
-            style={`width:${watchCountdownPct}%`}
+            style:transform={`scaleX(${watchCountdownPct / 100})`}
             aria-hidden="true"
           ></span>
         {/if}
-        <span class="watch-page__skip-watch-label">{watchLabel}</span>
+        <span class="watch-page__skip-watch-label">Смотреть<span class="watch-page__skip-detail">{` ${watchPart}`}</span></span>
       </button>
       <button
         type="button"
@@ -338,42 +300,29 @@
         {#if skipCountdownPct > 0}
           <span
             class="watch-page__skip-go-fill"
-            style={`width:${skipCountdownPct}%`}
+            style:transform={`scaleX(${skipCountdownPct / 100})`}
             aria-hidden="true"
           ></span>
         {/if}
-        <span class="watch-page__skip-go-label">{skipLabel}</span>
+        <span class="watch-page__skip-go-label">
+          {#if skipNextEp != null}
+            <span class="watch-page__skip-detail">Следующая</span>{` серия ${skipNextEp}`}
+          {:else}
+            {skipLabel}
+          {/if}
+        </span>
       </button>
     </div>
   {/if}
 
-  {#if duration > 0}
-    <div
-      style:display={hovering ? undefined : 'none'}
-      class="watch-page__seek-preview"
-      class:watch-page__seek-preview--with-frame={previewHasFrame}
-      style={`left:clamp(94px, ${hoverPct}%, calc(100% - 94px))`}
-      aria-hidden="true"
-    >
-      {#if previewUrl}
-        <canvas
-          bind:this={previewCanvas}
-          class="watch-page__seek-preview-canvas"
-          width="320"
-          height="180"
-        ></canvas>
-      {/if}
-      <span class="watch-page__seek-preview-time">{hoverTime}</span>
-    </div>
-  {/if}
-
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="watch-page__progress-wrap"
     onclick={onseek}
-    onmousemove={hoverFromEvent}
-    onmouseenter={hoverFromEvent}
-    onmouseleave={() => { hovering = false; }}
+    onpointermove={hoverFromEvent}
+    onpointerenter={hoverFromEvent}
+    onpointerleave={() => { hovering = false; }}
+    onpointercancel={() => { hovering = false; }}
     role="slider"
     aria-label="Позиция воспроизведения"
     aria-valuemin={0}
@@ -410,6 +359,23 @@
       {/each}
     </div>
     {#if duration > 0}
+      <div
+        style:display={hovering ? undefined : 'none'}
+        class="watch-page__seek-preview"
+        class:watch-page__seek-preview--with-frame={previewHasFrame}
+        style={`left:clamp(var(--preview-edge), ${hoverPct}%, 100% - var(--preview-edge))`}
+        aria-hidden="true"
+      >
+        {#if previewUrl}
+          <canvas
+            bind:this={previewCanvas}
+            class="watch-page__seek-preview-canvas"
+            width="320"
+            height="180"
+          ></canvas>
+        {/if}
+        <span class="watch-page__seek-preview-time">{hoverTime}</span>
+      </div>
       <span
         class="watch-page__playhead-track"
         aria-hidden="true"

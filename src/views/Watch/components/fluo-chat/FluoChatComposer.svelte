@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { iconArrowUp, iconSmile } from '../../../../components/icons';
+  import { iconArrowUp, iconLock, iconSmile } from '../../../../components/icons';
 
   type Props = {
     value: string;
@@ -64,13 +64,14 @@
     <div class="fc-typing" role="status"><span aria-hidden="true"><i></i><i></i><i></i></span>{typing}</div>
   {/if}
   <div class="fc-composer__field" class:fc-composer__field--disabled={disabled}>
+    {#if disabled}{@html iconLock(17)}{/if}
     <button type="button" class="fc-icon-btn" class:fc-icon-btn--active={emotesOpen}
-      aria-label="Эмодзи, 7TV и GIF" title="Эмодзи, 7TV и GIF" aria-expanded={emotesOpen}
-      onclick={ontoggleEmotes} {disabled}>{@html iconSmile(20)}</button>
+      aria-label="Эмодзи, 7TV и GIF" aria-haspopup="dialog" aria-expanded={emotesOpen}
+      onclick={ontoggleEmotes} {disabled}>{@html iconSmile(22)}</button>
     <textarea
       class="fc-composer__input" bind:this={input} rows="1" {value} {disabled} maxlength={maxLength}
-      placeholder={disabled ? disabledPlaceholder : 'Сообщение…'} aria-label="Сообщение"
-      title="Enter — отправить, Shift + Enter — новая строка" enterkeyhint="send"
+      placeholder={disabled ? disabledPlaceholder : 'Сообщение…'} aria-label={disabled ? disabledPlaceholder : 'Сообщение'}
+      enterkeyhint="send"
       oninput={() => oninput(input.value, input.selectionStart)}
       onselect={() => oncursor(input.selectionStart)} onclick={() => oncursor(input.selectionStart)}
       onkeyup={() => oncursor(input.selectionStart)} {onkeydown} {onblur}
@@ -79,7 +80,7 @@
       <span class="fc-composer__counter" class:fc-composer__counter--warn={remaining <= 20} aria-label={`Осталось символов: ${remaining}`}>{remaining}</span>
     {/if}
     <button type="button" class="fc-send-btn" disabled={disabled || !value.trim() || remaining < 0}
-      aria-label="Отправить сообщение" title="Отправить (Enter)" onmousedown={(e) => e.preventDefault()}
+      aria-label="Отправить сообщение" onmousedown={(e) => e.preventDefault()}
       onclick={onsubmit}>{@html iconArrowUp(20)}</button>
   </div>
 </div>

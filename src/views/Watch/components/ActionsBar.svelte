@@ -2,6 +2,7 @@
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import SettingsPopover from './SettingsPopover.svelte';
+  import type { PopoverType } from '../_types';
   import type { VideoEnhancement } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
   import {
@@ -29,7 +30,7 @@
     volume: number;
     isFullscreen: boolean;
     pipActive?: boolean;
-    popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
+    popoverType: PopoverType;
     playbackLocked?: boolean;
     useVideo: boolean;
     enhancement: VideoEnhancement;
@@ -147,19 +148,18 @@
 </script>
 
 <div class="watch-page__btn-row">
-  <div class="watch-page__btns-left">
-    {#if !playbackLocked}
-    <UiV2Tooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
-      <UiV2RoundButton
-        size="md"
-        class={paused ? 'watch-page__play-btn watch-page__play-btn--paused' : 'watch-page__play-btn'}
-        label={paused ? 'Воспроизвести' : 'Пауза'}
-        onclick={(e) => { e.stopPropagation(); ontogglePlay(); }}
-      >
-        {@html paused ? iconPlay(18) : iconPause(18)}
-      </UiV2RoundButton>
-    </UiV2Tooltip>
-
+  <div class="watch-page__btns-left" role="group" aria-label="Воспроизведение и звук">
+    {#if !playbackLocked && !tvMode}
+      <UiV2Tooltip class="watch-page__play-slot" text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
+        <UiV2RoundButton
+          size="md"
+          class={paused ? 'watch-page__play-btn watch-page__play-btn--paused' : 'watch-page__play-btn'}
+          label={paused ? 'Воспроизвести' : 'Пауза'}
+          onclick={(e) => { e.stopPropagation(); ontogglePlay(); }}
+        >
+          {@html paused ? iconPlay(18) : iconPause(18)}
+        </UiV2RoundButton>
+      </UiV2Tooltip>
     {/if}
     {#if !tvMode && !isAndroidMobile}
       <div class="watch-page__vol-wrap" use:stopPlayerToggle>
@@ -170,6 +170,7 @@
             aria-label={muted ? 'Включить звук' : 'Выключить звук'}
             aria-pressed={muted}
             onpointerdown={onMutePointerDown}
+            onclickcapture={(e) => { if (e.detail === 0) fireMuteToggle(); }}
           >
             {@html volumeIcon}
           </button>
@@ -227,13 +228,17 @@
   </div>
 
   <!-- Пока длительность неизвестна (манифест ещё грузится) таймкод не показываем, чтобы не мигало 0:00 / 0:00 -->
-  <span class="watch-page__time-pill" aria-hidden="false" style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : 'visible'}>
+  <span
+    class="watch-page__time-pill"
+    class:watch-page__time-pill--long={totalTime?.length > 6}
+    style:visibility={!totalTime || totalTime === '0:00' ? 'hidden' : undefined}
+  >
     <span class="watch-page__time-cur">{currentTime}</span>
     <span class="watch-page__time-sep">/</span>
     <span class="watch-page__time-tot">{totalTime}</span>
   </span>
 
-  <div class="watch-page__btns-right">
+  <div class="watch-page__btns-right" role="group" aria-label="Настройки и режим экрана">
     {#if onpip && !tvMode}
       <UiV2Tooltip
         text={pipActive ? 'Вернуть обычное окно' : 'Картинка в картинке'}

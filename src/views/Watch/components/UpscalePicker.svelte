@@ -62,7 +62,8 @@
 
   async function revealControls() {
     await tick();
-    controls?.scrollIntoView({ block: 'nearest' });
+    const target = qualities && controls?.querySelector('.limits');
+    (target ?? controls)?.scrollIntoView({ block: 'nearest' });
   }
 
   $effect(() => {
@@ -97,7 +98,7 @@
       </svg>
       <span class="copy">
         <span>Улучшение качества</span>
-        <span class="hint" role="status">{caption}</span>
+        <span class="hint" class:warning={!!upscaleStatus.message && caption === upscaleStatus.message} role="status">{caption}</span>
       </span>
       <input type="checkbox" role="switch" aria-label="Улучшение качества" checked={enabled}
         onchange={(e) => choose(e.currentTarget.checked ? 'auto' : 'off')} />
@@ -159,19 +160,6 @@
     line-height: 1.35;
     color: inherit;
   }
-  :global(.uiv2-popup-menu__panel--sub-wide):has(> .quality-picker) {
-    width: min(19rem, calc(100vw - 16px));
-    max-width: calc(100vw - 16px);
-    max-height: min(36rem, calc(100vh - 16px));
-  }
-  :global(.uiv2-popup-menu__panel) > .quality-picker {
-    padding: 0.15rem 0.4rem;
-    font-size: 0.8125rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--uiv2-border-subtle) transparent;
-  }
   fieldset, button {
     margin: 0;
     padding: 0;
@@ -190,18 +178,7 @@
     cursor: pointer;
     border-radius: 0.55rem;
   }
-  .streams { margin-bottom: 0.5rem; }
-  .stream, .enhancement { background: color-mix(in srgb, currentColor 5%, transparent); }
-  .stream {
-    justify-content: space-between;
-    padding: 0 0.85rem;
-    border-radius: 4px;
-    font-variant-numeric: tabular-nums;
-  }
-  .stream:first-child { border-top-left-radius: 0.75rem; border-top-right-radius: 0.75rem; }
-  .stream:last-child { border-bottom-left-radius: 0.75rem; border-bottom-right-radius: 0.75rem; }
   .enhancement { border-radius: 0.75rem; }
-  .in-settings .enhancement { background: none; }
   .summary.uiv2-toggle { display: flex; gap: 0.65rem; padding: 0.75rem; border-radius: inherit; }
   .summary svg, .summary .uiv2-toggle__ui { flex: none; }
   .copy { flex: 1; display: grid; gap: 0.12rem; min-width: 0; }
@@ -244,13 +221,13 @@
     justify-content: center;
     background: color-mix(in srgb, currentColor 4%, transparent);
   }
-  fieldset label.chosen { color: var(--uikit-v2-accent); background: var(--uiv2-choice-on-bg); }
+  .in-settings fieldset label.chosen { color: var(--uikit-v2-accent); background: var(--uiv2-choice-on-bg); }
   .disabled { opacity: 0.45; cursor: not-allowed; }
   .protection { padding: 0.65rem 0.2rem 0.2rem; align-items: flex-start; }
   .protection input { margin: 0.1rem 0 0; width: 1rem; height: 1rem; flex: none; cursor: pointer; accent-color: var(--uikit-v2-accent); }
   .recheck { color: var(--uikit-v2-accent); padding: 0 0.25rem; }
-  button:focus-visible, fieldset label:has(input:focus-visible), .protection:has(input:focus-visible),
-  :global(html.input-nav-active) label:focus-within {
+  .in-settings button:focus-visible, .in-settings label:has(input:focus-visible),
+  :global(html.input-nav-active) .in-settings label:focus-within {
     outline: 2px solid var(--uikit-v2-accent) !important;
     outline-offset: -2px !important;
   }

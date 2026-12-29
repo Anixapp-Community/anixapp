@@ -2,6 +2,10 @@
 
 export type DubberQuality = 1 | 2 | 3;
 
+export function isSub(d: { name: string; type?: number; is_sub?: boolean }): boolean {
+  return d.type === 1 || d.is_sub === true || /субтитр/i.test(d.name);
+}
+
 export function qualityHeight(value: unknown): number {
   const token = String(value ?? '').trim().toLowerCase();
   const named: Record<string, number> = { '1': 1080, '2': 1440, '3': 2160, hd: 720, fhd: 1080, qhd: 1440, uhd: 2160, '4k': 2160 };

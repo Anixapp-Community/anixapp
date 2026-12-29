@@ -10,7 +10,7 @@
   import { isMobileMode } from '../../platform/mobile';
   import { isTvMode } from '../../platform/tv';
   import { scaledRect, shellViewport } from '../../utils/shell-viewport';
-  import { inputMode } from '../../stores/input-mode';
+  import { inputMode, navActive } from '../../stores/input-mode';
   import UiV2Tooltip from './UiV2Tooltip.svelte';
   import UiV2Skeleton from './UiV2Skeleton.svelte';
 
@@ -95,7 +95,7 @@
     emptyLabel?: string;
     /** Шире обычного меню (длинные названия, слайдер на корне) */
     wide?: boolean;
-    mediaMenu?: 'episodes' | 'dubbing' | 'sources';
+    mediaMenu?: 'episodes' | 'dubbing' | 'sources' | 'settings' | 'chat';
     /** Триггер: клик по нему не считается click-outside */
     anchor?: HTMLElement | null;
     /** Клик по trailingIcon */
@@ -227,7 +227,7 @@
   });
 
   function handleSubListScroll(e: Event) {
-    if (!subSearchable) return;
+    if (!subSearchable || mediaMenu) return;
     const el = e.currentTarget as HTMLElement;
     const top = el.scrollTop;
     const delta = top - lastSubScrollTop;
@@ -267,8 +267,9 @@
         pendingLabel = item;
         continue;
       }
-      const hay = `${item.label} ${item.id}`.toLowerCase();
-      if (hay.includes(q)) {
+      // В плеере id содержит внутреннюю позицию (часто с нуля), а не номер на экране.
+      const hay = mediaMenu ? item.label : `${item.label} ${item.id}`;
+      if (hay.toLowerCase().includes(q)) {
         if (pendingLabel) {
           out.push(pendingLabel);
           pendingLabel = null;
@@ -288,6 +289,13 @@
   function checkCompactViewport(): boolean {
     if (typeof window === 'undefined') return false;
     if (window.innerWidth <= 900) return true;
+    // При закреплённом чате кнопка может оказаться почти по центру.
+    // Три панели: настройки (320), звук (224), эквалайзер (264) и три зазора.
+    if (mediaMenu === 'settings' && open && anchor) {
+      const { z, width } = shellViewport();
+      const rect = scaledRect(anchor, z);
+      if (Math.max(rect.right, width - rect.left) < 832) return true;
+    }
     try {
       return window.matchMedia('(pointer: coarse)').matches;
     } catch {
@@ -308,6 +316,11 @@
 
   function sheetHost(node: HTMLElement) {
     return sheetStaysInPlace ? undefined : portal(node);
+  }
+
+  function popupScroll(node: HTMLElement) {
+    // В настройках плеера внешнее колесо перекрывало соседнее подменю.
+    if (mediaMenu !== 'settings') return uiv2CustomScroll(node, { axis: 'y', viewportSelector: '.uiv2-popup-menu__list' });
   }
   let sheetEl = $state<HTMLDivElement | null>(null);
   let sheetBodyHeight = $state<number | null>(null);
@@ -330,8 +343,10 @@
   }
 
   function onSheetBack() {
-    if (openSubId) popSheetLevel();
-    else onClose?.();
+    const previous = sheetLevel;
+    if (!previous) return onClose?.();
+    popSheetLevel();
+    if (mediaMenu && !$navActive && returnToTrigger) void focusLevel(previous);
   }
 
   async function toggleSearch() {
@@ -341,7 +356,7 @@
       return;
     }
     await tick();
-    searchInputEl?.focus();
+    searchInputEl?.focus({ preventScroll: !!mediaMenu });
     searchInputEl?.select();
   }
 
@@ -519,16 +534,28 @@
 
   async function place() {
     await tick();
+    // В WebView клавиатура может сдвинуть и уменьшить видимую область без window.resize.
+    const view = window.visualViewport;
+    if (mediaMenu && sheetEl && !sheetStaysInPlace && view && view.scale === 1) {
+      const { z } = shellViewport();
+      sheetEl.style.setProperty('--menu-view-top', `${view.offsetTop / z}px`);
+      sheetEl.style.setProperty('--menu-view-bottom', `${(window.innerHeight - view.height - view.offsetTop) / z}px`);
+      return;
+    }
     const el = panelEl;
     if (!el) return;
     const { z, width: vw, height: vh } = shellViewport();
     const pad = 8;
     const gap = 8;
+    const r = (dropdown || placement === 'anchor') && anchor ? scaledRect(anchor, z) : null;
+    if (mediaMenu && r) {
+      const room = Math.max(vh - r.bottom, r.top) - gap - pad;
+      el.style.setProperty('--menu-room', `${room}px`);
+    }
     const w = el.offsetWidth || el.getBoundingClientRect().width / z;
     const h = el.offsetHeight || el.getBoundingClientRect().height / z;
 
-    if ((dropdown || placement === 'anchor') && anchor) {
-      const r = scaledRect(anchor, z);
+    if (r) {
       openDown = vh - pad - r.bottom >= h + gap || vh - r.bottom >= r.top;
       openRight = vw - pad - r.left >= w;
       left = Math.max(pad, Math.min(openRight ? r.left : r.right - w, vw - pad - w));
@@ -647,8 +674,6 @@
     const ar = scaledRect(anchorEl, z);
     const parentRect = scaledRect(parent, z);
     const mainRect = panelEl ? scaledRect(panelEl, z) : undefined;
-    const w = nest.offsetWidth || nest.getBoundingClientRect().width / z || 280;
-    const h = nest.offsetHeight || nest.getBoundingClientRect().height / z || 200;
 
     const edgeLeft = parentRect.left;
     const edgeRight = parentRect.right;
@@ -659,6 +684,12 @@
     const mainCenter = mainRect ? (mainRect.left + mainRect.right) / 2 : Infinity;
     const parentCenter = (edgeLeft + edgeRight) / 2;
     const awayFromMainIsLeft = parentCenter <= mainCenter;
+    if (mediaMenu) {
+      const room = (awayFromMainIsLeft ? spaceLeft : spaceRight) - gap;
+      nest.style.setProperty('--menu-side-room', `${room}px`);
+    }
+    const w = nest.offsetWidth || nest.getBoundingClientRect().width / z || 280;
+    const h = nest.offsetHeight || nest.getBoundingClientRect().height / z || 200;
     let preferRight = awayFromMainIsLeft
       ? spaceRight >= w + gap && spaceLeft < w + gap
       : spaceRight >= w + gap && spaceRight >= spaceLeft;
@@ -708,6 +739,7 @@
 
     left = x;
     top = y;
+    if (mediaMenu) window.dispatchEvent(new CustomEvent('anix:dismissTooltips'));
     void place();
 
     let raf = 0;
@@ -807,13 +839,86 @@
     return () => ro?.disconnect();
   });
 
+  const trigger = $derived(anchor?.matches('button') ? anchor : anchor?.querySelector('button'));
+
+  function currentLevel() {
+    if (sheetMode) return sheetEl?.querySelector<HTMLElement>('.uiv2-menu-sheet__page:not([inert])');
+    if (openNestedSubId) return nestedPanelEl;
+    return openSubId ? subPanelEl : panelEl;
+  }
+
+  async function focusLevel(previous?: string) {
+    await tick();
+    const level = currentLevel();
+    if (!open || !level) return;
+    const row = previous && level.querySelector<HTMLElement>(`[data-menu-id="${CSS.escape(previous)}"]`);
+    const target = row || level.querySelector<HTMLElement>('[aria-checked="true"]:enabled, input[type="radio"]:checked:enabled')
+      || level.querySelector<HTMLElement>('[data-menu-id]:enabled, input[type="range"]:enabled, input[role="switch"]:enabled')
+      || level.querySelector<HTMLElement>('button:enabled');
+    target?.focus();
+  }
+
+  let returnToTrigger = false;
+  $effect(() => {
+    if (!open || !mediaMenu || loading || !trigger) return;
+    const opener = trigger;
+    returnToTrigger = $navActive || opener.matches(':focus-visible');
+    if (returnToTrigger) void focusLevel();
+    return () => {
+      if (returnToTrigger && (document.activeElement === document.body || document.activeElement?.closest('[data-media-menu]'))) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  });
+
+  function moveInMenu(e: KeyboardEvent) {
+    const target = e.target;
+    const search = target instanceof HTMLInputElement && target.type === 'search';
+    if (!(target instanceof HTMLButtonElement) && !search) return;
+    const level = currentLevel();
+    // У шторки строка поиска и «Назад» живут в общей шапке, вне страницы уровня.
+    if (!level || (target !== trigger && !(sheetMode ? sheetEl : level)?.contains(target))) return;
+    if (e.key === 'ArrowRight' && target.hasAttribute('aria-haspopup')) {
+      const item = (openSubId ? subItems : items).find(it => it.id === target.dataset.menuId);
+      if (!item) return;
+      e.preventDefault();
+      // В отличие от Enter, стрелка раскрывает эквалайзер без переключения звука.
+      enterSubmenu(item, target);
+      void focusLevel();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const rows = [...level.querySelectorAll<HTMLElement>('[data-menu-id]:enabled')];
+    if (!rows.length) return;
+    e.preventDefault();
+    const index = rows.indexOf(target);
+    if (e.key === 'Home') rows[0].focus();
+    else if (e.key === 'End') rows[rows.length - 1].focus();
+    else if (e.key === 'ArrowDown') rows[(index + 1) % rows.length].focus();
+    else rows[index <= 0 ? rows.length - 1 : index - 1].focus();
+  }
+
+  function onSearchKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && subSearchQuery) {
+      e.preventDefault();
+      subSearchQuery = '';
+    } else if (mediaMenu && !e.isComposing && ['Escape', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+      return;
+    }
+    e.stopPropagation();
+  }
+
   function onWindowKeydown(e: KeyboardEvent) {
     if (!open) return;
-    if (e.key === 'Escape') {
+    const keyboard = mediaMenu && !$navActive;
+    if (keyboard && !e.isComposing) returnToTrigger = true;
+    const back = keyboard && e.key === 'ArrowLeft' && openSubId && !(e.target instanceof HTMLInputElement);
+    if (e.key === 'Escape' || back) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
       if (searchOpen) {
+        if (keyboard) (sheetEl ?? panelEl)?.querySelector<HTMLButtonElement>('.uiv2-popup-menu__header-btn')?.focus();
         resetSearch();
         return;
       }
@@ -821,13 +926,16 @@
         onSheetBack();
         return;
       }
+      const previous = sheetLevel;
       if (openNestedSubId) closeNestedSubmenu();
       else if (openSubId) closeSubmenu();
       else onClose?.();
-    }
+      if (keyboard && previous) void focusLevel(previous);
+    } else if (keyboard) moveInMenu(e);
   }
 
   function onWindowPointerDown(e: PointerEvent) {
+    returnToTrigger = false;
     if (!open || sheetMode) return;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
@@ -878,6 +986,12 @@
     return item.type === 'toggle' || item.type === 'radio' || item.type === 'slider';
   }
 
+  function enterSubmenu(item: UiV2PopupMenuItem, row: HTMLElement) {
+    if (sheetMode) pushSheetLevel(item);
+    else if (subPanelEl?.contains(row)) openNestedSubmenu(item, row);
+    else openSubmenu(item, row);
+  }
+
   function handleItemClick(item: UiV2PopupMenuItem, e: MouseEvent) {
     if (suppressNextClick) {
       e.preventDefault();
@@ -887,14 +1001,8 @@
     if (item.disabled || item.type === 'label') return;
     const row = e.currentTarget as HTMLElement;
     if (itemHasSubmenu(item)) {
-      // Пункты внутри уже открытого подменю → третья панель; иначе корневое подменю.
-      if (sheetMode) {
-        pushSheetLevel(item);
-      } else if (subPanelEl?.contains(row)) {
-        openNestedSubmenu(item, row);
-      } else {
-        openSubmenu(item, row);
-      }
+      enterSubmenu(item, row);
+      if (mediaMenu && e.detail === 0 && !$navActive) void focusLevel();
       if (item.type === 'radio') {
         onCheckedChange?.(item.id, true, item);
         onSelect?.(item.id, item);
@@ -921,7 +1029,7 @@
       onSelect?.(item.id, item);
       if (!shouldKeepOpen(item)) onClose?.();
       // В шторке нет соседней панели с выбором: после ответа возвращаемся на уровень выше
-      else if (sheetMode && openSubId && item.keepOpen == null) popSheetLevel();
+      else if (sheetMode && openSubId && item.keepOpen == null) onSheetBack();
       return;
     }
 
@@ -1317,7 +1425,7 @@
           text={item.trailingLabel ?? ''}
           placement="top"
           showDelay={80}
-          disabled={!item.trailingLabel}
+          disabled={!item.trailingLabel || (!!mediaMenu && sheetMode)}
           class="uiv2-popup-menu__trailing-tip"
         >
           <button
@@ -1355,12 +1463,13 @@
         class="uiv2-popup-menu__search-input"
         type="search"
         inputmode={searchInputMode}
+        aria-label={mediaMenu ? searchPlaceholder : undefined}
         placeholder={searchPlaceholder}
         autocomplete="off"
         spellcheck="false"
         bind:value={searchQuery}
         onclick={(e) => e.stopPropagation()}
-        onkeydown={(e) => e.stopPropagation()}
+        onkeydown={onSearchKeydown}
         in:fly={{ x: 20, duration: 180, easing: cubicOut, opacity: 0 }}
         out:fade={{ duration: 100 }}
       />
@@ -1482,20 +1591,13 @@
                             <input
                               class="uiv2-popup-menu__sub-search-input"
                               type="search"
+                              aria-label={mediaMenu ? 'Поиск' : undefined}
                               placeholder="Поиск…"
                               autocomplete="off"
                               spellcheck="false"
                               bind:value={subSearchQuery}
                               onclick={(e) => e.stopPropagation()}
-                              onkeydown={(e) => {
-                                if (e.key === 'Escape' && subSearchQuery) {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  subSearchQuery = '';
-                                  return;
-                                }
-                                e.stopPropagation();
-                              }}
+                              onkeydown={onSearchKeydown}
                             />
                             {#if subSearchQuery}
                               <button
@@ -1564,7 +1666,7 @@
       {/if}
       <div
         class="uiv2-popup-menu__scroll uiv2-scroll-area uiv2-scroll-area--y"
-        use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.uiv2-popup-menu__list' }}
+        use:popupScroll
       >
         <ul
           class="uiv2-popup-menu__list uiv2-scroll-area__viewport"
@@ -1591,6 +1693,7 @@
         class:uiv2-popup-menu__panel--bridge-left={!!openNestedSubId && !nestedOpenRight}
         style={`left:${subLeft}px;top:${subTop}px;`}
         role="menu"
+        aria-label={mediaMenu ? activeSubItem.label : undefined}
         tabindex="-1"
         transition:scale|global={{ duration: 155, start: 0.92, opacity: 0, easing: cubicOut }}
         onpointerenter={() => {
@@ -1611,6 +1714,7 @@
                 <input
                   class="uiv2-popup-menu__sub-search-input"
                   type="search"
+                  aria-label={mediaMenu ? 'Поиск' : undefined}
                   placeholder="Поиск…"
                   autocomplete="off"
                   spellcheck="false"
@@ -1624,15 +1728,7 @@
                     subSearchFocused = false;
                   }}
                   onclick={(e) => e.stopPropagation()}
-                  onkeydown={(e) => {
-                    if (e.key === 'Escape' && subSearchQuery) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      subSearchQuery = '';
-                      return;
-                    }
-                    e.stopPropagation();
-                  }}
+                  onkeydown={onSearchKeydown}
                 />
                 {#if subSearchQuery}
                   <button
@@ -1650,7 +1746,7 @@
           {/if}
           <div
             class="uiv2-popup-menu__scroll uiv2-scroll-area uiv2-scroll-area--y"
-            use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.uiv2-popup-menu__list' }}
+            use:popupScroll
           >
             <ul
               class="uiv2-popup-menu__list uiv2-scroll-area__viewport"
@@ -1681,6 +1777,7 @@
         class:uiv2-popup-menu__panel--sub-eq={activeNestedItem.id === 'surround:equalizer'}
         style={`left:${nestedLeft}px;top:${nestedTop}px;`}
         role="menu"
+        aria-label={mediaMenu ? activeNestedItem.label : undefined}
         tabindex="-1"
         transition:scale|global={{ duration: 155, start: 0.92, opacity: 0, easing: cubicOut }}
         onpointerenter={() => {
@@ -1693,7 +1790,7 @@
         {:else}
           <div
             class="uiv2-popup-menu__scroll uiv2-scroll-area uiv2-scroll-area--y"
-            use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.uiv2-popup-menu__list' }}
+            use:popupScroll
           >
             <ul class="uiv2-popup-menu__list uiv2-scroll-area__viewport" data-uiv2-scroll>
               {#each nestedItems as item (item.id)}

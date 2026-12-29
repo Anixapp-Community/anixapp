@@ -17,6 +17,8 @@
   import type { WatchState, EpisodeItem, DubberItem, LobbyChatMessage, PopoverType, NextEpAltDub, DownloadedEpisodeItem, PlaybackAlt, SourceItem } from './_types';
   import { fmtTime, isHlsUrl, isDubberBlacklisted, isAllohaEmbed, allowsIframeFallback, userPlaybackError, routeQualityMap, canRetryViaProxy } from './_utils';
   import { createClickOrDblclick } from './_clickGate';
+  import { createVideoTaps, SWIPE_THRESHOLD } from './_touchGestures';
+  import { readChatMode, saveChatMode, type ChatMode } from './_chatMode';
   import { checkEpisodeAvailability } from './source-availability';
   import { setEmbedMediaContext } from './core/hls-media-context';
   import { pruneEpisodeUrlCache } from './core/url-cache';
@@ -26,7 +28,7 @@
   import { loadAppSettings, saveAppSettings } from '../../utils/app-settings';
   import { episodeHistoryLabel } from '../../utils/episode-display';
   import { rememberVideoCdnFromUrl, syncExtraVideoHostsToMain } from '../../utils/extra-video-hosts';
-  import { sortDubbersPinnedFirst, readLastEpisodeTypeUpdateId } from '../../utils/dubber-meta';
+  import { isSub, sortDubbersPinnedFirst, readLastEpisodeTypeUpdateId } from '../../utils/dubber-meta';
   import {
     peekCachedDubbers,
     setCachedDubbers,
@@ -69,6 +71,7 @@
   import SoloShell from './shells/SoloShell.svelte';
   import LobbyShell from './shells/LobbyShell.svelte';
   import LobbySidebar from './components/LobbySidebar.svelte';
+  import ChatModeMenu from './components/ChatModeMenu.svelte';
   import LobbyActionLogPanel from './components/LobbyActionLogPanel.svelte';
   import LobbyChooserOverlay from './components/LobbyChooserOverlay.svelte';
   import NextEpisodePreview from './components/NextEpisodePreview.svelte';
@@ -247,8 +250,10 @@
   // ── Hotkeys + OSD ──────────────────────────────────────────────────────────
   let hotkeys = $state<PlayerHotkeysSettings>({ ...DEFAULT_PLAYER_HOTKEYS });
   let inLobby = $state(!!getCurrentRoomId());
-  let chatUnread = $state(0);
-  let sidebarOpen = $state(!!getCurrentRoomId());
+  let chatMode = $state<ChatMode>(readChatMode());
+  let chatAnchor = $state<HTMLElement | null>(null);
+  const panelMenuOpen = $derived(popoverType === 'chat' && !!chatAnchor?.closest('.watch-lobby-sidebar'));
+  const sidebarOpen = $derived(inLobby && chatMode === 'panel');
   let actionLogOpen = $state(false);
   let chooserOpen = $state(false);
   let osdText = $state('');
@@ -318,14 +323,17 @@
 
   function seekBySeconds(delta: number, opts?: { showOverlay?: boolean }) {
     if (!canControlRoom()) return;
-    if (!videoEl || !player.useVideo || isNaN(videoEl.duration) || videoEl.duration <= 0) return;
+    if (!videoEl || !player.useVideo || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) return;
     const dur = videoEl.duration;
-    const baseTime = seekAccumTarget !== null ? seekAccumTarget : (Number.isFinite(player.currentTime) ? player.currentTime : videoEl.currentTime);
+    // The hidden timeline may be stale, e.g. after a remote seek. Only TV defers the actual seek.
+    const baseTime = seekCommitTimer !== null && seekAccumTarget !== null ? seekAccumTarget : videoEl.currentTime;
     const next = Math.min(Math.max(0, baseTime + delta), dur);
-    const isRepeat = seekAccumResetTimer !== null;
+    const isRepeat = seekAccumTarget !== null && Math.abs(baseTime - seekAccumTarget) < 2;
 
+    const moved = Math.round(next - baseTime);
+    const sameDirection = isRepeat && Math.sign(seekAccumDelta) === Math.sign(delta);
     seekAccumTarget = next;
-    seekAccumDelta = isRepeat ? seekAccumDelta + delta : delta;
+    seekAccumDelta = sameDirection ? seekAccumDelta + moved : moved;
 
     // Обновляем визуальное положение на таймлайне и счётчик времени мгновенно (даже на паузе и при зажатии на ТВ)
     player.currentTime = next;
@@ -338,8 +346,8 @@
       }
     };
 
-    const osdText = `${formatSeekDelta(seekAccumDelta)} · ${formatSeekClock(next)}`;
-    showOsd(osdText);
+    const clock = formatSeekClock(next);
+    showOsd(seekAccumDelta ? `${formatSeekDelta(seekAccumDelta)} · ${clock}` : clock);
     keepOrShow();
 
     if (seekAccumResetTimer) clearTimeout(seekAccumResetTimer);
@@ -372,14 +380,21 @@
     }
   }
 
-  function isTypingTarget(t: EventTarget | null): boolean {
-    const el = t as HTMLElement | null;
-    const tag = el?.tagName?.toLowerCase();
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || !!el?.isContentEditable;
+  const chatSelector = '.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay';
+  const playerPanelSelector = `${chatSelector}, .player-vote, .next-ep-preview, [data-media-menu]`;
+
+  function blocksPlayerShortcuts(target: EventTarget | null): boolean {
+    if (popoverType || chooserOpen) return true;
+    if (!(target instanceof Element)) return false;
+    return !!target.closest(`${playerPanelSelector}, .lobby-create-portal, .lobby-create-options, input, textarea, select`)
+      || (target instanceof HTMLElement && target.isContentEditable);
   }
 
   // ── Episode nav derived ────────────────────────────────────────────────────
   const currentDubLabel = $derived((watchState.dubberName || watchState.sourceName || '').trim());
+  const selectedDubber = $derived(dubbers.find(d => String(d.id) === watchState.dubberId));
+  let nativeCaptions = $state(false);
+  const hasCaptions = $derived(nativeCaptions || isSub(selectedDubber ?? { name: currentDubLabel }));
   const isLocalPlaybackMode = $derived(!!localPlaybackPath);
   const singleHeight = $derived(player.useVideo && !isLocalPlaybackMode && decodedHeight && !streamQuality
     && Object.keys(player.availableQualities).length <= 1 ? String(decodedHeight) : '');
@@ -959,38 +974,37 @@
   let lastPointerPosition: { x: number; y: number } | null = null;
 
   function chromeHideBlocked(): boolean {
-    if (popoverType != null) return true;
-    // Автоскип держит хром, пока висит промпт опенинга/эндинга
-    if (skipPromptVisible && skipAutoPref === 'auto') return true;
-    return false;
+    if (popoverType != null || (inLobby && !player.useVideo)) return true;
+    // Автопропуск отключён в комнате; там не нужно удерживать интерфейс.
+    return !inLobby && !!skipPromptVisible && skipAutoPref === 'auto';
   }
 
   function showOverlay() {
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     player.overlayVisible = true;
   }
-  let idleTimerArmed = false;
+
+  function hideNow() {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    if (!player.overlayVisible) return;
+    player.overlayVisible = false;
+    // Подсказки рендерятся в портале вне скрываемой панели.
+    window.dispatchEvent(new CustomEvent('anix:dismissTooltips'));
+  }
+
   function scheduleHide() {
-    idleTimerArmed = false;
-    if (chromeHideBlocked()) {
-      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-      player.overlayVisible = true;
-      return;
-    }
+    if (chromeHideBlocked()) return showOverlay();
     if (idleTimer) clearTimeout(idleTimer);
-    idleTimerArmed = true;
     idleTimer = setTimeout(() => {
       idleTimer = null;
-      idleTimerArmed = false;
-      if (chromeHideBlocked()) {
-        player.overlayVisible = true;
-        return;
-      }
-      player.overlayVisible = false;
+      if (chromeHideBlocked()) showOverlay();
+      else hideNow();
     }, IDLE_MS);
   }
 
   function onPointerLeaveWindow(e?: Event) {
+    if (e instanceof PointerEvent && e.pointerType === 'touch') return;
+    if (e?.type === 'blur') cancelPlayerTouch();
     if (chromeHideBlocked()) return;
     // В Electron наведение на `-webkit-app-region: drag` в шапке генерирует `mouseleave`
     // с координатами внутри верхней зоны окна — в этот момент интерфейс скрывать нельзя.
@@ -1002,27 +1016,29 @@
         && e.clientX < window.innerWidth - 2
         && e.clientY > 2
         && e.clientY <= topZoneBottom;
-      if (insideDragZone) {
-        if (idleTimer) {
-          clearTimeout(idleTimer);
-          idleTimer = null;
-        }
-        player.overlayVisible = true;
-        return;
-      }
+      if (insideDragZone) return showOverlay();
     }
     hideNow();
   }
-  function hideNow() {
-    if (chromeHideBlocked()) return;
-    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-    player.overlayVisible = false;
-  }
+
   function showAndSchedule() { showOverlay(); scheduleHide(); }
 
-  function onPointerActivity(e: Event) {
-    if (e instanceof PointerEvent && e.pointerType === 'touch' && e.type === 'pointermove') return;
-    if (e instanceof PointerEvent && e.type === 'pointermove') {
+  // Клик по перемотке оставляет на ней фокус. Пробел после клика — пауза,
+  // после Tab — обычная активация выбранной кнопки.
+  let pointerControl: Element | null = null;
+  function onPointerActivity(e: PointerEvent) {
+    if (e.type === 'pointerdown') {
+      pointerControl = e.target instanceof Element ? e.target.closest('.watch-page__gui-overlay button') : null;
+      const videoTouch = e.pointerType === 'touch' && e.isPrimary && !isInteractiveGestureTarget(e.target);
+      if (!videoTouch) cancelPlayerTouch();
+    }
+    if (e.target instanceof Element && e.target.closest(chatSelector)) return;
+    if (e.pointerType === 'touch') {
+      // A touch on the video must not wake it before we know whether this is a double tap.
+      if (e.type === 'pointerdown' && player.overlayVisible) scheduleHide();
+      return;
+    }
+    if (e.type === 'pointermove') {
       const { clientX: x, clientY: y } = e;
       if (lastPointerPosition?.x === x && lastPointerPosition.y === y) return;
       lastPointerPosition = { x, y };
@@ -1030,16 +1046,17 @@
     showAndSchedule();
   }
 
-  function onPlayerEnter(e: MouseEvent) {
+  function onPlayerEnter(e: PointerEvent) {
+    if (e.pointerType === 'touch') return;
     lastPointerPosition = { x: e.clientX, y: e.clientY };
     showAndSchedule();
   }
 
   $effect(() => {
-    if (popoverType != null) {
-      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-      player.overlayVisible = true;
-    }
+    if (!popoverType) return;
+    // Ведущий может забрать управление, пока у гостя открыт список серий.
+    if (playbackLocked && popoverType !== 'settings' && popoverType !== 'chat') closePopover();
+    else showOverlay();
   });
 
   /** После смены серии / seek из зоны автоскипа — снова запускаем idle-hide. */
@@ -1061,7 +1078,7 @@
       && !chromeHideBlocked();
     if (!active) return;
     untrack(() => {
-      if (!idleTimerArmed) scheduleHide();
+      if (idleTimer === null) scheduleHide();
     });
   });
 
@@ -1342,7 +1359,8 @@
     lobbyBarrierPending = lobbySyncAwaiting = false;
     lastLobbyPausedIntent = null;
     lobbyWaitOverlay = null;
-    chatUnread = 0;
+    actionLogOpen = false;
+    if (popoverType === 'chat') closePopover();
     clearLobbySeek();
     roomEpisodeNumber = undefined;
     progressMapping = null;
@@ -1361,6 +1379,35 @@
       currentTime: inPlayer && !player.switching && videoEl && Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : undefined };
     if (isElectronStandalone) window.electron?.lobbyPresence?.({ ...report, roomId: roomPlayback.roomId });
     else sendFluoPresence(report);
+  }
+
+  function openChatMenu(event: MouseEvent) {
+    event.stopPropagation();
+    const button = event.currentTarget;
+    if (!(button instanceof HTMLElement)) return;
+    if (popoverType === 'chat' && chatAnchor === button) return closePopover();
+    chatAnchor = button;
+    popoverType = 'chat';
+  }
+
+  function selectChatMode(mode: ChatMode) {
+    chatMode = mode;
+    saveChatMode(mode);
+    if (mode !== 'panel') actionLogOpen = false;
+    showAndSchedule();
+    // The menu restores its own trigger unless switching modes removes the whole panel.
+    if (mode !== 'panel' && (panelMenuOpen || popoverType !== 'chat')) restoreChatFocus();
+  }
+
+  function restoreChatFocus() {
+    // Focusing the trigger after a touch would put a persistent tooltip over the episode picker.
+    if (!get(navActive) && !document.activeElement?.matches(':focus-visible')) return;
+    void tick().then(() => playerWrapEl?.querySelector<HTMLElement>('.watch-page__lobby-btn')?.focus({ preventScroll: true }));
+  }
+
+  function closePopover() {
+    popoverType = null;
+    chatAnchor = null;
   }
 
   function onChatTyping(typing: boolean) {
@@ -2723,8 +2770,7 @@
   });
 
   $effect(() => {
-    const match = dubbers.find(d => String(d.id) === watchState.dubberId);
-    if (match) watchState.dubberName = match.name;
+    if (selectedDubber) watchState.dubberName = selectedDubber.name;
   });
 
   $effect(() => {
@@ -3102,7 +3148,7 @@
       pipActive = active;
       if (active) {
         popoverType = null;
-        player.overlayVisible = false;
+        hideNow();
         if (videoEl && !player.paused && videoEl.paused) {
           void videoEl.play().catch(() => {});
         }
@@ -3126,7 +3172,7 @@
     const androidBridge = getAndroidPlayerBridge();
     if (androidBridge?.enterPip) {
       popoverType = null;
-      player.overlayVisible = false;
+      hideNow();
       const res = await androidBridge.enterPip({
         width: videoEl.videoWidth || 16,
         height: videoEl.videoHeight || 9,
@@ -3237,7 +3283,8 @@
 
   function isInteractiveGestureTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
-    return !!target.closest('button, input, a, .watch-page__top-bar, .watch-page__bottom-controls, .watch-page__float-panel, .uiv2-ctx-menu, .watch-page__skip-row');
+    return !!target.closest(`${playerPanelSelector}, button, input, textarea, select, a, [contenteditable], [role="button"],
+      .watch-page__top-bar, .watch-page__bottom-controls, .watch-page__float-panel, .uiv2-ctx-menu, .watch-page__skip-row`);
   }
 
   function onPlayerWheel(e: WheelEvent) {
@@ -3251,17 +3298,39 @@
     adjustVolume(e.deltaY < 0 ? 1 : -1);
   }
 
+  const videoTaps = createVideoTaps(
+    () => player.overlayVisible ? hideNow() : showAndSchedule(),
+    (seconds) => seekBySeconds(seconds, { showOverlay: false }),
+  );
+
+  function cancelPlayerTouch() {
+    videoTaps.cancel();
+    if (touchGesture) gestureOverlay = null;
+    touchGesture = null;
+  }
+
+  // Do not complete a tap or a swipe on a different episode or behind a menu.
+  $effect(() => {
+    void currentSourceScope;
+    void player.playUrl;
+    void activeMediaVersion;
+    void inLobby;
+    void player.loadState;
+    void playerStarting;
+    void popoverType;
+    void pipActive;
+    return cancelPlayerTouch;
+  });
+
   function onPlayerTouchStart(e: TouchEvent) {
-    if (!player.useVideo || pipActive || popoverType || e.touches.length !== 1) {
-      touchGesture = null;
-      return;
-    }
-    if (isInteractiveGestureTarget(e.target)) {
-      touchGesture = null;
+    if (!player.useVideo || playerStarting || player.loadState !== 'ready' || pipActive || popoverType
+      || e.touches.length !== 1 || isInteractiveGestureTarget(e.target)) {
+      cancelPlayerTouch();
       return;
     }
     const t = e.touches[0];
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    videoTaps.start(t, rect.left + rect.width / 2, e.timeStamp);
     touchGesture = {
       startX: t.clientX,
       startY: t.clientY,
@@ -3285,7 +3354,8 @@
     const absY = Math.abs(dy);
 
     if (touchGesture.mode === 'none') {
-      if (absX < 14 && absY < 14) return;
+      if (absX < SWIPE_THRESHOLD && absY < SWIPE_THRESHOLD) return;
+      videoTaps.cancel();
       if (absX > absY * 1.15) {
         touchGesture.mode = 'seek';
       } else {
@@ -3295,7 +3365,6 @@
     }
 
     if (touchGesture.mode === 'seek' && touchGesture.duration > 0) {
-      e.preventDefault();
       // Полный свайп по ширине экрана = ±90 секунд
       const deltaSec = Math.round((dx / touchGesture.width) * 90);
       const targetSec = Math.max(0, Math.min(touchGesture.duration, touchGesture.startTime + deltaSec));
@@ -3305,13 +3374,11 @@
       const ss = String(Math.floor(targetSec % 60)).padStart(2, '0');
       showGestureHud('seek', `${sign}${Math.abs(deltaSec)} с · ${mm}:${ss}`);
     } else if (touchGesture.mode === 'brightness') {
-      e.preventDefault();
       const deltaPct = Math.round((-dy / (touchGesture.height * 0.65)) * 100);
       const next = Math.max(20, Math.min(100, touchGesture.startBrightness + deltaPct));
       screenBrightness = next;
       showGestureHud('brightness', `Яркость · ${next}%`, next);
     } else if (touchGesture.mode === 'volume') {
-      e.preventDefault();
       const deltaPct = Math.round((-dy / (touchGesture.height * 0.65)) * 100);
       const next = Math.max(0, Math.min(100, touchGesture.startVolume + deltaPct));
       setVolume(next, { osd: false });
@@ -3319,24 +3386,27 @@
     }
   }
 
-  function onPlayerTouchEnd() {
+  function onPlayerTouchEnd(e: TouchEvent) {
     if (!touchGesture) return;
+    // Suppress the synthetic click, but only on the video, never on a button or the chat.
+    if (e.cancelable) e.preventDefault();
+    if (e.touches.length || e.changedTouches.length !== 1) return cancelPlayerTouch();
     const g = touchGesture;
     touchGesture = null;
-    if (g.mode === 'seek' && g.pendingSeekTime != null && videoEl) {
-      if (canControlRoom()) {
-        videoEl.currentTime = g.pendingSeekTime;
-        if (inLobbyRoom()) sendToLobby('seek', g.pendingSeekTime);
-        seedPlayerTimeFromVideo();
-      }
+    if (g.mode === 'none') {
+      videoTaps.end(e.changedTouches[0], e.timeStamp);
+      return;
     }
-    if (g.mode !== 'none') {
-      if (gestureHideTimer) clearTimeout(gestureHideTimer);
-      gestureHideTimer = setTimeout(() => {
-        gestureOverlay = null;
-        gestureHideTimer = null;
-      }, 450);
+    if (g.mode === 'seek' && g.pendingSeekTime != null && videoEl && canControlRoom()) {
+      videoEl.currentTime = g.pendingSeekTime;
+      if (inLobbyRoom()) sendToLobby('seek', g.pendingSeekTime);
+      seedPlayerTimeFromVideo();
     }
+    if (gestureHideTimer) clearTimeout(gestureHideTimer);
+    gestureHideTimer = setTimeout(() => {
+      gestureOverlay = null;
+      gestureHideTimer = null;
+    }, 450);
   }
 
   let upscaleSelection = 0;
@@ -3773,8 +3843,7 @@
         raf = window.setTimeout(() => tickFrame(performance.now()), tvMode ? 250 : 66);
       };
       tickFrame(performance.now());
-      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-      player.overlayVisible = true;
+      showOverlay();
 
       return () => {
         clearTimeout(raf);
@@ -3801,8 +3870,7 @@
         raf = window.setTimeout(() => tickFrame(performance.now()), tvMode ? 250 : 66);
       };
       tickFrame(performance.now());
-      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-      player.overlayVisible = true;
+      showOverlay();
 
       return () => {
         clearTimeout(raf);
@@ -3848,7 +3916,7 @@
     if (!root) return;
     const candidates = [
       root.querySelector<HTMLElement>('.watch-page__center-play-btn'),
-      root.querySelector<HTMLElement>('.watch-page__play-btn'),
+      root.querySelector<HTMLElement>('.watch-page__bottom-controls .watch-page__play-btn'),
       root.querySelector<HTMLElement>('.watch-page__bottom-controls button'),
       root.querySelector<HTMLElement>('.watch-page__top-bar button'),
     ];
@@ -3886,9 +3954,11 @@
   });
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log, .quality-picker')) return;
-    if (isTypingTarget(e.target)) return;
+    if (e.key === 'Tab' || e.target !== pointerControl) pointerControl = null;
+    if (blocksPlayerShortcuts(e.target)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === ' ' || e.key === 'Enter') && player.overlayVisible && e.target instanceof HTMLButtonElement
+      && (e.target !== pointerControl || e.code !== hotkeys.playPauseCode)) return;
 
     const isArrowKey =
       e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight'
@@ -3896,7 +3966,7 @@
 
     // Только на ТВ-версии при открытом интерфейсе плеера стрелки отдаём spatial-nav для навигации по кнопкам;
     // на ПК-версии клавиатурные горячие клавиши плеера (перемотка/громкость/пауза) работают как обычно.
-    if (isTvMode() && (player.overlayVisible || popoverType != null)) {
+    if (isTvMode() && player.overlayVisible) {
       if (isArrowKey || e.key === 'Enter' || e.key === 'Select') {
         showAndSchedule();
       }
@@ -3905,7 +3975,6 @@
 
     // Esc: сначала закрыть меню; в фуллскрине — выйти.
     if (e.key === 'Escape' || e.code === 'Escape') {
-      if (popoverType != null) return; // UiV2PopupMenu сам закроет
       if (!player.isFullscreen) return;
       e.preventDefault();
       e.stopPropagation();
@@ -3979,13 +4048,13 @@
 
     if (action === 'back') {
       if (popoverType != null) {
-        popoverType = null;
+        closePopover();
         showAndSchedule();
         ce.preventDefault();
         return;
       }
       if (isTvMode() && player.overlayVisible && !player.paused) {
-        player.overlayVisible = false;
+        hideNow();
         ce.preventDefault();
         return;
       }
@@ -4030,7 +4099,8 @@
       toggleFullscreen({ osd: true });
       ce.preventDefault();
     } else if (action === 'episodes') {
-      popoverType = popoverType === 'series' ? null : 'series';
+      if (popoverType === 'series') closePopover();
+      else void openSeriesPopover();
       showAndSchedule();
       ce.preventDefault();
     }
@@ -4040,8 +4110,7 @@
     if (!hotkeys.ctrlWheelSpeed) return;
     if (!e.ctrlKey && !e.metaKey) return;
     if (!player.useVideo || player.loadState !== 'ready') return;
-    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log, .quality-picker')) return;
-    if (isTypingTarget(e.target)) return;
+    if (blocksPlayerShortcuts(e.target)) return;
     e.preventDefault();
     if (inLobbyRoom()) {
       enforceNormalRateInLobby();
@@ -4671,6 +4740,16 @@
 
     applyVolumeToMedia();
 
+    // Учитываем и дорожки HLS, которые появляются после первого кадра.
+    const syncCaptions = () => {
+      nativeCaptions = Array.from(el.textTracks).some(track =>
+        track.mode === 'showing' && (track.kind === 'captions' || track.kind === 'subtitles'));
+    };
+    syncCaptions();
+    for (const event of ['change', 'addtrack', 'removetrack']) {
+      el.textTracks.addEventListener(event, syncCaptions, { signal });
+    }
+
     const fromEvent = (e: Event): HTMLVideoElement | null =>
       (e.currentTarget instanceof HTMLVideoElement ? e.currentTarget : el);
 
@@ -5114,7 +5193,6 @@
               || isLocalPlaybackMode || externalPlaybackUrl || !player.useVideo)) clearRoomMedia();
           lobby.resetRoom();
           resetRoomPlayback(session?.roomId ?? '', session?.mediaVersion);
-          sidebarOpen = next;
         }
         inLobby = next;
         if (next) {
@@ -5171,7 +5249,6 @@
           for (const key of ['applyRoomPlayback', 'lobbyIdle', 'lobby', 'lobbyCode']) qs.delete(key);
           replaceWatchParams(qs);
           stopLobbyPreviewLoop();
-          sidebarOpen = false;
           lobby.resetRoom();
           restorePlaybackRateFromStore();
           if (!watchState.releaseId && !isLocalPlaybackMode) {
@@ -5216,7 +5293,8 @@
 
       ['lobby:kicked', (() => {
         inLobby = false;
-        sidebarOpen = false;
+        actionLogOpen = false;
+        if (popoverType === 'chat') closePopover();
         lobby.resetRoom();
         showOsd('Вас выгнали из комнаты', { warn: true });
       }) as EventListener],
@@ -5295,6 +5373,9 @@
       lobby.destroy();
       if (applySyncTimer)  clearTimeout(applySyncTimer);
       if (idleTimer)       clearTimeout(idleTimer);
+      if (gestureHideTimer) clearTimeout(gestureHideTimer);
+      if (seekCommitTimer) clearTimeout(seekCommitTimer);
+      if (seekAccumResetTimer) clearTimeout(seekAccumResetTimer);
       if (osdTimer)        clearTimeout(osdTimer);
       if (reconnectUiTimer) clearTimeout(reconnectUiTimer);
       if (adaptiveQualityTimer) clearTimeout(adaptiveQualityTimer);
@@ -5400,7 +5481,7 @@
     onselectSource: selectSource,
     onselectDownloadedDub: selectDownloadedDub,
     ontogglePinDub: togglePinDubber,
-    onclosePopover: () => { popoverType = null; },
+    onclosePopover: closePopover,
     onfullscreen: toggleFullscreen,
     onpip: () => togglePip({ osd: true }),
     onchangeRate: changePlaybackRate,
@@ -5414,15 +5495,12 @@
     onseekForward: () => seekBySeconds(hotkeys.seekSeconds),
     onseekRewind: seekRewindTime,
     inLobby,
-    sidebarOpen,
-    chatUnread,
+    chatMode,
+    chatMenuOpen: popoverType === 'chat' && !panelMenuOpen,
     onback,
-    onopenLobby: () => {
-      if (inLobby) {
-        sidebarOpen = !sidebarOpen;
-        if (!sidebarOpen) actionLogOpen = false;
-        return;
-      }
+    onopenLobby: (event) => {
+      if (inLobby) return openChatMenu(event);
+      event.stopPropagation();
       if (isLocalPlaybackMode) {
         showOsd('Совместный просмотр недоступен для скачанных файлов', { warn: true });
         return;
@@ -5437,16 +5515,15 @@
     class="watch-page watch-page--anidesk {!player.useVideo ? 'watch-page--iframe-mode' : ''}"
     class:watch-page--playing={player.useVideo && player.loadState === 'ready' && !player.paused}
     class:watch-page--pip={pipActive}
+    class:watch-page--captions={hasCaptions}
     class:watch-page--chrome-hidden={player.loadState === 'ready' && !player.overlayVisible && !pipActive}
     class:watch-page--error={player.loadState === 'error'}
     class:watch-page--lobby={inLobby}
-    class:watch-page--lobby-sidebar={inLobby && sidebarOpen}
-    class:watch-page--lobby-log={inLobby && sidebarOpen && actionLogOpen}
+    class:watch-page--lobby-sidebar={sidebarOpen}
+    class:watch-page--lobby-log={sidebarOpen && actionLogOpen}
     bind:this={playerWrapEl}
-    onpointermove={onPointerActivity}
-    onpointerdown={onPointerActivity}
-    onmouseenter={onPlayerEnter}
-    onmouseleave={onPointerLeaveWindow}
+    onpointerenter={onPlayerEnter}
+    onpointerleave={onPointerLeaveWindow}
     role="presentation"
   >
     <div
@@ -5456,7 +5533,7 @@
       ontouchstart={onPlayerTouchStart}
       ontouchmove={onPlayerTouchMove}
       ontouchend={onPlayerTouchEnd}
-      ontouchcancel={onPlayerTouchEnd}
+      ontouchcancel={cancelPlayerTouch}
     >
       <div class="watch-page__player-area">
         {#if screenBrightness < 100}
@@ -5733,6 +5810,7 @@
         <div
           class="watch-page__osd"
           class:watch-page__osd--warn={osdWarn}
+          class:watch-page__osd--upscale={osdText === upscaleStatus.message}
           role="status"
           aria-live="polite"
         >{osdText}</div>
@@ -5747,6 +5825,9 @@
     </div>
 
     {#if inLobby}
+      {#if popoverType === 'chat' && chatAnchor}
+        <ChatModeMenu anchor={chatAnchor} mode={chatMode} onselect={selectChatMode} onclose={closePopover} />
+      {/if}
       {#key lobby.roomCode}
       <LobbySidebar
         roomCode={lobby.roomCode}
@@ -5764,15 +5845,16 @@
         animeSelectMode={lobby.animeSelectMode}
         actionLogOpen={actionLogOpen}
         chatError={lobby.chatError}
-        collapsed={!sidebarOpen}
+        mode={pipActive && chatMode === 'overlay' ? 'hidden' : chatMode}
+        onopenMode={openChatMenu}
+        modeMenuOpen={panelMenuOpen}
         ontyping={onChatTyping}
-        onunreadchange={(count) => { chatUnread = count; }}
         ontogglelog={() => { actionLogOpen = !actionLogOpen; }}
         onleave={() => {
           if (isElectronStandalone && window.electron?.lobbyLeaveFromPlayer) window.electron.lobbyLeaveFromPlayer();
           else void leaveLobbyRoomFromUi();
         }}
-        oncollapse={() => { sidebarOpen = false; actionLogOpen = false; showAndSchedule(); void tick().then(() => document.querySelector<HTMLElement>('.watch-page__lobby-btn')?.focus()); }}
+        oncollapse={() => selectChatMode('hidden')}
         onsend={(message) => {
           if (!lobby.chatEnabled) return;
           if (isElectronStandalone && window.electron?.lobbyChatFromPlayer) {

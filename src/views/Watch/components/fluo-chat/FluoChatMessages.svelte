@@ -1,23 +1,21 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { LobbyChatMessage, LobbyRole } from '../../_types';
-  import { messageMentionsUser, playMentionPing, type FluoChatPrefs } from './chat-prefs';
-  import { atChatEnd, ChatReadState, continuesGroup } from './chat-model';
+  import type { FluoChatPrefs } from './chat-prefs';
+  import { atChatEnd, continuesGroup } from './chat-model';
   import { iconArrowDown, iconMessageCircle } from '../../../../components/icons';
   import FluoChatMessage from './FluoChatMessage.svelte';
 
   type Props = {
     messages: LobbyChatMessage[];
-    allMessages: LobbyChatMessage[];
+    updateReadState: (following: boolean) => { count: number; first: string | null };
     prefs: FluoChatPrefs;
     roleByPeerId: Map<string, LobbyRole>;
     myLogin?: string | null;
     myPeerId?: string | null;
     chatEnabled?: boolean;
     canWrite?: boolean;
-    collapsed?: boolean;
     hidden?: boolean;
-    onunreadchange?: (count: number) => void;
     onreply: (msg: LobbyChatMessage) => void;
     onopenProfile: (msg: LobbyChatMessage) => void;
     onreact: (messageId: string, emoji: string) => void;
@@ -25,11 +23,10 @@
   };
 
   let {
-    messages, allMessages, prefs, roleByPeerId, myLogin = null, myPeerId = null, chatEnabled = true, canWrite = chatEnabled,
-    collapsed = false, hidden = false, onunreadchange, onreply, onopenProfile, onreact, oncontextmenu,
+    messages, updateReadState, prefs, roleByPeerId, myLogin = null, myPeerId = null, chatEnabled = true, canWrite = chatEnabled,
+    hidden = false, onreply, onopenProfile, onreact, oncontextmenu,
   }: Props = $props();
   const timeFormatter = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const readState = new ChatReadState();
   const visibleIds = $derived(new Set(messages.map(m => m.id)));
   let viewport: HTMLDivElement;
   let list: HTMLDivElement;
@@ -39,7 +36,7 @@
   let divider = $state<string | null>(null);
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
   let tabHidden = $state(false);
-  const obscured = $derived(collapsed || hidden || tabHidden);
+  const obscured = $derived(hidden || tabHidden);
   const following = $derived(!obscured && !paused && !(prefs.pauseMode === 'hover' && hover));
 
   function scrollToBottom() {
@@ -48,7 +45,8 @@
     viewport.scrollTop = viewport.scrollHeight;
   }
   function onScroll() {
-    if (!obscured && viewport.clientHeight > 0) paused = !atChatEnd(viewport);
+    // A queued scroll can arrive after switching from the panel to the overlay.
+    if (!obscured && viewport?.clientHeight) paused = !atChatEnd(viewport);
   }
   function jumpToMessage(id: string) {
     const el = list.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"]`);
@@ -68,13 +66,11 @@
     return () => document.removeEventListener('visibilitychange', updateVisibility);
   });
   $effect(() => {
-    const { count, first, incoming } = readState.update(allMessages, messages, myPeerId, following);
+    const { count, first } = updateReadState(following);
     unreadCount = count;
     divider = first;
-    if (prefs.soundMentions && myLogin && incoming.some(m => messageMentionsUser(m.text, myLogin))) playMentionPing();
     if (following) viewport.scrollTop = viewport.scrollHeight;
   });
-  $effect(() => { onunreadchange?.(collapsed ? unreadCount : 0); });
   // Reflow after GIF load, composer growth or rotating a phone must not steal a reader's place.
   $effect(() => {
     const observer = new ResizeObserver(() => {
@@ -84,10 +80,7 @@
     observer.observe(list);
     return () => observer.disconnect();
   });
-  onDestroy(() => {
-    clearTimeout(flashTimer);
-    onunreadchange?.(0);
-  });
+  onDestroy(() => clearTimeout(flashTimer));
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

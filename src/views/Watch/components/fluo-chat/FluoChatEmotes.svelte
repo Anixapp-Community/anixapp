@@ -1,6 +1,7 @@
 <script lang="ts">
   import { iconSearch, iconX, iconStar, iconClock, iconArrowLeft, iconFlame } from '../../../../components/icons';
   import { FLUO_EMOTE_CATEGORIES, FLUO_EMOTES } from './chat-prefs';
+  import { focusPanel } from './chat-actions';
   import type { Favorite7tvItem, FavoriteGifItem, FluoChatPrefs } from './chat-prefs';
   import {
     getGiphyApiKey,
@@ -39,12 +40,12 @@
   const giphyAvailable = !!getGiphyApiKey();
 
   const GIF_CATEGORIES = [
-    { q: 'hello', label: 'hello' },
-    { q: 'lol', label: 'lol' },
-    { q: 'anime', label: 'anime' },
-    { q: 'love', label: 'love' },
-    { q: 'angry', label: 'angry' },
-    { q: 'cry', label: 'cry' },
+    { q: 'hello', label: 'Привет' },
+    { q: 'lol', label: 'Смех' },
+    { q: 'anime', label: 'Аниме' },
+    { q: 'love', label: 'Любовь' },
+    { q: 'angry', label: 'Злость' },
+    { q: 'cry', label: 'Слёзы' },
   ];
 
   const normalizedQuery = $derived(query.trim().toLowerCase());
@@ -114,15 +115,15 @@
   }
 </script>
 
-<div class="fc-popover fc-emotes" role="dialog" aria-label="Эмодзи, 7TV и GIF">
+<div use:focusPanel class="fc-popover fc-emotes" role="dialog" aria-label="Эмодзи, 7TV и GIF">
   <div class="fc-emotes__top">
     {#if tab === 'gif' && gifView !== 'home' && !query}
       <button type="button" class="fc-icon-btn fc-emotes__back" aria-label="Назад к категориям GIF" onclick={() => { gifView = 'home'; }}>
-        {@html iconArrowLeft(15)}
+        {@html iconArrowLeft(18)}
       </button>
     {/if}
     <div class="fc-search">
-      <span class="fc-search__icon" aria-hidden="true">{@html iconSearch(14)}</span>
+      <span class="fc-search__icon" aria-hidden="true">{@html iconSearch(17)}</span>
       <input
         type="text"
         class="fc-search__input"
@@ -131,18 +132,18 @@
       />
       {#if query}
         <button type="button" class="fc-search__clear" aria-label="Очистить поиск" onclick={() => { query = ''; if (tab === 'gif') gifView = 'home'; }}>
-          {@html iconX(12)}
+          {@html iconX(16)}
         </button>
       {/if}
     </div>
     <button type="button" class="fc-icon-btn fc-emotes__close" aria-label="Закрыть панель" onclick={onclose}>
-      {@html iconX(15)}
+      {@html iconX(20)}
     </button>
   </div>
 
   <div class="fc-segmented" role="group" aria-label="Набор эмодзи">
     {#each tabs as option (option)}
-      <button type="button" class="fc-segmented__btn" class:fc-segmented__btn--active={tab === option}
+      <button type="button" class="fc-segmented__btn"
         aria-pressed={tab === option} onclick={() => { tab = option; query = ''; hoverEmote = null; }}>
         {option === 'emoji' ? 'Эмодзи' : option.toUpperCase()}
       </button>
@@ -158,7 +159,7 @@
             <h4 class="fc-emotes__label">{category.label}</h4>
             <div class="fc-emotes__grid">
               {#each options as item (item.code)}
-                <button type="button" class="fc-emotes__item" title={item.keywords} onclick={() => onemoji(item.char)}>{item.char}</button>
+                <button type="button" class="fc-emotes__item" aria-label={`${item.char} ${item.keywords}`} onclick={() => onemoji(item.char)}>{item.char}</button>
               {/each}
             </div>
           </section>
@@ -179,10 +180,9 @@
                 <div class="fc-emotes__cell">
                   <button
                     type="button"
-                    class="fc-emotes__item fc-emotes__item--7tv fc-emotes__item--fav"
-                    title={`${e.name} (ПКМ — убрать из избранного)`}
-                    onmouseenter={() => { hoverEmote = { code: e.name, img: e.url, isFav: true }; }}
-                    onmouseleave={() => { hoverEmote = null; }}
+                    class="fc-emotes__item fc-emotes__item--7tv"
+                    onpointerenter={(ev) => { if (ev.pointerType === 'mouse') hoverEmote = { code: e.name, img: e.url, isFav: true }; }}
+                    onpointerleave={() => { hoverEmote = null; }}
                     onclick={() => onpick7tv?.({ id: e.id, name: e.name, url: e.url, animated: !!e.animated })}
                     oncontextmenu={(ev) => { ev.preventDefault(); ontoggleFavorite7tv(e); }}
                   >
@@ -210,9 +210,8 @@
                   <button
                     type="button"
                     class="fc-emotes__item fc-emotes__item--7tv"
-                    title={`${e.name} (ПКМ — ${isFav ? 'убрать из избранного' : 'в избранное'})`}
-                    onmouseenter={() => { hoverEmote = { code: e.name, img: e.url, isFav }; }}
-                    onmouseleave={() => { hoverEmote = null; }}
+                    onpointerenter={(ev) => { if (ev.pointerType === 'mouse') hoverEmote = { code: e.name, img: e.url, isFav }; }}
+                    onpointerleave={() => { hoverEmote = null; }}
                     onclick={() => onpick7tv?.({ id: e.id, name: e.name, url: e.url, animated: !!e.animated })}
                     oncontextmenu={(ev) => { ev.preventDefault(); ontoggleFavorite7tv(e); }}
                   >
@@ -247,10 +246,8 @@
                   <button
                     type="button"
                     class="fc-emotes__item fc-emotes__item--7tv"
-                    class:fc-emotes__item--fav={isFav}
-                    title={`${e.name} (ПКМ — ${isFav ? 'убрать из избранного' : 'в избранное'})`}
-                    onmouseenter={() => { hoverEmote = { code: e.name, img: e.url, isFav }; }}
-                    onmouseleave={() => { hoverEmote = null; }}
+                    onpointerenter={(ev) => { if (ev.pointerType === 'mouse') hoverEmote = { code: e.name, img: e.url, isFav }; }}
+                    onpointerleave={() => { hoverEmote = null; }}
                     onclick={() => onpick7tv?.(e)}
                     oncontextmenu={(ev) => { ev.preventDefault(); ontoggleFavorite7tv(e); }}
                   >
@@ -321,7 +318,6 @@
                     <button
                       type="button"
                       class="fc-gif-grid__item"
-                      title={g.title}
                       onclick={() => { onpickGif?.(g); onclose(); }}
                     >
                       <img src={g.previewUrl} alt={g.title} loading="lazy" decoding="async" referrerpolicy="no-referrer" />
@@ -349,7 +345,6 @@
                 <button
                   type="button"
                   class="fc-gif-grid__item"
-                  title={g.title}
                   onclick={() => { onpickGif?.(g); onclose(); }}
                 >
                   <img src={g.previewUrl} alt={g.title} loading="lazy" decoding="async" referrerpolicy="no-referrer" />
@@ -377,7 +372,7 @@
         <img class="fc-emotes__preview-img" src={hoverEmote.img} alt={hoverEmote.code} />
         <span class="fc-emotes__preview-code">{hoverEmote.code}</span>
       {:else}
-        <span class="fc-emotes__hint">ПКМ или ★ — сохранить в избранное аккаунта</span>
+        <span class="fc-emotes__hint">Нажмите звезду или правую кнопку мыши, чтобы добавить в избранное</span>
       {/if}
     </div>
   {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTvMode } from '../../../platform/tv';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconAudioLines, iconSettings, iconTv } from '../../../components/icons';
+  import { iconAudioLines, iconLock, iconSettings, iconTv } from '../../../components/icons';
   import {
     DEFAULT_PLAYBACK_RATE,
     PLAYBACK_RATE_MAX,
@@ -105,7 +105,8 @@
     const aspectLabel = ASPECTS.find((a) => a.value === aspectRatio)?.label;
     next.push({
       id: 'aspect',
-      label: aspectLabel ? `Соотношение сторон · ${aspectLabel}` : 'Соотношение сторон',
+      label: 'Соотношение сторон',
+      valueText: aspectLabel,
       icon: iconTv(18),
       children: ASPECTS.map((opt) => ({
         id: `aspect:${opt.value}`,
@@ -116,14 +117,10 @@
       })),
     });
 
-    const surroundShort = surroundModeShort(surroundMode);
-    const eqOpt = surroundModeMeta('equalizer');
     const surroundChildren: UiV2PopupMenuItem[] = [
       {
         id: 'surround:equalizer',
-        label: eqOpt
-          ? surroundModeDisplayLabel('equalizer', true)
-          : 'Эквалайзер · 2.0',
+        label: surroundModeDisplayLabel('equalizer'),
         type: 'radio',
         checked: surroundMode === 'equalizer',
         keepOpen: true,
@@ -151,7 +148,7 @@
           if (!opt) continue;
           rows.push({
             id: `surround:${opt.id}`,
-            label: surroundModeDisplayLabel(opt.id, true),
+            label: opt.label.endsWith(opt.channels) ? opt.label : surroundModeDisplayLabel(opt.id, true),
             type: 'radio',
             checked: surroundMode === opt.id,
             keepOpen: true,
@@ -163,12 +160,20 @@
 
     next.push({
       id: 'surround',
-      label: surroundShort ? `Объёмный звук · ${surroundShort}` : 'Объёмный звук',
+      label: 'Объёмный звук',
+      valueText: surroundModeShort(surroundMode) ?? 'Выкл',
       icon: iconAudioLines(18),
       children: surroundChildren,
     });
 
-    next.push({
+    next.push(speedLocked ? {
+      id: 'playback-rate',
+      label: 'Скорость в комнате',
+      icon: iconLock(18),
+      valueText: formatPlaybackRate(DEFAULT_PLAYBACK_RATE),
+      disabled: true,
+      dividerBefore: true,
+    } : {
       id: 'playback-rate',
       label: 'Скорость',
       type: 'slider',
@@ -180,12 +185,9 @@
       minLabel: `${PLAYBACK_RATE_MIN}×`,
       maxLabel: `${PLAYBACK_RATE_MAX}×`,
       warnAt: PLAYBACK_RATE_WARN,
-      warnText: speedLocked
-        ? 'В совместном просмотре скорость всегда 1×.'
-        : 'Выше 2× плеер может не успевать буферизировать видео.',
+      warnText: 'Выше 2× плеер может не успевать буферизировать видео.',
       showReset: true,
       resetValue: DEFAULT_PLAYBACK_RATE,
-      disabled: speedLocked,
       keepOpen: true,
       dividerBefore: true,
     });
@@ -213,6 +215,8 @@
 </script>
 
 <UiV2PopupMenu
+  mediaMenu="settings"
+  title="Настройки"
   {open}
   {x}
   {y}

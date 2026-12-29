@@ -13,6 +13,8 @@ const bundle = await build({
     export * from '${dir}/chat-model.ts';
     export * from '${dir}/chat-actions.ts';
     export * from '${dir}/chat-prefs.ts';
+    export { default as Sidebar } from '${dir}/../LobbySidebar.svelte';
+    export { default as Settings } from '${dir}/FluoChatSettings.svelte';
     export { default as Messages } from '${dir}/FluoChatMessages.svelte';
     export { default as Composer } from '${dir}/FluoChatComposer.svelte';
     export { default as UserCard } from '${dir}/FluoChatUserCard.svelte';
@@ -24,6 +26,8 @@ const bundle = await build({
   define: { 'import.meta.env': '{}' },
   plugins: [{ name: 'chat-render', setup(builder) {
     builder.onLoad({ filter: /\/utils\/external-link\.ts$/ }, () => ({ contents: 'export const requestOpenExternal = () => {};' }));
+    builder.onLoad({ filter: /\/services\/user-sync\.ts$/ }, () => ({ contents: 'export const scheduleUserSyncPush = () => {};' }));
+    builder.onLoad({ filter: /\/services\/badges-api\.ts$/ }, () => ({ contents: 'export const loadUserBadges = async () => [], visibleAppBadges = x => x;' }));
     builder.onLoad({ filter: /_useLobby\.svelte\.ts$/ }, async ({ path }) => {
       const script = await transform(await readFile(path, 'utf8'), { loader: 'ts', target: 'esnext' });
       return { contents: compileModule(script.code, { filename: path, generate: 'server' }).js.code };
@@ -38,6 +42,91 @@ const chat = await import(`data:text/javascript;base64,${Buffer.from(bundle.outp
 const render = (component, props) => chat.render(component, { props }).body;
 const post = (id, patch = {}) => ({ id: String(id), ts: 1_000 + id, peerId: 'p', login: 'Ира', text: 'Привет!', ...patch });
 const prefs = chat.DEFAULT_FLUO_CHAT_PREFS;
+const room = { roomCode: 'TEST', participants: [], messages: [], myPeerId: 'me' };
+const overlay = { ...room, mode: 'overlay' };
+
+function withPrefs(t, patch) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === 'fluo.chat.v2' ? JSON.stringify({ ...prefs, ...patch }) : null,
+  } });
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage);
+}
+
+test('Fluo: hidden chat never reads the timeline or mounts a log, alert or composer', () => {
+  const messages = new Proxy([], { get() { throw new Error('hidden timeline accessed'); } });
+  const html = render(chat.Sidebar, { ...room, mode: 'hidden', messages, chatError: 'Не отправлено' });
+  assert.doesNotMatch(html, /<aside|<textarea|<button|<input|fc-overlay|role="log"|Не отправлено/);
+});
+
+test('Fluo: the panel exposes the chat mode menu independently of collapse, including for read-only guests', () => {
+  const props = { ...room, chatEnabled: false, onopenMode() {} };
+  for (const modeMenuOpen of [false, true]) {
+    const html = render(chat.Sidebar, { ...props, modeMenuOpen });
+    const trigger = html.match(/<button[^>]*aria-label="Режим чата"[^>]*>/)?.[0] ?? '';
+    assert.match(trigger, /aria-haspopup="menu"/);
+    assert.ok(trigger.includes(`aria-expanded="${modeMenuOpen}"`));
+    assert.match(html, /aria-label="Свернуть чат"/);
+  }
+  assert.doesNotMatch(render(chat.Sidebar, { ...props, mode: 'overlay' }), /aria-label="Режим чата"/);
+});
+
+test('Fluo: overlay uses the last five visible posts, not the last five events', t => {
+  withPrefs(t, { hideLinks: true, hideCaps: true, showSystemMessages: true, hiddenPeerIds: ['hidden'],
+    blockedUsers: [{ key: 'id:91', login: 'Автор' }, { key: 'login:ник', login: 'Ник' }] });
+  const messages = [post(0), post(1), post(2), post(3), post(4), post(5, { system: true }), post(6, { deleted: true }),
+    post(7, { peerId: 'hidden' }), post(8, { profileId: 91 }), post(9, { login: 'Ник', profileId: 92 }),
+    post(10, { text: 'https://example.invalid' }), post(11, { text: 'КАПС СООБЩЕНИЕ' }),
+    post(12, { self: true, text: 'МЫ ТОЖЕ СМОТРИМ' })];
+  const ids = html => Array.from(html.matchAll(/data-message="(\d+)"/g), match => +match[1]);
+  const html = render(chat.Sidebar, { ...overlay, messages });
+  assert.deepEqual(ids(html), [1, 2, 3, 4, 12]);
+  assert.doesNotMatch(html, /<aside|fc-msg__actions|fc-avatar|<textarea|fc-sys/);
+  assert.deepEqual(ids(render(chat.Sidebar, { ...room, messages })), [0, 1, 2, 3, 4, 5, 12]);
+});
+
+test('Fluo: overlay text is passive, escaped and limited to trusted 7TV and GIF media', () => {
+  const messages = [post(1, { login: '<script>', text: '<img onerror=alert()> https://example.invalid @Ира [7tv:123456789012345678901234]' }),
+    post(2, { text: 'GIF', gifUrl: 'https://media3.giphy.com/one.gif' }),
+    post(3, { text: '[7tv:../../untrusted]', gifUrl: 'https://giphy.com.invalid/one.gif' })];
+  const html = render(chat.Sidebar, { ...overlay, messages });
+  assert.match(html, /&lt;script/);
+  assert.match(html.replace(/<!--.*?-->/g, ''), /&lt;img onerror/);
+  assert.match(html, /https:\/\/example\.invalid/);
+  assert.match(html, /cdn\.7tv\.app\/emote\/123456789012345678901234\/2x\.webp/);
+  assert.match(html, /media3\.giphy\.com\/one\.gif/);
+  assert.equal(html.match(/<img /g)?.length, 2);
+  assert.doesNotMatch(html, /<script|<img onerror|<a\b|giphy\.com\.invalid/);
+  assert.match(render(chat.Sidebar, { ...room, messages }), /<a [^>]*href="https:\/\/example\.invalid"/);
+});
+
+test('Fluo: animation preferences prevent overlay media requests and retain plain text', t => {
+  withPrefs(t, { showEmoteAnimations: false, showGifAnimations: false });
+  const messages = [post(1, { text: '[7tv:123456789012345678901234]' }),
+    post(2, { text: 'GIF', gifUrl: 'https://media3.giphy.com/one.gif' })];
+  const html = render(chat.Sidebar, { ...overlay, messages });
+  assert.doesNotMatch(html, /<img|giphy\.com|cdn\.7tv/);
+  assert.match(html, /7TV/);
+  assert.match(html, /GIF/);
+});
+
+test('Fluo: writing is opt-in even in an empty overlay and unavailable when disabled or muted', () => {
+  const html = render(chat.Sidebar, overlay);
+  assert.match(html, /Написать в чат/);
+  assert.doesNotMatch(html, /<textarea|<input|<aside|role="log"/);
+  for (const patch of [{ chatEnabled: false }, { mutedPeerIds: { me: Date.now() + 60_000 } },
+    { participants: [{ peerId: 'me', login: 'Я', mutedUntil: Date.now() + 60_000 }] }]) {
+    const readonly = render(chat.Sidebar, { ...overlay, messages: [post(1)], ...patch });
+    assert.match(readonly, /Привет!/);
+    assert.doesNotMatch(readonly, /<button|<textarea|<form/);
+    const panel = render(chat.Sidebar, { ...room, mode: 'panel', ...patch });
+    assert.match(panel, /<textarea[^>]+disabled/);
+    assert.match(panel, /aria-label="Участники:/);
+    assert.match(panel, /aria-label="Настройки чата"/);
+    assert.doesNotMatch(panel, /fc-overlay/);
+  }
+  assert.match(render(chat.Settings, { prefs, chatEnabled: false, onleave: () => {} }), /Покинуть комнату/);
+});
 
 test('Fluo: grouping requires a stable author and stops at replies, roles, time gaps and events', () => {
   const first = post(1);
@@ -47,7 +136,7 @@ test('Fluo: grouping requires a stable author and stops at replies, roles, time 
   }
   assert.equal(chat.continuesGroup(post(1, { peerId: null }), post(2, { peerId: null })), false);
   const messages = [first, post(2, { text: '<script>\nВторая строка' }), post(3, { system: true, systemKind: 'play' }), post(4)];
-  const html = render(chat.Messages, { messages, allMessages: messages, prefs, roleByPeerId: new Map([['p', 'host']]) });
+  const html = render(chat.Messages, { messages, prefs, roleByPeerId: new Map([['p', 'host']]) });
   assert.equal(html.match(/class="fc-msg__author"/g)?.length, 2);
   assert.equal(html.match(/class="fc-avatar"/g)?.length, 2);
   assert.equal(html.match(/Ведущий/g)?.length, 2);
@@ -84,6 +173,22 @@ test('Fluo: unread survives a 250-post rolling window, clearing only when follow
   assert.ok(chat.atChatEnd({ scrollTop: 599.4, scrollHeight: 900, clientHeight: 300 }));
   assert.equal(chat.atChatEnd({ scrollTop: 550, scrollHeight: 900, clientHeight: 300 }), false);
   assert.equal(state.update(next, next, null, true).count, 0);
+});
+
+test('Fluo: reopening chat ignores mentions received while hidden, then delivers new ones once', () => {
+  const state = new chat.ChatReadState();
+  const timeline = [post(1)];
+  const mentions = () => state.update(timeline, timeline, 'me', true).incoming
+    .filter(msg => chat.messageMentionsUser(msg.text, 'Тест')).map(msg => msg.id);
+  assert.deepEqual(mentions(), []);
+  timeline.push(post(2, { text: '@Тест привет' }));
+  assert.deepEqual(mentions(), ['2']);
+  state.reset();
+  timeline.push(post(3, { text: '@Тест пока чат скрыт' }));
+  assert.deepEqual(mentions(), []);
+  timeline.push(post(4, { text: '@Тест снова!' }), post(5, { text: '@Тест из истории', replay: true }));
+  assert.deepEqual(mentions(), ['4']);
+  assert.deepEqual(mentions(), []);
 });
 
 test('Fluo: typing refreshes below server TTL, idles, and cancels without duplicate notifications', t => {
@@ -123,14 +228,16 @@ test('Fluo: native multiline composer, emoji without a provider and one-click in
   assert.match(html, /строка\nвторая/);
   assert.match(html, /Ира печатает…/);
   assert.match(html, /Отправить сообщение/);
-  assert.match(render(chat.Emotes, { prefs }), /😂/);
+  const picker = render(chat.Emotes, { prefs });
+  assert.match(picker, /😂/);
+  assert.doesNotMatch(html + picker, /\s(?:title|data-tooltip)=/, 'tap does not trigger a body tooltip');
   assert.match(render(chat.Header, { roomCode: 'ABCD', roomName: 'Вместе', participantCount: 2 }), /Скопировать приглашение/);
   assert.equal(chat.buildRoomInviteUrl(' ab12 '), 'https://app.anixapp.com/fluo?join=AB12');
 });
 
 test('Fluo: replay, deduplication, deletion and room reset use the actual lobby timeline', () => {
   const state = new chat.LobbyState();
-  state.setChatHistory([post(1), post(1), post(2)]);
+  state.setChatHistory([post(1), post(1), post(2), post(4, { deleted: true })]);
   state.addChat(post(2));
   state.addChat(post(3, { text: 'Через\nстроку' }));
   assert.deepEqual(state.chatMessages.map(m => [m.id, !!m.replay]), [['1', true], ['2', true], ['3', false]]);
@@ -183,12 +290,35 @@ test('Fluo: host-only actions never appear for moderators, absent participants o
   }
 });
 
+test('Fluo: the participant card distinguishes streaming, local block and loss of connection', () => {
+  const card = patch => render(chat.UserCard, {
+    target: { peerId: 'p', login: 'Ира', role: 'member', rtt: 64, sourceState: 'buffering', ...patch },
+    present: true, isBlocked: true, iAmHost: true, now: 0, ontransferHost() {},
+  });
+  const buffering = card({});
+  for (const label of ['Буферизация', '64 мс', 'Заблокирован локально', 'Разблокировать']) {
+    assert.ok(buffering.includes(label), label);
+  }
+  const offline = card({ online: false });
+  assert.match(offline, /Не в сети/);
+  assert.doesNotMatch(offline, /Буферизация|64 мс|Передать права ведущего/);
+});
+
 test('Fluo: the software keyboard resizes only the current player and listeners are released', t => {
   const old = Object.getOwnPropertyDescriptors(globalThis);
   for (const name of ['window', 'document']) {
     Object.defineProperty(globalThis, name, { configurable: true, value: new EventTarget() });
     t.after(() => old[name] ? Object.defineProperty(globalThis, name, old[name]) : delete globalThis[name]);
   }
+  const field = {};
+  let backs = 0;
+  const back = chat.chatBack({ contains: target => target === field }, () => { backs++; });
+  window.dispatchEvent(new Event('fluo:chatBack'));
+  document.activeElement = field;
+  window.dispatchEvent(new Event('fluo:chatBack'));
+  back.destroy();
+  window.dispatchEvent(new Event('fluo:chatBack'));
+  assert.equal(backs, 1, 'Back is handled only in the active, mounted chat');
   const view = window.visualViewport = Object.assign(new EventTarget(), { height: 800, scale: 1, offsetTop: 0 });
   const values = new Map();
   const page = { getBoundingClientRect: () => ({ top: 20 }), style: {

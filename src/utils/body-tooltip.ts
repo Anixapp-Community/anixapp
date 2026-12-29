@@ -92,8 +92,10 @@ function shouldSkip(el: Element): boolean {
   );
 }
 
-function onEnter(e: Event): void {
-  const target = (e.target as Element)?.closest?.('[data-tooltip],[title]');
+function onEnter(e: PointerEvent): void {
+  // На гибридных экранах тап имитирует mouseenter без парного mouseleave.
+  if (e.pointerType === 'touch' || !(e.target instanceof Element)) return;
+  const target = e.target.closest('[data-tooltip],[title]');
   if (!(target instanceof HTMLElement)) return;
   if (target === activeEl) return;
   if (shouldSkip(target)) return;
@@ -113,16 +115,19 @@ function onEnter(e: Event): void {
   show(text, target.getBoundingClientRect());
 }
 
-function onLeave(e: Event): void {
+function onLeave(e: PointerEvent): void {
+  if (e.relatedTarget instanceof Node && activeEl?.contains(e.relatedTarget)) return;
+  dismiss();
+}
+
+function dismiss(): void {
   if (!activeEl) return;
-  const rel = (e as MouseEvent).relatedTarget as Node | null;
-  if (rel && activeEl.contains(rel)) return;
   cleanup();
   hide();
 }
 
 function cleanup(): void {
-  if (activeEl && savedTitle !== null) {
+  if (activeEl && savedTitle !== null && activeEl.title === '') {
     activeEl.setAttribute('title', savedTitle);
   }
   savedTitle = null;
@@ -132,12 +137,11 @@ function cleanup(): void {
 /** Call from any Electron window entry point. */
 export function initTooltipSystem(): void {
   if (listenersBound) return;
-  // На телефоне нет hover: эмулированный mouseenter после тапа показывал бы подсказку поверх кнопки.
-  if (document.documentElement.classList.contains('mobile-mode')) return;
   listenersBound = true;
-  document.body.addEventListener('mouseenter', onEnter, true);
-  document.body.addEventListener('mouseleave', onLeave, true);
-  document.addEventListener('scroll', () => { cleanup(); hide(); }, { passive: true, capture: true });
-  window.addEventListener('blur', () => { cleanup(); hide(); });
-  window.addEventListener('resize', () => { cleanup(); hide(); });
+  document.body.addEventListener('pointerenter', onEnter, true);
+  document.body.addEventListener('pointerleave', onLeave, true);
+  document.addEventListener('scroll', dismiss, { passive: true, capture: true });
+  window.addEventListener('blur', dismiss);
+  window.addEventListener('resize', dismiss);
+  window.addEventListener('anix:dismissTooltips', dismiss);
 }

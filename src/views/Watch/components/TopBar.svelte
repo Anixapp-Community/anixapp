@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { sourcePlayerLabel } from '../../../utils/dubber-sources';
-  import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, SourceItem } from '../_types';
+  import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, PopoverType, SourceItem } from '../_types';
+  import type { ChatMode } from '../_chatMode';
+  import { chatOptions } from './ChatModeMenu.svelte';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import { fade } from 'svelte/transition';
-  import { iconArrowLeft, iconChevronDown, iconMic, iconTv, iconListVideo, iconLobbyCollapse, iconLobbyCreate, iconLobbyExpand } from '../../../components/icons';
+  import { iconArrowLeft, iconChevronDown, iconMic, iconTv, iconListVideo, iconLobbyCreate, iconLock } from '../../../components/icons';
   import WindowControls from './WindowControls.svelte';
   import EpisodesPopover from './EpisodesPopover.svelte';
   import { isFillerEpisode } from '../../../utils/episode-filler';
@@ -31,17 +33,17 @@
     currentDownloadedPath: string;
     currentDubberId: string;
     currentSourceId: string;
-    popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
+    popoverType: PopoverType;
     popoverLoading: boolean;
     lastEpisodeTypeUpdateId: number | null;
     playbackLocked?: boolean;
     inLobby: boolean;
-    sidebarOpen?: boolean;
-    chatUnread?: number;
+    chatMode?: ChatMode;
+    chatMenuOpen?: boolean;
     onopenSeries: () => void;
     onopenDubbing: () => void;
     onopenSource: () => void;
-    onopenLobby?: () => void;
+    onopenLobby?: (event: MouseEvent) => void;
     onback?: () => void;
     onselectEp: (ep: number) => void;
     onselectDub: (dub: DubberItem) => void;
@@ -56,7 +58,7 @@
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
-    playbackLocked = false, inLobby, sidebarOpen = false, chatUnread = 0, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
+    playbackLocked = false, inLobby, chatMode = 'panel', chatMenuOpen, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
     onselectEp, onselectDub, onselectSource, onselectDownloadedDub,
     ontogglePinDub, onclosePopover,
   }: Props = $props();
@@ -138,12 +140,9 @@
     enterTrigger(type);
   }
 
-  const lobbyTip = $derived(
-    !inLobby ? 'Создать комнату' : sidebarOpen ? 'Свернуть панель' : chatUnread ? `Открыть чат · непрочитанных: ${chatUnread}` : 'Открыть чат',
-  );
-  const lobbyIcon = $derived(
-    !inLobby ? iconLobbyCreate(18) : sidebarOpen ? iconLobbyCollapse(18) : iconLobbyExpand(18),
-  );
+  const lobbyTip = $derived(inLobby ? chatOptions[chatMode].tip : 'Создать комнату');
+  const lobbyIcon = $derived(inLobby ? chatOptions[chatMode].icon : iconLobbyCreate(18));
+
   const episodeLabel = $derived.by(() => {
     if (localMode) {
       const dl = downloadedEpisodes.find((d) => d.filePath === currentDownloadedPath);
@@ -193,6 +192,11 @@
         </UiV2RoundButton>
       {/if}
       <h1 class="watch-page__title">{title}</h1>
+      {#if playbackLocked}
+        <span class="watch-page__control-lock" role="status" aria-label="Управляет ведущий">
+          {@html iconLock(15)} <span>Управляет ведущий</span>
+        </span>
+      {/if}
     </div>
     {#if !playbackLocked}
     <div class="watch-page__selects">
@@ -204,6 +208,7 @@
           size="sm"
           variant="chrome"
           label={dubLabel}
+          title={dubberName ? `Озвучка: ${dubLabel}` : dubLabel}
           ariaHaspopup="menu"
           ariaExpanded={popoverType === 'dubbing'}
           onclick={(e) => toggleTrigger('dubbing', e)}
@@ -221,6 +226,7 @@
           size="sm"
           variant="chrome"
           label={sourceLabel}
+          title={sourceLabel === 'Источник' ? sourceLabel : `Источник: ${sourceLabel}`}
           ariaHaspopup="menu"
           ariaExpanded={popoverType === 'source'}
           onclick={(e) => toggleTrigger('source', e)}
@@ -240,6 +246,7 @@
           label={isFillerEpisode(title, episodes.find((episode) => episode.position === ep) ?? { position: ep })
             ? `${episodeLabel} · Филлер`
             : episodeLabel}
+          title={`Список серий: ${episodeLabel}`}
           ariaHaspopup="menu"
           ariaExpanded={popoverType === 'series'}
           onclick={(e) => toggleTrigger('series', e)}
@@ -253,20 +260,18 @@
   </div>
 
   <div class="watch-page__top-actions">
-    {#if onopenLobby && (!localMode || inLobby) && !(inLobby && sidebarOpen)}
+    {#if onopenLobby && (!localMode || inLobby)}
       <UiV2Tooltip text={lobbyTip} placement="bottom" showDelay={80}>
         <UiV2RoundButton
           size="md"
           label={lobbyTip}
-          class={inLobby ? 'watch-page__lobby-btn watch-page__lobby-btn--on' : 'watch-page__lobby-btn'}
-          ariaExpanded={inLobby ? sidebarOpen : undefined}
-          onclick={(e) => { e.stopPropagation(); onopenLobby(); }}
+          class={inLobby && chatMode !== 'hidden' ? 'watch-page__lobby-btn watch-page__lobby-btn--on' : 'watch-page__lobby-btn'}
+          ariaHaspopup={inLobby ? 'menu' : undefined}
+          ariaExpanded={inLobby ? chatMenuOpen : undefined}
+          onclick={onopenLobby}
         >
           <span class="watch-page__lobby-icon" in:fade={{ duration: 160 }}>
             {@html lobbyIcon}
-            {#if inLobby && chatUnread > 0}
-              <span class="room-unread" aria-hidden="true">{chatUnread > 99 ? '99+' : chatUnread}</span>
-            {/if}
           </span>
         </UiV2RoundButton>
       </UiV2Tooltip>
@@ -346,21 +351,3 @@
   onselect={(next) => { onselectEp(next); onclosePopover(); }}
   onclose={onclosePopover}
 />
-
-<style>
-  .watch-page__lobby-icon { position: relative; }
-  .room-unread {
-    position: absolute;
-    inset: -9px -10px auto auto;
-    min-width: 17px;
-    padding-inline: 4px;
-    box-sizing: border-box;
-    border-radius: 12px;
-    font: 650 11px/17px system-ui, sans-serif;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    color: #141221;
-    background: var(--color-accent, #c8b7ff);
-    box-shadow: 0 0 0 2px #191923;
-  }
-</style>

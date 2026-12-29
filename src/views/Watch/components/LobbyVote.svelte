@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { iconCheck, iconCircleCheck, iconClock, iconVote, iconX } from '../../../components/icons';
   import type { ProposalData } from '../_types';
 
   interface Props {
@@ -62,77 +63,64 @@
 </script>
 
 {#if status !== 'hidden'}
-  <div class="player-vote player-vote--visible {status === 'waiting' ? 'player-vote--waiting' : ''} {status === 'result' ? `player-vote--toast player-vote--toast-${resultType}` : ''}">
-
+  <div class="player-vote">
     {#if status === 'result'}
-      <div class="player-vote__toast">{resultText}</div>
-
+      <div class="player-vote__toast player-vote__toast--{resultType}" role="status">
+        {@html resultType === 'accepted' ? iconCircleCheck(18) : iconX(18)}
+        {resultText}
+      </div>
     {:else if status === 'waiting'}
-      <div class="player-vote__card">
-        <div class="player-vote__header">
-          <div class="player-vote__icon player-vote__icon--waiting">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-            </svg>
+      <div class="player-vote__card" role="status">
+        <div class="player-vote__summary">
+          <div class="player-vote__header">
+            {@html iconClock(18)} Ожидание
           </div>
-          <span class="player-vote__label">Ожидание</span>
-        </div>
-        <div class="player-vote__body">
-          <div class="player-vote__waiting-text">Ожидаем ответа на смену:</div>
-          <div class="player-vote__anime">
-            <div class="player-vote__anime-title">{waitingTitle}</div>
-          </div>
-          <div class="player-vote__spinner"></div>
+          <div>Ожидаем ответа на смену:</div>
+          <div class="player-vote__anime-title">{waitingTitle}</div>
         </div>
       </div>
-
     {:else if status === 'vote' && proposal}
       {@const animeTitle = proposal.playback?.title || 'Неизвестное аниме'}
       {@const epText     = proposal.playback?.ep ? `${proposal.playback.ep} серия` : ''}
       {@const srcText    = proposal.playback?.sourceName || ''}
       {@const meta       = [epText, srcText].filter(Boolean).join(' · ')}
-      <div class="player-vote__card">
-        <div class="player-vote__header">
-          <div class="player-vote__icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
+      <div class="player-vote__card" role="group" aria-label="Голосование">
+        <div class="player-vote__summary">
+          <div class="player-vote__header">
+            {@html iconVote(18)} Голосование
+            <span class="player-vote__timer" role="timer">{countdown}с</span>
           </div>
-          <span class="player-vote__label">Голосование</span>
-          <div class="player-vote__timer">{countdown}</div>
-        </div>
-        <div class="player-vote__body">
-          <div class="player-vote__proposer">
+          <div>
             <span class="player-vote__name">{proposal.proposerLogin}</span> предлагает:
           </div>
-          <div class="player-vote__anime">
-            <div class="player-vote__anime-title">{animeTitle}</div>
-            {#if meta}<div class="player-vote__anime-meta">{meta}</div>{/if}
-          </div>
-          <div class="player-vote__progress">
-            <div class="player-vote__progress-bar" style="transform: scaleX({progress})"></div>
-          </div>
+          <div class="player-vote__anime-title">{animeTitle}</div>
+          {#if meta}<div>{meta}</div>{/if}
+        </div>
+        <div class="player-vote__progress" aria-hidden="true">
+          <div class="player-vote__progress-bar" style="transform: scaleX({progress})"></div>
         </div>
         <div class="player-vote__actions">
           <button
-            class="player-vote__btn player-vote__btn--accept {votedAccept === true ? 'player-vote__btn--voted' : ''}"
+            type="button"
+            class="player-vote__btn player-vote__btn--accept"
+            class:player-vote__btn--voted={votedAccept === true}
             disabled={votedAccept !== null}
             onclick={() => vote(true)}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {@html iconCheck(16)}
             {votedAccept === true ? 'Голос принят' : 'Принять'}
           </button>
           <button
+            type="button"
             class="player-vote__btn player-vote__btn--reject"
             disabled={votedAccept !== null}
             onclick={() => vote(false)}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            {@html iconX(16)}
             Отмена
           </button>
         </div>
       </div>
     {/if}
-
   </div>
 {/if}

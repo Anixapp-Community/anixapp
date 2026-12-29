@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import type { LobbyChatMessage, LobbyParticipant, LobbyRole } from '../_types';
+  import type { ChatMode } from '../_chatMode';
   import {
     iconReply,
     iconCopy,
@@ -10,24 +11,27 @@
     iconEyeOff,
     iconX,
   } from '../../../components/icons';
-  import { fitChatViewport, focusPanel } from './fluo-chat/chat-actions';
-  import { composerEnter, createTypingSignal, participantRole, typingLabel } from './fluo-chat/chat-model';
+  import { chatBack, fitChatViewport, focusPanel } from './fluo-chat/chat-actions';
+  import { ChatReadState, composerEnter, createTypingSignal, participantRole, typingLabel } from './fluo-chat/chat-model';
   import FluoChatMenu, { type ChatMenuItem } from './fluo-chat/FluoChatMenu.svelte';
   import { openProfilePanel } from '../../../stores/profile-panel';
   import {
+    buildRoomInviteUrl,
     extractMentionQuery,
     hasExternalLink,
     isCapsHeavy,
     loadFluoChatPrefs,
+    messageMentionsUser,
+    playMentionPing,
     saveFluoChatPrefs,
     type Favorite7tvItem,
     type FavoriteGifItem,
     type FluoChatPrefs,
   } from './fluo-chat/chat-prefs';
   import { formatSevenTvToken, loadSevenTvGlobalEmotes, type SevenTvEmote } from './fluo-chat/chat-providers';
-  import { buildRoomInviteUrl } from './fluo-chat/chat-prefs';
   import FluoChatHeader from './fluo-chat/FluoChatHeader.svelte';
   import FluoChatMessages from './fluo-chat/FluoChatMessages.svelte';
+  import FluoChatOverlay from './fluo-chat/FluoChatOverlay.svelte';
   import FluoChatReply from './fluo-chat/FluoChatReply.svelte';
   import FluoChatMentionPicker, { type MentionOption } from './fluo-chat/FluoChatMentionPicker.svelte';
   import FluoChatEmotes from './fluo-chat/FluoChatEmotes.svelte';
@@ -52,10 +56,11 @@
     animeSelectMode?: 'host' | 'everyone' | 'vote';
     actionLogOpen?: boolean;
     chatError?: string | null;
-    collapsed?: boolean;
+    mode?: ChatMode;
+    onopenMode?: (event: MouseEvent) => void;
+    modeMenuOpen?: boolean;
     ontogglelog?: () => void;
     ontyping?: (typing: boolean) => void;
-    onunreadchange?: (count: number) => void;
     onleave: () => void;
     oncollapse: () => void;
     onsend: (message: { text: string; replyTo?: string; color?: number; gifUrl?: string }) => void;
@@ -85,10 +90,11 @@
     animeSelectMode = 'host',
     actionLogOpen = false,
     chatError = null,
-    collapsed = false,
+    mode = 'panel',
+    onopenMode,
+    modeMenuOpen = false,
     ontogglelog,
     ontyping,
-    onunreadchange,
     onleave,
     oncollapse,
     onsend,
@@ -111,7 +117,7 @@
   let participantsOpen = $state(false);
   let emotesOpen = $state(false);
   let settingsOpen = $state(false);
-  let settingsInitialPage = $state<'main' | 'appearance' | 'pause' | 'filters' | 'blocked' | 'notifications' | 'room'>('main');
+  let settingsPage = $state<'main' | 'appearance' | 'pause' | 'filters' | 'blocked' | 'notifications' | 'room'>('main');
   let roomInfoOpen = $state(false);
   let toastText = $state<string | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,6 +138,7 @@
   let resizing = $state(false);
 
   let composerRef = $state<ReturnType<typeof FluoChatComposer> | null>(null);
+  let cardRef = $state<ReturnType<typeof FluoChatUserCard> | null>(null);
 
   const modSet = $derived(new Set(moderatorPeerIds));
 
@@ -151,13 +158,19 @@
   const iAmMod = $derived(myRole === 'mod');
   const myMutedUntil = $derived(myPeerId ? Math.max(meParticipant?.mutedUntil ?? 0, mutedPeerIds[myPeerId] ?? 0) : 0);
   const iAmMuted = $derived(myMutedUntil > now);
-  const canWrite = $derived(chatEnabled && !iAmMuted);
+  const panelOpen = $derived(mode === 'panel');
+  const canWrite = $derived(mode !== 'hidden' && chatEnabled && !iAmMuted);
   const selectedMember = $derived(userCard && participants.find(p => p.peerId === userCard?.peerId));
   const card = $derived(userCard && {
     ...userCard,
     role: roleByPeerId.get(userCard.peerId) ?? userCard.role,
     rtt: selectedMember?.rttMs,
-    reconnecting: selectedMember?.reconnecting || selectedMember?.online === false,
+    sourceState: selectedMember?.sourceState,
+    inPlayer: selectedMember?.inPlayer,
+    ready: selectedMember?.ready,
+    online: selectedMember?.online,
+    buffering: selectedMember?.buffering,
+    reconnecting: selectedMember?.reconnecting,
     mutedUntil: Math.max(selectedMember?.mutedUntil ?? 0, mutedPeerIds[userCard.peerId] ?? 0),
   });
 
@@ -173,23 +186,46 @@
   const blockedKeys = $derived(new Set(prefs.blockedUsers.map((b) => b.key)));
   const hiddenIds = $derived(new Set(prefs.hiddenPeerIds));
 
+  // A guest may have been blocked by login before their numeric profile ID arrived.
+  function blockKeys(login: string, id?: LobbyParticipant['id']) {
+    const name = `login:${login.toLowerCase()}`;
+    return typeof id === 'number' && id > 0 ? [`id:${id}`, name] : [name];
+  }
+
+  function isBlocked(login: string, id?: LobbyParticipant['id']) {
+    return blockKeys(login, id).some(key => blockedKeys.has(key));
+  }
+
   const typingText = $derived(typingLabel(participants.filter(p => {
     if (!p.typing || !p.peerId || p.peerId === myPeerId || p.online === false || p.reconnecting || hiddenIds.has(p.peerId)) return false;
-    const key = typeof p.id === 'number' && p.id > 0 ? `id:${p.id}` : `login:${p.login.toLowerCase()}`;
-    return !blockedKeys.has(key) && !blockedKeys.has(`login:${p.login.toLowerCase()}`);
+    return !isBlocked(p.login, p.id);
   }).map(p => p.login)));
 
   const visibleMessages = $derived.by(() => {
+    if (mode === 'hidden') return [];
     return messages.filter((m) => {
-      if (m.deleted) return false;
-      if (m.system) return prefs.showSystemMessages;
-      if (m.peerId && hiddenIds.has(m.peerId)) return false;
-      const key = m.profileId ? `id:${m.profileId}` : `login:${m.login.toLowerCase()}`;
-      if (blockedKeys.has(key)) return false;
+      if (m.deleted || (m.peerId && hiddenIds.has(m.peerId))) return false;
+      if (isBlocked(m.login, m.profileId)) return false;
+      if (m.system) return panelOpen && prefs.showSystemMessages;
       if (prefs.hideLinks && !m.self && hasExternalLink(m.text)) return false;
       if (prefs.hideCaps && !m.self && isCapsHeavy(m.text)) return false;
       return true;
     });
+  });
+
+  const readState = new ChatReadState();
+  function updateReadState(following: boolean) {
+    const result = readState.update(messages, visibleMessages, myPeerId, following);
+    if (prefs.soundMentions && myLogin && result.incoming.some(m => messageMentionsUser(m.text, myLogin))) {
+      playMentionPing();
+    }
+    return result;
+  }
+
+  // The overlay always follows live chat. The panel tracks its own scroll position.
+  $effect(() => {
+    if (mode === 'hidden') readState.reset();
+    else if (mode === 'overlay') updateReadState(true);
   });
 
   const mentionMatch = $derived(extractMentionQuery(draft, cursor));
@@ -244,13 +280,14 @@
   });
 
   $effect(() => {
-    void loadSevenTvGlobalEmotes();
+    if (mode !== 'hidden') void loadSevenTvGlobalEmotes();
   });
 
   $effect(() => {
     try {
-      const saved = sessionStorage.getItem(DRAFT_KEY);
-      if (saved) { draft = saved.slice(0, 500); cursor = draft.length; }
+      const saved = sessionStorage.getItem(DRAFT_KEY)?.slice(0, 500) ?? '';
+      draft = saved;
+      cursor = saved.length;
     } catch { /* ignore */ }
   });
 
@@ -262,12 +299,21 @@
   });
 
   $effect(() => {
-    if (!canWrite || collapsed || participantsOpen || settingsOpen) typing.stop();
-    if (collapsed) {
-      participantsOpen = settingsOpen = emotesOpen = ctxOpen = roomInfoOpen = false;
-      userCard = null;
-    }
+    if (!canWrite || participantsOpen || settingsOpen) typing.stop();
     if (!canWrite) emotesOpen = false;
+  });
+
+  // Keep the room draft, not a pending reply, popup or active field from the panel.
+  $effect(() => {
+    if (panelOpen) return;
+    typing.stop();
+    stopResize?.();
+    participantsOpen = settingsOpen = emotesOpen = ctxOpen = roomInfoOpen = false;
+    userCard = null;
+    reactionAnchor = null;
+    userCardReplyMsg = ctxMsg = replyTo = null;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastText = null;
   });
 
   $effect(() => {
@@ -282,11 +328,11 @@
   });
 
   $effect(() => {
-    if (autocompleteOptions.length === 0) activeAcIndex = 0;
-    else if (activeAcIndex >= autocompleteOptions.length) activeAcIndex = 0;
+    if (!panelOpen || activeAcIndex >= autocompleteOptions.length) activeAcIndex = 0;
   });
 
   function showToast(text: string) {
+    if (!panelOpen) return;
     toastText = text;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toastText = null; toastTimer = null; }, 1900);
@@ -312,7 +358,7 @@
   }
 
   function openSettings(page: 'main' | 'room') {
-    settingsInitialPage = page;
+    settingsPage = page;
     emotesOpen = participantsOpen = roomInfoOpen = false;
     settingsOpen = true;
   }
@@ -367,9 +413,8 @@
   }
 
   function submitMessage() {
-    if (!chatEnabled || iAmMuted) return;
     const text = draft.trim();
-    if (!text || text.length > 500) return;
+    if (!canWrite || !text || text.length > 500) return false;
     typing.stop();
     emotesOpen = false;
     onsend({
@@ -382,6 +427,7 @@
     draft = '';
     cursor = 0;
     replyTo = null;
+    return true;
   }
 
   function handleComposerKeydown(e: KeyboardEvent) {
@@ -416,11 +462,7 @@
 
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (emotesOpen) emotesOpen = false;
-      else if (settingsOpen) settingsOpen = false;
-      else if (userCard) userCard = null;
-      else if (replyTo) replyTo = null;
-      else oncollapse();
+      panelBack();
       return;
     }
 
@@ -451,9 +493,6 @@
       profileId: msg.profileId ?? null,
       color: msg.color,
       role: (msg.peerId && roleByPeerId.get(msg.peerId)) || msg.role || 'member',
-      buffering: p?.buffering,
-      reconnecting: p?.reconnecting,
-      mutedUntil: p?.peerId ? Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0) : 0,
     };
   }
 
@@ -466,9 +505,6 @@
       avatar: p.avatar,
       profileId: typeof p.id === 'number' && p.id > 0 ? p.id : null,
       role: roleByPeerId.get(p.peerId) ?? 'member',
-      buffering: p.buffering,
-      reconnecting: p.reconnecting,
-      mutedUntil: Math.max(p.mutedUntil ?? 0, mutedPeerIds[p.peerId] ?? 0),
     };
   }
 
@@ -480,11 +516,11 @@
     showToast(exists ? 'Сообщения снова видны' : 'Сообщения скрыты');
   }
 
-  function toggleBlockUser(key: string, login: string) {
-    const exists = prefs.blockedUsers.some((u) => u.key === key);
-    const next = exists
-      ? prefs.blockedUsers.filter((u) => u.key !== key)
-      : [...prefs.blockedUsers, { key, login }];
+  function toggleBlockUser({ login, profileId }: Pick<UserCardTarget, 'login' | 'profileId'>) {
+    const keys = blockKeys(login, profileId);
+    const next = prefs.blockedUsers.filter(u => !keys.includes(u.key));
+    const exists = next.length !== prefs.blockedUsers.length;
+    if (!exists) next.push({ key: keys[0], login });
     updatePrefs({ blockedUsers: next });
     showToast(exists ? `${login} разблокирован` : `${login} заблокирован локально`);
   }
@@ -509,7 +545,7 @@
     else if (id === 'mention') { insertAtCursor(`@${m.login} `); }
     else if (id === 'copy') void copyText(m.text, 'Сообщение скопировано');
     else if (id === 'hide' && m.peerId) toggleHidePeer(m.peerId);
-    else if (id === 'block') toggleBlockUser(m.profileId ? `id:${m.profileId}` : `login:${m.login.toLowerCase()}`, m.login);
+    else if (id === 'block') toggleBlockUser(m);
     else if (id === 'delete') ondelete?.(m.id);
   }
 
@@ -538,27 +574,40 @@
     window.addEventListener('pointercancel', onUp);
   }
 
-  function handlePanelKey(e: KeyboardEvent) {
-    e.stopPropagation();
-    if (e.key !== 'Escape' || e.isComposing) return;
-    e.preventDefault();
+  function panelBack() {
     if (ctxOpen) ctxOpen = false;
-    else if (userCard) userCard = null;
+    else if (userCard) cardRef?.back();
     else if (roomInfoOpen) roomInfoOpen = false;
+    else if (settingsOpen && settingsPage !== 'main') settingsPage = 'main';
     else if (settingsOpen) settingsOpen = false;
     else if (emotesOpen) emotesOpen = false;
     else if (participantsOpen) participantsOpen = false;
+    else if (autocompleteOptions.length) autocompleteDismissed = true;
+    else if (replyTo) replyTo = null;
     else oncollapse();
+  }
+
+  function handlePanelKey(e: KeyboardEvent) {
+    if (modeMenuOpen) return;
+    e.stopPropagation();
+    if (e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    panelBack();
   }
 </script>
 
+{#if mode === 'overlay'}
+  <FluoChatOverlay
+    messages={visibleMessages.slice(-5)} {prefs} {canWrite} {chatError}
+    value={draft} oninput={updateDraft} onsubmit={submitMessage} onblur={typing.stop}
+  />
+{:else if panelOpen}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   use:fitChatViewport
-  inert={collapsed}
+  use:chatBack={panelBack}
   onkeydown={handlePanelKey}
   class="watch-lobby-sidebar fc-root"
-  class:watch-lobby-sidebar--collapsed={collapsed}
   class:fc-root--resizing={resizing}
   style:--fc-width={`${prefs.width}px`}
   aria-label="Чат комнаты"
@@ -572,6 +621,8 @@
       participantCount={participants.length}
       ping={meParticipant?.rttMs}
       reconnecting={meParticipant?.reconnecting || meParticipant?.online === false}
+      {onopenMode}
+      {modeMenuOpen}
       {oncollapse}
       ontoggleParticipants={() => { participantsOpen = true; emotesOpen = false; }}
       onopenRoomInfo={() => { roomInfoOpen = true; emotesOpen = false; }}
@@ -582,7 +633,7 @@
 
     <div class="fc-body">
       <FluoChatMessages
-        allMessages={messages}
+        {updateReadState}
         messages={visibleMessages}
         {prefs}
         {roleByPeerId}
@@ -590,9 +641,7 @@
         {myPeerId}
         {chatEnabled}
         {canWrite}
-        {collapsed}
         hidden={participantsOpen || settingsOpen || !!userCard || roomInfoOpen || ctxOpen || emotesOpen}
-        {onunreadchange}
         onreply={(m) => { replyTo = m; composerRef?.focusInput(); }}
         onopenProfile={(m) => openUserFromMessage(m)}
         onreact={(id, emoji) => onreact?.(id, emoji)}
@@ -609,7 +658,7 @@
             emotesOpen = false;
           }}
           onpickGif={(gif) => {
-            if (!chatEnabled || iAmMuted) return;
+            if (!canWrite) return;
             onsend({
               text: '',
               gifUrl: gif.url,
@@ -671,7 +720,7 @@
   {#if settingsOpen}
     <FluoChatSettings
       {prefs}
-      bind:initialPage={settingsInitialPage}
+      bind:initialPage={settingsPage}
       myLogin={myLogin ?? 'Вы'}
       myAvatar={meParticipant?.avatar ?? null}
       myRole={myRole}
@@ -688,19 +737,20 @@
       ontoggleLog={ontogglelog}
       {onleave}
       onhideChat={oncollapse}
-      onclose={() => { settingsOpen = false; settingsInitialPage = 'main'; }}
+      onclose={() => { settingsOpen = false; }}
     />
   {/if}
 
   {#if card}
     <FluoChatUserCard
+      bind:this={cardRef}
       target={card}
       {now}
       present={!!selectedMember}
       isSelf={!!(myPeerId && card.peerId === myPeerId)}
       {iAmHost}
       {iAmMod}
-      isBlocked={blockedKeys.has(card.profileId ? `id:${card.profileId}` : `login:${card.login.toLowerCase()}`)}
+      isBlocked={isBlocked(card.login, card.profileId)}
       isHidden={hiddenIds.has(card.peerId)}
       chatEnabled={canWrite}
       onclose={() => { userCard = null; userCardReplyMsg = null; }}
@@ -771,3 +821,4 @@
     />
   {/if}
 </aside>
+{/if}

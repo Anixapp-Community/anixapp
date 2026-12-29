@@ -18,7 +18,12 @@
   const showCenter = $derived(tvMode ? (paused || overlayVisible) : paused);
 </script>
 
-<div class="watch-page__center-play" class:watch-page__center-play--hidden={!showCenter}>
+<div
+  class="watch-page__center-play"
+  class:watch-page__center-play--hidden={!showCenter}
+  role="group"
+  aria-label="Воспроизведение и переключение серий"
+>
   <div class="watch-page__adjacent">
     {#if onprev}
       <UiV2Tooltip text="Предыдущая серия" placement="top">
@@ -30,7 +35,7 @@
     <UiV2RoundButton
       size="lg"
       label={paused ? 'Воспроизвести' : 'Пауза'}
-      class="watch-page__center-play-btn"
+      class="watch-page__center-play-btn watch-page__play-btn"
       onclick={() => (paused ? onplay() : (ontogglePlay ?? onplay)())}
     >
       {@html paused ? iconPlay(36) : iconPause(36)}

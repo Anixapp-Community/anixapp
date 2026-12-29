@@ -291,8 +291,8 @@ function isPlayerActive(): boolean {
 function isPlayerOverlayVisible(): boolean {
   const watchEl = document.querySelector('.watch-page');
   if (!watchEl) return false;
-  if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
-  if (document.activeElement?.closest('.watch-lobby-sidebar, .watch-lobby-log')) return true;
+  if (document.querySelector('.uiv2-popup-menu, .uiv2-menu-sheet, .watch-popover, [role="dialog"]')) return true;
+  if (document.activeElement?.closest('.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay')) return true;
   return !watchEl.classList.contains('watch-page--chrome-hidden');
 }
 
@@ -1482,30 +1482,25 @@ export function dispatchControllerAction(
 }
 
 export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boolean {
-  if (document.activeElement?.closest('.watch-lobby-sidebar') && !document.querySelector('.uiv2-popup-menu')) {
-    if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.tvEditing === 'true') {
-      (document.activeElement as HTMLInputElement).readOnly = true;
-      delete document.activeElement.dataset.tvEditing;
-      document.activeElement.dataset.tvBrowse = 'true';
-      hideTvKeyboard();
-    } else {
-      window.dispatchEvent(new CustomEvent('fluo:chatBack'));
-    }
+  const active = document.activeElement;
+  if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.dataset.tvEditing === 'true') {
+    active.readOnly = true;
+    delete active.dataset.tvEditing;
+    active.dataset.tvBrowse = 'true';
+    hideTvKeyboard();
     return true;
   }
-  if (isPlayerActive()) {
+  if (active?.closest('.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay') && !document.querySelector('.uiv2-popup-menu, .uiv2-menu-sheet')) {
+    window.dispatchEvent(new CustomEvent('fluo:chatBack'));
+    return true;
+  }
+  // Дать меню закрыть поиск или один вложенный уровень, а диалогу — свой список.
+  // Иначе плеер перехватит Back и закроет все уровни или саму страницу.
+  if (isPlayerActive() && !document.querySelector('[data-media-menu], .lobby-create-portal')) {
     if (dispatchControllerAction('back', source)) return true;
   }
 
-  const active = document.activeElement;
   if (active instanceof HTMLElement && isTypingElement(active)) {
-    if (isTvMode() && active.dataset.tvEditing === 'true') {
-      (active as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
-      delete active.dataset.tvEditing;
-      active.dataset.tvBrowse = 'true';
-      hideTvKeyboard();
-      return true;
-    }
     active.blur();
     focusMainContent();
     return true;

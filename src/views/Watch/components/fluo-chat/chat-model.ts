@@ -32,6 +32,11 @@ export class ChatReadState {
   private previous: Set<string> | undefined;
   private pending = new Set<string>();
 
+  reset() {
+    this.previous = undefined;
+    this.pending.clear();
+  }
+
   update(all: TimelineMessage[], visible: TimelineMessage[], myPeerId: string | null, following: boolean) {
     const incoming: TimelineMessage[] = [];
     const unread: string[] = [];
