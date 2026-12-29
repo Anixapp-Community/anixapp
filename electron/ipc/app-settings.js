@@ -52,6 +52,7 @@ ipcMain.handle('app:getSettings', () => {
     return {
       minimizeToTray: config.getMinimizeToTray(),
       adaptiveAcceleration: config.getAdaptiveAcceleration(),
+      upscaleUnlocked: data.upscaleUnlocked === true,
       upscaleEnabled: typeof data.upscaleEnabled === 'boolean' ? data.upscaleEnabled : undefined,
       upscaleMode: typeof data.upscaleMode === 'number' ? data.upscaleMode : undefined,
       upscaleType: typeof data.upscaleType === 'string' ? data.upscaleType : undefined,
@@ -72,6 +73,7 @@ ipcMain.handle('app:getSettings', () => {
     return {
       minimizeToTray: config.getMinimizeToTray(),
       adaptiveAcceleration: config.getAdaptiveAcceleration(),
+      upscaleUnlocked: false,
       upscaleEnabled: undefined,
       upscaleMode: undefined,
       upscaleType: undefined,

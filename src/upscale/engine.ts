@@ -1,5 +1,5 @@
 import { buildGraph } from './graph';
-import { calibrate, criticalCost, fitsMemory, hardware, isSoftware, median, newProfile, tiers, type Profile } from './policy';
+import { calibrate, criticalCost, fitsMemory, hardware, isSoftware, manualOverride, median, newProfile, rating, tiers, type Profile, type Trial } from './policy';
 import { restore, save } from './profile';
 import type { Backend, CreateRenderer, Dimensions, Model, Renderer, Tier } from './types';
 
@@ -19,6 +19,8 @@ interface Request {
   check?: 'probe' | 'retest';
   prefer?: Backend;
   ceiling?: Tier;
+  unlocked?: boolean;
+  trial?: Trial;
   onLost?(backend: Backend): void;
   onProfile?(profile: Profile): void;
 }
@@ -81,6 +83,11 @@ async function configure(lease: Lease, req: Request, signal: AbortSignal) {
     prepared = tier;
     return true;
   };
+  if (req.unlocked === true && req.mode !== 'auto' && req.mode !== 'off') {
+    // Never let an unmeasured, explicitly forced graph pollute Auto's profile.
+    if (profile.ratings[req.mode].status !== 'unavailable' && await prepare(req.mode)) lease.tier = req.mode;
+    return;
+  }
   let sample: HTMLCanvasElement | undefined;
   try {
     const measure = async (tier: Tier) => {
@@ -101,7 +108,25 @@ async function configure(lease: Lease, req: Request, signal: AbortSignal) {
       }
       return median(costs);
     };
-    let chosen = await calibrate(profile, req.mode, measure, req.check === 'retest');
+    let chosen: Tier | null;
+    if (req.trial?.key === profile.key && req.mode === 'auto' && !req.check) {
+      const { from, to, ms } = req.trial;
+      // Cached demotions are soft. Check the actual adapter again, including after device loss.
+      const supported = newProfile(renderer, hardware(), req.dims).ratings;
+      if (supported[from].status === 'unavailable') return;
+      chosen = from;
+      if (supported[to].status !== 'unavailable') {
+        const result = rating(await measure(to));
+        if (result.status === 'excellent' && (result.ms ?? Infinity) <= req.trial.budget) {
+          profile.ratings[from] = rating(ms);
+          profile.ratings[to] = result;
+          if (profile.ceiling !== undefined) profile.ceiling = to;
+          chosen = to;
+        }
+      }
+    } else {
+      chosen = await calibrate(profile, req.mode, measure, req.check === 'retest');
+    }
     while (chosen && !req.check && prepared !== chosen && !await prepare(chosen)) {
       // A cached graph can stop compiling after a driver change. Do not retry it
       // on every frame, and do not discard a lighter, already measured model.
@@ -144,8 +169,9 @@ async function open(name: Backend, req: Request) {
       return r;
     });
     const ready = await bounded(pending, signal, 3500);
-    const profile = newProfile(ready, hardware(), req.dims);
-    if (req.check !== 'retest') restore(profile);
+    const unlocked = manualOverride(req.mode, req.unlocked);
+    const profile = newProfile(ready, hardware(), req.dims, unlocked);
+    if (req.check !== 'retest' && !unlocked) restore(profile);
     if (req.ceiling) {
       // Carry the cap across adapters and storage failures during a live demotion.
       for (const tier of tiers.slice(0, tiers.indexOf(req.ceiling))) profile.ratings[tier].status = 'unavailable';
@@ -196,7 +222,9 @@ export async function acquire(req: Request): Promise<Lease | null> {
         }
         await lease.prepare();
         if (req.signal.aborted) { lease.release(); return null; }
-        req.onProfile?.(profile);
+        // The controls must continue to display protected capabilities, never the temporary override.
+        req.onProfile?.(manualOverride(req.mode, req.unlocked)
+          ? restore(newProfile(renderer, hardware(), req.dims)) : profile);
         if (lease.tier) return lease;
         // A slow benchmark or watchdog verdict is not a driver failure.
         lease.release();

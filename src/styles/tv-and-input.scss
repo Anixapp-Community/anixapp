@@ -46,6 +46,17 @@ html.tv-app {
       transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  button.update-bottom-bar:is(:focus, [data-nav-focused="true"]) {
+    background-color: var(--color-accent, #{$color-accent});
+    box-shadow: inset 0 0 0 3px #fff !important;
+  }
+
+  button.home-update:is(:focus, [data-nav-focused="true"]) {
+    background-color: #fff;
+    color: #111;
+    box-shadow: 0 0 0 3px $color-accent !important;
+  }
+
   // Верхние вкладки TitleBar — плоская капсула без рамок и обрезки
   .titlebar__page-tab-item:is(:focus, [data-nav-focused="true"]) {
     background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
@@ -53,7 +64,7 @@ html.tv-app {
     border-radius: 8px;
   }
 
-  // Баннер «Итоги года», «Доступна версия» и «Продолжить просмотр» на Главной в TV-режиме:
+  // Баннер «Итоги года» и «Продолжить просмотр» на Главной в TV-режиме:
   // без внутренних кнопок — выделяется вся плашка целиком, по OK выполняется действие
   .home-bulletin:is(:focus, [data-nav-focused="true"]) {
     outline: none !important;
@@ -62,14 +73,6 @@ html.tv-app {
     box-shadow:
       0 0 0 2.5px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 85%, #fff),
       0 10px 28px color-mix(in srgb, var(--bulletin-accent, var(--color-accent, #{$color-accent})) 28%, transparent) !important;
-  }
-
-  .home-update-banner--tv:is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
-    background-color: color-mix(in srgb, var(--color-accent, #{$color-accent}) 24%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.07))) !important;
-    box-shadow:
-      0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff),
-      0 10px 28px color-mix(in srgb, var(--color-accent, #{$color-accent}) 26%, transparent) !important;
   }
 
   .home-continue--tv:is(:focus, [data-nav-focused="true"]) {
@@ -482,13 +485,6 @@ html.tv-app {
 html.has-controller-bar {
   --controller-bar-h: 36px;
 
-  // Левые и правые выдвижные панели, их фон и шторка опций открываются из-под нижней полосы управления
-  .schedule-panel-wrap,
-  .schedule-panel-backdrop,
-  .uiv2-menu-sheet {
-    bottom: var(--controller-bar-h, 36px) !important;
-  }
-
   .uiv2-menu-sheet {
     z-index: 12040;
   }
@@ -515,7 +511,7 @@ html.has-controller-bar {
   top: 0;
   left: 0;
   right: 0;
-  bottom: var(--controller-bar-h, 0px);
+  bottom: var(--shell-bottom);
   z-index: 48;
   background: rgba(0, 0, 0, 0.56);
   pointer-events: none;
@@ -592,7 +588,7 @@ html.has-controller-bar {
   position: fixed;
   top: 0;
   left: 0;
-  bottom: var(--controller-bar-h, 0px);
+  bottom: var(--shell-bottom);
   z-index: 50;
   width: 224px;
   display: flex;
@@ -1138,15 +1134,13 @@ html.tv-app {
   .release-page__poster,
   .release-page__play-card,
   .home-bulletin,
-  .home-continue--tv,
-  .home-update-banner--tv {
+  .home-continue--tv {
     will-change: auto !important;
     box-shadow: none !important;
   }
 
   // В TV-фокусе используем быструю плоскую подсветку без размытых теней
   .home-bulletin:is(:focus, [data-nav-focused="true"]),
-  .home-update-banner--tv:is(:focus, [data-nav-focused="true"]),
   .home-continue--tv:is(:focus, [data-nav-focused="true"]) {
     filter: none !important;
     box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff) !important;

@@ -56,7 +56,7 @@
   } from '../stores/bulletins';
   import HomeBulletinBanner from '../components/HomeBulletinBanner.svelte';
   import HomeContinueWatching from '../components/HomeContinueWatching.svelte';
-  import HomeUpdateBanner from '../components/HomeUpdateBanner.svelte';
+  import UpdateBottomBar from '../components/UpdateBottomBar.svelte';
   import { isTvMode } from '../platform/tv';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isAuthenticated } from '../stores/auth';
@@ -779,7 +779,6 @@
   });
   const hideBulletinClose = $derived(tvMode || isCompactViewport || isMobileMode());
   const showHomeContinueWatching = $derived(tvMode || isCompactViewport || isMobileMode());
-  const showHomeUpdateBanner = $derived(tvMode);
 
   const peekTabs = $derived(tabNeighbors(homeTabs.map((t) => t.id), activeTab));
 
@@ -1096,6 +1095,9 @@
 </script>
 
 <div class="view view-home" bind:this={wrapEl}>
+  {#if tvMode}
+    <UpdateBottomBar tvHome />
+  {/if}
   {#if announcements.length > 0}
     <div class="ann-list">
       {#each announcements as ann (ann.id)}
@@ -1139,10 +1141,6 @@
         </div>
       {/snippet}
     </Tabs>
-  {/if}
-
-  {#if showHomeUpdateBanner}
-    <HomeUpdateBanner />
   {/if}
 
   {#if activeBulletin}

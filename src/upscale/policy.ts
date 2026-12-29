@@ -4,7 +4,7 @@ import type { Backend, Dimensions, Graph, Model, Renderer, Size, Tier } from './
 export const SHADER_VERSION = 'v11.3-7684e95.1';
 export const tiers: Tier[] = ['high', 'm', 's', 'lite'];
 export type Status = 'unknown' | 'excellent' | 'medium' | 'heavy' | 'unavailable';
-export type Rating = { status: Status; ms?: number };
+export type Rating = { status: Status; ms?: number; deferred?: boolean };
 export type Ratings = Record<Tier, Rating>;
 export interface Hardware {
   platform: 'PC' | 'Android' | 'Web';
@@ -37,7 +37,8 @@ export function hardware(): Hardware {
 
 export function targetFor(input: Size, area: Size, dpr: number, limit: number | null): Size {
   const { width, height } = input;
-  const zoom = Math.max(1, Math.min(2, dpr || 1));
+  // The 2× limit applies to the source, not to CSS pixels on a HiDPI phone.
+  const zoom = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const fit = Math.min(area.width / width, area.height / height) * zoom;
   const ratio = Math.min(fit, 2, 3840 / Math.max(width, height), limit ? limit / height : 2);
   // Even when targeting 1440p a CNN would create a 2× intermediate. Never allocate 8K.
@@ -69,7 +70,7 @@ export function isSoftware(renderer: Pick<Renderer, 'software' | 'gpu'>) {
   return renderer.software || /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic render|software rasterizer/i.test(renderer.gpu);
 }
 
-export function newProfile(renderer: Pick<Renderer, 'backend' | 'gpu' | 'maxTextureSize' | 'float16' | 'software'>, hw: Hardware, dims: Dimensions): Profile {
+export function newProfile(renderer: Pick<Renderer, 'backend' | 'gpu' | 'maxTextureSize' | 'float16' | 'software'>, hw: Hardware, dims: Dimensions, unlocked = false): Profile {
   const { backend, gpu, maxTextureSize, float16 } = renderer;
   const software = isSoftware(renderer);
   const low = (hw.cores > 0 && hw.cores <= 2) || (hw.memory > 0 && hw.memory <= 2);
@@ -77,9 +78,10 @@ export function newProfile(renderer: Pick<Renderer, 'backend' | 'gpu' | 'maxText
   const { width, height } = dims.input;
   const oversized = Math.max(width, height) > Math.min(3840, maxTextureSize) || width * height > 3840 * 2160;
   const tooLargeToDouble = dims.target.width > width && Math.max(width, height) * 2 > maxTextureSize;
-  const restrictCNN = !float16 || software || low || tooLargeToDouble;
+  // Manual opt-in relaxes performance estimates, never renderer capabilities or allocations.
+  const restrictCNN = !float16 || software || tooLargeToDouble || (!unlocked && low);
   for (const tier of tiers) {
-    if (oversized || (tier !== 'lite' && restrictCNN) || (tier === 'high' && (hw.mobile || (hw.cores > 0 && hw.cores < 4)))) {
+    if (oversized || (tier !== 'lite' && restrictCNN) || (!unlocked && tier === 'high' && (hw.mobile || (hw.cores > 0 && hw.cores < 4)))) {
       ratings[tier].status = 'unavailable';
     }
   }
@@ -102,7 +104,23 @@ export function demote(profile: Profile, current: Tier): Tier | null {
   return profile.ceiling;
 }
 
-/** A manual model still has to pass safety checks. High always requires a fast M and its own benchmark. */
+export function manualOverride(mode: Model, unlocked?: boolean) {
+  return unlocked === true && mode !== 'auto' && mode !== 'off';
+}
+
+/** A recovery trial is one step, not a full benchmark during playback. */
+export interface Trial { key: string; from: Tier; to: Tier; ms: number; budget: number }
+
+export function nextTrial(profile: Profile, from: Tier, ms: number, period: number): Trial | undefined {
+  const to = tiers[tiers.indexOf(from) - 1];
+  if (!to || (to === 'high' && ms > 9)) return;
+  const old = profile.ratings[to];
+  if (old.status === 'unavailable' && old.ms === undefined && !old.deferred) return;
+  if (old.status === 'unknown' && to !== 's') return;
+  return { key: profile.key, from, to, ms, budget: Math.min(frameBudget, period * 0.8) };
+}
+
+/** Protected manual modes pass the same checks as Auto. */
 export async function calibrate(profile: Profile, mode: Model, test: (tier: Tier) => Promise<number>, full = false): Promise<Tier | null> {
   if (mode === 'off') return null;
   const { ratings } = profile;
@@ -115,8 +133,11 @@ export async function calibrate(profile: Profile, mode: Model, test: (tier: Tier
     return (await measure(mode)).status !== 'unavailable' ? mode : null;
   }
   const m = await measure('m');
-  if (m.status !== 'excellent' || (m.ms ?? Infinity) > 10) ratings.high.status = 'unavailable';
-  else if (ratings.high.status !== 'unavailable') {
+  if (m.status !== 'excellent' || (m.ms ?? Infinity) > 10) {
+    // Older profiles only recorded M's timing. Preserve the reason even after M recovers.
+    if ((m.ms ?? 0) > 10 && ratings.high.ms === undefined) ratings.high.deferred = true;
+    ratings.high.status = 'unavailable';
+  } else if (ratings.high.status !== 'unavailable') {
     if ((await measure('high')).status !== 'excellent') ratings.high.status = 'unavailable';
   }
   if (mode === 'high' && !full) return ratings.high.status === 'excellent' ? 'high' : null;

@@ -2047,7 +2047,7 @@
 
 .uiv2-choice-sheet {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--shell-bottom, 0px) 0;
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -2089,7 +2089,7 @@
   flex-direction: column;
   gap: 0.7rem;
   width: min(100%, 24.5rem);
-  max-height: min(90vh, 42rem);
+  max-height: min(100%, 90vh, 42rem);
   overflow: auto;
   padding: 1.15rem 1rem 1rem;
   --uiv2-field-notch: var(--uiv2-panel-bg);
@@ -5793,12 +5793,13 @@ html.mobile-mode .uiv2-anime-card__credits {
 
 .uiv2-menu-sheet {
   position: fixed;
-  inset: 0 0 var(--update-bar-h, 0px) 0;
+  inset: 0 0 var(--shell-bottom, 0px) 0;
   z-index: 12040;
 }
 
 .uiv2-menu-sheet--in-place {
   position: absolute;
+  bottom: 0;
   z-index: 40;
 }
 
@@ -5819,6 +5820,7 @@ html.mobile-mode .uiv2-anime-card__credits {
   bottom: 0;
   display: flex;
   flex-direction: column;
+  max-height: calc(100% - 24px);
   overflow: hidden;
   padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
   border-radius: 22px 22px 0 0;
@@ -5838,7 +5840,7 @@ html.mobile-mode .uiv2-anime-card__credits {
   // Ландшафт на телефоне (невысокий экран): шторка ближе к краям и помещается целиком
   @media (max-height: 520px) {
     bottom: 8px;
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100% - 16px);
     border-radius: 18px;
   }
 }
@@ -5924,7 +5926,8 @@ html.mobile-mode .uiv2-anime-card__credits {
 // Страницы уровней лежат друг на друге, пока меняются; высоту задаёт измеренная текущая
 .uiv2-menu-sheet__body {
   position: relative;
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: hidden;
   max-height: calc(80dvh - 72px);
   transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -16615,14 +16618,15 @@ html:not(.mobile-mode):not(.tv-mode) {
     }
 
     .uiv2-menu-sheet__panel {
-      position: fixed;
+      // The fixed sheet host already ends above the update and controller bars.
+      position: absolute;
       top: 0;
       right: 0;
-      bottom: var(--update-bar-h, 0px);
+      bottom: 0;
       left: auto;
       width: min(100vw, 440px);
       max-width: 100vw;
-      height: 100%;
+      height: auto;
       max-height: 100%;
       margin: 0;
       padding-bottom: 0;

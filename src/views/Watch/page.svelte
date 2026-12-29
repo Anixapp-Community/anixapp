@@ -45,16 +45,15 @@
   import { PlayerCore } from './core/PlayerCore';
   import { listenForRechecks, upscaleStatus } from '../../upscale/status.svelte';
   import { playerHidden } from '../../upscale/frames';
-  import type { Model } from '../../upscale/types';
+  import type { AppSettings } from '../../types/electron';
   import { episodeMarks } from '../../../electron/lib/episode-marks.mjs';
   import { qualityChoices, currentRendition } from './core/quality';
   import { nativeHlsChoices, preferNativeHls, type StreamQuality } from './core/hls-engine';
   import {
     anime4kTargetHeight,
-    videoPreset,
-    videoMode,
-    normalizeVideoTargetRes,
-    type Anime4kTargetRes,
+    enhancementSettings,
+    readEnhancement,
+    type VideoEnhancement,
   } from './core/anime4k-presets';
   import {
     normalizeSurroundMode,
@@ -1150,8 +1149,8 @@
   function startUpscale(delay = 2000) {
     if (tvMode || !videoEl || !upscaleHost || pipActive || !player.useVideo || player.switching || player.loadState !== 'ready') return;
     core.upscale.update({
-      host: upscaleHost, video: videoEl, model: player.upscaleType,
-      aspect: player.aspectRatio, limit: anime4kTargetHeight(player.upscaleTargetRes),
+      host: upscaleHost, video: videoEl, model: player.enhancement.model, unlocked: player.enhancement.unlocked,
+      aspect: player.aspectRatio, limit: anime4kTargetHeight(player.enhancement.target),
     }, delay);
   }
 
@@ -1209,7 +1208,7 @@
     if (!player.upscaleEnabled) lines.push('Anime4K: выкл');
     else {
       const state = core.upscale.lastError || (upscaleStatus.still ? `${upscaleStatus.active} · стоп-кадр` : upscaleStatus.active) || (v.paused ? 'пауза' : 'подготовка');
-      lines.push(`Anime4K: ${player.upscaleType} · ${state} · ${upscaleStatus.resolution}`);
+      lines.push(`Anime4K: ${player.enhancement.model} · ${state} · ${upscaleStatus.resolution}`);
       if (upscaleStatus.backend) lines.push(`${upscaleStatus.backend} · ${upscaleStatus.gpu} · DPR ${window.devicePixelRatio}`);
     }
     return lines.join('\n');
@@ -3341,42 +3340,22 @@
   }
 
   let upscaleSelection = 0;
-  function applyAnime4kPreset(type: Model) {
+  function applyEnhancement(next: VideoEnhancement) {
     upscaleSelection++;
-    player.upscaleType = type;
-    void saveAppSettings({
-      upscaleEnabled: player.upscaleEnabled,
-      upscaleMode: videoMode(type),
-      upscaleType: type,
-      upscaleIntensity: 'optimal',
-      upscaleTargetRes: player.upscaleTargetRes,
-    });
+    player.enhancement = next;
+    void saveAppSettings(enhancementSettings(next));
     if (!player.upscaleEnabled) stopUpscale();
     startUpscale(100);
   }
 
-  function applyAnime4kTargetRes(res: Anime4kTargetRes) {
-    const next = normalizeVideoTargetRes(res);
-    if (player.upscaleTargetRes === next) return;
-    player.upscaleTargetRes = next;
-    applyAnime4kPreset(player.upscaleType);
-  }
-
-  function applyAnime4kFromSettings(s: {
-    upscaleEnabled?: boolean;
-    upscaleMode?: number;
-    upscaleType?: unknown;
-    upscaleIntensity?: unknown;
-    upscaleTargetRes?: unknown;
-  }) {
+  function applyEnhancementFromSettings(settings: Partial<AppSettings>, delay = 2000) {
     if (tvMode) return;
-    const type = videoPreset(s);
-    const targetRes = normalizeVideoTargetRes(s.upscaleTargetRes);
-    if (player.upscaleType === type && player.upscaleTargetRes === targetRes) return;
-    player.upscaleType = type;
-    player.upscaleTargetRes = targetRes;
+    const next = readEnhancement(settings);
+    const prev = player.enhancement;
+    if (prev.model === next.model && prev.target === next.target && prev.unlocked === next.unlocked) return;
+    player.enhancement = next;
     if (!player.upscaleEnabled) stopUpscale();
-    startUpscale();
+    startUpscale(delay);
   }
 
   function changePlaybackRate(rate: number, opts?: { osd?: boolean }) {
@@ -3418,8 +3397,9 @@
     syncVideoPlaybackRate();
   }
 
-  function changeAspectRatio(aspect: string) {
+  async function changeAspectRatio(aspect: string) {
     player.aspectRatio = aspect;
+    await tick(); // Measure the newly applied ratio, not the previous CSS box.
     startUpscale(200);
   }
 
@@ -3906,7 +3886,7 @@
   });
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log')) return;
+    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log, .quality-picker')) return;
     if (isTypingTarget(e.target)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
@@ -4060,7 +4040,7 @@
     if (!hotkeys.ctrlWheelSpeed) return;
     if (!e.ctrlKey && !e.metaKey) return;
     if (!player.useVideo || player.loadState !== 'ready') return;
-    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log')) return;
+    if (e.target instanceof Element && e.target.closest('.watch-lobby-sidebar, .watch-lobby-log, .quality-picker')) return;
     if (isTypingTarget(e.target)) return;
     e.preventDefault();
     if (inLobbyRoom()) {
@@ -4844,7 +4824,7 @@
             }),
           ),
         );
-        if (selection === upscaleSelection) applyAnime4kFromSettings(s ?? {});
+        if (selection === upscaleSelection) applyEnhancementFromSettings(s ?? {});
         if (adaptiveQualityByWindow) scheduleAdaptiveQuality();
       }).catch(() => {});
     }
@@ -4916,13 +4896,7 @@
       ['anix:upscaleChecked', () => { core.upscale.setChecking(false); startUpscale(100); }],
       ['anix:upscaleChanged', ((e: CustomEvent) => {
         upscaleSelection++;
-        applyAnime4kFromSettings((e.detail ?? {}) as {
-          upscaleEnabled?: boolean;
-          upscaleMode?: number;
-          upscaleType?: unknown;
-          upscaleIntensity?: unknown;
-          upscaleTargetRes?: unknown;
-        });
+        applyEnhancementFromSettings(e.detail ?? {}, 100);
       }) as EventListener],
 
       ['anix:surroundChanged', ((e: CustomEvent) => {
@@ -5391,8 +5365,7 @@
     currentSourceId: watchState.sourceId,
     popoverType,
     popoverLoading,
-    upscaleType: player.upscaleType,
-    upscaleTargetRes: player.upscaleTargetRes,
+    enhancement: player.enhancement,
     playbackRate: player.playbackRate,
     aspectRatio: player.aspectRatio,
     surroundMode: player.surroundMode,
@@ -5412,8 +5385,7 @@
     onseek: onSeek,
     ontoggleMute: toggleMute,
     onvolumechange: onVolumeChange,
-    onchangeAnime4k: applyAnime4kPreset,
-    onchangeAnime4kTargetRes: applyAnime4kTargetRes,
+    onchangeEnhancement: applyEnhancement,
     onskipMark: () => { if (skipPromptVisible) skipMediaMark(skipPromptVisible); },
     onwatchSkip: () => {
       if (!skipPromptVisible) return;
@@ -5546,7 +5518,7 @@
               <span class="watch-page__pip-standby-badge">Картинка в картинке</span>
               <h2 class="watch-page__pip-standby-title">{watchState.title || 'Воспроизведение'}</h2>
               <p class="watch-page__pip-standby-ep">{pipEpisodeLabel} открыта в окне PiP</p>
-              <p class="watch-page__pip-standby-note">Видео воспроизводится поверх других окон. Anime4K автоматически вернётся, когда вы закроете PiP.</p>
+              <p class="watch-page__pip-standby-note">Видео воспроизводится поверх других окон. Улучшение качества вернётся, когда вы закроете PiP.</p>
               <div class="watch-page__pip-standby-actions">
                 <UiV2Button
                   label="Вернуть в окно"

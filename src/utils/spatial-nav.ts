@@ -88,6 +88,7 @@ const OVERLAY_SELECTORS = [
 ];
 
 let lastContentFocused: HTMLElement | null = null;
+let beforeUpdateBar: HTMLElement | null = null;
 let lastFocusedEl: HTMLElement | null = null;
 let lastOverlayEl: HTMLElement | null = null;
 const lastFocusedInOverlay = new WeakMap<HTMLElement, HTMLElement>();
@@ -251,7 +252,8 @@ function isRangeInput(el: Element | null): el is HTMLInputElement {
 
 function isElementVisible(el: HTMLElement, measured?: DOMRect): boolean {
   if (!el.isConnected) return false;
-  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
+  // Keep the TV progress button navigable while its click handler ignores repeated OK presses.
+  if (el.hasAttribute('disabled') || (el.getAttribute('aria-disabled') === 'true' && !el.matches('.home-update'))) return false;
   if (el.closest('[inert], [aria-hidden="true"], .schedule-panel-backdrop')) return false;
   const rect = measured ?? el.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return false;
@@ -320,6 +322,12 @@ function getActiveOverlayScope(): HTMLElement | null {
     }
   }
   return null;
+}
+
+// Login is treated as an overlay by spatial navigation, but the update button
+// belongs to that screen too. Real dialogs must still keep focus inside.
+function inFocusScope(overlay: HTMLElement, el: HTMLElement): boolean {
+  return overlay.contains(el) || (overlay.matches('.auth-page') && el.matches('.update-bottom-bar'));
 }
 
 function shouldSkipCandidate(el: HTMLElement): boolean {
@@ -621,7 +629,7 @@ function markFocused(el: HTMLElement): void {
   if (overlay && overlay.contains(el)) {
     lastFocusedInOverlay.set(overlay, el);
   }
-  if (!isInSidebar(el) && !isInTitlebar(el) && !overlay) {
+  if (!isInSidebar(el) && !isInTitlebar(el) && !overlay && !el.matches('.update-bottom-bar')) {
     lastContentFocused = el;
   }
   if (isTvMode()) {
@@ -890,6 +898,14 @@ export function focusMainContent(): boolean {
     const first = pickInitialOverlayTarget(overlay);
     return focusElement(first, { block: 'nearest' });
   }
+  // A new release may have appeared after the first Home card received focus.
+  if (isTvMode() && isInSidebar(document.activeElement)) {
+    const update = document.querySelector<HTMLElement>('.view-home .home-update');
+    if (update && isElementVisible(update) && isInViewport(update, 0)) {
+      pendingContentFocus = false;
+      return focusElement(update, { block: 'nearest' });
+    }
+  }
   if (
     lastContentFocused
     && isElementVisible(lastContentFocused)
@@ -947,7 +963,7 @@ export function ensureFocus(): boolean {
   const overlay = getActiveOverlayScope();
   const current = getCurrentFocused();
   if (overlay) {
-    if (current && overlay.contains(current)) return true;
+    if (current && inFocusScope(overlay, current)) return true;
     const first = pickInitialOverlayTarget(overlay);
     return focusElement(first, { block: 'nearest' });
   }
@@ -1045,8 +1061,19 @@ export function moveFocus(dir: NavDirection): boolean {
   const overlay = getActiveOverlayScope();
   const current = getCurrentFocused();
 
-  if (!current || (overlay && !overlay.contains(current))) {
+  if (!current || (overlay && !inFocusScope(overlay, current))) {
     return ensureFocus();
+  }
+
+  if (current.matches('.update-bottom-bar')) {
+    if (overlay) {
+      return dir === 'up' ? focusElement(lastFocusedInOverlay.get(overlay) ?? firstCandidate(overlay)) : true;
+    }
+    if (dir === 'left') return focusSidebar(false);
+    if (dir === 'up' && beforeUpdateBar && isElementVisible(beforeUpdateBar)) {
+      return focusElement(beforeUpdateBar, { block: 'nearest' });
+    }
+    return dir === 'up' || dir === 'right' ? focusMainContent() : true;
   }
 
   // Ползунки (громкость, прозрачность, размытие) регулируются Влево/Вправо
@@ -1299,6 +1326,17 @@ export function moveFocus(dir: NavDirection): boolean {
       });
     }
     return true;
+  }
+
+  // The update button is outside both the content grid and the sidebar. Only leave
+  // those scopes at their lower edge, never while a modal is trapping focus.
+  if ((!overlay || inAuthPage) && dir === 'down') {
+    const update = document.querySelector<HTMLElement>('.update-bottom-bar');
+    if (update && isElementVisible(update)) {
+      if (!isInSidebar(current) && scrollActiveContainer(300)) return true;
+      beforeUpdateBar = overlay ? null : current;
+      return focusElement(update, { scroll: false });
+    }
   }
 
   // Внутри левого меню у верхней/нижней границы не листаем страницу на фоне
@@ -1723,6 +1761,7 @@ export function initSpatialNavigation(): () => void {
 
   const onNavigate = (e: Event) => {
     if (!isTvMode() && !get(navActive)) return;
+    beforeUpdateBar = null;
     const detail = String((e as CustomEvent).detail ?? '');
     if (detail.startsWith('/search')) {
       pendingContentFocus = false;
@@ -1836,7 +1875,7 @@ export function initSpatialNavigation(): () => void {
       }
     } else if (overlay) {
       const cur = document.activeElement as HTMLElement | null;
-      if (!cur || !overlay.contains(cur) || !isElementVisible(cur)) {
+      if (!cur || !inFocusScope(overlay, cur) || !isElementVisible(cur)) {
         const first = firstCandidate(overlay);
         if (first) focusElement(first, { block: 'nearest' });
       }

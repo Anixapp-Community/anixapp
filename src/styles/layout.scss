@@ -1,5 +1,15 @@
 @use 'variables' as *;
 
+// Both bottom bars are flex siblings of the content. Fixed drawers need the same space.
+html {
+  --shell-bottom: calc(var(--update-bar-h, 0px) + var(--controller-bar-h, 0px));
+}
+
+html.has-update-bar #app > :not(.update-bottom-bar) {
+  // The update button already includes the system gesture inset.
+  --safe-bottom: 0px;
+}
+
 .layout {
   position: relative;
   display: flex;
@@ -2049,7 +2059,7 @@ $titlebar-h: 40px;
   position: fixed;
   top: 0;
   right: 0;
-  bottom: var(--update-bar-h, 0px);
+  bottom: var(--shell-bottom);
   left: 0;
   z-index: 70;
   margin: 0;
@@ -2078,7 +2088,7 @@ $titlebar-h: 40px;
   position: fixed;
   top: 0;
   right: 0;
-  bottom: var(--update-bar-h, 0px);
+  bottom: var(--shell-bottom);
   z-index: 80;
   display: flex;
   justify-content: flex-end;
@@ -3265,7 +3275,7 @@ html.appearance-bg-preview {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--update-bar-h, 0px);
+  bottom: var(--shell-bottom);
   height: calc(170px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 94;
   pointer-events: none;
@@ -3287,7 +3297,7 @@ html.appearance-bg-preview {
 
 .mobile-arc-backdrop {
   position: fixed;
-  inset: 0 0 var(--update-bar-h, 0px) 0;
+  inset: 0 0 var(--shell-bottom) 0;
   z-index: 104;
   border: 0;
   padding: 0;
@@ -3651,7 +3661,7 @@ html.appearance-bg-preview {
 /* ── Мобильное боковое меню профиля (выезжает справа по клику на аватар) ── */
 .mobile-menu-backdrop {
   position: fixed;
-  inset: 0 0 var(--update-bar-h, 0px) 0;
+  inset: 0 0 var(--shell-bottom) 0;
   z-index: 120;
   border: 0;
   padding: 0;
@@ -3666,7 +3676,7 @@ html.appearance-bg-preview {
   position: fixed;
   top: 0;
   right: 0;
-  bottom: var(--update-bar-h, 0px);
+  bottom: var(--shell-bottom);
   z-index: 125;
   width: min(86vw, 330px);
   padding-top: var(--safe-top, env(safe-area-inset-top, 0px));

@@ -9,7 +9,7 @@ const bundled = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
 });
 const {
-  videoPreset, videoMode, modelForMode, normalizeVideoTargetRes,
+  videoPreset, videoMode, modelForMode, normalizeVideoTargetRes, readEnhancement, enhancementSettings,
   normalizeAnime4kPreset, mapAnime4kPreset, normalizeAnime4kTargetRes,
   hasAppSettingsStore, loadAppSettings, saveAppSettings,
 } = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
@@ -90,4 +90,15 @@ test('Web and Android WebView: local settings merge, persist the video choice an
   assert.equal(saved.playerDebugOverlay, true);
   await saveAppSettings({ upscaleEnabled: false });
   assert.equal(videoPreset(await loadAppSettings()), 'off');
+});
+
+test('enhancement keeps a manual limit, never opts an old, automatic or disabled player out of protection', () => {
+  const prefs = { model: 'high', target: '1440', unlocked: true };
+  assert.deepEqual(readEnhancement(enhancementSettings(prefs)), prefs);
+  for (const model of ['auto', 'off']) {
+    assert.deepEqual(readEnhancement(enhancementSettings({ ...prefs, model })), { ...prefs, model, unlocked: false });
+  }
+  for (const upscaleUnlocked of [undefined, 'true', 1, false]) {
+    assert.equal(readEnhancement({ upscaleMode: 204, upscaleUnlocked }).unlocked, false);
+  }
 });

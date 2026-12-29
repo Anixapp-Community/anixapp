@@ -6,7 +6,7 @@ import type { Dimensions, Tier } from './types';
 
 export const upscaleStatus = $state({
   busy: false, still: false, backend: '', gpu: '', resolution: '', active: null as Tier | null,
-  message: '', models: emptyRatings(), revision: 0,
+  message: '', models: emptyRatings(), revision: 0, inputHeight: 0, targetHeight: 0,
 });
 
 let inspection: AbortController | null = null;
@@ -37,6 +37,8 @@ export function showProfile(profile: Profile) {
   upscaleStatus.backend = profile.backend === 'webgpu' ? 'WebGPU' : 'WebGL2';
   upscaleStatus.gpu = profile.gpu;
   upscaleStatus.resolution = format(profile.dims);
+  upscaleStatus.inputHeight = profile.dims.input.height;
+  upscaleStatus.targetHeight = profile.dims.target.height;
   upscaleStatus.message = '';
 }
 

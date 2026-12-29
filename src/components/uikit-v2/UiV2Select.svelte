@@ -4,6 +4,7 @@
   import { cubicIn, cubicOut, quintOut } from 'svelte/easing';
   import { revealFilterList } from '../../utils/revealFilterList';
   import { portal } from '../../actions/portal';
+  import { scaledRect, shellViewport } from '../../utils/shell-viewport';
   import { uiv2CustomScroll } from '../../actions/uiv2CustomScroll';
   import { iconArrowUpDown, iconCheck, iconChevronDown } from '../icons';
 
@@ -112,70 +113,56 @@
 
   function isTriggerVisible(): boolean {
     if (!triggerEl) return false;
-    const r = triggerEl.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    const { z, width, height } = shellViewport();
+    const r = scaledRect(triggerEl, z);
+    return r.bottom > 0 && r.top < height && r.right > 0 && r.left < width;
   }
 
-  function positionOverlay(rect: DOMRect) {
-    const below = window.innerHeight - rect.bottom - GAP - EDGE;
+  function positionOverlay(trigger: HTMLElement) {
+    const { z, width, height, fullHeight } = shellViewport();
+    const rect = scaledRect(trigger, z);
+    const below = height - rect.bottom - GAP - EDGE;
     const above = rect.top - GAP - EDGE;
     openDown = below >= above;
     originY = openDown ? '0%' : '100%';
     panelMaxHeight = Math.max(0, openDown ? below : above);
-    panelWidth = Math.min(window.innerWidth - EDGE * 2, Math.max(rect.width, 240));
-    overlayFromRight = rect.left > window.innerWidth - rect.right;
+    panelWidth = Math.min(width - EDGE * 2, Math.max(rect.width, 240));
+    overlayFromRight = rect.left > width - rect.right;
     const left = overlayFromRight ? rect.right - panelWidth : rect.left;
-    panelLeft = Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - panelWidth));
-    panelTop = openDown ? rect.bottom + GAP : window.innerHeight - rect.top + GAP;
+    panelLeft = Math.max(EDGE, Math.min(left, width - EDGE - panelWidth));
+    // Upward overlays use bottom relative to the physical viewport, not the content area.
+    panelTop = openDown ? rect.bottom + GAP : fullHeight - rect.top + GAP;
   }
 
   async function updatePanelPosition() {
-    if (!triggerEl || !panelEl) return;
     await tick();
-
-    const rect = triggerEl.getBoundingClientRect();
+    if (!triggerEl || !panelEl) return;
     if (listPlacement === 'overlay') {
-      positionOverlay(rect);
+      positionOverlay(triggerEl);
       return;
     }
+    const { z, width, height } = shellViewport();
+    const rect = scaledRect(triggerEl, z);
     panelWidth = compact || isTitle ? 0 : rect.width;
 
-    const spaceBelow = window.innerHeight - rect.bottom - GAP;
-    const spaceAbove = rect.top - GAP;
+    const spaceBelow = height - rect.bottom - GAP - EDGE;
+    const spaceAbove = rect.top - GAP - EDGE;
     // Предпочитаем вниз, чтобы панель реже накрывала поля выше (поиск)
     const listEl = panelEl.querySelector<HTMLElement>('.uiv2-select__list');
     const need = Math.min(listEl?.scrollHeight || panelEl.scrollHeight || 180, 260);
     openDown = spaceBelow >= Math.min(need, 140) || spaceBelow >= spaceAbove;
     originY = openDown ? '0%' : '100%';
-    panelMaxHeight = Math.max(120, openDown ? spaceBelow : spaceAbove);
-
-    panelLeft = rect.left;
-    panelTop = openDown ? rect.bottom + GAP : rect.top - GAP - Math.min(panelEl.offsetHeight, panelMaxHeight);
-
-    const panelRect = panelEl.getBoundingClientRect();
-    if (panelRect.right > window.innerWidth - EDGE) {
-      panelLeft = Math.max(EDGE, window.innerWidth - EDGE - panelRect.width);
-    }
-    if (panelRect.left < EDGE) {
-      panelLeft = EDGE;
-    }
-
-    const nextRect = panelEl.getBoundingClientRect();
-    if (compact) {
-      panelLeft = Math.max(EDGE, rect.right - nextRect.width);
-    }
-    if (nextRect.top < EDGE) {
-      panelTop = EDGE;
-    } else if (nextRect.bottom > window.innerHeight - EDGE) {
-      panelTop = Math.max(EDGE, window.innerHeight - EDGE - nextRect.height);
-    }
+    panelMaxHeight = Math.max(0, openDown ? spaceBelow : spaceAbove);
+    await tick();
+    if (!panelEl) return;
+    const left = compact ? rect.right - panelEl.offsetWidth : rect.left;
+    panelLeft = Math.max(EDGE, Math.min(left, width - EDGE - panelEl.offsetWidth));
+    panelTop = Math.max(EDGE, openDown ? rect.bottom + GAP : rect.top - GAP - panelEl.offsetHeight);
   }
 
   async function openPanel() {
     if (disabled || open) return;
-    if (listPlacement === 'overlay' && triggerEl) positionOverlay(triggerEl.getBoundingClientRect());
+    if (listPlacement === 'overlay' && triggerEl) positionOverlay(triggerEl);
     open = true;
     if (isInline) return;
     await tick();

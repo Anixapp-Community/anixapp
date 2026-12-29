@@ -196,7 +196,7 @@
   .support-promo {
     position: fixed;
     right: 1.25rem;
-    bottom: 1.25rem;
+    bottom: calc(var(--shell-bottom, 0px) + 1.25rem);
     z-index: 10030;
     display: flex;
     align-items: flex-start;
@@ -212,7 +212,7 @@
 
   :global(html.mobile-mode) .support-promo:not(.support-promo--anchored) {
     right: 1rem;
-    bottom: calc(4.5rem + var(--safe-bottom));
+    bottom: calc(var(--shell-bottom, 0px) + 4.5rem + var(--safe-bottom, 0px));
   }
 
   /* Стрелка к алмазу в боковой панели */
@@ -315,7 +315,6 @@
   /* ── ТВ-версия: карточка с QR-кодом над панелью подсказок пульта ─────────── */
   .support-promo--tv {
     right: 1.5rem;
-    bottom: calc(var(--controller-bar-h, 40px) + 1.25rem);
     z-index: 12050;
     align-items: center;
     gap: 1rem;
