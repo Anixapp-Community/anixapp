@@ -108,6 +108,7 @@
     onseekRewind: () => void;
     inLobby?: boolean;
     sidebarOpen?: boolean;
+    chatUnread?: number;
     onopenLobby?: () => void;
     onback?: () => void;
     lobby?: Snippet;
@@ -155,6 +156,7 @@
     lastEpisodeTypeUpdateId={props.lastEpisodeTypeUpdateId}
     inLobby={props.inLobby === true}
     sidebarOpen={props.sidebarOpen === true}
+    chatUnread={props.chatUnread}
     onopenSeries={props.onopenSeries}
     onopenDubbing={props.onopenDubbing}
     onopenSource={props.onopenSource}

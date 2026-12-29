@@ -1321,7 +1321,8 @@ ipcMain.handle('player:openWindow', async (_, params) => {
   await openPlayerWithParams(params);
 });
 
-ipcMain.on('player:syncState', async (_, playback) => {
+ipcMain.on('player:syncState', (event, playback) => {
+  if (!state.mainWindow || event.sender !== state.mainWindow.webContents) return;
   if (!playback || typeof playback !== 'object') return;
   const params = {
     releaseId: String(playback.releaseId ?? ''),
@@ -1333,6 +1334,12 @@ ipcMain.on('player:syncState', async (_, playback) => {
     paused: !!playback.paused,
     currentTime: typeof playback.currentTime === 'number' ? playback.currentTime : 0,
     ...(playback.action ? { action: String(playback.action) } : {}),
+    roomId: playback.roomId, roomCode: playback.roomCode, forceSeek: playback.forceSeek === true,
+    mediaVersion: playback.mediaVersion, stateVersion: playback.stateVersion, seq: playback.seq,
+    sampledAt: playback.sampledAt, rate: playback.rate,
+    sourceKey: playback.sourceKey, provider: playback.provider,
+    dubberName: playback.dubberName, episodeNumber: playback.episodeNumber,
+    applyRoomPlayback: true,
   };
   const incomingContent = { releaseId: params.releaseId, sourceId: params.sourceId, ep: params.ep, dubberId: params.dubberId || '' };
   if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
@@ -1351,8 +1358,7 @@ ipcMain.on('player:syncState', async (_, playback) => {
     }
     return;
   }
-  // No player window — create one
-  await createPlayerWindow(params);
+  // A delayed clock message must not reopen a player the viewer just closed.
 });
 
 // ── Upscale settings sync: Main window → Player window ──
@@ -1504,6 +1510,14 @@ ipcMain.on('lobby:requestSession', () => {
   }
 });
 
+for (const channel of ['lobby:typingFromPlayer', 'lobby:presenceFromPlayer']) {
+  ipcMain.on(channel, (event, detail) => {
+    if (event.sender !== state.playerWindowRef?.webContents || !state.mainWindow || state.mainWindow.isDestroyed()) return;
+    if (channel === 'lobby:typingFromPlayer' ? typeof detail !== 'boolean' : typeof detail?.inPlayer !== 'boolean') return;
+    state.mainWindow.webContents.send(channel, detail);
+  });
+}
+
 ipcMain.on('lobby:sourceStatus', (event, report) => {
   if (event.sender === state.playerWindowRef?.webContents && state.mainWindow && !state.mainWindow.isDestroyed()) {
     state.mainWindow.webContents.send('lobby:sourceStatus', report);
@@ -1521,7 +1535,8 @@ ipcMain.on('lobby:requestCatchUpFromPlayer', () => {
   }
 });
 
-ipcMain.on('lobby:playerSyncedFromPlayer', (_, payload) => {
+ipcMain.on('lobby:playerSyncedFromPlayer', (event, payload) => {
+  if (!state.playerWindowRef || event.sender !== state.playerWindowRef.webContents) return;
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     state.mainWindow.webContents.send('lobby:playerSyncedFromPlayer', payload ?? null);
   }
@@ -1571,6 +1586,7 @@ ipcMain.on('lobby:voteFromPlayer', (_, proposalId, accept) => {
 });
 
 ipcMain.on('player:stateChanged', (event, payload) => {
+  if (!state.playerWindowRef || event.sender !== state.playerWindowRef.webContents) return;
   let playback = payload;
   if (payload && typeof payload === 'object' && payload.playback) {
     playback = payload.playback;

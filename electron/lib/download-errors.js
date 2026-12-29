@@ -13,7 +13,7 @@ const NET_ERROR_HINTS = [
   [/ERR_INVALID_URL/i, 'Некорректный URL'],
   [/ERR_FAILED/i, 'Сетевая ошибка'],
   [/cancelled/i, 'Загрузка отменена пользователем'],
-  [/FFmpeg не найден|нужен FFmpeg|нужен ffmpeg/i, 'FFmpeg не установлен — нужен для быстрой сборки HLS'],
+  [/FFmpeg не найден|нужен FFmpeg/i, 'Для HLS и DASH нужен FFmpeg. Установите его в настройках загрузок.'],
 ];
 
 const CODE_HINTS = {
@@ -31,15 +31,6 @@ function extractRawMessage(err) {
     return JSON.stringify(err);
   } catch {
     return String(err);
-  }
-}
-
-function hostFromUrl(url) {
-  if (!url || typeof url !== 'string') return '';
-  try {
-    return new URL(url).host;
-  } catch {
-    return '';
   }
 }
 
@@ -83,10 +74,10 @@ function mapKnownError(raw, extra = {}) {
     if (/не найден|ENOENT|нужен/i.test(text)) {
       return 'FFmpeg не найден. Установите его во вкладке «Загрузки»';
     }
-    return text.length > 240 ? `${text.slice(0, 240)}…` : text;
+    return 'Не удалось собрать видео с помощью FFmpeg';
   }
 
-  if (/Не все сегменты|плейлисте нет|master-плейлисте|пустым|устареть|отменена/i.test(text)) return text;
+  if (/Не все сегменты|плейлисте нет|master-плейлисте/i.test(text)) return 'Не удалось загрузить все сегменты видео';
 
   return '';
 }
@@ -97,38 +88,13 @@ function mapKnownError(raw, extra = {}) {
  */
 function formatDownloadError(err, context = {}) {
   const rawFull = extractRawMessage(err);
-  if (context.skipReformat && rawFull.includes(' · ')) {
-    if (context.filename && !rawFull.includes('«')) {
-      return `${rawFull} · «${context.filename}»`;
-    }
-    return rawFull;
-  }
-  if (rawFull.includes(' · ') && (/источник:|сегмент \d/i.test(rawFull))) {
-    return rawFull;
-  }
-
   const { message: raw, url: rawUrl } = splitRawAndUrl(rawFull);
-  const host = hostFromUrl(context.url || rawUrl);
-  const friendly = mapKnownError(raw || rawFull, { url: context.url || rawUrl, host });
-  const parts = [];
-
-  if (friendly) parts.push(friendly);
-  else if (raw || rawFull) parts.push(raw || rawFull);
-  else parts.push('Неизвестная ошибка скачивания');
-
+  const friendly = mapKnownError(raw || rawFull, { url: context.url || rawUrl });
+  // Network exceptions and FFmpeg output can include full signed URLs and upstream addresses.
+  const parts = [friendly || 'Не удалось скачать видео — повторите попытку или выберите другой источник'];
   if (context.filename) parts.push(`«${context.filename}»`);
-  if (host) parts.push(`источник: ${host}`);
   if (Number.isFinite(context.segment) && Number.isFinite(context.segmentTotal)) {
     parts.push(`сегмент ${context.segment + 1}/${context.segmentTotal}`);
-  }
-
-  const technical = raw || rawFull;
-  if (friendly && technical && friendly !== technical) {
-    const techShort = splitRawAndUrl(technical).message || technical;
-    // «Ошибка сервера источника (HTTP 500)» уже содержит «HTTP 500» — не дублируем
-    if (techShort && !friendly.includes(techShort) && techShort.length < 120) {
-      parts.push(`(${techShort})`);
-    }
   }
 
   return parts.join(' · ');

@@ -141,7 +141,7 @@ function buildWebAnixApi(): AnixApi {
       getEpisode: (releaseId, sourceId, episodePosition, preferEmbed) =>
         invoke('anix:getEpisode', releaseId, sourceId, episodePosition, preferEmbed),
       getEpisodeUpdates: (releaseId, page = 0) => invoke('anix:getEpisodeUpdates', releaseId, page),
-      getDirectVideoLink: (embedUrl) => invoke('anix:getDirectVideoLink', embedUrl),
+      getDirectVideoLink: (embedUrl, intent) => invoke('anix:getDirectVideoLink', embedUrl, intent),
       getVideos: (releaseId) => invoke('anix:getVideos', releaseId),
       getVideoInCategory: (releaseId, categoryId, page = 1) =>
         invoke('anix:getVideoInCategory', releaseId, categoryId, page),

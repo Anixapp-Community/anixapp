@@ -388,7 +388,9 @@ export interface AnixApi {
     randomFavorite: (extended?: boolean) => Promise<{ release?: unknown }>;
     randomProfileList: (profileId: number, status: number, extended?: boolean) => Promise<{ release?: unknown }>;
     related: (relatedId: number, page?: number) => Promise<any>;
-    getDubbers: (releaseId: number, officialOnly?: boolean | 'preview') => Promise<{
+    getDubbers: (releaseId: number, officialOnly?: boolean | 'preview' | 'wait') => Promise<{
+      partial?: boolean;
+      sources_map?: Record<string, Array<{ id: number; name: string; episodes_count?: number; quality?: number; max_quality?: number }>>;
       types?: Array<{
         id: number;
         name: string;
@@ -404,7 +406,7 @@ export interface AnixApi {
       sources?: Array<{ id: number; name: string; episode_count?: number; episodes_count?: number; quality?: number; max_quality?: number }>;
     }>;
     getEpisodes: (releaseId: number, dubberId: number, sourceId: number, sort?: number) => Promise<{ episodes?: Array<{ position: number; name: string; url: string; iframe: boolean; is_watched?: boolean }> }>;
-    getEpisode: (releaseId: number, sourceId: number, episodePosition: number, preferEmbed?: boolean) => Promise<{ episode?: { position: number; name: string; url: string; iframe: boolean; qualityMap?: Record<string, string>; currentQuality?: string; availabilityVerified?: boolean; skip?: { opening?: { start: number; end: number } | null; ending?: { start: number; end: number } | null } | null } }>;
+    getEpisode: (releaseId: number, sourceId: number, episodePosition: number, preferEmbed?: boolean) => Promise<{ episode?: { position: number; name: string; url: string; iframe: boolean; qualityMap?: Record<string, string>; currentQuality?: string; availabilityVerified?: boolean; downloadHeaders?: Record<string, string>; skip?: { opening?: { start: number; end: number } | null; ending?: { start: number; end: number } | null } | null } }>;
     getEpisodeUpdates: (releaseId: number, page?: number) => Promise<{
       content?: Array<{
         last_episode_update_date?: number;
@@ -419,7 +421,7 @@ export interface AnixApi {
       current_page?: number;
     }>;
     probeSourceStream?: (url: string, manifest: boolean) => Promise<{ status: number; hasBytes?: boolean; type?: string; text?: string; timeout?: boolean; retryAfter?: string | null }>;
-    getDirectVideoLink: (embedUrl: string) => Promise<{
+    getDirectVideoLink: (embedUrl: string, intent?: 'download') => Promise<{
       directUrl: string | null;
       quality: string | null;
       qualityMap?: Record<string, string>;

@@ -1,21 +1,27 @@
+import { getWatchParams } from '../../router';
 import { qualityChoices, currentRendition } from './core/quality';
 import { episodeMarks } from '../../../electron/lib/episode-marks.mjs';
-import { setEmbedMediaContext, getEmbedCookie } from './core/hls-media-context';
+import { setEmbedMediaContext } from './core/hls-media-context';
 import { normalizeSkipMarks, type SkipMarks } from './_skipMarks';
-import { matchesSourceHost, getSourceHeaders } from '../../../electron/lib/source-domains.mjs';
-import { buildAnixAppProxyMediaUrl, isAnixAppProxySourcesEnabled } from '../../services/anixapp-proxy';
+import { matchesSourceHost } from '../../../electron/lib/source-domains.mjs';
+import { get } from 'svelte/store';
+import { isAuthenticated } from '../../stores/auth';
+import { isAllohaEmbed, isReadyMediaFile, providerMediaHeaders, resolveDownloadLink, resolvePlaybackLink } from '../../services/stream-resolve';
+import { directMediaUrl, isDirectCorsMedia } from '../../../electron/lib/direct-media.mjs';
+import { mediaTicketUrl, buildAnixAppProxyMediaUrl, isAnixAppProxySourcesEnabled, isPlaybackAccessError, isWatchAuthRequired } from '../../services/anixapp-proxy';
 
-function remoteMediaProxyUrl(url: string, referer?: string, cookie?: string): string {
-  return buildAnixAppProxyMediaUrl(url, referer, cookie);
-}
+export { isAllohaEmbed };
 
 export function isVideoEmbedPageUrl(url: string): boolean {
+  if (isReadyMediaFile(url)) return false;
   return /kodikplayer\.com|kodik\.info|aniqit\.com|anixis\.com|aniqart\.com/i.test(url)
     && /\/(seria|serial|video|movie|anime)\/\d+\/[0-9a-f]+\//i.test(url);
 }
 
 export function isSocialEmbedUrl(url: string): boolean {
-  return /youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(url)
+  if (isReadyMediaFile(url)) return false;
+  return isAllohaEmbed(url) || (matchesSourceHost(url, 'aksor') && /\/video\//i.test(url))
+    || /youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(url)
     || /vk\.com\/video_ext|vkvideo\.ru\/video_ext/i.test(url)
     || /rutube\.ru\/play\/embed/i.test(url)
     || /ok\.ru\/videoembed/i.test(url)
@@ -49,10 +55,15 @@ export function isLibriaHtmlEmbed(url: string): boolean {
 /** Sibnet/Libria iframe бесполезен: мёртвый ролик или страница с 404.png. */
 export function allowsIframeFallback(url: string): boolean {
   if (!url) return false;
-  if (url.startsWith('anix-stream:')) return false;
-  if (/sibnet\.ru/i.test(url)) return false;
-  if (isLibriaHtmlEmbed(url) || /libria\.fun|anilibria|aniliberty/i.test(url)) return false;
-  return true;
+  if (/alloha\.yani\.tv/i.test(url)) return isAllohaEmbed(url);
+  const source = directMediaUrl(url);
+  if (!source || url.startsWith('anix-stream:') || isReadyMediaFile(source)) return false;
+  const parsed = new URL(source);
+  if (parsed.protocol !== 'https:' || parsed.port || isDirectCorsMedia(source)) return false;
+  const host = parsed.hostname;
+  return /(?:^|\.)(?:vk\.(?:com|ru)|vkvideo\.ru|rutube\.ru|ok\.ru|odnoklassniki\.ru|my\.mail\.ru|myvi\.(?:tv|top)|youtube(?:-nocookie)?\.com|youtu\.be|kodik(?:player)?\.(?:com|info|cc|biz)|aniqit\.com|anixis\.com|aniqart\.com|player\.aksor\.tv|player\.cdnvideohub\.com|collaps\.(?:io|cc)|kinescope\.io)$/.test(host)
+    || ['studiomir', 'sovetromantica', 'aniboom', 'dreamcast', 'sameband', 'shiza', 'animaunt', 'anistar', 'anidub', 'animejoy']
+      .some(id => matchesSourceHost(host, id));
 }
 
 
@@ -84,117 +95,72 @@ function inBrowserWithoutElectron(): boolean {
   return typeof window !== 'undefined' && !(window as any).electron;
 }
 
-function isCapacitorNative(): boolean {
-  return typeof window !== 'undefined'
-    && !!(window as any).Capacitor?.isNativePlatform?.();
-}
-
-function canUseViteMediaProxy(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    if (!import.meta.env.DEV) return false;
-    const { hostname, port } = window.location;
-    if (port !== '5173') return false;
-    if (hostname === '127.0.0.1' || hostname === 'localhost') return true;
-    return /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(hostname);
-  } catch {
-    return false;
-  }
-}
-
 function hostNeedsMediaProxy(host: string): boolean {
-  const h = host.replace(/^www\./, '').toLowerCase();
-  if (
-    matchesSourceHost(h, 'aniboom')
-    || matchesSourceHost(h, 'animego')
-    || matchesSourceHost(h, 'dreamcast')
-    || matchesSourceHost(h, 'sameband')
-    || matchesSourceHost(h, 'shiza')
-    || matchesSourceHost(h, 'animaunt')
-    || matchesSourceHost(h, 'anistar')
-    || matchesSourceHost(h, 'anidub')
-    || matchesSourceHost(h, 'animejoy')
-    || matchesSourceHost(h, 'telegram')
-    || matchesSourceHost(h, 'sovetromantica')
-  ) return true;
-  return /okcdn|vkvd|vkuservideo|mycdn|userapi|sibnet|solodcdn|kodik|rutube|libria|anilib|collaps|studiomir|animedia|zerocdn|imgsmail|mail\.ru|myvi|secvideo1|csst\.online|sstrge|cdnlibs|imglib|tut-video/i.test(h);
+  return /okcdn|vkvd|vkuservideo|mycdn|userapi|sibnet|solodcdn|kodik|rutube|libria|anilib|collaps|studiomir|animedia|zerocdn|imgsmail|mail\.ru|myvi|secvideo1|csst\.online|sstrge|cdnlibs|imglib|tut-video/i.test(host);
 }
 
-/** CDN/HLS через серверный медиа-прокси (fallback для браузера). */
-export function backupMediaProxyUrl(url: string, referer?: string): string | null {
-  if (!url || isUnplayableVideoSrc(url)) return null;
-  try {
-    const parsed = new URL(url);
-    if (!/^https?:$/.test(parsed.protocol) || !hostNeedsMediaProxy(parsed.hostname)
-      || parsed.pathname === '/tv/media' || parsed.pathname === '/__anix/media') return null;
-    return remoteMediaProxyUrl(parsed.href, referer);
-  } catch {
+function mediaFormat(url: string) {
+  return isHlsUrl(url) ? 'm3u8' : undefined;
+}
+
+/** Only after an actual playback failure, never for a probe/preload or for guest/direct mode. */
+export function canRetryViaProxy(url: string): boolean {
+  return isAnixAppProxySourcesEnabled() && get(isAuthenticated) && isDirectCorsMedia(url) && !isDashUrl(url);
+}
+
+export async function backupMediaProxyUrl(url: string): Promise<string | null> {
+  if (!canRetryViaProxy(url) || isUnplayableVideoSrc(url)) return null;
+  return buildAnixAppProxyMediaUrl(url, 'https://aniliberty.top/', undefined, mediaFormat(url)).catch((error) => {
+    if (isPlaybackAccessError(error)) throw error;
     return null;
-  }
+  });
 }
 
-/**
- * Хосты, которые сами отдают `Access-Control-Allow-Origin` для app.anixapp.com
- * и при этом блокируют зарубежные прокси (EU Relay / VLESS) с HTTP 403.
- * Их всегда играем напрямую с интернета пользователя (быстрее, без 403 и без расхода прокси-трафика).
- * Если у конкретного провайдера они недоступны, сработает `backupMediaProxyUrl`.
- */
-function isDirectCorsFriendlyMediaHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return /(?:^|\.)(libria\.fun|aniliberty\.top|anilibria\.(?:tv|top|wtf))$/i.test(h);
+export async function toCorsSafePlayUrl(input: string, referer?: string, cookie?: string): Promise<string> {
+  if (isWatchAuthRequired() && !get(isAuthenticated)) throw new Error('watch_auth_required');
+  if (!input || input.startsWith('anix-local:')) return input;
+  const enabled = isAnixAppProxySourcesEnabled();
+  if (input.startsWith('anix-stream:') && !enabled) return input;
+  const ticket = mediaTicketUrl(input);
+  if (ticket) {
+    if (!enabled) throw new Error('media_proxy_disabled');
+    return ticket;
+  }
+  const url = directMediaUrl(input);
+  if (!url) {
+    if (/^\/(?![\\/])/.test(input) && !/\/(?:__anix|tv|api\/anixapp-proxy|_capacitor_http_interceptor_)(?:\/|\?)/i.test(input)) return input;
+    throw new Error('invalid_media_url');
+  }
+  if (!enabled || isDashUrl(url) || isUnplayableVideoSrc(url) || isDirectCorsMedia(url)) return url;
+  const parsed = new URL(url);
+  if (parsed.hostname === 'api.anixapp.com') return url;
+  // В браузере (не Electron) проксируем любые внешние медиа-CDN, чтобы CORS не блокировал не-Kodik источники.
+  const explicitRef = directMediaUrl(referer);
+  const ref = explicitRef && explicitRef !== url ? explicitRef : providerMediaHeaders(parsed.href).Referer;
+  if (!inBrowserWithoutElectron() && !ref && !cookie && !hostNeedsMediaProxy(parsed.hostname)) return url;
+  return buildAnixAppProxyMediaUrl(parsed.href, ref, cookie, mediaFormat(parsed.href));
 }
 
-export function toCorsSafePlayUrl(url: string, referer?: string): string {
-  const anixProxyOn = isAnixAppProxySourcesEnabled();
-  // The Android media element cannot supply AnimeLib's required Referer.
-  if (isCapacitorNative() && !anixProxyOn) {
-    if (/^https:\/\/(?:[\w-]+\.)*(?:cdnlibs\.org|imglib\.info)\//i.test(url)) return remoteMediaProxyUrl(url);
-    return url;
+function mediaCookie(cookie: string | undefined, source: string | undefined, target: string): string | undefined {
+  if (!cookie || typeof cookie !== 'string' || /[\r\n]/.test(cookie)) return undefined;
+  const from = directMediaUrl(source);
+  const to = directMediaUrl(target);
+  return from && to && new URL(from).origin === new URL(to).origin ? cookie : undefined;
+}
+
+export async function routeQualityMap(map: Record<string, string>, referer?: string, cookie?: string, selectedUrl?: string): Promise<Record<string, string>> {
+  const routes = await Promise.allSettled(Object.entries(qualityChoices(map)).slice(0, 20).map(async ([label, url]) => {
+    if (isUnplayableVideoSrc(url)) throw new Error('invalid_media_url');
+    const scopedCookie = mediaCookie(cookie, selectedUrl ?? referer, url);
+    return [label, await toCorsSafePlayUrl(url, referer, scopedCookie)] as const;
+  }));
+  const choices: Record<string, string> = {};
+  for (const route of routes) {
+    if (route.status === 'fulfilled') choices[route.value[0]] = route.value[1];
+    else if (isPlaybackAccessError(route.reason)) throw route.reason;
+    // One bad provider rendition should not make its siblings or the current stream unusable.
   }
-  const useProxy = anixProxyOn || inBrowserWithoutElectron() || canUseViteMediaProxy();
-  if (!url || !useProxy) return url;
-  if (
-    url.startsWith('/')
-    || url.startsWith('anix-local:')
-    || url.includes('/__anix/media')
-    || url.includes('/tv/media')
-    || url.includes('/api/anixapp-proxy/media')
-  ) return url;
-  if (isUnplayableVideoSrc(url)) return url;
-  try {
-    const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
-    if (/^api\.anixapp\.com$/i.test(parsed.hostname)) return url;
-    if (isDirectCorsFriendlyMediaHost(parsed.hostname)) return parsed.href;
-    // В браузере (не Electron) проксируем любые внешние медиа-CDN, чтобы CORS не блокировал не-Kodik источники.
-    if (!inBrowserWithoutElectron() && !hostNeedsMediaProxy(parsed.hostname)) return url;
-    const directSourceId = [
-      'aniboom', 'dreamcast', 'sameband', 'shiza',
-      'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'sovetromantica',
-    ].find((id) => matchesSourceHost(parsed.href, id));
-    const inferredRef = directSourceId
-      ? (/(?:secvideo1|csst|sstrge)\.online/i.test(parsed.hostname)
-          ? `https://${parsed.hostname.replace(/^www\./, '')}/`
-          : getSourceHeaders(directSourceId)?.Referer)
-      : /sibnet\.ru$/i.test(parsed.hostname)
-        ? 'https://video.sibnet.ru/'
-        : /(?:libria\.fun|aniliberty\.top|anilibria\.(?:tv|top|wtf))$/i.test(parsed.hostname)
-          ? 'https://aniliberty.top/'
-          : undefined;
-    const ref = /(^|\.)okcdn\.ru$/i.test(parsed.hostname) && referer === url
-      ? undefined
-      : (referer?.trim() || inferredRef);
-    const cookie = getEmbedCookie();
-    if (!canUseViteMediaProxy()) {
-      return remoteMediaProxyUrl(parsed.href, ref, cookie);
-    }
-    let out = `/__anix/media?u=${encodeURIComponent(parsed.href)}`;
-    if (ref) out += `&ref=${encodeURIComponent(ref)}`;
-    if (cookie) out += `&ck=${encodeURIComponent(cookie)}`;
-    return out;
-  } catch {
-    return url;
-  }
+  return choices;
 }
 
 export function isHlsUrl(url: string): boolean {
@@ -206,7 +172,9 @@ export function isHlsUrl(url: string): boolean {
   };
   if (check(url)) return true;
   try {
-    const target = new URL(url, 'http://local.invalid').searchParams.get('u');
+    const request = new URL(url, 'http://local.invalid');
+    if (request.pathname.endsWith('/api/anixapp-proxy/media') && request.searchParams.get('fmt') === 'm3u8') return true;
+    const target = request.searchParams.get('u');
     return !!target && check(target);
   } catch {
     return false;
@@ -229,7 +197,9 @@ export function toResolvedMediaUrl(url: string): string {
 export function isDashUrl(url: string): boolean {
   if (/\.mpd(?:[?#]|$)/i.test(url)) return true;
   try {
-    const target = new URL(url, 'http://local.invalid').searchParams.get('u');
+    const request = new URL(url, 'http://local.invalid');
+    if (request.pathname.endsWith('/api/anixapp-proxy/media') && request.searchParams.get('fmt') === 'mpd') return true;
+    const target = request.searchParams.get('u');
     return !!target && /\.mpd(?:[?#]|$)/i.test(target);
   } catch {
     return false;
@@ -266,9 +236,12 @@ export function isDubberBlacklisted(_name: string): boolean {
   return false;
 }
 
+export type EpisodeMediaHeaders = { Referer?: string; Cookie?: string };
+
 export async function resolveEpisodeUrl(
   episodeUrl: string,
   iframe: boolean,
+  mediaHeaders?: EpisodeMediaHeaders,
 ): Promise<{
   playUrl: string;
   useVideo: boolean;
@@ -279,81 +252,59 @@ export async function resolveEpisodeUrl(
 }> {
   // Веб-плеер: страница источника в iframe, без вытаскивания HLS.
   // Токены d/s/ip не срезаем — без них Kodik отдаёт soft-404 «страницы не существует».
-  const forceSourceIframe = typeof window !== 'undefined' && /[?&]webplayer=1/.test(window.location.search);
-  if (episodeUrl.startsWith('anix-stream:')) {
-    return { playUrl: episodeUrl, useVideo: true, qualityMap: {}, currentQuality: '', skip: null };
+  const forceSourceIframe = typeof window !== 'undefined' && getWatchParams().get('webplayer') === '1';
+  if (isWatchAuthRequired() && !get(isAuthenticated)) throw new Error('watch_auth_required');
+  const url = directMediaUrl(episodeUrl) || episodeUrl;
+  if (mediaTicketUrl(url) || url.startsWith('anix-local:')) {
+    return { playUrl: await toCorsSafePlayUrl(url), useVideo: true, qualityMap: {}, currentQuality: '', skip: null };
   }
-  const sourceUrl = episodeUrl.startsWith('//') ? `https:${episodeUrl}` : episodeUrl;
-  if (forceSourceIframe) {
-    return {
-      playUrl: sourceUrl,
-      useVideo: false,
-      qualityMap: {},
-      currentQuality: '',
-      skip: null,
-    };
+  if (!directMediaUrl(url)) throw new Error('invalid_media_url');
+  const nativeStream = episodeUrl.startsWith('anix-stream:');
+  if (!nativeStream && ((forceSourceIframe && allowsIframeFallback(url)) || isAllohaEmbed(url))) {
+    return { playUrl: url, useVideo: false, qualityMap: {}, currentQuality: '', skip: null };
   }
-  const url = sourceUrl;
-  const host = (url.match(/https?:\/\/([^/]+)/) || [])[1] || '';
-  const isAniqit   = /aniqit\.com|anixis\.com|aniqart\.com/i.test(host);
-  const isKodik    = /kodikplayer\.com|kodik\.info/i.test(host);
-  const isSibnet   = /sibnet\.ru/i.test(host);
-  const isLibria   = /aniliberty\.top|anilibria\.(tv|top)|libria\.fun/i.test(host);
-  const isVk       = /vk\.com|vk\.ru|vkvideo/i.test(host);
-  const isRutube   = /rutube\.ru/i.test(host);
-  const isOk       = /ok\.ru|odnoklassniki/i.test(host);
-  const isStudioMir = /studiomir\.club/i.test(host);
-  const isMailRu   = /my\.mail\.ru/i.test(host);
-  const isMyvi     = /myvi\.(tv|top)/i.test(host);
-  const isAllvideo = /(?:secvideo1|csst|sstrge)\.online/i.test(host);
-  const isAniboom  = matchesSourceHost(host, 'aniboom');
-  const isDreamCast = matchesSourceHost(host, 'dreamcast') && !/\.m3u8(?:[?#]|$)/i.test(url) && !/\.mpd(?:[?#]|$)/i.test(url);
-  const isSameBand  = matchesSourceHost(host, 'sameband') && !/\.m3u8(?:[?#]|$)/i.test(url);
-  const isShiza     = matchesSourceHost(host, 'shiza') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
-  const isAniMaunt  = matchesSourceHost(host, 'animaunt') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
-  const isAniStar   = matchesSourceHost(host, 'anistar') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
-  const isAniDub    = matchesSourceHost(host, 'anidub') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
-  const isAnimeJoy  = matchesSourceHost(host, 'animejoy') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url);
-  const isTelegram  = matchesSourceHost(host, 'telegram') && !/\.(?:m3u8|mp4|mpd)(?:[?#]|$)/i.test(url) && !/cdn-telegram\.org\/file\//i.test(url);
-  const isSovetRomantica = matchesSourceHost(host, 'sovetromantica');
-  const isYoutube  = /youtube\.com|youtu\.be/i.test(host);
-  const isEmbedPage = isAniqit || isKodik;
-  const needsDirectFetch = isSibnet || isLibria || isKodik || isAniqit || isVk || isRutube || isOk || isStudioMir
-    || isMailRu || isMyvi || isAllvideo || isAniboom || isDreamCast || isSameBand || isShiza
-    || isAniMaunt || isAniStar || isAniDub || isAnimeJoy || isTelegram || isSovetRomantica;
+  const sourceHeaders = providerMediaHeaders(url);
+  const episodeRef = directMediaUrl(mediaHeaders?.Referer);
+  if (episodeRef && episodeRef !== url) sourceHeaders.Referer = episodeRef;
+  else if (isDirectCorsMedia(url)) sourceHeaders.Referer = 'https://aniliberty.top/';
+  const episodeCookie = mediaCookie(mediaHeaders?.Cookie, episodeUrl, url);
+  setEmbedMediaContext(url, sourceHeaders);
+  if (nativeStream || isReadyMediaFile(url)) {
+    const playUrl = await toCorsSafePlayUrl(nativeStream ? episodeUrl : url, sourceHeaders.Referer, episodeCookie);
+    return { playUrl, useVideo: true, qualityMap: {}, currentQuality: '', skip: null };
+  }
+  const host = new URL(url).hostname;
+  const isLibria = isDirectCorsMedia(url);
+  const isYoutube = /(?:^|\.)(?:youtube(?:-nocookie)?\.com|youtu\.be)$/i.test(host);
+  const isEmbedPage = /(?:^|\.)(?:kodik(?:player)?\.(?:info|com|cc|biz)|aniqit\.com|anixis\.com|aniqart\.com)$/i.test(host);
+  const knownPage = /(?:^|\.)(?:sibnet\.ru|vk\.(?:com|ru)|vkvideo\.ru|rutube\.ru|ok\.ru|odnoklassniki\.ru|studiomir\.club|my\.mail\.ru|myvi\.(?:tv|top))$/i.test(host);
+  const needsDirectFetch = !isYoutube && (iframe || isEmbedPage || knownPage || isLibria || isSocialEmbedUrl(url)
+    || matchesSourceHost(url, 'dreamcast') || matchesSourceHost(url, 'aniboom') || matchesSourceHost(url, 'sovetromantica'));
 
   let playUrl       = url;
   let useVideo      = !iframe && !isYoutube && !isSocialEmbedUrl(url) && !isSibnetHtmlEmbed(url);
   let qualityMap: Record<string, string> = {};
   let currentQuality = '';
-  let embedReferer = url;
+  let embedReferer = sourceHeaders.Referer || url;
+  let embedCookie = episodeCookie;
+  let cookieSource = url;
   let skip: SkipMarks | null = null;
   let resolveError: string | null = null;
 
-  const directSourceId = [
-    'aniboom', 'dreamcast', 'sameband', 'shiza',
-    'animaunt', 'anistar', 'anidub', 'animejoy', 'telegram', 'sovetromantica',
-  ].find((id) => matchesSourceHost(url, id));
-  const directSourceHeaders = directSourceId ? getSourceHeaders(directSourceId) : undefined;
-  if (directSourceHeaders?.Referer) {
-    embedReferer = /(?:secvideo1|csst|sstrge)\.online/i.test(host)
-      ? `https://${host.replace(/^www\./, '')}/`
-      : directSourceHeaders.Referer;
-    setEmbedMediaContext(url, { ...directSourceHeaders, Referer: embedReferer });
-  } else {
-    setEmbedMediaContext(url);
-  }
-
-  if (needsDirectFetch && (window as any).anixApi?.release?.getDirectVideoLink) {
+  if (needsDirectFetch) {
     try {
-      const res = await (window as any).anixApi.release.getDirectVideoLink(url);
-      const remoteMap = qualityChoices(res?.qualityMap, res?.qualities);
+      const res = await resolvePlaybackLink(url);
+      const remoteMap = qualityChoices(res?.qualityMap);
       const directUrl = res?.directUrl || remoteMap[currentRendition(remoteMap, '', res?.quality)];
       const dlHeaders = (res?.downloadHeaders as Record<string, string> | undefined) ?? {};
       skip = episodeMarks(res);
       if (typeof res?.error === 'string' && res.error) resolveError = res.error;
-      setEmbedMediaContext(url, dlHeaders);
       if (dlHeaders.Referer) embedReferer = dlHeaders.Referer;
+      setEmbedMediaContext(url, { Referer: embedReferer });
+      if (directUrl && dlHeaders.Cookie) {
+        embedCookie = dlHeaders.Cookie;
+        cookieSource = directUrl;
+      }
 
       if (directUrl && !isUnplayableVideoSrc(directUrl)) {
         const raw = directUrl.startsWith('//') ? `https:${directUrl}` : directUrl;
@@ -376,7 +327,12 @@ export async function resolveEpisodeUrl(
         useVideo = false;
         if (!resolveError) resolveError = 'libria-release-missing';
       }
-    } catch {}
+    } catch (error) {
+      if (isPlaybackAccessError(error)) throw error;
+      if (error instanceof Error && error.message === 'HTTP 404') resolveError = 'resolve_missing';
+      else resolveError = error instanceof Error && /timeout|abort/i.test(`${error.name} ${error.message}`) ? 'resolve_timeout' : 'resolve_failed';
+      useVideo = false;
+    }
   }
 
   if (useVideo && isUnplayableVideoSrc(playUrl)) {
@@ -390,10 +346,13 @@ export async function resolveEpisodeUrl(
   }
 
   if (useVideo) {
-    playUrl = toCorsSafePlayUrl(playUrl, embedReferer);
-    for (const k of Object.keys(qualityMap)) {
-      qualityMap[k] = toCorsSafePlayUrl(qualityMap[k], embedReferer);
-    }
+    const selected = Object.keys(qualityMap).find(k => qualityMap[k] === playUrl);
+    qualityMap = await routeQualityMap(qualityMap, embedReferer, embedCookie, cookieSource);
+    if (selected) {
+      currentQuality = currentRendition(qualityMap, '', selected);
+      if (!currentQuality) throw new Error('media_ticket_failed');
+      playUrl = qualityMap[currentQuality];
+    } else playUrl = await toCorsSafePlayUrl(playUrl, embedReferer, mediaCookie(embedCookie, cookieSource, playUrl));
   } else {
     setEmbedMediaContext(url);
   }
@@ -411,15 +370,18 @@ export async function resolveEpisodeUrl(
 export async function resolveEpisodeUrlWithRetry(
   episodeUrl: string,
   iframe: boolean,
-  maxAttempts = 4,
+  maxAttempts = 2,
+  mediaHeaders?: EpisodeMediaHeaders,
 ): Promise<Awaited<ReturnType<typeof resolveEpisodeUrl>>> {
+  if (isWatchAuthRequired() && !get(isAuthenticated)) throw new Error('watch_auth_required');
   const abs = episodeUrl.startsWith('//') ? `https:${episodeUrl}` : episodeUrl;
-  const iframeOnly = /youtube\.com|youtu\.be/i.test(abs);
-  const sourceWebPlayer = typeof window !== 'undefined' && /[?&]webplayer=1/.test(window.location.search);
+  const iframeOnly = isAllohaEmbed(abs) || /youtube\.com|youtu\.be/i.test(abs);
+  const sourceWebPlayer = typeof window !== 'undefined' && getWatchParams().get('webplayer') === '1';
   const retryableSocial = /vk\.com|vkvideo|rutube\.ru|ok\.ru|studiomir|mail\.ru|myvi\.|secvideo1|csst\.online|sstrge|aniboom|dreamerscast|sameband|shiza-project|animaunt|anistar|anidub|animejoy|t\.me|telegram\.me|sovetromantica/i.test(abs);
-  const attempts = iframeOnly || sourceWebPlayer ? 1 : maxAttempts;
-  let lastResult = {
-    playUrl: abs,
+  const attempts = iframeOnly || sourceWebPlayer ? 1 : Math.max(1, Math.min(2, maxAttempts));
+  const started = Date.now();
+  let lastResult: Awaited<ReturnType<typeof resolveEpisodeUrl>> = {
+    playUrl: allowsIframeFallback(abs) ? abs : '',
     useVideo: false,
     qualityMap: {} as Record<string, string>,
     currentQuality: '',
@@ -428,76 +390,34 @@ export async function resolveEpisodeUrlWithRetry(
   };
   for (let i = 0; i < attempts; i++) {
     try {
-      const result = await resolveEpisodeUrl(episodeUrl, iframe);
+      const result = await resolveEpisodeUrl(episodeUrl, iframe, mediaHeaders);
       if (result.useVideo && result.playUrl) return result;
       lastResult = result;
       // Libria 404.png / deleted title — no point retrying the same embed.
-      if (result.error === 'libria-release-missing') return result;
-      if (iframeOnly || (isSocialEmbedUrl(abs) && !retryableSocial)) {
-        return result.playUrl ? result : lastResult;
-      }
-    } catch {
-      // swallow, retry
+      if (result.error === 'libria-release-missing' || result.error === 'resolve_timeout' || result.error === 'resolve_missing') return result;
+      if (iframeOnly || (isSocialEmbedUrl(abs) && !retryableSocial)) return result;
+    } catch (error) {
+      if ((isWatchAuthRequired() && !get(isAuthenticated)) || isPlaybackAccessError(error)) throw error;
+      lastResult.error = 'resolve_failed';
     }
+    // Never stack another long resolver deadline after a slow provider or stalled bridge.
+    if (Date.now() - started >= 8_000) break;
     if (i < attempts - 1) await new Promise<void>(r => setTimeout(r, 300));
   }
   return lastResult;
 }
 
 export function unwrapMediaProxyUrl(url: string): string {
-  try {
-    const u = url.startsWith('/') ? new URL(url, 'http://local.invalid') : new URL(url);
-    if (u.pathname === '/__anix/media' || u.pathname.endsWith('/__anix/media')
-      || u.pathname === '/tv/media' || u.pathname.endsWith('/tv/media')
-      || u.pathname === '/api/anixapp-proxy/media' || u.pathname.endsWith('/api/anixapp-proxy/media')) {
-      const target = u.searchParams.get('u');
-      if (target) return target;
-    }
-  } catch { /* keep */ }
-  return url;
+  return directMediaUrl(url) || url;
 }
 
-/** URL и заголовки для скачивания (как у плеера + прямой MP4 если есть) */
+/** Downloads never go through the playback resolver (tickets, CORS proxy, webplayer or iframe fallback). */
 export async function resolveDownloadUrl(
   episodeUrl: string,
   iframe: boolean,
 ): Promise<{ url: string; headers: Record<string, string>; skip: SkipMarks | null } | null> {
-  const embedUrl = episodeUrl.startsWith('//') ? `https:${episodeUrl}` : episodeUrl;
-  const isLibriaEmbed = isLibriaHtmlEmbed(embedUrl)
-    || /aniliberty|anilibria|libria\.fun/i.test(embedUrl);
-
-  let url = '';
-  let headers: Record<string, string> = {};
-  let skip: SkipMarks | null = null;
-
-  try {
-    const direct = await window.anixApi?.release?.getDirectVideoLink(embedUrl);
-    if (direct?.directUrl && !isUnplayableVideoSrc(direct.directUrl)) {
-      const stripped = direct.directUrl
-        .replace(/:hls:manifest\.m3u8$/, '')
-        .replace(/:hls:hls\.m3u8$/, '');
-      url = stripped.startsWith('//') ? `https:${stripped}` : stripped;
-      headers = (direct.downloadHeaders as Record<string, string>) ?? {};
-      skip = normalizeSkipMarks(direct?.skip);
-    }
-  } catch {}
-
-  // AniLibria: никогда не качаем iframe.php — только HLS с cache.libria.fun
-  if (!url && isLibriaEmbed) return null;
-
-  if (!url) {
-    const resolved = await resolveEpisodeUrlWithRetry(embedUrl, iframe);
-    url = unwrapMediaProxyUrl(resolved.playUrl);
-    skip = resolved.skip ?? skip;
-    if (!url || isUnplayableVideoSrc(url)) return null;
-  }
-
-  url = unwrapMediaProxyUrl(url);
-  if (isUnplayableVideoSrc(url) || url.includes('/__anix/media') || url.includes('/tv/media')) return null;
-
-  url = url
-    .replace(/:hls:manifest\.m3u8$/, '')
-    .replace(/:hls:hls\.m3u8$/, '');
-
-  return { url, headers, skip };
+  const result = await resolveDownloadLink(episodeUrl, iframe);
+  return result?.directUrl && !isUnplayableVideoSrc(result.directUrl)
+    ? { url: result.directUrl, headers: result.downloadHeaders, skip: normalizeSkipMarks(result.skip) }
+    : null;
 }

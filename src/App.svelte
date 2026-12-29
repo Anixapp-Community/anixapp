@@ -23,7 +23,10 @@
   import { currentPath, navigate, replacePath, seedAnixHistory } from './stores/navigation';
   import { focusFeedArticle, focusFeedChannel, openFeedArticle, openFeedChannel } from './stores/feed-focus';
   import { settingsModalOpen, notificationsModalOpen, watchModalOpen, watchModalReleaseId, watchModalReleaseTitle, lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from './stores/modals';
-  import { sendPlayerViewActive } from './services/lobby-ws';
+  import {
+    getFluoBarrierPayload, getFluoChatHistory, getFluoMediaVersion,
+    restoreFluoSession, sendFluoPresence, sendFluoTyping,
+  } from './fluo/sync';
   import { getPath, getSearchParams } from './router';
   import { captureActiveScroll, hasActiveScrollKey, resetScrollAfterRouteChange } from './stores/view-state';
   import { getSidebarDefaultNavHref } from './prefs';
@@ -31,7 +34,7 @@
   import { initTheme, applyThemeById } from './services/themes';
   import { initAnixbackEndpoint } from './services/anixback-endpoint';
   import { reportFluoSource } from './fluo/sync/client';
-  import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
+  import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, getLastPlayback, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
   import {
     createLobbyRoomAndOpenPlayer,
     joinLobbyRoomAndOpenPlayer,
@@ -80,7 +83,8 @@
   import Search from './views/Search.svelte';
   import { isSearchTab, type SearchTab } from './search-controller';
   import AnnouncementChat from './views/AnnouncementChat/page.svelte';
-  import Downloads from './views/Downloads.svelte';
+  import { downloadsAvailable } from './native/anix-downloads';
+  import { canDownloadTitles } from './platform/downloads';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
   import { pullUserSyncSettings, fetchSharedThemePreview, applyAppearancePreset } from './services/user-sync';
@@ -172,6 +176,12 @@
       syncSearchParams();
       resetScrollAfterRouteChange();
     }
+  });
+
+  // Legacy bookmarks and back/forward entries must not expose a native queue on Web or TV.
+  $effect(() => {
+    if (!/^\/downloads(?:\/|$)/.test(path) || canDownloadTitles()) return;
+    queueMicrotask(() => { if (/^\/downloads(?:\/|$)/.test(getPath())) replacePath('/'); });
   });
 
   // Старый полноэкранный профиль: открыть панель и уйти с маршрута
@@ -377,7 +387,8 @@
     }
     seedAnixHistory();
     const stopBookmarksSync = initBookmarksChangeSync();
-    void initAnixbackEndpoint();
+    let mounted = true;
+    const endpointReady = initAnixbackEndpoint().catch(() => undefined);
 
     // Стартовый раздел из настроек навигации (только если открыли «корень»).
     {
@@ -442,7 +453,11 @@
 
     // ── Player window state tracking ────────────────────────────────────────
     // Initialise flag from main process (in case app was reloaded while player was open)
-    window.electron?.isPlayerOpen?.().then(open => isPlayerWindowOpen.set(open)).catch(() => {});
+    window.electron?.isPlayerOpen?.().then(open => {
+      if (!mounted) return;
+      isPlayerWindowOpen.set(open);
+      if (open) replayRoomToPlayer();
+    }).catch(() => {});
 
     // ── Lobby IPC forwarding ─────────────────────────────────────────────────
     function discordUpdate(d: Record<string, unknown>) {
@@ -451,9 +466,6 @@
 
     /** Последний proposal для плеера — повторно шлём, если окно открылось после события. */
     let lastProposalPlayerPayload: Record<string, unknown> | null = null;
-    /** История чата для плеера при join mid-room */
-    let lastChatHistoryForPlayer: unknown[] | null = null;
-
     function forwardProposalToPlayer(payload: Record<string, unknown>) {
       const t = String(payload.type ?? '');
       if (t === 'vote' || t === 'waiting') {
@@ -473,14 +485,25 @@
       }
     }
 
-    function flushChatHistoryToPlayer() {
-      if (!lastChatHistoryForPlayer?.length) return;
-      window.electron?.sendLobbyChatHistoryToPlayer?.(lastChatHistoryForPlayer);
-      if (!window.electron) {
-        window.dispatchEvent(new CustomEvent('lobby:chatHistory', {
-          detail: { messages: lastChatHistoryForPlayer },
-        }));
+    let checkingSavedRoom = true;
+    function replayRoomToPlayer() {
+      // Do not push an empty session into Watch while endpoint discovery is still in flight.
+      if (checkingSavedRoom && !getCurrentRoomId()) return;
+      pushLobbySessionToPlayer();
+      if (!getCurrentRoomId()) return;
+      const messages = getFluoChatHistory();
+      const barrier = getFluoBarrierPayload();
+      const playback = getLastPlayback();
+      if (playerWindowOpener()) {
+        window.electron?.sendLobbyChatHistoryToPlayer?.(messages);
+        if (barrier) window.electron?.sendLobbyBarrierSyncToPlayer?.(barrier);
+        else if (playback) window.electron?.syncPlayerState?.(playback);
+      } else {
+        window.dispatchEvent(new CustomEvent('lobby:chatHistory', { detail: { messages } }));
+        if (barrier) window.dispatchEvent(new CustomEvent('lobby:barrierSync', { detail: barrier }));
+        else if (playback) window.dispatchEvent(new CustomEvent('player:applySync', { detail: playback }));
       }
+      flushPendingProposalToPlayer();
     }
 
     const handlers: [string, EventListener][] = [
@@ -530,45 +553,34 @@
       ['lobby:remotePlayback', ((e: CustomEvent) => {
         const raw = (e.detail as any);
         const rp = raw?.playback ?? raw;
-        if (!rp) return;
-        const action = raw?.action != null ? String(raw.action) : null;
-        const pb = {
-          releaseId: String(rp.releaseId ?? ''), sourceId: String(rp.sourceId ?? ''),
-          ep: String(rp.ep ?? ''), dubberId: rp.dubberId != null ? String(rp.dubberId) : undefined,
-          dubberName: typeof rp.dubberName === 'string' ? rp.dubberName : undefined,
-          title: String(rp.title ?? ''), sourceName: String(rp.sourceName ?? ''),
-          paused: Boolean(rp.paused), currentTime: Number(rp.currentTime) || 0,
-          ...(action ? { action } : {}),
-        };
+        if (!rp || !getCurrentRoomId() || (rp.roomId && rp.roomId !== getCurrentRoomId())) return;
+        const pb = { ...rp, action: raw.action ?? rp.action ?? null };
         lobbyCurrentPlayback.set(pb);
         if (playerWindowOpener() && window.electron?.syncPlayerState) {
-          window.electron.syncPlayerState(pb);
-          window.electron?.sendParticipantsToPlayer?.(getCurrentParticipants());
+          if (_isPlayerOpen) window.electron.syncPlayerState(pb);
         } else if (isEmbeddedWebPlayer()) {
           window.dispatchEvent(new CustomEvent('player:applySync', { detail: pb }));
         }
         // partyInfo — только при смене участников, не на каждый snapshot
       }) as EventListener],
 
-      ['fluo:session', (() => {
-        if (window.electron?.sendLobbySessionToPlayer) pushLobbySessionToPlayer();
+      ['fluo:session', ((e: CustomEvent) => {
+        if (playerWindowOpener()) pushLobbySessionToPlayer(e.detail?.joined === true);
       }) as EventListener],
 
       ['lobby:participantsChanged', ((e: CustomEvent) => {
         const detail = e.detail as { participants?: unknown[]; hostPeerId?: string | null } | null;
         window.electron?.sendParticipantsToPlayer?.(detail?.participants ?? []);
-        if (!window.electron) {
+        if (!playerWindowOpener()) {
           window.dispatchEvent(new CustomEvent('lobby:participantsList', { detail }));
         }
         if (e.detail?.latencyOnly) return;
-        pushLobbySessionToPlayer();
         const parts = getCurrentParticipants();
         discordUpdate({ type: 'partyInfo', partyId: getCurrentRoomId() ?? undefined, partySize: parts.length, partyMax: Math.max(parts.length, 10), joinSecret: getCurrentRoomCode() ?? undefined });
       }) as EventListener],
 
       ['lobby:chat', ((e: CustomEvent) => {
         const msg = e.detail;
-        if (msg) lastChatHistoryForPlayer = [...(lastChatHistoryForPlayer ?? []), msg].slice(-200);
         if (msg && window.electron?.sendLobbyChatToPlayer) {
           window.electron.sendLobbyChatToPlayer(msg);
         }
@@ -576,7 +588,6 @@
 
       ['lobby:chatHistory', ((e: CustomEvent) => {
         const messages = Array.isArray(e.detail?.messages) ? e.detail.messages : [];
-        lastChatHistoryForPlayer = messages;
         if (window.electron?.sendLobbyChatHistoryToPlayer) {
           window.electron.sendLobbyChatHistoryToPlayer(messages);
         }
@@ -658,20 +669,10 @@
       }) as EventListener],
 
       ['lobby:chatDeleted', ((e: CustomEvent) => {
-        const messageId = String((e.detail as { messageId?: string } | null)?.messageId ?? '');
-        if (messageId && lastChatHistoryForPlayer) {
-          lastChatHistoryForPlayer = lastChatHistoryForPlayer.filter((m: any) => m?.id !== messageId);
-        }
         window.electron?.sendLobbyChatDeletedToPlayer?.(e.detail);
       }) as EventListener],
 
       ['lobby:chatReaction', ((e: CustomEvent) => {
-        const d = e.detail as { messageId?: string; reactions?: unknown } | null;
-        if (d?.messageId && lastChatHistoryForPlayer) {
-          lastChatHistoryForPlayer = lastChatHistoryForPlayer.map((m: any) =>
-            m?.id === d.messageId ? { ...m, reactions: d.reactions } : m,
-          );
-        }
         window.electron?.sendLobbyChatReactionToPlayer?.(e.detail);
       }) as EventListener],
 
@@ -694,10 +695,15 @@
         window.electron?.sendLobbyChooserErrorToPlayer?.('Вас выгнали из комнаты');
       }) as EventListener],
 
-      ['lobby:requestSession', (() => {
-        pushLobbySessionToPlayer();
-        flushPendingProposalToPlayer();
-        flushChatHistoryToPlayer();
+      ['lobby:requestSession', replayRoomToPlayer],
+      ['lobby:typingFromPlayer', ((e: CustomEvent) => {
+        if (getCurrentRoomId() && typeof e.detail === 'boolean') sendFluoTyping(e.detail);
+      }) as EventListener],
+      ['lobby:presenceFromPlayer', ((e: CustomEvent) => {
+        const d = e.detail;
+        if (!getCurrentRoomId() || d?.roomId !== getCurrentRoomId() || typeof d.inPlayer !== 'boolean') return;
+        sendFluoPresence({ inPlayer: d.inPlayer, ready: d.ready, buffering: d.buffering,
+          currentTime: d.currentTime, mediaVersion: d.mediaVersion });
       }) as EventListener],
 
       ['lobby:activityEvent', ((e: CustomEvent) => {
@@ -716,8 +722,11 @@
         const action = d.action as 'play' | 'pause' | 'seek' | 'changeEpisode';
         if (!['play', 'pause', 'seek', 'changeEpisode'].includes(action)) return;
         const rp = d.playback && typeof d.playback === 'object' ? d.playback : null;
-        if (!rp || !('releaseId' in rp)) return;
+        if (!rp || !('releaseId' in rp) || rp.roomId !== getCurrentRoomId()) return;
+        if (rp.mediaVersion != null && rp.mediaVersion !== getFluoMediaVersion()) return;
         const playback = {
+          mediaVersion: rp.mediaVersion, episodeNumber: rp.episodeNumber,
+          provider: rp.provider, sourceKey: rp.sourceKey,
           releaseId: String(rp.releaseId ?? ''),
           sourceId: String(rp.sourceId ?? ''),
           ep: String(rp.ep ?? ''),
@@ -739,7 +748,6 @@
 
       ['lobby:left', (() => {
         lastProposalPlayerPayload = null;
-        lastChatHistoryForPlayer = null;
         window.electron?.sendParticipantsToPlayer?.([]);
         pushLobbySessionToPlayer();
         discordUpdate({ type: 'partyInfo', partyId: null });
@@ -761,13 +769,12 @@
         // После смены качества клиент на savedTime — догоняем живые часы комнаты.
         notifyLobbyBufferingEnd();
         catchUpLobbyPlayback();
-        window.setTimeout(() => catchUpLobbyPlayback(), 450);
-        window.setTimeout(() => catchUpLobbyPlayback(), 1100);
       }) as EventListener],
 
       ['lobby:playerSyncedFromPlayer', ((e: CustomEvent) => {
-        const ct = (e.detail as { currentTime?: number } | null)?.currentTime;
-        notifyFluoPlayerSynced(typeof ct === 'number' ? ct : undefined);
+        const { roomId, currentTime, mediaVersion } = e.detail ?? {};
+        if (!roomId || roomId !== getCurrentRoomId() || mediaVersion !== getFluoMediaVersion()) return;
+        notifyFluoPlayerSynced(typeof currentTime === 'number' ? currentTime : undefined, mediaVersion);
       }) as EventListener],
 
       ['fluo:previewFromPlayer', ((e: CustomEvent) => {
@@ -851,27 +858,24 @@
     });
 
     const unsubPlayerView = isPlayerWindowOpen.subscribe((open) => {
-      if (!getCurrentRoomId()) return;
-      sendPlayerViewActive(open);
-      if (open) {
-        flushPendingProposalToPlayer();
-        flushChatHistoryToPlayer();
-      }
+      if (getCurrentRoomId() && playerWindowOpener()) sendFluoPresence({ inPlayer: open });
     });
     const onWsJoined = () => {
       if (!getCurrentRoomId()) return;
-      sendPlayerViewActive(get(isPlayerWindowOpen));
-      // Плеер мог открыться чуть позже WS joined — докинем активное голосование / чат
-      window.setTimeout(() => {
-        flushPendingProposalToPlayer();
-        flushChatHistoryToPlayer();
-      }, 400);
-      window.setTimeout(() => {
-        flushPendingProposalToPlayer();
-        flushChatHistoryToPlayer();
-      }, 1200);
+      const active = playerWindowOpener() ? get(isPlayerWindowOpen) : isEmbeddedWebPlayer();
+      sendFluoPresence({ inPlayer: active });
+      // joined already emits the session, complete history, clock and active barrier.
     };
-    window.addEventListener('lobby:wsJoined', onWsJoined);
+    window.addEventListener('fluo:joined', onWsJoined);
+    // The standalone Electron renderer mounts Watch directly, never App.
+    const query = getSearchParams();
+    if (!query.has('join') && !query.has('lobby') && !query.has('lobbyCode') && !getCurrentRoomId()) {
+      void endpointReady.then(() => {
+        checkingSavedRoom = false;
+        if (!mounted || getCurrentRoomId() || restoreFluoSession()) return;
+        if (get(isPlayerWindowOpen) || isEmbeddedWebPlayer()) pushLobbySessionToPlayer();
+      });
+    } else checkingSavedRoom = false;
 
     async function adjustUiZoom(direction: 1 | -1 | 0) {
       if (!window.electron?.getSettings || !window.electron?.saveSettings) return;
@@ -932,11 +936,12 @@
     window.addEventListener('anix:refresh-page', onSoftRefresh);
 
     return () => {
+      mounted = false;
       window.removeEventListener('hashchange', onNav);
       window.removeEventListener('popstate', onNav);
       window.removeEventListener('anix:navigate', onAnixNavigate);
       handlers.forEach(([evt, fn]) => window.removeEventListener(evt, fn));
-      window.removeEventListener('lobby:wsJoined', onWsJoined);
+      window.removeEventListener('fluo:joined', onWsJoined);
       window.removeEventListener('keydown', handleZoomKeydown);
       window.removeEventListener('offline', onBrowserOffline);
       window.removeEventListener('online', onBrowserOnline);
@@ -1058,8 +1063,12 @@
       <Search q={searchQ} tab={searchTab} {searchBy} />
     {:else if path === '/notifications'}
       <NotificationsModal page />
-    {:else if path === '/downloads'}
-      <Downloads />
+    {:else if path === '/downloads' && canDownloadTitles()}
+      {#if downloadsAvailable()}
+        {@render deferredView(() => import('./views/AndroidDownloads.svelte'))}
+      {:else}
+        {@render deferredView(() => import('./views/Downloads.svelte'))}
+      {/if}
     {:else if path === '/uikit'}
       {@render deferredView(() => import('./views/Uikit.svelte'))}
     {:else if path === '/uikit-v2'}
@@ -1091,7 +1100,9 @@
   {/if}
 
 {:else if isWatchRoute}
-  {@render deferredView(() => import('./components/WebPlayerShell.svelte'))}
+  {#if !pathRequiresAuth(path) || ($authReady && $isAuthenticated)}
+    {@render deferredView(() => import('./components/WebPlayerShell.svelte'))}
+  {/if}
 
 {:else}
   <Layout currentPath={path} onConnectionRetry={checkAndShow}>

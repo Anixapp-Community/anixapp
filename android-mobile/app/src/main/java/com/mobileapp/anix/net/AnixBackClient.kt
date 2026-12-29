@@ -98,8 +98,14 @@ object AnixBackClient {
      */
     fun pickNearest(map: Map<String, String>, preferred: String?): String? {
         if (map.isEmpty()) return null
-        val want = preferred?.filter(Char::isDigit)?.toIntOrNull() ?: return pickQuality(map, preferred, true)
-        val keys = map.keys.mapNotNull { k -> k.filter(Char::isDigit).toIntOrNull()?.let { it to k } }.sortedBy { it.first }
-        return keys.lastOrNull { it.first <= want }?.second ?: keys.firstOrNull()?.second ?: pickQuality(map, preferred, true)
+        fun height(label: String?) = when (val key = label?.lowercase()?.trim()) {
+            "4k", "uhd" -> 2160
+            "fullhd", "fhd" -> 1080
+            "hd" -> 720
+            else -> key?.substringAfterLast('x')?.removePrefix("q")?.removeSuffix("p")?.toIntOrNull()
+        }
+        val want = height(preferred) ?: Int.MAX_VALUE
+        val keys = map.keys.mapNotNull { k -> height(k)?.let { it to k } }.sortedBy { it.first }
+        return keys.lastOrNull { it.first <= want }?.second ?: keys.firstOrNull()?.second ?: map.keys.first()
     }
 }

@@ -10,7 +10,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { createHash } = require('node:crypto');
+const { runFfmpeg, muxMp4, concatFiles } = require('./download-mux');
 const { formatDownloadError, extractRawMessage } = require('./download-errors');
 
 function sleep(ms, signal) {
@@ -250,25 +251,6 @@ async function runParallelSegmentWorkers(workerCount, parentSignal, worker) {
   if (fatalError) throw fatalError;
 }
 
-function runFfmpeg(ffmpegPath, args) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath, args, { windowsHide: true });
-    let stderr = '';
-    proc.stderr.on('data', (c) => { stderr += c.toString(); });
-    proc.on('error', (err) => {
-      reject(new Error(
-        /ENOENT/i.test(err.message)
-          ? 'FFmpeg не найден. Установите FFmpeg и повторите скачивание.'
-          : err.message,
-      ));
-    });
-    proc.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(stderr.trim() || `ffmpeg завершился с кодом ${code}`));
-    });
-  });
-}
-
 function makeProgressTracker(totalSegments, onProgress) {
   let bytesDone = 0;
   let segmentsDone = 0;
@@ -324,6 +306,15 @@ async function downloadSegmentsToFilesThenConcat(
   const policy = hlsFetchPolicy(segments, policyOpts);
   const workDir = `${outputPath}.hls-parts`;
   fs.mkdirSync(workDir, { recursive: true });
+  if (fs.lstatSync(workDir).isSymbolicLink()) throw new Error('invalid-url');
+  // Reuse only a matching rendition. Otherwise a refreshed source or different
+  // quality could silently splice together unrelated parts with the same index.
+  const fingerprint = createHash('sha256');
+  for (const segment of segments) fingerprint.update(segment).update('\n');
+  const signature = fingerprint.digest('hex');
+  let resume = false;
+  try { resume = JSON.parse(fs.readFileSync(path.join(workDir, 'meta.json'), 'utf8')).signature === signature; }
+  catch { /* No trustworthy previous manifest. */ }
 
   const pad = String(total).length;
   const partPaths = segments.map((_, i) => path.join(workDir, `${String(i).padStart(pad, '0')}.ts`));
@@ -335,8 +326,8 @@ async function downloadSegmentsToFilesThenConcat(
   for (let i = 0; i < total; i++) {
     try {
       if (fs.existsSync(partPaths[i])) {
-        const st = fs.statSync(partPaths[i]);
-        if (st.size > 256) {
+        const st = fs.lstatSync(partPaths[i]);
+        if (resume && st.isFile() && st.size > 256) {
           done[i] = true;
           tracker.addSegment({ length: st.size });
         } else {
@@ -349,7 +340,7 @@ async function downloadSegmentsToFilesThenConcat(
   try {
     fs.writeFileSync(
       path.join(workDir, 'meta.json'),
-      JSON.stringify({ segments: total, outputPath }),
+      JSON.stringify({ segments: total, signature }),
       'utf8',
     );
   } catch (_) { /* ignore */ }
@@ -357,7 +348,7 @@ async function downloadSegmentsToFilesThenConcat(
   let success = false;
   try {
     const remaining = done.filter((d) => !d).length;
-    const workers = Math.min(policy.concurrency, Math.max(1, remaining));
+    const workers = Math.min(64, policy.concurrency, policyOpts.concurrency || 64, Math.max(1, remaining));
     if (remaining > 0) {
       await runParallelSegmentWorkers(workers, signal, async (jobSignal, failJob) => {
         while (true) {
@@ -420,8 +411,8 @@ async function downloadSegmentsToFilesThenConcat(
     // concat-демуксер ffmpeg пересчитывает время каждого сегмента по длительности — у аудио
     // и видео она чуть разная, и к концу серии звук уезжает от картинки.
     const joinedPath = path.join(workDir, 'joined.ts');
-    await concatFilesBinary(partPaths, joinedPath, signal);
-    await remuxTsToMp4(ffmpegPath, joinedPath, outputPath);
+    await concatFiles(partPaths, joinedPath, signal);
+    await remuxTsToMp4(ffmpegPath, joinedPath, outputPath, signal);
     tracker.finish();
     success = true;
   } finally {
@@ -433,44 +424,9 @@ async function downloadSegmentsToFilesThenConcat(
   }
 }
 
-/** Последовательно дописать файлы в один (без загрузки всего в память). */
-async function concatFilesBinary(paths, outPath, signal = null) {
-  const ws = fs.createWriteStream(outPath);
-  try {
-    for (const p of paths) {
-      if (signal?.aborted) throw new Error('cancelled');
-      await new Promise((resolve, reject) => {
-        const rs = fs.createReadStream(p);
-        rs.on('error', reject);
-        rs.on('end', resolve);
-        rs.pipe(ws, { end: false });
-      });
-    }
-  } catch (err) {
-    try { ws.destroy(); } catch (_) {}
-    throw err;
-  }
-  await new Promise((resolve, reject) => {
-    ws.on('error', reject);
-    ws.end(resolve);
-  });
-}
-
-async function remuxTsToMp4(ffmpegPath, inputPath, outputPath) {
-  if (!ffmpegPath) {
-    fs.renameSync(inputPath, outputPath);
-    return;
-  }
-  await runFfmpeg(ffmpegPath, [
-    '-y', '-hide_banner', '-loglevel', 'error',
-    '-i', inputPath,
-    '-map', '0:v?', '-map', '0:a?',
-    '-c', 'copy',
-    // AAC из TS идёт в ADTS — в MP4 нужен ASC, иначе часть плееров даёт сдвиг/треск
-    '-bsf:a', 'aac_adtstoasc',
-    '-movflags', '+faststart',
-    outputPath,
-  ]);
+async function remuxTsToMp4(ffmpegPath, inputPath, outputPath, signal) {
+  return muxMp4(ffmpegPath, ['-protocol_whitelist', 'file', '-f', 'mpegts', '-i', inputPath,
+    '-map', '0:v:0', '-map', '0:a?'], outputPath, { signal });
 }
 
 async function fastDownloadHls(opts) {
@@ -497,8 +453,7 @@ async function fastDownloadHls(opts) {
     concurrency: typeof hlsConcurrency === 'number' ? hlsConcurrency : undefined,
   };
 
-  // Как Kodik: параллельно на диск, затем склейка. Без ffmpeg склеенный .ts просто
-  // переименовывается — сегменты всё равно не копятся в памяти в ожидании своей очереди.
+  if (!ffmpegPath) throw new Error('Для сборки HLS в MP4 нужен FFmpeg.');
   await downloadSegmentsToFilesThenConcat(
     segments,
     outputPath,
@@ -510,7 +465,7 @@ async function fastDownloadHls(opts) {
     policyOpts,
     fetchToFile,
   );
-  return { mode: ffmpegPath ? 'parallel-concat' : 'parallel-ts' };
+  return { mode: 'parallel-concat' };
 }
 
 module.exports = {

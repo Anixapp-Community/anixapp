@@ -1,5 +1,7 @@
 import { isDashUrl, isHlsUrl, toCorsSafePlayUrl, toResolvedMediaUrl, unwrapMediaProxyUrl } from './_utils';
+import { isAnixAppProxySourcesEnabled } from '../../services/anixapp-proxy';
 import { qualityHeight } from '../../utils/dubber-meta';
+import { resolvePlaybackLink } from '../../services/stream-resolve';
 
 export type SourceAvailability = 'checking' | 'available' | 'proxy' | 'unavailable' | 'unknown' | 'manifest' | 'timeout' | 'network' | 'rateLimited';
 
@@ -79,18 +81,18 @@ function dashMediaSegment(mpd: Element, manifestUrl: string): string | null {
 async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<SourceAvailability> {
   let url = absolute(episode.url);
   const proxy = /^(https?:\/\/[^/]+)?\/(?:tv\/media|api\/anixapp-proxy\/media)\?/i.test(url);
-  const good: SourceAvailability = proxy ? 'proxy' : 'available';
+  let good: SourceAvailability = proxy ? 'proxy' : 'available';
   if (episode.availabilityVerified && !episode.requireMediaBytes) return good;
   let referer: string | undefined;
   const libriaPage = /^https?:\/\/[^/]*(?:libria|liberty)\.[^/]+\//i.test(url) && !/\.mp4(?:[?#]|$)/i.test(url);
   if ((episode.iframe || libriaPage) && !isHlsUrl(url) && !isDashUrl(url)) {
-    const result = await window.anixApi?.release.getDirectVideoLink(url);
+    const result = await resolvePlaybackLink(url);
     if (!result?.directUrl) return 'unavailable';
     details.maxHeight = Math.max(qualityHeight(result.quality), ...Object.keys(result.qualityMap ?? {}).map(qualityHeight));
     referer = result.downloadHeaders?.Referer ?? url;
     url = toResolvedMediaUrl(result.directUrl);
   }
-  const request = async (target: string, manifest: boolean): Promise<{
+  const request = async (target: string, manifest: boolean, dashSegment = false): Promise<{
     status: number; url: string; text?: string; type?: string | null; timeout?: boolean; hasBytes?: boolean;
   }> => {
     const host = new URL(unwrapMediaProxyUrl(target), location.href).host;
@@ -109,7 +111,10 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
       trackLimit(result.status, result.retryAfter);
       return { ...result, url: target };
     }
-    const response = await fetch(toCorsSafePlayUrl(target, referer), {
+    // dash.js loads the segments directly, even when their extension is only .m4s.
+    const routed = dashSegment ? target : await toCorsSafePlayUrl(target, referer);
+    if (routed.includes('/api/anixapp-proxy/media?')) good = 'proxy';
+    const response = await fetch(routed, {
       signal: AbortSignal.timeout(8000),
       headers: manifest ? undefined : { Range: 'bytes=0-31' },
     });
@@ -124,7 +129,7 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
         void reader.cancel().catch(() => {});
       }
     } else if (text === undefined) void response.body?.cancel().catch(() => {});
-    return { status: response.status, type: response.headers.get('Content-Type'), text, hasBytes, url: response.url, timeout: false };
+    return { status: response.status, type: response.headers.get('Content-Type'), text, hasBytes, url: response.url && !response.url.includes('_capacitor_http_interceptor_') ? response.url : routed, timeout: false };
   };
   const failure = (response: { status: number; timeout?: boolean }): SourceAvailability =>
     response.status === 429 ? 'rateLimited' : response.timeout ? 'timeout' : response.status === 0 ? 'network' : 'unavailable';
@@ -132,6 +137,7 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
   if (response && (response.status < 200 || response.status >= 300)) return failure(response);
   const manifestType = /mpegurl|dash\+xml/i.test(response?.type ?? '');
   let mediaVerified = false;
+  let dashSegment = false;
   if (!response || manifestType) {
     for (let depth = 0; depth < 3; depth++) {
       const response = await request(url, true);
@@ -147,6 +153,8 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
         if (!segment) return 'manifest';
         const manifest = new URL(url, location.href);
         const target = new URL(segment);
+        if (!['https:', 'http:', 'anix-stream:'].includes(target.protocol)) return 'unavailable';
+        dashSegment = true;
         url = manifest.protocol === 'anix-stream:' && target.protocol === 'https:' && target.host === manifest.host
           ? segment.replace(/^https:/, 'anix-stream:')
           : segment;
@@ -163,14 +171,14 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
       if (!next) return 'manifest';
       const base = unwrapMediaProxyUrl(response.url || url);
       url = next.startsWith('/tv/media?') || next.startsWith('/api/anixapp-proxy/media?')
-        ? new URL(next, 'https://api.anixapp.com').href
+        ? new URL(next, response.url || url).href
         : new URL(next, next.startsWith('/__anix/media?') ? location.origin : base).href;
       if (variant >= 0) continue;
       mediaVerified = true;
       break;
     }
     if (!mediaVerified) return 'manifest';
-    response = await request(url, false);
+    response = await request(url, false, dashSegment);
   }
   if (response.status < 200 || response.status >= 300) return failure(response);
   if (episode.requireMediaBytes && !response.hasBytes) return 'unavailable';
@@ -181,7 +189,7 @@ async function probeEpisode(episode: Episode, details: ProbeDetails): Promise<So
 
 export function checkEpisodeAvailability(episode: Episode, refresh = false, onQuality?: (height: number) => void): Promise<SourceAvailability> {
   if (!episode.url) return Promise.resolve('unavailable');
-  const key = `${episode.iframe ? 'embed' : 'direct'}:${episode.requireMediaBytes ? 'bytes' : 'headers'}:${episode.url}`;
+  const key = `${Number(isAnixAppProxySourcesEnabled())}:${episode.iframe ? 'embed' : 'direct'}:${episode.requireMediaBytes ? 'bytes' : 'headers'}:${episode.url}`;
   const previous = checks.get(key);
   const report = (entry: { task: Promise<SourceAvailability>; details: ProbeDetails }) => onQuality
     ? entry.task.then((status) => {

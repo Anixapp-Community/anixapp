@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { resetAppSession } from '../services/app-session';
 import { isWatchAuthRequired } from '../services/anixapp-proxy';
 
 export type AppScreen = 'offline' | 'login' | 'main';
@@ -95,6 +96,7 @@ export function pathRequiresAuth(path: string): boolean {
 
 /** После входа/выхода — обновить профиль в UI */
 export function notifyAuthChanged(): void {
+  resetAppSession();
   window.dispatchEvent(new CustomEvent('anix:authChanged'));
 }
 

@@ -1,4 +1,6 @@
 import { writable, derived, get } from 'svelte/store';
+import { canDownloadTitles } from '../platform/downloads';
+import { createRateTracker } from '../utils/download-progress';
 
 export type DownloadStatus = 'queued' | 'starting' | 'downloading' | 'paused' | 'done' | 'error' | 'cancelled';
 
@@ -64,14 +66,7 @@ export interface DownloadSettings {
 }
 
 const doneTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const speedSamples = new Map<string, {
-  startedAt: number;
-  t: number;
-  received: number;
-  speedBps: number;
-  etaSec: number;
-  recent: number[];
-}>();
+const speedSamples = createRateTracker();
 
 const settingsStore = writable<DownloadSettings>({
   directory: '',
@@ -119,83 +114,10 @@ async function loadFolders() {
 }
 const resumeBlockedStore = writable(false);
 
-/**
- * Скорость для HLS: сегменты приходят пачками, а IPC шлёт и «пустые» апдейты статуса.
- * Считаем:
- * 1) среднюю за всё время (received / elapsed) — главный якорь
- * 2) мгновенную только при реальном приросте байт (dBytes > 0)
- */
-function estimateSpeedAndEta(
-  id: string,
-  received: number,
-  total: number,
-  status: DownloadStatus,
-): { speedBps?: number; etaSec?: number } {
-  if (status !== 'downloading' && status !== 'starting') {
-    if (status !== 'queued') speedSamples.delete(id);
-    return {};
-  }
-
-  const now = Date.now();
-  let prev = speedSamples.get(id);
-  if (!prev || received < prev.received) {
-    prev = {
-      startedAt: now,
-      t: now,
-      received: Math.max(0, received),
-      speedBps: 0,
-      etaSec: 0,
-      recent: [],
-    };
-    speedSamples.set(id, prev);
-  }
-
-  const elapsed = Math.max(0.001, (now - prev.startedAt) / 1000);
-  const overall = received > 0 ? received / elapsed : 0;
-
-  let speedBps = prev.speedBps;
-  const recent = [...prev.recent];
-  const dBytes = received - prev.received;
-  const dt = (now - prev.t) / 1000;
-
-  // Только реальный прирост — нулевые IPC-тики не должны ронять скорость в 0
-  if (dBytes > 0 && dt >= 0.05) {
-    const instant = dBytes / dt;
-    recent.push(instant);
-    if (recent.length > 10) recent.shift();
-    const sorted = [...recent].sort((a, b) => a - b);
-    const mid = sorted[Math.floor(sorted.length / 2)] ?? instant;
-    speedBps = speedBps > 0 ? speedBps * 0.4 + mid * 0.6 : mid;
-    prev.t = now;
-    prev.received = received;
-  }
-
-  // Якорь: средняя за сессию (устойчива к пачкам сегментов)
-  if (overall > 0) {
-    speedBps = speedBps > 0
-      ? Math.max(speedBps * 0.35 + overall * 0.65, overall * 0.85)
-      : overall;
-  }
-
-  const left = total > received && total > 0 ? total - received : 0;
-  let etaSec = 0;
-  if (speedBps > 512 && left > 0) {
-    etaSec = left / speedBps;
-  }
-
-  speedSamples.set(id, {
-    startedAt: prev.startedAt,
-    t: prev.t,
-    received: prev.received,
-    speedBps,
-    etaSec,
-    recent,
-  });
-
-  return {
-    speedBps: speedBps > 0 ? speedBps : undefined,
-    etaSec: etaSec > 0 ? Math.max(1, Math.round(etaSec)) : undefined,
-  };
+function estimateSpeedAndEta(id: string, received: number, total: number, status: DownloadStatus): ReturnType<typeof speedSamples.read> {
+  if (status === 'downloading') return speedSamples.read(id, received, total);
+  speedSamples.forget(id);
+  return {};
 }
 
 function applySettingsPayload(data: Partial<DownloadSettings> & { directory?: string; defaultDirectory?: string }) {
@@ -284,9 +206,11 @@ function createDownloadsStore() {
   function handleProgress(e: CustomEvent<DownloadEntry>) {
     const d = e.detail;
     if (!d?.id) return;
+    const oldTimer = doneTimers.get(d.id);
+    if (oldTimer) { clearTimeout(oldTimer); doneTimers.delete(d.id); }
 
     if (d.status === 'cancelled') {
-      speedSamples.delete(d.id);
+      speedSamples.forget(d.id);
       update((list) => {
         const idx = list.findIndex((x) => x.id === d.id);
         const entry: DownloadEntry = {
@@ -311,8 +235,6 @@ function createDownloadsStore() {
         next[idx] = entry;
         return next;
       });
-      const prev = doneTimers.get(d.id);
-      if (prev) clearTimeout(prev);
       doneTimers.set(d.id, setTimeout(() => {
         doneTimers.delete(d.id);
         update((list) => list.filter((x) => !(x.id === d.id && x.status === 'cancelled')));
@@ -356,10 +278,8 @@ function createDownloadsStore() {
     });
 
     if (d.status === 'done') {
-      speedSamples.delete(d.id);
+      speedSamples.forget(d.id);
       void loadLibrary();
-      const prev = doneTimers.get(d.id);
-      if (prev) clearTimeout(prev);
       if (get(settingsStore).autoClearFinished) {
         doneTimers.set(d.id, setTimeout(() => {
           doneTimers.delete(d.id);
@@ -369,13 +289,20 @@ function createDownloadsStore() {
     }
 
     if (d.status === 'error') {
-      speedSamples.delete(d.id);
+      speedSamples.forget(d.id);
     }
   }
 
   async function removeEntry(id: string) {
-    try { await window.electron?.removeDownloadEntry?.(id); } catch {}
-    update((list) => list.filter((x) => x.id !== id));
+    const entry = get({ subscribe }).find(x => x.id === id);
+    if (!entry || !['error', 'cancelled', 'done'].includes(entry.status)) return;
+    if (entry.status === 'error') {
+      try {
+        if (!(await window.electron?.removeDownloadEntry?.(id))?.ok) return;
+      } catch { return; }
+    }
+    // A concurrent retry may have already created a new row under the same id.
+    update(list => list.filter(x => x !== entry));
   }
 
   async function cancelEntry(id: string) {
@@ -467,8 +394,18 @@ function createDownloadsStore() {
     try { await window.electron?.cancelAllDownloads?.(); } catch {}
   }
 
-  function clearErrors() {
-    update((list) => list.filter((x) => x.status !== 'error' && x.status !== 'cancelled'));
+  async function clearErrors() {
+    const candidates = get({ subscribe }).filter(x => x.status === 'error' || x.status === 'cancelled');
+    const removed = new Set<string>();
+    for (const entry of candidates) {
+      if (entry.status === 'cancelled') { removed.add(entry.id); continue; }
+      if (!get({ subscribe }).some(x => x.id === entry.id && x.status === 'error')) continue;
+      try {
+        const result = await window.electron?.removeDownloadEntry?.(entry.id);
+        if (result?.ok) removed.add(entry.id);
+      } catch { /* Keep failed rows visible for retry if main could not remove their sidecars. */ }
+    }
+    update(list => list.filter(x => !removed.has(x.id) || (x.status !== 'error' && x.status !== 'cancelled')));
   }
 
   async function hydrateQueue() {
@@ -507,6 +444,7 @@ function createDownloadsStore() {
   }
 
   function init() {
+    if (!canDownloadTitles() || !window.electron?.queueEpisodeDownloads) return () => {};
     void loadSettings();
     void loadLibrary();
     void hydrateQueue();
@@ -530,6 +468,7 @@ function createDownloadsStore() {
       window.removeEventListener('downloads:streaming-hold', onStreamingHold as EventListener);
       for (const t of doneTimers.values()) clearTimeout(t);
       doneTimers.clear();
+      speedSamples.clear();
     };
   }
 

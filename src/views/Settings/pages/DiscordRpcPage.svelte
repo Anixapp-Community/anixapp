@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canDownloadTitles } from '../../../platform/downloads';
   import { onMount } from 'svelte';
   import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
   import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
@@ -65,7 +66,7 @@
       label: 'Ещё',
       items: [
         { key: 'discordRpcPageBookmarks', label: 'Закладки' },
-        { key: 'discordRpcPageDownloads', label: 'Загрузки' },
+        ...(canDownloadTitles() ? [{ key: 'discordRpcPageDownloads' as const, label: 'Загрузки' }] : []),
         { key: 'discordRpcPageAnnouncement', label: 'Чат в объявлении' },
         { key: 'discordRpcPageOther', label: 'Остальное', hint: 'Админка, UI Kit и прочие экраны' },
       ],

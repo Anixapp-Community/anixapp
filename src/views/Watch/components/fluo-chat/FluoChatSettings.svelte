@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusPanel } from './chat-actions';
   import FluoBadge from './FluoBadge.svelte';
   import {
     iconArrowLeft,
@@ -15,10 +16,9 @@
     iconClipboardList,
     iconLogOut,
   } from '../../../../components/icons';
-  import { uiv2CustomScroll } from '../../../../actions/uiv2CustomScroll';
   import { FLUO_NAME_COLORS, resolveNameColor, type FluoChatPrefs } from './chat-prefs';
   import { iconStar, iconShieldCheck } from '../../../../components/icons';
-  import { resolveCdnAssetUrl } from '../../../../utils/posterUrl';
+  import FluoAvatar from './FluoAvatar.svelte';
   import type { LobbyRole } from '../../_types';
   import { loadUserBadges, visibleAppBadges, type AppBadge } from '../../../../services/badges-api';
   import { resolveAnixbackUploadUrl } from '../../../../services/anixback-endpoint';
@@ -70,11 +70,14 @@
   }: Props = $props();
 
   let myBadges = $state<AppBadge[]>([]);
+  $effect(() => {
+    if (page === 'room' && !iAmHost) page = 'main';
+  });
 
 
   $effect(() => {
     const id = Number(myProfileId ?? 0);
-    if (id > 0) {
+    if (page === 'appearance' && id > 0) {
       void loadUserBadges(id).then((list) => {
         myBadges = visibleAppBadges(list);
       });
@@ -100,7 +103,7 @@
   );
 </script>
 
-<div class="fc-popover fc-settings" role="dialog" aria-label={titles[page]}>
+<div class="fc-popover fc-settings" role="dialog" use:focusPanel aria-modal="true" aria-label={titles[page]}>
   <div class="fc-settings__head">
     {#if page !== 'main'}
       <button type="button" class="fc-icon-btn" aria-label="Назад" onclick={() => { page = 'main'; }}>
@@ -113,8 +116,8 @@
     </button>
   </div>
 
-  <div class="fc-settings__scroll uiv2-scroll-area uiv2-scroll-area--y" use:uiv2CustomScroll={{ axis: 'y' }}>
-    <div class="uiv2-scroll-area__viewport fc-settings__body" data-uiv2-scroll>
+  <div class="fc-settings__scroll">
+    <div class="fc-settings__body">
       {#if page === 'main'}
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'appearance'; }}>
           <span class="fc-settings__nav-left">{@html iconPalette(15)} Внешний вид</span>
@@ -123,7 +126,7 @@
         <button type="button" class="fc-settings__nav" onclick={() => { page = 'pause'; }}>
           <span class="fc-settings__nav-left">{@html iconPause(15)} Приостановка прокрутки</span>
           <span class="fc-settings__nav-val">
-            {prefs.pauseMode === 'off' ? 'Выкл' : prefs.pauseMode === 'hover' ? 'Наведение' : 'Прокрутка'}
+            {prefs.pauseMode === 'hover' ? 'Наведение' : 'Прокрутка'}
             {@html iconChevronRight(14)}
           </span>
         </button>
@@ -182,27 +185,21 @@
               <span class="fc-msg__reply-author">@Друг</span>
             </div>
           {/if}
-          <div class="fc-msg__body">
+          <div class="fc-msg__meta">
+            {#if prefs.showAvatars}<FluoAvatar login={myLogin} avatar={myAvatar} color={prefs.nameColorIndex} />{/if}
+            <span class="fc-msg__author" style:--fc-name={previewColor}>{myLogin}</span>
+            {#if prefs.showBadges && prefs.selectedBadgeUrl}
+              <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
+            {/if}
+            {#if prefs.showBadges && (myRole === 'host' || myRole === 'mod')}
+              <span class={`fc-badge fc-badge--${myRole}`}>
+                {@html myRole === 'host' ? iconStar(11, false) : iconShieldCheck(11)}
+                {myRole === 'host' ? 'Ведущий' : 'Модератор'}
+              </span>
+            {/if}
             {#if prefs.showTimestamps}<time class="fc-time">12:45</time>{/if}
-            {#if prefs.showAvatars}
-              {#if myAvatar}
-                <img class="fc-msg__avatar" src={resolveCdnAssetUrl(myAvatar)} alt="" />
-              {:else}
-                <span class="fc-msg__avatar fc-msg__avatar--fallback" style:background={resolveNameColor(myLogin, prefs.nameColorIndex)}>{(myLogin[0] ?? '?').toUpperCase()}</span>
-              {/if}
-            {/if}
-            {#if prefs.showBadges}
-              {#if prefs.selectedBadgeUrl}
-                <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
-              {:else if myRole === 'host' || myRole === 'mod'}
-                <span class="fc-badge" class:fc-badge--host={myRole === 'host'} class:fc-badge--mod={myRole === 'mod'}>
-                  {@html myRole === 'host' ? iconStar(11, false) : iconShieldCheck(11)}
-                </span>
-              {/if}
-            {/if}
-            <span class="fc-msg__author" style:color={previewColor}>{myLogin}</span><span class="fc-msg__colon">:</span>{' '}
-            <span>Отличная серия!</span>
           </div>
+          <span>Отличная серия!</span>
         </div>
 
         <label class="fc-settings__range">
@@ -340,14 +337,13 @@
       {:else if page === 'pause'}
         <p class="fc-settings__desc">Когда останавливать автопрокрутку при чтении чата:</p>
         {#each [
-          { id: 'off', label: 'Выключено', desc: 'Всегда прокручивать к новым сообщениям' },
           { id: 'scroll', label: 'При прокрутке', desc: 'Останавливать, если вы пролистали вверх' },
           { id: 'hover', label: 'При наведении', desc: 'Приостанавливать, когда курсор над чатом' },
         ] as opt (opt.id)}
           <button
             type="button"
             class="fc-radio"
-            class:fc-radio--active={prefs.pauseMode === opt.id}
+            class:fc-radio--active={(prefs.pauseMode === 'hover' ? 'hover' : 'scroll') === opt.id}
             onclick={() => onupdatePrefs({ pauseMode: opt.id as FluoChatPrefs['pauseMode'] })}
           >
             <span class="fc-radio__dot"></span>
@@ -394,7 +390,7 @@
           <input type="checkbox" checked={prefs.soundMentions} onchange={(e) => onupdatePrefs({ soundMentions: e.currentTarget.checked })} />
         </label>
 
-      {:else if page === 'room'}
+      {:else if page === 'room' && iAmHost && onupdateRoomSettings}
         <label class="fc-toggle">
           <span>Чат комнаты включён</span>
           <input
@@ -411,7 +407,7 @@
               class="fc-segmented__btn"
               class:fc-segmented__btn--active={controlMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ controlMode: 'host' })}
-            >Только хост</button>
+            >Ведущий</button>
             <button
               type="button"
               class="fc-segmented__btn"
@@ -428,7 +424,7 @@
               class="fc-segmented__btn"
               class:fc-segmented__btn--active={animeSelectMode === 'host'}
               onclick={() => onupdateRoomSettings?.({ animeSelectMode: 'host' })}
-            >Только хост</button>
+            >Ведущий</button>
             <button
               type="button"
               class="fc-segmented__btn"
@@ -444,9 +440,6 @@
           </div>
         </div>
       {/if}
-    </div>
-    <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-      <div class="uiv2-scroll-area__v-thumb"></div>
     </div>
   </div>
 </div>

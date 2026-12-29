@@ -1,3 +1,4 @@
+import { isCapacitorNative } from '../../../native/anix-api-native';
 import { isTvMode } from '../../../platform/tv';
 import Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
@@ -39,7 +40,7 @@ class CapacitorSafeLoader extends BaseLoader {
 export function buildHlsConfig(): Partial<HlsConfig> {
   const tv = isTvMode();
   return {
-    ...(tv || (typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-mode'))
+    ...(tv || isCapacitorNative()
       ? { loader: CapacitorSafeLoader as unknown as HlsConfig['loader'] }
       : {}),
     // Unstable CDNs / proxy: longer timeouts + deep forward buffer so a slow

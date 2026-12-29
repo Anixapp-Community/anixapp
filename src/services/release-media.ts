@@ -10,7 +10,7 @@ export interface EpisodeCover {
 /** anixmedia: episode covers and screenshots grabbed from the players on request. */
 export interface ReleaseMedia {
   release_id: number;
-  state: 'none' | 'planning' | 'working' | 'ready' | 'empty';
+  state: 'none' | 'planning' | 'working' | 'ready' | 'empty' | 'error';
   /** episode position → cover */
   episodes: Record<string, EpisodeCover>;
   /** episodes the players don't have: no frame will come, a stub instead */

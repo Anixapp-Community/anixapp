@@ -194,7 +194,11 @@
   let libSource = $state('');
   let libDubber = $state('');
 
-  const ffmpegAvailable = $derived($ffmpegInstall.available ?? true);
+  const ffmpegSupported = typeof window !== 'undefined' && typeof window.electron?.getFfmpegStatus === 'function';
+  const ffmpegAvailable = $derived($ffmpegInstall.available === true);
+  const ffmpegChecking = $derived($ffmpegInstall.checking || $ffmpegInstall.available == null);
+  const ffmpegSources: Record<string, string> = { custom: 'выбран вручную', system: 'системный', portable: 'локальный', bundled: 'встроенный' };
+  const ffmpegStage = $derived($ffmpegInstall.stage === 'verify' ? 'Проверка файла' : $ffmpegInstall.stage === 'install' ? 'Установка' : 'Загрузка и распаковка');
   const ffmpegPath = $derived($ffmpegInstall.path);
   const canRetry = typeof window !== 'undefined' && typeof window.electron?.retryDownload === 'function';
   const ffmpegSource = $derived($ffmpegInstall.source);
@@ -210,8 +214,10 @@
     stopMoveProgress = window.electron?.onDownloadFolderMoveProgress?.((d) => {
       if (!d.finished) moveProgress = { done: d.done ?? 0, total: d.total ?? 0 };
     }) ?? null;
-    ffmpegInstall.init();
-    void ffmpegInstall.refreshStatus();
+    if (ffmpegSupported) {
+      ffmpegInstall.init();
+      void ffmpegInstall.refreshStatus();
+    }
     const cached = getViewState<DownloadsViewState>(DOWNLOADS_VIEW_KEY());
     if (cached?.data?.expandedGroups) {
       expandedGroups = { ...cached.data.expandedGroups };
@@ -658,11 +664,8 @@
   const finishedItems = $derived(activeItems.filter((x) =>
     x.status === 'error' || x.status === 'cancelled' || x.status === 'done',
   ));
-  const currentItem = $derived(liveItems[0] ?? null);
-  const upNextItems = $derived(liveItems.slice(1));
-  const totalSpeedBps = $derived(
-    liveItems.reduce((n, x) => n + (x.status === 'downloading' ? (x.speedBps ?? 0) : 0), 0),
-  );
+  const currentItem = $derived(liveItems.find(x => x.status === 'downloading') ?? liveItems.find(x => x.status !== 'paused') ?? liveItems[0] ?? null);
+  const upNextItems = $derived(liveItems.filter(entry => entry.id !== currentItem?.id));
 
   /** В строке очереди номер серии первым — длинное название обрежется, а серия останется видна. */
   function rowLabel(entry: DownloadEntry): string {
@@ -1487,13 +1490,13 @@
     />
   {/if}
 
-  {#if (!ffmpegAvailable || ffmpegBusy) && activeTab !== 'settings'}
+  {#if ffmpegSupported && ((!ffmpegChecking && !ffmpegAvailable) || ffmpegBusy) && activeTab !== 'settings'}
     <div class="dl-v2-banner" role="status" aria-live="polite">
       <div class="dl-v2-banner__icon" aria-hidden="true">{@html iconTriangleAlert(18)}</div>
       <div class="dl-v2-banner__body">
         <p class="dl-v2-banner__title">
           {#if ffmpegBusy}
-            Скачивание FFmpeg{#if ffmpegPercent != null} · {ffmpegPercent}%{/if}
+            {ffmpegStage} FFmpeg{#if ffmpegPercent != null} · {ffmpegPercent}%{/if}
           {:else}
             FFmpeg не найден
           {/if}
@@ -1502,7 +1505,7 @@
           {#if ffmpegBusy}
             Установка продолжается в фоне. Можно оставаться на любой вкладке.
           {:else}
-            Нужен для быстрой сборки HLS. Установите во вкладке «Настройки».
+            Нужен для HLS и DASH. Прямые MP4 можно скачать без него.
           {/if}
         </p>
       </div>
@@ -2289,13 +2292,13 @@
               <div class="dl-steam__progress-row">
                 <span>{heroStatus(cur)}</span>
                 <span class="dl-steam__progress-nums">
-                  {formatBytes(cur.received)}{#if cur.total > 0}&nbsp;/ {formatBytes(cur.total)}{/if}{#if cur.status === 'downloading' && formatSpeed(totalSpeedBps)}&nbsp;· {formatSpeed(totalSpeedBps)}{/if}{#if cur.status === 'downloading' && formatEta(cur.etaSec)}&nbsp;· осталось {formatEta(cur.etaSec)}{/if}{#if $downloadSettings.speedLimitMBps > 0}&nbsp;· лимит {$downloadSettings.speedLimitMBps} МБ/с{/if}
+                  {formatBytes(cur.received)}{#if cur.total > 0}&nbsp;/ {formatBytes(cur.total)}{/if}{#if cur.status === 'downloading' && formatSpeed(cur.speedBps)}&nbsp;· {formatSpeed(cur.speedBps)}{/if}{#if cur.status === 'downloading' && formatEta(cur.etaSec)}&nbsp;· осталось {formatEta(cur.etaSec)}{/if}{#if $downloadSettings.speedLimitMBps > 0}&nbsp;· лимит {$downloadSettings.speedLimitMBps} МБ/с{/if}
                   · {pct}%
                 </span>
               </div>
               <div class="dl-steam__track" aria-hidden="true"><div class="dl-steam__fill" style="width:{pct}%"></div></div>
               {#if cur.status === 'paused' && upNextItems.length > 0}
-                <p class="dl-steam__hint">Очередь ждёт эту серию. Продолжите её или перетащите сюда другую.</p>
+                <p class="dl-steam__hint">Загрузки приостановлены. Выберите серию, с которой продолжить.</p>
               {/if}
             </div>
             <div class="dl-steam__row-actions">
@@ -2348,7 +2351,7 @@
                 <div class="dl-steam__row-info">
                   <span class="dl-steam__row-title">{rowLabel(entry)}</span>
                   <span class="dl-steam__row-meta">
-                    {[entry.dubberName, entry.sourceName].filter(Boolean).join(' · ')}{#if entry.total > 0}&nbsp;· {formatBytes(entry.received)} / {formatBytes(entry.total)}{:else if entry.received > 0}&nbsp;· {formatBytes(entry.received)}{/if}{#if entry.status === 'downloading' && formatSpeed(entry.speedBps)}&nbsp;· {formatSpeed(entry.speedBps)}{/if}
+                    {[entry.dubberName, entry.sourceName].filter(Boolean).join(' · ')}{#if entry.total > 0}&nbsp;· {formatBytes(entry.received)} / {formatBytes(entry.total)}{:else if entry.received > 0}&nbsp;· {formatBytes(entry.received)}{/if}{#if entry.status === 'downloading' && formatSpeed(entry.speedBps)}&nbsp;· {formatSpeed(entry.speedBps)}{/if}{#if entry.status === 'downloading' && formatEta(entry.etaSec)}&nbsp;· осталось {formatEta(entry.etaSec)}{/if}
                   </span>
                   {#if entry.received > 0 || entry.status === 'downloading'}
                     <div class="dl-steam__mini-track" aria-hidden="true"><div class="dl-steam__fill" style="width:{pct}%"></div></div>
@@ -2578,35 +2581,33 @@
         </div>
       </section>
 
+      {#if ffmpegSupported}
       <section class="dl-v2-sec">
         <div class="dl-v2-sec__head">
           <h2 class="dl-v2-sec__title">FFmpeg</h2>
-          <span class="dl-v2-sec__pill" class:dl-v2-sec__pill--ok={ffmpegAvailable}>{ffmpegAvailable ? 'OK' : 'Нет'}</span>
+          <span class="dl-v2-sec__pill" class:dl-v2-sec__pill--ok={ffmpegAvailable}>
+            {ffmpegBusy ? 'Установка' : ffmpegChecking ? 'Проверка…' : ffmpegAvailable ? 'Готов' : 'Не найден'}
+          </span>
         </div>
         <div class="dl-v2-seg-stack">
           <div class="dl-v2-seg-item dl-v2-ffmpeg-box">
             {#if ffmpegAvailable}
-              <p class="dl-v2-ffmpeg-ok">
-                Установлен{#if ffmpegSource} · {ffmpegSource}{/if}
-              </p>
-              {#if ffmpegPath}
-                <p class="dl-v2-ffmpeg-path" title={ffmpegPath}>{ffmpegPath}</p>
-              {/if}
-            {:else}
-              <p class="dl-v2-ffmpeg-warn">
-                Без FFmpeg часть HLS-источников не соберётся в MP4.
-              </p>
+              <p class="dl-v2-ffmpeg-ok">Версия {$ffmpegInstall.version} · {ffmpegSources[ffmpegSource] || ffmpegSource}</p>
+              <p class="dl-v2-ffmpeg-path" title={ffmpegPath}>{ffmpegPath}</p>
+            {:else if !ffmpegChecking && !ffmpegBusy}
+              <p class="dl-v2-ffmpeg-warn">Установите FFmpeg для сборки HLS и DASH в MP4. Прямые MP4 можно скачать без него.</p>
             {/if}
-
+            {#if $ffmpegInstall.customPath && ffmpegSource !== 'custom'}
+              <p class="dl-v2-ffmpeg-warn">Выбранный файл недоступен: {$ffmpegInstall.customPath}</p>
+            {/if}
             {#if ffmpegMsg}
-              <p class="dl-v2-ffmpeg-msg">{ffmpegMsg}</p>
+              <p class="dl-v2-ffmpeg-msg" role="status">{ffmpegMsg}</p>
             {/if}
             {#if ffmpegBusy}
-              <p class="dl-v2-ffmpeg-msg">
-                Скачивание…
-                {#if ffmpegPercent != null}
-                  {ffmpegPercent}%
-                {/if}
+              <p class="dl-v2-ffmpeg-msg" role="status">
+                {ffmpegStage}…
+                {#if ffmpegPercent != null}{ffmpegPercent}%{/if}
+                {#if ffmpegProgress?.received} · {formatBytes(ffmpegProgress.received)}{#if ffmpegProgress.total} / {formatBytes(ffmpegProgress.total)}{/if}{/if}
               </p>
               <div
                 class="dl-v2-ffmpeg-track"
@@ -2622,13 +2623,16 @@
 
             <div class="dl-v2-row-actions">
               {#if !ffmpegAvailable || ffmpegBusy}
-                <button
-                  type="button"
-                  class="dl-v2-chip-btn dl-v2-chip-btn--primary"
-                  disabled={ffmpegBusy}
-                  onclick={() => void ffmpegInstall.install()}
-                >
-                  {ffmpegBusy ? 'Скачивание…' : 'Скачать FFmpeg'}
+                <button type="button" class="dl-v2-chip-btn dl-v2-chip-btn--primary" disabled={ffmpegBusy || ffmpegChecking} onclick={() => void ffmpegInstall.install()}>
+                  {ffmpegBusy ? 'Установка…' : 'Установить FFmpeg'}
+                </button>
+              {/if}
+              <button type="button" class="dl-v2-chip-btn" disabled={ffmpegBusy || ffmpegChecking} onclick={() => void ffmpegInstall.choosePath()}>
+                Выбрать файл
+              </button>
+              {#if $ffmpegInstall.customPath}
+                <button type="button" class="dl-v2-chip-btn" disabled={ffmpegBusy || ffmpegChecking} onclick={() => void ffmpegInstall.choosePath(true)}>
+                  Сбросить путь
                 </button>
               {/if}
               <button
@@ -2642,15 +2646,16 @@
               <button
                 type="button"
                 class="dl-v2-chip-btn"
-                disabled={ffmpegBusy}
+                disabled={ffmpegBusy || ffmpegChecking}
                 onclick={() => void ffmpegInstall.refreshStatus()}
               >
-                Проверить
+                Проверить снова
               </button>
             </div>
           </div>
         </div>
       </section>
+      {/if}
     </div>
   {/if}
 

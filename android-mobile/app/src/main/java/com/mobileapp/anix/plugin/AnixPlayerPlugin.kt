@@ -24,7 +24,13 @@ import androidx.activity.result.ActivityResult
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.MimeTypes
+import com.mobileapp.anix.download.DownloadTracks
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -39,7 +45,7 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.mobileapp.anix.push.AnixNotifications
 import com.mobileapp.anix.download.AnixDownloadService
-import com.mobileapp.anix.media.HeaderStore
+import com.mobileapp.anix.media.DirectDownload
 import com.mobileapp.anix.media.MediaEngine
 import com.mobileapp.anix.net.AnixBackClient
 import com.mobileapp.anix.playback.PlaybackCoordinator
@@ -61,7 +67,7 @@ class AnixPlayerPlugin : Plugin() {
 
     private val dlListener = object : DownloadManager.Listener {
         override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
-            notifyListeners("downloadState", download.toJs(finalException?.message))
+            notifyListeners("downloadState", download.toJs(if (finalException == null) null else "Не удалось скачать серию"))
         }
 
         override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
@@ -94,7 +100,7 @@ class AnixPlayerPlugin : Plugin() {
     private fun resumePendingDownloads() {
         val pending = runCatching {
             MediaEngine.downloadManager.downloadIndex.getDownloads(
-                Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING, Download.STATE_STOPPED,
+                Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING, Download.STATE_REMOVING,
             ).use { it.count > 0 }
         }.getOrDefault(false)
         if (pending) {
@@ -103,6 +109,7 @@ class AnixPlayerPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        scope.cancel()
         MediaEngine.downloadManager.removeListener(dlListener)
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         netCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
@@ -370,7 +377,8 @@ class AnixPlayerPlugin : Plugin() {
             val d = MediaEngine.downloadManager.downloadIndex.getDownload(did)
             if (d == null || d.state != Download.STATE_COMPLETED) continue
             if (wantedId != null && did == wantedId) startIndex = episodes.length()
-            episodes.put(org.json.JSONObject().put("id", o.optString("id", did)).put("name", o.optString("name")).put("embedUrl", ""))
+            episodes.put(org.json.JSONObject().put("id", o.optString("id", did)).put("name", o.optString("name"))
+                .put("embedUrl", "").put("downloadId", did))
             urls.put(d.request.uri.toString())
         }
         if (episodes.length() == 0) { call.reject("Нет скачанных серий"); return }
@@ -387,10 +395,40 @@ class AnixPlayerPlugin : Plugin() {
 
     // --- Загрузки ----------------------------------------------------------------------------
 
-    /**
-     * {id, embedUrl, quality?, title?, hostOverride?} — резолв через AnixBack и постановка в очередь.
-     * hostOverride нужен для теста CacheKeyFactory (подмена зеркала p12 на p14).
-     */
+    @PluginMethod
+    fun probeDownloadQualities(call: PluginCall) {
+        scope.launch {
+            try {
+                val uri = DirectDownload.uri(call.getString("url")) ?: throw IllegalArgumentException()
+                val headers = DirectDownload.headers(call.getObject("downloadHeaders"))
+                val tracks = DownloadTracks.inspect(uri, call.getString("format"), headers, null)
+                call.resolve(JSObject().put("qualities", JSArray(tracks.heights)))
+            } catch (_: Exception) {
+                call.reject("Не удалось определить доступное качество")
+            }
+        }
+    }
+
+    private val queueLock = Mutex()
+
+    /** Removal is asynchronous. Adding before this notification would resurrect the old request,
+     * merge its StreamKeys into the replacement and leave the previous quality in the cache. */
+    private suspend fun removeBeforeReplacement(id: String) {
+        val manager = MediaEngine.downloadManager
+        val removed = CompletableDeferred<Unit>()
+        val listener = object : DownloadManager.Listener {
+            override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
+                if (download.request.id == id) removed.complete(Unit)
+            }
+        }
+        manager.addListener(listener)
+        try {
+            DownloadService.sendRemoveDownload(context, AnixDownloadService::class.java, id, false)
+            withTimeout(30_000) { removed.await() }
+        } finally { manager.removeListener(listener) }
+    }
+
+    /** {id, embedUrl, quality?, title?}. The resolver returns metadata only; Media3 fetches the CDN. */
     @PluginMethod
     fun download(call: PluginCall) {
         val id = call.getString("id")
@@ -400,50 +438,97 @@ class AnixPlayerPlugin : Plugin() {
             return
         }
         val preferred = call.getString("quality")
-        val hostOverride = call.getString("hostOverride")
         scope.launch {
             try {
-                val r = AnixBackClient.resolve(embed)
-                val q = AnixBackClient.pickNearest(r.qualityMap, preferred)
-                var url = r.qualityMap[q] ?: r.directUrl
-                if (url == null) {
+                val input = DirectDownload.uri(embed) ?: throw IllegalArgumentException("Invalid source")
+                val ready = call.getBoolean("resolved", false) == true || Regex("[.](?:m3u8|mpd|mp4|webm|mkv|mov|m4v)$", RegexOption.IGNORE_CASE).containsMatchIn(input.path.orEmpty())
+                val r = if (ready) null else AnixBackClient.resolve(input.toString())
+                val picked = if (r != null) AnixBackClient.pickNearest(r.qualityMap, preferred) else call.getString("selectedQuality")
+                val uri = if (r == null) input else DirectDownload.uri(picked?.let { r.qualityMap[it] } ?: r.directUrl)
+                if (uri == null) {
                     call.reject("Источник не отдаёт прямую ссылку (embed-only)")
                     return@launch
                 }
-                if (hostOverride != null) url = url.replace(Regex("^https://[^/]+"), "https://" + hostOverride)
-                HeaderStore.headers = r.headers
+                val headers = DirectDownload.headers(call.getObject("downloadHeaders")) +
+                    DirectDownload.headers(r?.headers?.let { org.json.JSONObject(it) })
+                val limit = preferred?.removeSuffix("p")?.toIntOrNull()?.takeIf { it > 0 }
+                val tracks = DownloadTracks.inspect(uri, call.getString("format"), headers, limit)
+                val q = tracks.selected?.toString() ?: picked ?: "auto"
+                val retryId = call.getString("retryId")?.takeIf { it.startsWith("$id|") }
                 val downloadId = PlaybackCoordinator.downloadId(id, q)
-                // Уже скачано или в очереди — не ставим повторно (кнопка «Скачать всё» идемпотентна).
-                val existing = MediaEngine.downloadManager.downloadIndex.getDownload(downloadId)
-                if (existing != null && existing.state != Download.STATE_FAILED && existing.state != Download.STATE_REMOVING) {
-                    call.resolve(JSObject().put("downloadId", downloadId).put("quality", q).put("skipped", true))
-                    return@launch
+                queueLock.withLock {
+                    val index = MediaEngine.downloadManager.downloadIndex
+                    if (retryId != null && index.getDownload(retryId)?.state != Download.STATE_FAILED) {
+                        call.reject("Загрузка уже обновлена или отменена")
+                        return@withLock
+                    }
+                    if (retryId != null && retryId != downloadId) removeBeforeReplacement(retryId)
+                    val existing = index.getDownload(downloadId)
+                    if (existing != null && existing.state != Download.STATE_FAILED) {
+                        call.resolve(JSObject().put("downloadId", downloadId).put("quality", q).put("skipped", true))
+                        return@withLock
+                    }
+                    val replace = existing != null && (tracks.replaces(existing.request.id, downloadId, existing.request.streamKeys)
+                        || tracks.mime != existing.request.mimeType)
+                    if (replace) removeBeforeReplacement(downloadId)
+                    val meta = call.getObject("meta") ?: JSObject()
+                    meta.put("quality", q)
+                    meta.put("title", call.getString("title") ?: id)
+                    meta.put(DirectDownload.HEADERS_FIELD, org.json.JSONObject(headers))
+                    meta.put(DirectDownload.CACHE_FIELD, existing == null || replace || runCatching {
+                        org.json.JSONObject(existing.request.data.toString(Charsets.UTF_8)).optBoolean(DirectDownload.CACHE_FIELD)
+                    }.getOrDefault(false))
+                    val req = DownloadRequest.Builder(downloadId, uri)
+                        .setMimeType(tracks.mime)
+                        .setStreamKeys(tracks.keys)
+                        .setData(meta.toString().toByteArray(Charsets.UTF_8))
+                        .build()
+                    DownloadService.sendAddDownload(context, AnixDownloadService::class.java, req, false)
+                    call.resolve(JSObject().put("downloadId", downloadId).put("quality", q))
                 }
-                // Метаданные тайтла лежат в самой загрузке (БД Media3) — список «Загрузки» работает без сети.
-                val meta = call.getObject("meta")?.apply { put("quality", q) }?.toString()
-                val req = DownloadRequest.Builder(downloadId, android.net.Uri.parse(url))
-                    .setMimeType(if (url.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null)
-                    .setData((meta ?: call.getString("title") ?: id).toByteArray())
-                    .build()
-                DownloadService.sendAddDownload(context, AnixDownloadService::class.java, req, false)
-                call.resolve(JSObject().put("downloadId", downloadId).put("url", url).put("quality", q))
             } catch (e: Exception) {
-                call.reject("download: " + e.message)
+                call.reject("Не удалось подготовить загрузку серии")
             }
         }
     }
 
-    @PluginMethod
-    fun pauseDownloads(call: PluginCall) {
-        DownloadService.sendPauseDownloads(context, AnixDownloadService::class.java, false)
-        call.resolve()
+    // A stop reason persists in the Media3 index. A transient manager pause is lost on restart.
+    private fun setPaused(call: PluginCall, id: String?, paused: Boolean) {
+        try {
+            DownloadService.sendSetStopReason(context, AnixDownloadService::class.java, id,
+                if (paused) USER_PAUSED else Download.STOP_REASON_NONE, false)
+            if (!paused) DownloadService.sendResumeDownloads(context, AnixDownloadService::class.java, false)
+            call.resolve()
+        } catch (_: Exception) { call.reject("Не удалось изменить состояние загрузки") }
     }
 
     @PluginMethod
-    fun resumeDownloads(call: PluginCall) {
-        DownloadService.sendResumeDownloads(context, AnixDownloadService::class.java, false)
-        call.resolve()
+    fun setDownloadPaused(call: PluginCall) {
+        val id = call.getString("downloadId")
+        val paused = call.getBoolean("paused")
+        if (id.isNullOrBlank() || paused == null) { call.reject("Не указана загрузка"); return }
+        setPaused(call, id, paused)
     }
+
+    @PluginMethod
+    fun retryDownload(call: PluginCall) {
+        try {
+            val id = call.getString("downloadId") ?: throw IllegalArgumentException()
+            val item = MediaEngine.downloadManager.downloadIndex.getDownload(id)
+            if (item?.state != Download.STATE_FAILED || DirectDownload.uri(item.request.uri.toString()) == null) {
+                call.reject("Выберите серию заново, чтобы обновить ссылку")
+                return
+            }
+            DownloadService.sendAddDownload(context, AnixDownloadService::class.java, item.request, false)
+            call.resolve()
+        } catch (_: Exception) { call.reject("Не удалось повторить загрузку") }
+    }
+
+    @PluginMethod
+    fun pauseDownloads(call: PluginCall) = setPaused(call, null, true)
+
+    @PluginMethod
+    fun resumeDownloads(call: PluginCall) = setPaused(call, null, false)
 
     @PluginMethod
     fun removeDownload(call: PluginCall) {
@@ -452,17 +537,33 @@ class AnixPlayerPlugin : Plugin() {
             call.reject("downloadId обязателен")
             return
         }
-        DownloadService.sendRemoveDownload(context, AnixDownloadService::class.java, id, false)
-        call.resolve()
+        try {
+            // Media3 removes the partial cache spans, not just the queue row.
+            DownloadService.sendRemoveDownload(context, AnixDownloadService::class.java, id, false)
+            call.resolve()
+        } catch (_: Exception) { call.reject("Не удалось удалить загрузку") }
     }
 
     @PluginMethod
     fun downloads(call: PluginCall) {
-        val arr = JSArray()
-        MediaEngine.downloadManager.downloadIndex.getDownloads().use { c ->
-            while (c.moveToNext()) arr.put(c.download.toJs(null))
+        scope.launch {
+            try {
+                val manager = MediaEngine.downloadManager
+                val index = manager.downloadIndex
+                val saved = withContext(Dispatchers.IO) {
+                    val rows = linkedMapOf<String, Download>()
+                    index.getDownloads().use { c ->
+                        while (c.moveToNext()) c.download.let { rows[it.request.id] = it }
+                    }
+                    rows
+                }
+                // The index checkpoints every few seconds; live progress is more recent.
+                manager.currentDownloads.forEach { saved[it.request.id] = it }
+                val arr = JSArray()
+                saved.values.forEach { arr.put(it.toJs(null)) }
+                call.resolve(JSObject().put("downloads", arr))
+            } catch (_: Exception) { call.reject("Не удалось прочитать список загрузок") }
         }
-        call.resolve(JSObject().put("downloads", arr))
     }
 
     @PluginMethod
@@ -515,7 +616,10 @@ class AnixPlayerPlugin : Plugin() {
     }
 
     private fun metaObject(data: ByteArray): JSObject? =
-        try { JSObject(data.toString(Charsets.UTF_8)) } catch (_: Exception) { null }
+        try { JSObject(data.toString(Charsets.UTF_8)).apply {
+            remove(DirectDownload.HEADERS_FIELD)
+            remove(DirectDownload.CACHE_FIELD)
+        } } catch (_: Exception) { null }
 
     private fun metaText(data: ByteArray): String {
         val text = data.toString(Charsets.UTF_8)
@@ -524,7 +628,6 @@ class AnixPlayerPlugin : Plugin() {
 
     private fun Download.toJs(error: String?): JSObject = JSObject()
         .put("id", request.id)
-        .put("url", request.uri.toString())
         .put("title", metaText(request.data))
         .put("meta", metaObject(request.data))
         .put("totalBytes", contentLength)
@@ -549,5 +652,6 @@ class AnixPlayerPlugin : Plugin() {
     private companion object {
         const val EXTRA_DEEP_LINK = AnixNotifications.EXTRA_DEEP_LINK
         const val REQ_NOTIFICATIONS = 7701
+        const val USER_PAUSED = 1
     }
 }

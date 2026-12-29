@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canDownloadTitles } from '../platform/downloads';
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicIn, quintOut } from 'svelte/easing';
@@ -218,14 +219,16 @@
           <span class="mobile-menu-drawer__label">Расписание</span>
         </button>
 
-        <button
-          type="button"
-          class="mobile-menu-drawer__item"
-          onclick={() => runAndClose(() => navigateSidebarTab('/downloads'))}
-        >
-          <span class="mobile-menu-drawer__icon">{@html shellIconDownload(19)}</span>
-          <span class="mobile-menu-drawer__label">Загрузки</span>
-        </button>
+        {#if canDownloadTitles()}
+          <button
+            type="button"
+            class="mobile-menu-drawer__item"
+            onclick={() => runAndClose(() => navigateSidebarTab('/downloads'))}
+          >
+            <span class="mobile-menu-drawer__icon">{@html shellIconDownload(19)}</span>
+            <span class="mobile-menu-drawer__label">Загрузки</span>
+          </button>
+        {/if}
 
         <button
           type="button"

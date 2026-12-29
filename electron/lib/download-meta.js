@@ -55,11 +55,20 @@ function getFolderMeta(rootDir, folderName) {
   return data.folders[key] || data.folders[folderName] || null;
 }
 
+// flatFilenameFromItem pads to at least two digits, not exactly two.
+// A trailing (2) etc. is the collision suffix from uniqueDownloadPath.
+const episodeSuffix = /(?:^|[ _-](?=\d\d))(\d+)(?: \(\d+\))?\.(?:mp4|mkv|webm|m4v|avi|mov)$/i;
+
 function parseEpisodeFromFilename(name) {
+  const match = episodeSuffix.exec(String(name || ''));
+  const episode = Number(match?.[1]);
+  return Number.isSafeInteger(episode) ? episode : null;
+}
+
+function guessTitleFromFilename(name) {
   const base = String(name || '');
-  const m = base.match(/(?:^|[ _-])(\d{2})\.(?:mp4|mkv|webm|m4v)$/i)
-    || base.match(/^(\d{1,3})\.(?:mp4|mkv|webm|m4v)$/i);
-  return m ? parseInt(m[1], 10) : null;
+  const match = episodeSuffix.exec(base);
+  return match?.index ? base.slice(0, match.index).trim() : base.replace(/\.[^.]+$/, '');
 }
 
 module.exports = {
@@ -67,4 +76,5 @@ module.exports = {
   saveFolderMeta,
   getFolderMeta,
   parseEpisodeFromFilename,
+  guessTitleFromFilename,
 };

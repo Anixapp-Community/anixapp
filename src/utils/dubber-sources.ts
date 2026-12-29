@@ -109,7 +109,9 @@ export function primeDubberSourcesCache(
         .filter((s): s is DubberSourceRef => s != null),
     );
     if (parsed.length > 0) {
-      sourcesCache.set(cacheKey(releaseId, dubberId), { at: now, sources: parsed });
+      const key = cacheKey(releaseId, dubberId);
+      pendingLists.delete(key); // an older single-dubber request must not overwrite an enriched snapshot
+      sourcesCache.set(key, { at: now, sources: parsed });
     }
   }
 }
@@ -178,7 +180,7 @@ export async function listPlayableDubberSources(
 
   const key = cacheKey(releaseId, dubberId);
   const cached = sourcesCache.get(key);
-  if (cached && Date.now() - cached.at < TTL_MS) {
+  if (officialOnly !== true && cached && Date.now() - cached.at < TTL_MS) {
     return cached.sources.filter((s) => !isUnusableSourceName(s.name));
   }
 
@@ -189,7 +191,7 @@ export async function listPlayableDubberSources(
   pendingLists.set(key, task);
   try {
     const rows = await task;
-    if (pendingLists.get(key) === task) sourcesCache.set(key, { at: Date.now(), sources: rows });
+    if (rows.length && pendingLists.get(key) === task) sourcesCache.set(key, { at: Date.now(), sources: rows });
     return rows;
   } finally {
     if (pendingLists.get(key) === task) pendingLists.delete(key);

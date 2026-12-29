@@ -7,7 +7,12 @@ export type FluoLoadState = 'idle' | 'loading' | 'ready' | 'error';
 export interface FluoContent {
   releaseId: string;
   sourceId: string;
+  /** Только стабильные ключи каталога, не временные ссылки на поток. */
+  provider?: string;
+  sourceKey?: string;
   ep: string;
+  /** Номер для зрителя; ep — индекс конкретного источника. */
+  episodeNumber?: number;
   dubberId?: string;
   /** Имя озвучки (команда) */
   dubberName?: string;
@@ -170,7 +175,34 @@ export interface FluoClockState {
   seq: number;
 }
 
+export type FluoCommandAction = 'play' | 'pause' | 'seek' | 'changeEpisode';
+
+export interface FluoPlayback extends FluoContent {
+  paused: boolean;
+  currentTime: number;
+  duration?: number;
+  roomId?: string;
+  roomCode?: string | null;
+  mediaVersion?: number;
+  stateVersion?: number;
+  seq?: number;
+  /** Локальное время фиксации позиции для пересчёта после IPC или загрузки. */
+  sampledAt?: number;
+  rate?: number;
+  action?: FluoCommandAction | null;
+  /** Одноразовый откат отклонённой локальной команды, даже при неизменном seq. */
+  forceSeek?: boolean;
+  fromPeerId?: string | null;
+}
+
 export interface FluoParticipant {
+  online?: boolean;
+  ready?: boolean;
+  inPlayer?: boolean;
+  buffering?: boolean;
+  typing?: boolean;
+  currentTime?: number;
+  lagSeconds?: number;
   rttMs?: number;
   reconnecting?: boolean;
   sourceState?: 'idle' | 'loading' | 'ready' | 'buffering' | 'error';
@@ -186,6 +218,10 @@ export interface FluoParticipant {
 
 export interface FluoRoomPublic {
   roomId: string;
+  stateVersion?: number;
+  mediaVersion?: number;
+  serverTime?: number;
+  barrier?: boolean;
   code: string;
   name?: string;
   visibility?: FluoRoomVisibility;
@@ -212,6 +248,27 @@ export function emptyFluoState(): FluoState {
     buffering: false,
     loadState: 'idle',
     queue: [],
+  };
+}
+
+/** Белый список для отправки в комнату: внутренние поля плеера, URL потока и заголовки остаются локальными. */
+export function fluoContent(c: Partial<FluoContent>): FluoContent {
+  const key = (v: unknown) => {
+    const id = String(v ?? '').trim();
+    return /^[\w.-][\w.:~-]{0,159}$/.test(id) && !/^(?:https?|data|file|blob|javascript):/i.test(id) ? id : undefined;
+  };
+  return {
+    releaseId: key(c.releaseId) ?? '',
+    sourceId: key(c.sourceId) ?? '',
+    provider: key(c.provider),
+    sourceKey: key(c.sourceKey),
+    ep: key(c.ep) ?? '',
+    episodeNumber: Number.isFinite(c.episodeNumber) ? c.episodeNumber : undefined,
+    dubberId: key(c.dubberId),
+    dubberName: c.dubberName,
+    title: String(c.title ?? ''),
+    sourceName: String(c.sourceName ?? ''),
+    posterUrl: c.posterUrl,
   };
 }
 

@@ -1,4 +1,4 @@
-import { getAnixAppProxyHeaders, rotateAnixAppProxyNode } from '../services/anixapp-proxy';
+import { mediaTicketUrl, rotateAnixAppProxyNode } from '../services/anixapp-proxy';
 import { API_ENDPOINT_OPTIONS, normalizeSelectableApiEndpoint } from '../constants/apiEndpoints';
 
 export const DIRECT_HOSTS = API_ENDPOINT_OPTIONS.map(({ value }) => value);
@@ -26,15 +26,7 @@ export function installNoReferrerFetch(): void {
     if (next.referrerPolicy == null) next.referrerPolicy = 'no-referrer';
     if (next.referrer == null) next.referrer = '';
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    const isAnixProxy = url.includes('/api/anixapp-proxy/') && !url.includes('/api/anixapp-proxy/rotate');
-    if (url.includes('/api/anixapp-proxy/')) {
-      const headers = new Headers(next.headers ?? (input instanceof Request ? input.headers : undefined));
-      for (const [k, v] of Object.entries(getAnixAppProxyHeaders())) {
-        if (!headers.has(k)) headers.set(k, v);
-      }
-      next.headers = headers;
-    }
-
+    const isAnixProxy = !!mediaTicketUrl(url);
     const canAutoRetry = isAnixProxy && (!next.method || next.method.toUpperCase() === 'GET' || next.method.toUpperCase() === 'HEAD');
     try {
       const res = await original(input, next);
@@ -42,7 +34,7 @@ export function installNoReferrerFetch(): void {
         const now = Date.now();
         if (now - lastAutoRotateAt > 3000) {
           lastAutoRotateAt = now;
-          await rotateAnixAppProxyNode(`http-${res.status}`, url);
+          await rotateAnixAppProxyNode(`http-${res.status}`);
         }
         return original(input, next);
       }
@@ -52,7 +44,7 @@ export function installNoReferrerFetch(): void {
         const now = Date.now();
         if (now - lastAutoRotateAt > 3000) {
           lastAutoRotateAt = now;
-          await rotateAnixAppProxyNode('network-error', url);
+          await rotateAnixAppProxyNode('network-error');
         }
         return original(input, next);
       }

@@ -1,9 +1,8 @@
 <script lang="ts">
-  /**
-   * «Скачать серии» (ПК) из экрана серий: озвучка и источник уже выбраны там,
-   * здесь — какие серии и в каком качестве. Ставит в очередь через `episode-download:queue`.
-   */
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
+  import { downloadsAvailable, listDownloads, onDownloadEvent, probeNativeQualities, queueNativeItem } from '../native/anix-downloads';
+  import { canDownloadTitles } from '../platform/downloads';
+  import { availableDownloadHeights } from '../utils/download-quality';
   import { portal } from '../actions/portal';
   import { showToast } from '../stores/toast';
   import { navigate } from '../stores/navigation';
@@ -12,15 +11,20 @@
   import {
     buildDownloadFolder,
     buildEpisodeFilename,
-    resolveQueueItem,
+    buildQueueItem,
+    resolveDownloadWithSiblingFallback,
+    preferredDownloadQuality,
+    QUALITY_KEY,
+    queueDesktopItems,
+    type DownloadEpisode as Ep,
+    type ResolvedSource,
     type QueueDownloadItem,
   } from '../utils/download-queue-client';
   import UiV2Button from './uikit-v2/UiV2Button.svelte';
   import { iconX, iconCheck, iconDownload } from './icons';
 
-  interface Ep { position: number; name: string; url: string; iframe: boolean }
-
   interface Props {
+    initialPosition?: number;
     releaseId: number;
     releaseTitle: string;
     dubberId: number;
@@ -29,10 +33,10 @@
     sourceName: string;
     episodes: Ep[];
     onClose: () => void;
+    onQueued?: () => void;
   }
-  const { releaseId, releaseTitle, dubberId, dubberName, sourceId, sourceName, episodes, onClose }: Props = $props();
-
-  const QUALITY_KEY = 'anix:desktopDlQuality';
+  const { releaseId, releaseTitle, dubberId, dubberName, sourceId, sourceName, episodes, initialPosition, onClose, onQueued }: Props = $props();
+  const context = $derived({ releaseId, releaseTitle, dubberId, dubberName, sourceId, sourceName });
   const QUALITY_HINTS: Record<number, string> = { 720: 'Рекомендуется', 480: 'Экономия', 360: 'Минимум места' };
 
   let onDisk = $state<Record<number, boolean>>({});
@@ -43,18 +47,23 @@
   let qualityLoading = $state(true);
   let quality = $state<number | null>(null);
   let busy = $state('');
-
-  const canQueue = typeof window !== 'undefined' && !!window.electron?.queueEpisodeDownloads;
+  let checking = $state(true);
+  let rangeStart = $state(0);
+  let rangeEnd = $state(0);
+  let queuedNative = $state<Record<number, boolean>>({});
+  const lifetime = new AbortController();
+  const nativeQueue = downloadsAvailable();
+  const canQueue = canDownloadTitles();
   const closeIcon = iconX(16);
   const checkIcon = iconCheck(12);
   const folderHint = $derived(buildDownloadFolder(releaseTitle, dubberName, sourceName));
-  const maxQuality = $derived(qualities[0] ?? null);
 
   /** Серии этой озвучки, уже стоящие в очереди / качающиеся. */
   const inQueue = $derived.by(() => {
+    if (nativeQueue) return queuedNative;
     const map: Record<number, boolean> = {};
     for (const d of $downloads) {
-      if (d.releaseId !== releaseId || d.dubberId !== dubberId || d.episodePosition == null) continue;
+      if (d.releaseId !== releaseId || d.dubberId !== dubberId || d.sourceId !== sourceId || d.episodePosition == null) continue;
       if (d.status === 'queued' || d.status === 'starting' || d.status === 'downloading' || d.status === 'paused') {
         map[d.episodePosition] = true;
       }
@@ -78,41 +87,59 @@
     return n != null ? String(n) : (ep.name || String(ep.position));
   }
 
-  function embedOf(ep: Ep): string {
-    return ep.url.startsWith('http') ? ep.url : `https:${ep.url}`;
+  // Cache only within this dialog. Expired URLs are re-resolved when retrying later.
+  const pending = new Map<number, Promise<ResolvedSource | null>>();
+  function resolveEpisode(episode: Ep) {
+    const cached = pending.get(episode.position);
+    if (cached) return cached;
+    const task = resolveDownloadWithSiblingFallback({ ...context, episode, position: episode.position, signal: lifetime.signal }).catch(() => null);
+    pending.set(episode.position, task);
+    void task.then(value => { if (!value) pending.delete(episode.position); });
+    return task;
   }
 
-  function qualityOptions(map: Record<string, string> | undefined): Array<{ q: number; url: string }> {
-    return Object.entries(map ?? {})
-      .map(([k, url]) => ({ q: parseInt(k, 10), url }))
-      .filter((o) => Number.isFinite(o.q) && typeof o.url === 'string' && !!o.url)
-      .sort((a, b) => b.q - a.q);
-  }
-
-  /** Спрашиваем у источника, какие качества есть (по последней серии — обычно самая свежая). */
-  async function probeQualities() {
+  const sample = $derived(selectedList.at(-1));
+  $effect(() => {
+    const ep = sample;
+    if (!canQueue || !ep) { qualityLoading = false; return; }
+    let active = true;
     qualityLoading = true;
-    try {
-      const sample = episodes[episodes.length - 1];
-      if (!sample) return;
-      const direct = await window.anixApi?.release?.getDirectVideoLink(embedOf(sample));
-      qualities = [...new Set(qualityOptions(direct?.qualityMap).map((o) => o.q))];
-    } catch {
-      qualities = [];
-    } finally {
+    const deadline = setTimeout(() => {
+      active = false;
       qualityLoading = false;
-      let saved: number | null = null;
-      try { saved = parseInt(localStorage.getItem(QUALITY_KEY) ?? '', 10) || null; } catch { /* ignore */ }
-      quality = saved != null && qualities.includes(saved) ? saved : (qualities[0] ?? null);
-    }
-  }
+      qualities = [];
+      quality = null;
+    }, 15_000);
+    // Avoid a request for every tap while the user is building a range.
+    const timer = setTimeout(async () => {
+      const resolved = await resolveEpisode(ep);
+      if (!active) return;
+      const probe = nativeQueue ? probeNativeQualities : window.electron?.probeDownloadQualities;
+      const heights = resolved ? await availableDownloadHeights(resolved.source, probe) : [];
+      if (!active) return;
+      clearTimeout(deadline);
+      qualities = heights;
+      const saved = Number(preferredDownloadQuality());
+      quality = heights.includes(saved) ? saved : null;
+      qualityLoading = false;
+    }, 150);
+    return () => { active = false; clearTimeout(timer); clearTimeout(deadline); };
+  });
 
-  function setQuality(q: number) {
+  function setQuality(q: number | null) {
     quality = q;
-    try { localStorage.setItem(QUALITY_KEY, String(q)); } catch { /* ignore */ }
+    try { localStorage.setItem(QUALITY_KEY, q === null ? 'auto' : String(q)); } catch { /* ignore */ }
   }
 
   async function refreshOnDisk() {
+    if (nativeQueue) {
+      const files = (await listDownloads().catch(() => [])).filter(d => d.meta?.releaseId === releaseId
+        && d.meta?.dubberId === dubberId && d.meta?.sourceId === sourceId);
+      onDisk = Object.fromEntries(files.filter(d => d.state === 'completed').map(d => [d.meta!.episodePosition, true]));
+      queuedNative = Object.fromEntries(files.filter(d => ['queued', 'downloading', 'stopped', 'restarting'].includes(d.state))
+        .map(d => [d.meta!.episodePosition, true]));
+      return;
+    }
     if (!window.electron?.checkDownloadFiles || episodes.length === 0) {
       onDisk = {};
       return;
@@ -157,96 +184,88 @@
     lastClicked = ep.position;
   }
 
-  /** Ссылка выбранного качества (или ближайшего ниже); null — качать максимум штатным путём. */
-  async function resolveWithQuality(ep: Ep): Promise<QueueDownloadItem | null> {
-    const want = quality;
-    if (want == null || want === maxQuality) return null;
-    const direct = await window.anixApi?.release?.getDirectVideoLink(embedOf(ep));
-    const options = qualityOptions(direct?.qualityMap);
-    const pick = options.find((o) => o.q <= want) ?? options[options.length - 1];
-    if (!pick) return null;
-    let url = pick.url.replace(/:hls:manifest\.m3u8$/, '').replace(/:hls:hls\.m3u8$/, '');
-    if (!url.startsWith('http')) url = `https:${url}`;
-    return {
-      url,
-      filename: buildEpisodeFilename(releaseTitle, dubberName, ep.position, sourceName),
-      folder: folderHint,
-      headers: direct?.downloadHeaders ?? {},
-      releaseId,
-      sourceId,
-      dubberId,
-      episodePosition: ep.position,
-      releaseTitle,
-      dubberName,
-      sourceName,
-      skip: direct?.skip ?? null,
-    };
-  }
-
-  async function resolveItem(ep: Ep): Promise<QueueDownloadItem | null> {
-    try {
-      const picked = await resolveWithQuality(ep);
-      if (picked) return picked;
-    } catch { /* fallback к максимальному качеству */ }
-    return resolveQueueItem(releaseId, sourceId, dubberId, releaseTitle, dubberName, sourceName, ep.position, ep.url, ep.iframe);
-  }
-
   async function confirm() {
-    if (selectedList.length === 0 || busy || !canQueue) return;
+    if (!selectedList.length || busy || checking || qualityLoading || !canQueue) return;
     const list = selectedList;
+    const key = quality == null ? 'auto' : String(quality);
     const items: QueueDownloadItem[] = [];
-    let failed = 0;
-    for (let i = 0; i < list.length; i++) {
-      busy = `Подготовка ${i + 1} из ${list.length}…`;
-      try {
-        const item = await resolveItem(list[i]);
-        if (item) items.push(item);
-        else failed++;
-      } catch {
-        failed++;
-      }
-    }
+    let added = 0;
+    let skipped = 0;
     try {
-      if (items.length === 0) {
-        showToast('Не удалось получить ссылки на серии — попробуйте другой источник', 'err');
+      for (const [index, ep] of list.entries()) {
+        if (lifetime.signal.aborted) return;
+        busy = `Подготовка ${index + 1} из ${list.length}…`;
+        if (inQueue[ep.position]) { skipped++; continue; }
+        try {
+          const resolved = await resolveEpisode(ep);
+          if (lifetime.signal.aborted) return;
+          const item = resolved && buildQueueItem(context, ep.position, resolved, key);
+          if (!item) continue;
+          if (nativeQueue) {
+            const result = await queueNativeItem(item, ep.name, episodes.length);
+            if (result.skipped) skipped++;
+            else added++;
+          } else items.push(item);
+        } catch { /* Other episodes can still be downloaded. Never surface provider URLs. */ }
+      }
+      if (lifetime.signal.aborted) return;
+      if (items.length) added = await queueDesktopItems(items);
+      if (lifetime.signal.aborted) return;
+      const failed = list.length - added - skipped;
+      if (!added && failed) {
+        showToast('Не удалось получить прямую ссылку. Попробуйте другую озвучку или источник.', 'err');
         return;
       }
-      await window.electron!.queueEpisodeDownloads!({ items });
-      showToast(
-        failed > 0
-          ? `В загрузках: ${items.length}, не удалось: ${failed}`
-          : `Добавлено в загрузки: ${items.length} ${seriesWord(items.length)}`,
-      );
+      const summary = [`Добавлено: ${added}`];
+      if (skipped) summary.push(`Уже в загрузках: ${skipped}`);
+      if (failed) summary.push(`Не удалось: ${failed}`);
+      showToast(summary.join(' · '));
       onClose();
+      onQueued?.();
       navigate('/downloads');
     } catch {
-      showToast('Не удалось поставить в очередь', 'err');
-    } finally {
-      busy = '';
-    }
+      showToast('Не удалось поставить в очередь. Проверьте свободное место и повторите.', 'err');
+    } finally { busy = ''; }
+  }
+
+  function close() {
+    lifetime.abort();
+    onClose();
   }
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     // Escape закрывает только это окно, а не «Смотреть» под ним.
     e.stopImmediatePropagation();
-    if (!busy) onClose();
+    close();
   }
 
   onMount(() => {
+    if (!canQueue) return;
+    rangeEnd = Math.max(0, episodes.length - 1);
     window.addEventListener('keydown', onKeydown, true);
     const onProgress = (e: Event) => {
       if ((e as CustomEvent).detail?.status === 'done') void refreshOnDisk();
     };
-    window.addEventListener('episode-download:progress', onProgress);
-    void refreshOnDisk().then(() => selectOnly(missing));
-    void probeQualities();
-    return () => window.removeEventListener('episode-download:progress', onProgress);
+    let unsubscribe: (() => void) | undefined;
+    if (nativeQueue) {
+      void onDownloadEvent(() => void refreshOnDisk()).then(stop => { if (lifetime.signal.aborted) stop(); else unsubscribe = stop; });
+    } else window.addEventListener('episode-download:progress', onProgress);
+    void refreshOnDisk().then(() => {
+      if (lifetime.signal.aborted) return;
+      selectOnly(initialPosition == null ? missing : episodes.filter(ep => ep.position === initialPosition));
+      checking = false;
+    });
+    return () => {
+      lifetime.abort();
+      unsubscribe?.();
+      window.removeEventListener('episode-download:progress', onProgress);
+      window.removeEventListener('keydown', onKeydown, true);
+    };
   });
-
-  onDestroy(() => window.removeEventListener('keydown', onKeydown, true));
 </script>
 
+{#if canQueue}
 <div class="dl-modal" role="presentation" use:portal>
   <button type="button" class="dl-modal__backdrop" aria-label="Закрыть" onclick={() => { if (!busy) onClose(); }}></button>
   <div class="dl-modal__panel" role="dialog" aria-modal="true" aria-label="Скачать серии">
@@ -270,9 +289,22 @@
             <button type="button" class="dl-modal__pill" disabled={!!busy || selectedList.length === 0} onclick={() => selectOnly([])}>Снять выбор</button>
           </div>
         </div>
-        {#if episodes.length === 0}
+        {#if checking}
+          <p class="dl-modal__note">Проверяем загрузки…</p>
+        {:else if episodes.length === 0}
           <p class="dl-modal__note">В этом источнике нет доступных серий.</p>
         {:else}
+          {#if episodes.length > 2}
+            <div class="dl-modal__range">
+              <label>С <select bind:value={rangeStart} disabled={!!busy}>
+                {#each episodes as ep, index (ep.position)}<option value={index}>{epLabel(ep)}</option>{/each}
+              </select></label>
+              <label>по <select bind:value={rangeEnd} disabled={!!busy}>
+                {#each episodes as ep, index (ep.position)}<option value={index}>{epLabel(ep)}</option>{/each}
+              </select></label>
+              <button type="button" class="dl-modal__pill" disabled={!!busy} onclick={() => selectOnly(episodes.slice(Math.min(rangeStart, rangeEnd), Math.max(rangeStart, rangeEnd) + 1))}>Выбрать диапазон</button>
+            </div>
+          {/if}
           <div class="dl-modal__eps">
             {#each episodes as ep (ep.position)}
               {@const on = !!selected[ep.position]}
@@ -294,19 +326,23 @@
               </button>
             {/each}
           </div>
-          <p class="dl-modal__hint">Клик — выбрать серию, Shift+клик — диапазон. Зелёным отмечены скачанные серии.</p>
+          <p class="dl-modal__hint">{nativeQueue ? '' : 'Shift + клик — диапазон. '}Галочкой отмечены скачанные серии, точкой — серии в очереди.</p>
         {/if}
       </section>
 
       <section class="dl-modal__section">
         <h3 class="dl-modal__label">Качество</h3>
-        {#if qualityLoading}
-          <p class="dl-modal__note">Узнаём, какое качество отдаёт {sourceName}…</p>
-        {:else if qualities.length === 0}
-          <p class="dl-modal__note">Источник не сообщает доступные качества — скачается лучшее, какое он отдаст.</p>
+        {#if !sample}
+          <p class="dl-modal__note">Выберите хотя бы одну серию.</p>
+        {:else if qualityLoading}
+          <p class="dl-modal__note">Проверяем качество видео…</p>
         {:else}
           <div class="dl-modal__quality" role="radiogroup" aria-label="Качество">
-            {#each qualities as q, i (q)}
+            <button type="button" role="radio" aria-checked={quality === null} class="dl-modal__qopt"
+              class:dl-modal__qopt--on={quality === null} disabled={!!busy} onclick={() => setQuality(null)}>
+              <span>Лучшее</span><small>Для каждой серии</small>
+            </button>
+            {#each qualities as q (q)}
               <button
                 type="button"
                 role="radio"
@@ -316,33 +352,33 @@
                 disabled={!!busy}
                 onclick={() => setQuality(q)}
               >
-                <span>{q}p</span><small>{i === 0 ? 'Максимум' : (QUALITY_HINTS[q] ?? '')}</small>
+                <span>{q}p</span><small>{q === 2160 ? '4K' : QUALITY_HINTS[q] ?? ''}</small>
               </button>
             {/each}
           </div>
-          {#if qualities.length === 1}
-            <p class="dl-modal__hint">В {sourceName} для этой озвучки есть только {qualities[0]}p.</p>
+          {#if qualities.length === 0}
+            <p class="dl-modal__hint">Источник не указал разрешение. Сохраним доступное видео без перекодирования.</p>
+          {:else if selectedList.length > 1}
+            <p class="dl-modal__hint">Показаны варианты для серии {epLabel(sample)}. Если выбранного качества нет, подберём ближайшее ниже или минимальное доступное.</p>
           {/if}
         {/if}
       </section>
     </div>
 
     <footer class="dl-modal__foot">
-      <div class="dl-modal__summary">
+      <div class="dl-modal__summary" role="status">
         {#if busy}
           {busy}
         {:else if selectedList.length > 0}
-          Скачается: {selectedList.length} {seriesWord(selectedList.length)}{#if quality != null}&nbsp;· {quality}p{/if}{#if selectedHaveFile > 0}<span class="dl-modal__summary-warn">&nbsp;· {selectedHaveFile} уже на диске — будет новая копия</span>{/if}
-          <span class="dl-modal__summary-folder">{canQueue ? folderHint : 'Скачивание доступно только в приложении для ПК'}</span>
-        {:else if !canQueue}
-          Скачивание доступно только в приложении для ПК
-        {:else if episodes.length > 0 && missing.length === 0}
+          Скачается: {selectedList.length} {seriesWord(selectedList.length)}{#if quality != null}&nbsp;· {quality}p{/if}{#if selectedHaveFile > 0}<span class="dl-modal__summary-warn">&nbsp;· {selectedHaveFile} уже на диске — {nativeQueue ? 'повторы пропускаются' : 'будет новая копия'}</span>{/if}
+          <span class="dl-modal__summary-folder">{nativeQueue ? 'Хранилище приложения' : folderHint}</span>
+        {:else if !checking && episodes.length > 0 && missing.length === 0}
           Все серии уже скачаны или в загрузках
         {:else}
           Выберите серии
         {/if}
       </div>
-      <UiV2Button label="Отмена" variant="ghost" disabled={!!busy} onclick={onClose} />
+      <UiV2Button label={busy ? 'Прервать' : 'Отмена'} variant="ghost" onclick={close} />
       <UiV2Button
         label={busy ? 'Подготовка…' : 'Скачать'}
         variant="primary"
@@ -354,6 +390,7 @@
     </footer>
   </div>
 </div>
+{/if}
 
 <style lang="scss">
   @use '../styles/variables' as *;
@@ -530,6 +567,28 @@
     }
   }
 
+  .dl-modal__range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.8rem;
+    color: $color-text-muted;
+    font-size: 0.85rem;
+
+    select {
+      max-width: 6rem;
+      min-width: 3.75rem;
+      padding: 0.45rem;
+      border: 1px solid $color-border;
+      border-radius: 0.6rem;
+      color: $color-text;
+      background: $color-surface;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
   .dl-modal__eps {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
@@ -689,5 +748,19 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  @media (max-width: 560px) {
+    .dl-modal { padding: 0.6rem; }
+    .dl-modal__panel { max-height: calc(100dvh - 1.2rem - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
+    .dl-modal__body, .dl-modal__head, .dl-modal__foot { padding-inline: 1rem; }
+    .dl-modal__foot { flex-wrap: wrap; justify-content: flex-end; }
+    .dl-modal__summary { flex-basis: 100%; }
+    .dl-modal__pill, .dl-modal__range select, .dl-modal__close { min-height: 44px; }
+    .dl-modal__close { min-width: 44px; }
+    .dl-modal__quality { grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dl-modal__panel { animation: none; }
+    .dl-modal button { transition: none; }
   }
 </style>

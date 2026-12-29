@@ -1,6 +1,8 @@
 import Hls from 'hls.js';
+import { mediaTicketUrl } from '../../../services/anixapp-proxy';
+import { isTvMode } from '../../../platform/tv';
 import { parseMasterM3u8Variants } from '../../../../electron/lib/hls-variants.mjs';
-import { isDashUrl, isHlsUrl } from '../_utils';
+import { canRetryViaProxy, isDashUrl, isHlsUrl } from '../_utils';
 import { buildHlsConfig } from './hls-config';
 
 type VideoWithHls = HTMLVideoElement & {
@@ -227,7 +229,7 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
     el._hlsNetTimers!.push(escalateTimer);
   };
 
-  const onError = (_evt: string, data: { fatal: boolean; type: string; details?: string }) => {
+  const onError = (_evt: string, data: { fatal: boolean; type: string; details?: string; response?: { code?: number } }) => {
     if (el._hlsGen !== gen) return;
     if (!data.fatal) {
       // Gap nudges are non-fatal by design — recoverMediaError flushes MSE and
@@ -242,6 +244,10 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
       return;
     }
     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      if (hls.url && (canRetryViaProxy(hls.url) || (data.response?.code === 401 && mediaTicketUrl(hls.url)))) {
+        handlers.onFatal?.('reresolve');
+        return;
+      }
       scheduleNetworkBackoff();
       return;
     }
@@ -268,7 +274,7 @@ export function preferNativeHls(): boolean {
   // сегменты) — играем через hls.js (MSE). Проверка раньше Capacitor.isNativePlatform().
   if (document.documentElement.classList.contains('mobile-mode')) return false;
   if ((window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
-    return true;
+    return isTvMode();
   }
   // Chromium (Electron, Chrome, Edge) умеет и MSE, и нативный HLS — начиная с Chromium ~151
   // canPlayType('application/vnd.apple.mpegurl') возвращает 'maybe'. Нативный путь обходит hls.js

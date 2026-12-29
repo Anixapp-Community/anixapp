@@ -16,7 +16,31 @@ export type LobbyWaitingOverlayPayload =
       peerId?: string | null;
     };
 
+export interface FfmpegStatus {
+  available: boolean;
+  path: string | null;
+  version?: string;
+  source: string;
+  customPath?: string | null;
+  installDir?: string;
+  downloadPage?: string;
+  error?: string;
+  cancelled?: boolean;
+}
+
 export interface LobbyPlaybackPayload {
+  roomId?: string;
+  roomCode?: string | null;
+  mediaVersion?: number;
+  stateVersion?: number;
+  seq?: number;
+  rate?: number;
+  sampledAt?: number;
+  forceSeek?: boolean;
+  provider?: string;
+  sourceKey?: string;
+  episodeNumber?: number;
+  dubberName?: string;
   releaseId: string;
   sourceId: string;
   ep: string;
@@ -180,11 +204,15 @@ declare global {
         downloaded: number;
         errors?: Array<{ filename?: string; error: string }>;
       }>;
+      probeDownloadQualities?: (payload: { url: string; headers?: Record<string, string> }) => Promise<{ qualities: number[] }>;
       queueEpisodeDownloads?: (payload: {
         items: Array<{
           url: string;
           filename: string;
           folder?: string;
+          qualityKey?: string;
+          qualityMap?: Record<string, string>;
+          format?: 'hls' | 'dash' | 'direct';
           headers?: Record<string, string>;
           releaseId?: number;
           sourceId?: number;
@@ -233,19 +261,17 @@ declare global {
         allAtOnce?: boolean;
         autoClearFinished?: boolean;
       }>;
-      getFfmpegStatus?: () => Promise<{
-        available: boolean;
-        path: string | null;
-        source: string;
-        installDir?: string;
-        downloadPage?: string;
-      }>;
+      getFfmpegStatus?: () => Promise<FfmpegStatus>;
+      chooseFfmpegPath?: (reset?: boolean) => Promise<FfmpegStatus>;
       getFfmpegInstallState?: () => Promise<{
+        stage?: 'download' | 'verify' | 'install' | 'done' | 'error';
+        error?: string;
         busy: boolean;
         received: number;
         total: number;
       }>;
       installFfmpeg?: () => Promise<{
+        version?: string;
         ok: boolean;
         busy?: boolean;
         path?: string;
@@ -346,6 +372,7 @@ declare global {
       cancelDownload?: (id: string) => Promise<{ ok: boolean }>;
       cancelAllDownloads?: () => Promise<{ ok: boolean; cancelled?: number }>;
       getActiveDownloadQueue?: () => Promise<Array<{
+        qualityKey?: string;
         id: string;
         filename: string;
         received: number;
@@ -468,9 +495,9 @@ declare global {
         myPeerId?: string | null;
       }) => void;
       sendLobbySyncResumeToPlayer?: () => void;
-      sendLobbySyncStateToPlayer?: (state: { blocked: boolean; awaiting: boolean } | {
+      sendLobbySyncStateToPlayer?: (state: { blocked: boolean; awaiting: boolean } | (Partial<LobbyPlaybackPayload> & {
         position: number; paused: boolean; releaseId: string; ep: string; roomCode: string | null;
-      }) => void;
+      })) => void;
       sendLobbyBarrierSyncToPlayer?: (payload: Record<string, unknown> | null) => void;
       sendLobbyChatToPlayer?: (msg: Record<string, unknown>) => void;
       sendLobbyChatHistoryToPlayer?: (messages: unknown[]) => void;
@@ -493,13 +520,15 @@ declare global {
       lobbyKickFromPlayer?: (peerId: string) => void;
       lobbyTransferHostFromPlayer?: (peerId: string) => void;
       lobbyRequestSession?: () => void;
+      lobbyTyping?: (typing: boolean) => void;
+      lobbyPresence?: (payload: { roomId?: string; inPlayer: boolean; currentTime?: number; buffering?: boolean; ready?: boolean; mediaVersion?: number }) => void;
       /** Окно плеера → главное: началась смена качества/озвучки в лобби */
       lobbySourceStatus?: (report: { state: string; ms?: number }) => void;
       lobbyNotifyBufferingStart?: () => void;
       /** Окно плеера → главное: догнать живые часы комнаты (после смены качества) */
       lobbyRequestCatchUp?: () => void;
       /** Окно плеера → главное: плеер готов после sync (sync_ready на сервер) */
-      lobbyPlayerSynced?: (currentTime?: number) => void;
+      lobbyPlayerSynced?: (currentTime?: number, mediaVersion?: number, roomId?: string) => void;
       /** Главное → плеер: оверлей «ожидаем пользователя» */
       sendLobbyWaitingOverlayToPlayer?: (payload: LobbyWaitingOverlayPayload | null) => void;
       // Discord Rich Presence

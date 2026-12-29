@@ -1,2 +1,2 @@
 export * from './client';
-export { markFluoLocalControl } from './client';
+export { fluoCorrection, fluoTargetTime } from './correction';

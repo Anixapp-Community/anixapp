@@ -37,6 +37,7 @@
     playbackLocked?: boolean;
     inLobby: boolean;
     sidebarOpen?: boolean;
+    chatUnread?: number;
     onopenSeries: () => void;
     onopenDubbing: () => void;
     onopenSource: () => void;
@@ -55,7 +56,7 @@
     episodes, dubbers, sources,
     downloadedEpisodes, downloadedPositions, localMode, currentDownloadedPath,
     currentDubberId, currentSourceId, popoverType, popoverLoading, lastEpisodeTypeUpdateId,
-    playbackLocked = false, inLobby, sidebarOpen = false, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
+    playbackLocked = false, inLobby, sidebarOpen = false, chatUnread = 0, onopenSeries, onopenDubbing, onopenSource, onopenLobby, onback,
     onselectEp, onselectDub, onselectSource, onselectDownloadedDub,
     ontogglePinDub, onclosePopover,
   }: Props = $props();
@@ -138,7 +139,7 @@
   }
 
   const lobbyTip = $derived(
-    !inLobby ? 'Создать комнату' : sidebarOpen ? 'Свернуть панель' : 'Развернуть панель',
+    !inLobby ? 'Создать комнату' : sidebarOpen ? 'Свернуть панель' : chatUnread ? `Открыть чат · непрочитанных: ${chatUnread}` : 'Открыть чат',
   );
   const lobbyIcon = $derived(
     !inLobby ? iconLobbyCreate(18) : sidebarOpen ? iconLobbyCollapse(18) : iconLobbyExpand(18),
@@ -261,11 +262,12 @@
           ariaExpanded={inLobby ? sidebarOpen : undefined}
           onclick={(e) => { e.stopPropagation(); onopenLobby(); }}
         >
-          {#key lobbyTip}
-            <span class="watch-page__lobby-icon" in:fade={{ duration: 160 }}>
-              {@html lobbyIcon}
-            </span>
-          {/key}
+          <span class="watch-page__lobby-icon" in:fade={{ duration: 160 }}>
+            {@html lobbyIcon}
+            {#if inLobby && chatUnread > 0}
+              <span class="room-unread" aria-hidden="true">{chatUnread > 99 ? '99+' : chatUnread}</span>
+            {/if}
+          </span>
         </UiV2RoundButton>
       </UiV2Tooltip>
     {/if}
@@ -344,3 +346,21 @@
   onselect={(next) => { onselectEp(next); onclosePopover(); }}
   onclose={onclosePopover}
 />
+
+<style>
+  .watch-page__lobby-icon { position: relative; }
+  .room-unread {
+    position: absolute;
+    inset: -9px -10px auto auto;
+    min-width: 17px;
+    padding-inline: 4px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    font: 650 11px/17px system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: #141221;
+    background: var(--color-accent, #c8b7ff);
+    box-shadow: 0 0 0 2px #191923;
+  }
+</style>

@@ -4,9 +4,10 @@
   import { getFluoRoomSettings } from '../fluo/sync';
   import { fluoAnimeSelectModeOf, fluoPlaybackControlMode, isFluoAnimeVoteEnabled } from '../fluo/types';
   import { isDubberBlacklisted } from '../views/Watch/_utils';
-  import { navigate } from '../stores/navigation';
   import { MediaQuery } from 'svelte/reactivity';
   import { isMobileMode } from '../platform/mobile';
+  import { mediaIdentity } from '../views/Watch/core/room-playback';
+  import { selectLobbyMedia } from '../utils/lobby-player';
   import { showToast } from '../stores/toast';
   import DesktopPlayerChooser from './DesktopPlayerChooser.svelte';
   import ExternalPlaylistRangeSheet from './ExternalPlaylistRangeSheet.svelte';
@@ -70,6 +71,8 @@
   import UiV2Button from './uikit-v2/UiV2Button.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import { canDownloadTitles } from '../platform/downloads';
+  import { downloadsAvailable, episodeKey, listDownloads, onDownloadEvent, playOffline, type DownloadItem } from '../native/anix-downloads';
   import DesktopDownloadModal from './DesktopDownloadModal.svelte';
 
   interface Props {
@@ -113,6 +116,7 @@
     name: string;
     url: string;
     iframe: boolean;
+    downloadHeaders?: Record<string, string>;
     is_filler?: boolean;
     isFiller?: boolean;
     is_watched?: boolean;
@@ -145,7 +149,6 @@
   let sourcesError = $state('');
   let dubbers = $state<Dubber[]>([]);
   let fullDubbersLoaded = $state(false);
-  let debugInfo = $state('');
   const countsComplete = new Set<number>();
   let sourceCounts = $state<Record<number, Record<string, number>>>({});
   let catalogQualities = $state<Record<number, number>>({});
@@ -261,8 +264,8 @@
   });
   /** TV: пульт и разметка «под 10 футов» (сетки, крупные плитки, без мелких кнопок). */
   const isTv = isTvMode();
-  /** ПК: ТВ-подобные крупные карточки, но под мышь (ховеры, пин и отметка кнопками). */
-  const isDesktop = !isTv && !isMobileMode();
+  const canQueueDownloads = canDownloadTitles();
+  const nativeDownloads = canQueueDownloads && downloadsAvailable();
   /** The modal asks for covers itself: it also opens from the home page. */
   const coversEnabled = true;
   $effect(() => {
@@ -709,7 +712,7 @@
     if (showPlayerChoice) {
       items.push({ id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel });
     }
-    if (isDesktop) {
+    if (canQueueDownloads) {
       items.push({ id: 'desktop-download', label: 'Скачать', icon: downloadIconSvg, disabled: !selectedSource || !episodes.length });
     }
     if (hasCovers || coversWaiting) {
@@ -727,12 +730,7 @@
     else if (id === 'blur') toggleCoverBlur();
     else if (id === 'mark') confirmSetAllWatched(true);
     else if (id === 'unmark') confirmSetAllWatched(false);
-    else if (id === 'desktop-download') desktopDlOpen = true;
-    else if (id === 'download') void downloadAllEpisodes();
-    else if (id === 'downloads') {
-      close();
-      navigate('/downloads');
-    }
+    else if (id === 'desktop-download' && canQueueDownloads) desktopDlOpen = true;
   }
 
   function backFromNestedView() {
@@ -882,6 +880,7 @@
     return enqueue;
   }
 
+  let publishSources: ((rows: Source[]) => Promise<void>) | undefined;
   async function openDubber(dubber: Dubber, preferredSourceId?: number, focusEpisode?: number) {
     const initialEpisodeRequest = ++episodeRequest;
     const request = ++sourceListRequest;
@@ -938,6 +937,8 @@
         if (isCurrent()) focusTvModalContent();
       }
     };
+
+    publishSources = showSources;
 
     // If sources were already preloaded from backend sources_map, paint them immediately (0ms)
     // and kick off background availability checks right after display.
@@ -1021,7 +1022,11 @@
   function handleEpisodePlay(epPosition: number) {
     if (!selectedSource) return;
     selectedEpisodePos = epPosition;
+    const row = episodes.find((entry) => entry.position === epPosition);
     const params = {
+      ...mediaIdentity(selectedSource.id, selectedSource.name),
+      episodeNumber: row ? episodeDisplayNumber(row, episodes) ?? undefined : undefined,
+      dubberName: selectedDubber?.name,
       releaseId: String(releaseId),
       sourceId: String(selectedSource.id),
       ep: String(epPosition),
@@ -1057,6 +1062,13 @@
           close();
         },
       });
+      return;
+    }
+    if (getCurrentRoomId()) {
+      // A third-party iframe or an external application cannot follow the room clock.
+      void selectLobbyMedia({ ...params, paused: false, currentTime: 0 })
+        .catch((err) => showToast(err instanceof Error ? err.message : 'Не удалось переключить серию'));
+      close();
       return;
     }
     doOpenPlayer();
@@ -1123,16 +1135,33 @@
   }
 
   // ── Телефон: нативные загрузки (Media3) ────────────────────────────────────────────────────
-  /** ПК: окно «Скачать серии» для выбранных озвучки и источника. */
+  /** Одна серия или диапазон — через общий выбор качества на ПК и телефоне. */
+  let downloadPosition = $state<number | undefined>();
   let desktopDlOpen = $state(false);
 
-  function downloadEpisode(_ep: Episode, event?: MouseEvent) {
-    event?.stopPropagation();
-    if (episodes.length > 0) desktopDlOpen = true;
+  let nativeFiles = $state<Record<string, DownloadItem>>({});
+  async function refreshNativeFiles() {
+    const list = await listDownloads();
+    const files: Record<string, DownloadItem> = {};
+    for (const file of list) {
+      const m = file.meta;
+      if (!m || m.releaseId !== releaseId) continue;
+      const key = episodeKey(releaseId, m.sourceId, m.dubberId, m.episodePosition);
+      if (files[key]?.state !== 'completed') files[key] = file;
+    }
+    nativeFiles = files;
   }
-
-  function downloadAllEpisodes() {
-    if (episodes.length > 0) desktopDlOpen = true;
+  async function downloadEpisode(ep: Episode, file: DownloadItem | undefined, event: MouseEvent) {
+    event.stopPropagation();
+    if (!nativeDownloads || !selectedSource || !selectedDubber) return;
+    try {
+      if (file?.state === 'completed') {
+        await playOffline(releaseTitle, [{ downloadId: file.id, id: String(ep.position), name: ep.name }], file.id);
+        return;
+      }
+      downloadPosition = ep.position;
+      desktopDlOpen = true;
+    } catch { showToast('Не удалось открыть скачанную серию', 'err'); }
   }
 
   function handleConfirmYes() {
@@ -1166,7 +1195,13 @@
 
   onMount(() => {
     loadWatchProgress();
-    stopDlWatch = null;
+    if (nativeDownloads) {
+      const update = () => { void refreshNativeFiles().catch(() => {}); };
+      let disposed = false;
+      stopDlWatch = () => { disposed = true; };
+      void onDownloadEvent(update).then(stop => { if (disposed) stop(); else stopDlWatch = stop; }).catch(() => {});
+      update();
+    }
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeydown);
     focusTvModalContent();
@@ -1207,6 +1242,9 @@
             countsComplete.add(dubberId);
           }
         }
+        if (selectedDubber && modalView === 'sources' && sourcesMap?.[selectedDubber.id]?.length) {
+          void publishSources?.(peekDubberSourcesCache(id, selectedDubber.id) as Source[]);
+        }
         const firstPaint = dubbers.length === 0;
         const pinned = new Map(dubbers.map((d) => [d.id, d.pinned]));
         dubbers = sortDubbersPinnedFirst(types.map((d) => pinned.has(d.id) ? { ...d, pinned: pinned.get(d.id) } : d));
@@ -1239,69 +1277,34 @@
         }
       };
 
-      const mountT0 = performance.now();
-      const setDebug = (raw: { _debug?: { via?: string; ms?: number; error?: string | null }; types?: unknown[]; sources_map?: Record<string, unknown[]> } | undefined, fallbackVia: string) => {
-        const d = raw?._debug;
-        const via = d?.via ?? fallbackVia;
-        const apiMs = d?.ms != null ? `${d.ms}мс` : `${Math.round(performance.now() - mountT0)}мс`;
-        const totalMs = Math.round(performance.now() - mountT0);
-        const dubN = raw?.types?.length ?? dubbers.length;
-        const srcN = raw?.sources_map ? Object.values(raw.sources_map).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0) : 0;
-        const errPart = d?.error ? ` · err: ${d.error}` : '';
-        debugInfo = `${via} · api ${apiMs} / UI ${totalMs}мс · ${dubN} озв. · ${srcN} ист.${errPart}`;
-      };
-
       let previewShown = false;
-      // Check in-memory prefetched cache immediately (0ms) before waiting for timers or network.
-      void api.release.getDubbers(id, 'preview').then(async (res) => {
-        if (complete || !active) return;
-        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
-        if (!rawRes?.types?.length) return;
-        previewShown = true;
-        await showDubbers(rawRes.types, rawRes.sources_map);
-        setDebug(rawRes, 'ram-preview');
-      }).catch(() => {});
-
-      const stopPreview = previewWhileLoading(async () => {
+      const preview = async () => {
         const res = await api.release.getDubbers(id, 'preview');
-        if (complete || !active) return;
-        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
-        if (!rawRes?.types?.length || (previewShown && rawRes.types.length <= dubbers.length)) return;
+        if (complete || !active || !res?.types?.length || (previewShown && res.types.length <= dubbers.length)) return;
         previewShown = true;
-        await showDubbers(rawRes.types, rawRes.sources_map);
-        setDebug(rawRes, 'ram-preview');
-      }, () => active && !complete);
-      const official = api.release.getDubbers(id, true)
-        .then(async (res) => {
-          if (!complete && !previewShown && res?.types?.length) {
-            await showDubbers(res.types);
-            setDebug({ types: res.types }, 'anixart-official');
-          }
-        })
-        .catch(() => {});
+        await showDubbers(res.types, res.sources_map);
+      };
+      const stopPreview = previewWhileLoading(preview, () => active && !complete);
+      // A warm RAM snapshot needs no competing official request.
+      const official = preview().catch(() => {}).then(async () => {
+        if (!active || complete || previewShown) return;
+        const res = await api.release.getDubbers(id, true);
+        if (!complete && !previewShown && res?.types?.length) await showDubbers(res.types);
+      }).catch(() => {});
       void api.release.getDubbers(id).then(async (res) => {
         if (!active || id !== releaseId) return;
-        complete = true;
-        const rawRes = res as { types?: Dubber[]; sources_map?: Record<string, Source[]>; partial?: boolean; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
-        await showDubbers(rawRes?.types ?? [], rawRes?.sources_map);
+        complete = !res?.partial;
+        await showDubbers(res?.types ?? [], res?.sources_map);
         if (!active || id !== releaseId) return;
-        setDebug(rawRes, 'getDubbers');
-        fullDubbersLoaded = true;
+        fullDubbersLoaded = !res?.partial;
         sourcesLoading = false;
         if (dubbers.length === 0) sourcesError = 'Нет озвучек';
-        // If backend returned an instant official snapshot while collecting third-party providers
-        // in the background, silently pull the full enriched sources_map once ready (~2-3s).
-        if (rawRes?.partial) {
-          void (api.release.getDubbers as (id: number, mode?: boolean | 'preview' | 'wait') => Promise<unknown>)(id, 'wait')
-            .then(async (fullRes) => {
-              if (!active || id !== releaseId) return;
-              const full = fullRes as { types?: Dubber[]; sources_map?: Record<string, Source[]>; _debug?: { via?: string; ms?: number; error?: string | null } } | undefined;
-              if (full?.types?.length) {
-                await showDubbers(full.types, full.sources_map);
-                setDebug(full, 'backend-wait');
-              }
-            })
-            .catch(() => {});
+        if (res?.partial) {
+          const full = await api.release.getDubbers(id, 'wait');
+          if (!active || id !== releaseId) return;
+          complete = true;
+          if (full?.types?.length) await showDubbers(full.types, full.sources_map);
+          fullDubbersLoaded = true;
         }
       }).catch(async () => {
         await official;
@@ -1361,9 +1364,6 @@
         {#if modalView === 'variants'}
           <p class="watch-modal__subtitle">
             {releaseTitle}
-            {#if debugInfo}
-              <span style="margin-left: 8px; opacity: 0.6; font-size: 11px; font-family: monospace;">[{debugInfo}]</span>
-            {/if}
           </p>
         {:else if modalView === 'sources' && selectedDubber}
           <p class="watch-modal__subtitle">{selectedDubber.name}</p>
@@ -1596,7 +1596,7 @@
                   {/if}
                   <UiV2Button label="Отметить все" onclick={() => confirmSetAllWatched(true)} disabled={actionBusy !== '' || remainingCount === 0} />
                   <UiV2Button label="Снять отметки" onclick={() => confirmSetAllWatched(false)} disabled={actionBusy !== '' || watchedCount === 0} />
-                  {#if isDesktop}
+                  {#if canQueueDownloads}
                     <UiV2Button label="Скачать" ariaHaspopup="dialog" onclick={() => (desktopDlOpen = true)} disabled={!selectedSource || episodes.length === 0}>
                       {#snippet icon()}{@html downloadIconSvg}{/snippet}
                     </UiV2Button>
@@ -1642,8 +1642,9 @@
               >
                 {#each filteredEpisodes as ep (ep.position)}
                   {@const watched = isEpisodeWatched(ep)}
-                  {@const dlItem = undefined as { state?: string; progress?: number } | undefined}
-                  {@const downloaded = false}
+                  {@const dlItem = nativeDownloads && selectedDubber && selectedSource
+                    ? nativeFiles[episodeKey(releaseId, selectedSource.id, selectedDubber.id, ep.position)] : undefined}
+                  {@const downloaded = dlItem?.state === 'completed'}
                   {@const displayNum = episodeDisplayNumber(ep, episodes)}
                   {@const unnumbered = displayNum == null}
                   {@const frame = episodeCovers[String(ep.position)]}
@@ -1731,14 +1732,15 @@
                         {@html checkIconSvg}
                       </button>
                     {/if}
-                    {#if isMobile && downloadsAvailable()}
+                    {#if nativeDownloads}
                     <span class="watch-modal__episode-actions">
                       <button
                         type="button"
                         class="watch-modal__episode-mini"
                         class:watch-modal__episode-mini--downloaded={downloaded}
-                        title={downloaded ? 'Скачано' : 'Скачать серию'}
-                        onclick={(e) => downloadEpisode(ep, e)}
+                        title={downloaded ? 'Смотреть офлайн' : 'Скачать серию'}
+                        disabled={!!dlItem && !downloaded && dlItem.state !== 'failed'}
+                        onclick={(e) => void downloadEpisode(ep, dlItem, e)}
                       >
                         {#if downloaded}
                           {@html downloadedIconSvg}
@@ -1889,7 +1891,7 @@
       {/if}
     </div>
 
-    {#if desktopDlOpen && selectedDubber && selectedSource}
+    {#if canQueueDownloads && desktopDlOpen && selectedDubber && selectedSource}
       <DesktopDownloadModal
         {releaseId}
         {releaseTitle}
@@ -1897,8 +1899,10 @@
         dubberName={selectedDubber.name}
         sourceId={selectedSource.id}
         sourceName={selectedSource.name}
-        episodes={episodes.map((ep) => ({ position: ep.position, name: ep.name, url: ep.url, iframe: !!ep.iframe }))}
-        onClose={() => (desktopDlOpen = false)}
+        {episodes}
+        initialPosition={downloadPosition}
+        onQueued={close}
+        onClose={() => { desktopDlOpen = false; downloadPosition = undefined; }}
       />
     {/if}
 

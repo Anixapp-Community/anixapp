@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canDownloadTitles } from '../platform/downloads';
   import { isTvMode } from '../platform/tv';
   import { currentPath } from '../stores/navigation';
   import { titlebarPageDock } from '../stores/titlebar-page-dock';
@@ -65,7 +66,7 @@
     if (p.startsWith('/aniai')) return 'AniAI';
     if (p.startsWith('/search')) return 'Поиск';
     if (p.startsWith('/release/')) return 'Тайтл';
-    if (p.startsWith('/downloads')) return 'Загрузки';
+    if (p.startsWith('/downloads') && canDownloadTitles()) return 'Загрузки';
     return 'AnixApp';
   }
 

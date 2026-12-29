@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canDownloadTitles } from '../platform/downloads';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import Page from './Page.svelte';
@@ -92,7 +93,7 @@
         { tab: 'notifications', title: 'Уведомления', sub: 'Баннеры, звук и типы уведомлений', icon: iconBell },
         { tab: 'playback', title: 'Воспроизведение', sub: 'Плеер, Anime4K, звук и горячие клавиши', icon: iconPlay },
         { tab: 'connection', title: 'Соединение', sub: 'Сервер API, эндпоинты и задержка', icon: iconGlobe },
-        { title: 'Загрузки', sub: 'Скачанные серии для просмотра без сети', icon: iconDownload, action: () => { close(); navigate('/downloads'); } },
+        ...(canDownloadTitles() ? [{ title: 'Загрузки', sub: 'Скачанные серии для просмотра без сети', icon: iconDownload, action: () => { close(); navigate('/downloads'); } }] : []),
       ],
     },
     {

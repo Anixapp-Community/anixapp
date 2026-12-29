@@ -65,13 +65,13 @@ const PREFS_KEY = 'fluo.chat.v2';
 const LEGACY_KEY = 'fluo.chat.v1';
 
 export const DEFAULT_FLUO_CHAT_PREFS: FluoChatPrefs = {
-  fontSize: 13,
-  density: 'compact',
+  fontSize: 14,
+  density: 'comfortable',
   nameColorIndex: -1,
   highContrastNames: true,
   showTimestamps: true,
   showBadges: true,
-  showAvatars: false,
+  showAvatars: true,
   showEmoteAnimations: true,
   showGifs: true,
   showGifAnimations: true,

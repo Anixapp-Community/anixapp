@@ -1,440 +1,196 @@
 'use strict';
 
-/**
- * Параллельная загрузка одного файла по точкам на таймлайне (HTTP Range).
- *
- * Идея как у IDM / схема «N сегментов на таймлайне»:
- * файл делится на N равных кусков → с каждой точки идёт запрос вперёд
- * до границы куска → куски склеиваются по порядку в один файл.
- *
- * Для HLS это не нужно (там уже сегменты плейлиста) — только для progressive MP4/и т.п.
- */
-
-const fs = require('fs');
-const http = require('http');
-const https = require('https');
-const path = require('path');
-const { extractRawMessage } = require('./download-errors');
+// Progressive MP4: request disjoint byte ranges, checkpoint complete parts and
+// publish the concatenated file only after all writers have stopped.
+const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { pipeline } = require('node:stream/promises');
+const { setTimeout: delay } = require('node:timers/promises');
+const { directMediaUrl, downloadHeaders } = require('./direct-media.mjs');
+const { concatFiles } = require('./download-mux');
 const throttle = require('./download-throttle');
 
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-/** Простой сокета (подключение или поток данных), после которого запрос считается зависшим. */
-const REQUEST_IDLE_TIMEOUT_MS = 30_000;
-const HEAD_PROBE_TIMEOUT_MS = 10_000;
-
-function pickAgent(url, insecure, agents) {
-  const httpsUrl = /^https:/i.test(url);
-  if (!httpsUrl) return agents.http;
-  return insecure ? agents.httpsInsecure : agents.https;
-}
-
-function requestOnce(url, {
-  method = 'GET',
-  headers = {},
-  signal = null,
-  insecure = false,
-  agents,
-  timeoutMs = REQUEST_IDLE_TIMEOUT_MS,
-}) {
-  return new Promise((resolve, reject) => {
-    try { new URL(url); } catch (e) { reject(e); return; }
-    let settled = false;
-    let currentReq = null;
-
-    const cleanupAbort = () => {
-      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
-    };
-    const finishResolve = (val) => {
-      if (settled) return;
-      settled = true;
-      currentReq = null;
-      cleanupAbort();
-      resolve(val);
-    };
-    const finishReject = (err) => {
-      if (settled) return;
-      settled = true;
-      currentReq = null;
-      cleanupAbort();
-      reject(err);
-    };
-    const onAbort = signal ? () => {
-      try { currentReq?.destroy(); } catch (_) {}
-      finishReject(new Error('cancelled'));
-    } : null;
-
-    if (signal) {
-      if (signal.aborted) { onAbort(); return; }
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    const doRequest = (targetUrl, redirectsLeft) => {
-      if (settled) return;
-      let p;
-      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
-      const lib = p.protocol === 'https:' ? https : http;
-      const agent = pickAgent(targetUrl, insecure, agents);
-      const req = lib.request({
-        hostname: p.hostname,
-        port: p.port || undefined,
-        path: `${p.pathname}${p.search}`,
-        method,
-        headers: { ...headers },
-        agent,
-      }, (res) => {
-        if (settled) { res.resume(); return; }
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          res.resume();
-          if (redirectsLeft <= 0) {
-            finishReject(new Error(`Too many redirects @ ${targetUrl}`));
-            return;
-          }
-          const next = res.headers.location.startsWith('http')
-            ? res.headers.location
-            : new URL(res.headers.location, targetUrl).href;
-          doRequest(next, redirectsLeft - 1);
-          return;
-        }
-        finishResolve({ res, url: targetUrl });
+async function request(url, { method = 'GET', headers, signal, insecure, agents, timeout = 30_000 }) {
+  for (let hop = 0; hop <= 8; hop++) {
+    if (signal?.aborted) throw new Error('cancelled');
+    url = directMediaUrl(url);
+    if (!url) throw new Error('invalid-url');
+    const secure = url.startsWith('https:');
+    const agent = secure ? (insecure ? agents.httpsInsecure : agents.https) : agents.http;
+    const response = await new Promise((resolve, reject) => {
+      const req = (secure ? https : http).request(url, {
+        method, agent, signal: signal || undefined, headers: { ...headers, 'Accept-Encoding': 'identity' },
       });
-      currentReq = req;
-      req.on('error', finishReject);
-      // Без таймаута зависшее соединение с CDN (бывает у pN.solodcdn.com) держит загрузку вечно
-      req.setTimeout(timeoutMs, () => {
-        req.destroy(new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${targetUrl}`));
-      });
+      const idle = () => req.destroy(new Error('ETIMEDOUT'));
+      const untilHeaders = setTimeout(idle, timeout);
+      req.once('response', res => { clearTimeout(untilHeaders); resolve(res); });
+      req.once('error', error => { clearTimeout(untilHeaders); reject(error); });
+      req.setTimeout(timeout, idle);
       req.end();
-    };
-    doRequest(url, 8);
-  });
+    });
+    if (![301, 302, 303, 307, 308].includes(response.statusCode)) return response;
+    response.destroy();
+    if (!response.headers.location) throw new Error('invalid-url');
+    url = new URL(response.headers.location, url).href;
+  }
+  throw new Error('Too many redirects');
 }
 
-async function readResponseBuffer(res) {
-  const chunks = [];
-  for await (const c of res) chunks.push(c);
-  return Buffer.concat(chunks);
-}
-
-/**
- * Сколько точек на таймлайне для progressive-файла.
- * Infinity/max → 16 (как на схеме), иначе clamp 2…32.
- */
 function resolveTimelinePoints(concurrency) {
-  if (!Number.isFinite(concurrency) || concurrency <= 0) return 16;
-  if (concurrency >= 64) return 16;
+  if (!Number.isFinite(concurrency) || concurrency <= 0 || concurrency >= 64) return 16;
   return Math.min(32, Math.max(2, Math.round(concurrency)));
 }
 
-/**
- * Узнать размер и поддержку Range.
- */
 async function probeFile(url, headers, signal, insecure, agents) {
-  // 1) HEAD
   try {
-    const { res } = await requestOnce(url, {
-      method: 'HEAD',
-      headers,
-      signal,
-      insecure,
-      agents,
-      // solodcdn на HEAD иногда не отвечает вовсе — дальше всё равно есть Range-probe
-      timeoutMs: HEAD_PROBE_TIMEOUT_MS,
-    });
+    const res = await request(url, { method: 'HEAD', headers, signal, insecure, agents, timeout: 10_000 });
     res.resume();
-    const len = parseInt(res.headers['content-length'] || '0', 10) || 0;
-    const accept = String(res.headers['accept-ranges'] || '').toLowerCase();
-    if (len > 0 && accept.includes('bytes')) {
-      return { size: len, supportsRange: true };
+    const size = Number(res.headers['content-length']);
+    if (res.statusCode === 200 && Number.isSafeInteger(size) && size > 0 && /bytes/i.test(res.headers['accept-ranges'])) {
+      return { size, supportsRange: true, etag: res.headers.etag };
     }
-    // Есть размер, но Accept-Ranges неясен — проверим Range-probe ниже
-    if (len > 0 && !accept.includes('none')) {
-      // continue to range probe
-    }
-  } catch (_) { /* fallback */ }
-
-  // 2) Range probe
-  const { res } = await requestOnce(url, {
-    method: 'GET',
-    headers: { ...headers, Range: 'bytes=0-0' },
-    signal,
-    insecure,
-    agents,
-  });
-  const status = res.statusCode || 0;
-  const cr = String(res.headers['content-range'] || '');
-  const m = /\/(\d+)\s*$/.exec(cr);
-  const sizeFromRange = m ? parseInt(m[1], 10) : 0;
-
-  if (status === 206 && sizeFromRange > 0) {
-    await readResponseBuffer(res);
-    return { size: sizeFromRange, supportsRange: true };
+  } catch { if (signal?.aborted) throw new Error('cancelled'); }
+  const res = await request(url, { headers: { ...headers, Range: 'bytes=0-0' }, signal, insecure, agents });
+  // Even a server that ignores Range must never make this tiny probe read an entire video.
+  res.destroy();
+  const match = /^bytes 0-0\/(\d+)$/i.exec(res.headers['content-range']);
+  const size = Number(match?.[1]);
+  if (res.statusCode === 206 && Number.isSafeInteger(size) && size > 0) {
+    return { size, supportsRange: true, etag: res.headers.etag };
   }
-  if (status === 200) {
-    const len = parseInt(res.headers['content-length'] || '0', 10) || 0;
-    // Сервер игнорирует Range — не качаем весь файл в probe
-    try { res.destroy(); } catch (_) { res.resume(); }
-    return { size: len, supportsRange: false };
-  }
-  try { res.destroy(); } catch (_) { res.resume(); }
-  return { size: 0, supportsRange: false };
+  return { size: Number(res.headers['content-length']) || 0, supportsRange: false };
 }
 
 function buildRanges(totalSize, points) {
   const n = Math.min(points, Math.max(1, totalSize));
   const chunk = Math.floor(totalSize / n);
-  const ranges = [];
-  for (let i = 0; i < n; i++) {
-    const start = i * chunk;
-    const end = i === n - 1 ? totalSize - 1 : (i + 1) * chunk - 1;
-    if (start <= end) ranges.push({ index: i, start, end });
-  }
-  return ranges;
+  return Array.from({ length: n }, (_, index) => ({
+    index, start: index * chunk, end: index === n - 1 ? totalSize - 1 : (index + 1) * chunk - 1,
+  }));
 }
 
-async function downloadRangeToFile(url, range, partPath, headers, signal, insecure, agents, onBytes) {
-  const { res } = await requestOnce(url, {
-    method: 'GET',
-    headers: {
-      ...headers,
-      Range: `bytes=${range.start}-${range.end}`,
-    },
-    signal,
-    insecure,
-    agents,
-  });
-
-  const status = res.statusCode || 0;
-  if (status !== 206 && status !== 200) {
-    res.resume();
-    throw new Error(`HTTP ${status} range ${range.start}-${range.end}`);
+async function downloadPart(context, range, partPath, onBytes) {
+  const { url, headers, signal, probe } = context;
+  const { start, end } = range;
+  const head = { ...headers, Range: `bytes=${start}-${end}` };
+  if (probe.etag && !/^W\//i.test(probe.etag)) head['If-Range'] = probe.etag;
+  const res = await request(url, { ...context, headers: head });
+  if (res.statusCode !== 206) {
+    res.destroy();
+    throw new Error(res.statusCode === 200 ? 'RANGE_NOT_SUPPORTED' : `HTTP ${res.statusCode}`);
   }
-  // Если сервер отдал весь файл вместо куска — это не Range
-  if (status === 200) {
-    res.resume();
+  const length = end - start + 1;
+  if (String(res.headers['content-range'] || '').toLowerCase() !== `bytes ${start}-${end}/${probe.size}`
+    || (res.headers['content-length'] && Number(res.headers['content-length']) !== length)
+    || (probe.etag && res.headers.etag && res.headers.etag !== probe.etag)) {
+    res.destroy();
     throw new Error('RANGE_NOT_SUPPORTED');
   }
-
-  const expected = range.end - range.start + 1;
-  const ws = fs.createWriteStream(partPath);
-  let got = 0;
-  const onBodyAbort = signal ? () => {
-    try { res.destroy(); } catch (_) {}
-  } : null;
-  if (signal && onBodyAbort) {
-    if (signal.aborted) {
-      try { res.destroy(); } catch (_) {}
-      try { ws.destroy(); } catch (_) {}
-      throw new Error('cancelled');
-    }
-    signal.addEventListener('abort', onBodyAbort, { once: true });
-  }
+  let received = 0;
+  const temp = `${partPath}.tmp`;
   try {
-    for await (const chunk of res) {
-      if (signal?.aborted) throw new Error('cancelled');
-      got += chunk.length;
-      if (!ws.write(chunk)) {
-        await new Promise((resolve, reject) => {
-          ws.once('drain', resolve);
-          ws.once('error', reject);
-        });
+    await pipeline(res, async function* (source) {
+      for await (const chunk of source) {
+        received += chunk.length;
+        if (received > length) throw new Error('RANGE_NOT_SUPPORTED');
+        await throttle.take(chunk.length, signal);
+        onBytes(received);
+        yield chunk;
       }
-      if (onBytes) onBytes(chunk.length);
-      await throttle.take(chunk.length, signal);
-    }
-    await new Promise((resolve, reject) => {
-      ws.end(() => resolve());
-      ws.on('error', reject);
-    });
-  } catch (err) {
-    try { ws.destroy(); } catch (_) {}
-    throw err;
-  } finally {
-    if (signal && onBodyAbort) signal.removeEventListener('abort', onBodyAbort);
-  }
-
-  if (got < expected * 0.98) {
-    throw new Error(`Неполный кусок ${range.index}: ${got}/${expected}`);
+    }, fs.createWriteStream(temp, { flags: 'wx' }), { signal });
+    if (received !== length) throw new Error(`Неполный кусок ${range.index}`);
+    await fs.promises.rename(temp, partPath);
+  } catch (error) {
+    await fs.promises.unlink(temp).catch(() => {});
+    throw error;
   }
 }
 
-async function concatParts(partPaths, outputPath) {
-  const ws = fs.createWriteStream(outputPath);
-  try {
-    for (const part of partPaths) {
-      await new Promise((resolve, reject) => {
-        const rs = fs.createReadStream(part);
-        rs.on('error', reject);
-        rs.on('end', resolve);
-        rs.pipe(ws, { end: false });
-      });
-    }
-    await new Promise((resolve, reject) => {
-      ws.end(() => resolve());
-      ws.on('error', reject);
-    });
-  } catch (err) {
-    try { ws.destroy(); } catch (_) {}
-    throw err;
-  }
-}
-
-/**
- * @param {object} opts
- * @param {string} opts.url
- * @param {string} opts.outputPath
- * @param {Record<string, string>} [opts.headers]
- * @param {number} [opts.points] — точек на таймлайне
- * @param {(received: number, total: number) => void} [opts.onProgress]
- * @param {AbortSignal} [opts.signal]
- * @param {boolean} [opts.insecureTls]
- * @param {{ http: import('http').Agent, https: import('https').Agent, httpsInsecure: import('https').Agent }} opts.agents
- * @param {(url: string, outputPath: string, headers: object, onProgress: function, signal: AbortSignal) => Promise<void>} [opts.fallbackSingle]
- */
 async function parallelRangeDownload(opts) {
-  const {
-    url,
-    outputPath,
-    headers = {},
-    points = 8,
-    onProgress = null,
-    signal = null,
-    insecureTls = false,
-    agents,
-    fallbackSingle = null,
-  } = opts;
-
-  if (signal?.aborted) throw new Error('cancelled');
-
+  const { url, outputPath, points = 8, onProgress, signal, insecureTls: insecure = false, agents, fallbackSingle } = opts;
+  const headers = downloadHeaders(opts.headers);
+  const single = async mode => {
+    if (signal?.aborted) throw new Error('cancelled');
+    if (!fallbackSingle) throw new Error('RANGE_NOT_SUPPORTED');
+    await fallbackSingle(url, outputPath, headers, onProgress, signal);
+    return { mode };
+  };
   let probe;
-  try {
-    probe = await probeFile(url, headers, signal, insecureTls, agents);
-  } catch (err) {
-    if (extractRawMessage(err) === 'cancelled') throw err;
-    if (fallbackSingle) {
-      await fallbackSingle(url, outputPath, headers, onProgress, signal);
-      return { mode: 'single-fallback-probe' };
-    }
-    throw err;
+  try { probe = await probeFile(url, headers, signal, insecure, agents); }
+  catch (error) {
+    if (!fallbackSingle) throw error;
+    return single('single-fallback-probe');
   }
-
-  const timelinePoints = resolveTimelinePoints(points);
-  if (!probe.supportsRange || probe.size < 2 * 1024 * 1024 || timelinePoints < 2) {
-    if (fallbackSingle) {
-      await fallbackSingle(url, outputPath, headers, onProgress, signal);
-      return { mode: 'single-no-range' };
-    }
-    throw new Error('Сервер не поддерживает Range — нужна обычная загрузка');
-  }
-
-  const ranges = buildRanges(probe.size, timelinePoints);
+  if (!probe.supportsRange || probe.size < 2 * 1024 ** 2) return single('single-no-range');
+  const ranges = buildRanges(probe.size, resolveTimelinePoints(points));
   const workDir = `${outputPath}.range-parts`;
   fs.mkdirSync(workDir, { recursive: true });
+  if (fs.lstatSync(workDir).isSymbolicLink()) throw new Error('invalid-url');
   const pad = String(ranges.length).length;
-  const partPaths = ranges.map((r) => path.join(workDir, `${String(r.index).padStart(pad, '0')}.bin`));
-
-  // Сохраняем meta для resume (число кусков + размер)
-  try {
-    fs.writeFileSync(
-      path.join(workDir, 'meta.json'),
-      JSON.stringify({ size: probe.size, points: ranges.length, url }),
-      'utf8',
-    );
-  } catch (_) { /* ignore */ }
-
-  let received = 0;
-  const partBytes = new Array(ranges.length).fill(0);
+  const parts = ranges.map(r => path.join(workDir, `${String(r.index).padStart(pad, '0')}.bin`));
+  const meta = path.join(workDir, 'meta.json');
+  const signature = createHash('sha256').update(JSON.stringify([url, probe.size, ranges.length, probe.etag])).digest('hex');
+  let resume = false;
+  try { resume = JSON.parse(fs.readFileSync(meta, 'utf8')).signature === signature; }
+  catch { /* Missing or incomplete metadata. */ }
+  const bytes = parts.map((file, i) => {
+    const size = ranges[i].end - ranges[i].start + 1;
+    const st = fs.lstatSync(file, { throwIfNoEntry: false });
+    fs.rmSync(`${file}.tmp`, { force: true });
+    if (resume && st?.isFile() && st.size === size) return size;
+    if (st) fs.unlinkSync(file);
+    return 0;
+  });
+  fs.rmSync(meta, { force: true });
+  fs.writeFileSync(meta, JSON.stringify({ size: probe.size, points: ranges.length, signature }), { flag: 'wx' });
   let lastEmit = 0;
-  const emitProgress = () => {
-    if (!onProgress) return;
-    const now = Date.now();
-    if (now - lastEmit < 200) return;
-    lastEmit = now;
-    received = partBytes.reduce((a, b) => a + b, 0);
-    onProgress(received, probe.size);
+  const progress = () => {
+    if (!onProgress || Date.now() - lastEmit < 200) return;
+    lastEmit = Date.now();
+    onProgress(bytes.reduce((a, b) => a + b, 0), probe.size);
   };
-
-  // Уже скачанные куски — не качаем заново
-  for (let i = 0; i < ranges.length; i++) {
-    const expected = ranges[i].end - ranges[i].start + 1;
-    try {
-      if (fs.existsSync(partPaths[i])) {
-        const st = fs.statSync(partPaths[i]);
-        if (st.size >= expected * 0.98) {
-          partBytes[i] = st.size;
-          continue;
-        }
-        fs.unlinkSync(partPaths[i]);
+  progress();
+  const group = new AbortController();
+  const combined = signal ? AbortSignal.any([signal, group.signal]) : group.signal;
+  const context = { url, headers, agents, signal: combined, probe, insecure };
+  const tasks = ranges.map(async (range, i) => {
+    if (bytes[i]) return;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await downloadPart(context, range, parts[i], size => { bytes[i] = size; progress(); });
+        return;
+      } catch (error) {
+        if (combined.aborted || attempt === 3 || /RANGE_NOT_SUPPORTED|HTTP 4(?!08|29)|ENOSPC/.test(error.message)) throw error;
+        await delay(400 * attempt, undefined, { signal: combined });
       }
-    } catch (_) { /* re-download */ }
-  }
-  emitProgress();
-
+    }
+  });
   let success = false;
+  const staged = `${outputPath}.part`;
   try {
-    // Все точки стартуют сразу — каждая качает «вперёд» свой кусок
-    await Promise.all(ranges.map(async (range, i) => {
-      const expected = range.end - range.start + 1;
-      if (partBytes[i] >= expected * 0.98) return;
-
-      let attempt = 0;
-      while (attempt < 3) {
-        if (signal?.aborted) throw new Error('cancelled');
-        partBytes[i] = 0;
-        try {
-          await downloadRangeToFile(
-            url,
-            range,
-            partPaths[i],
-            headers,
-            signal,
-            insecureTls,
-            agents,
-            (n) => {
-              partBytes[i] += n;
-              emitProgress();
-            },
-          );
-          return;
-        } catch (err) {
-          const raw = extractRawMessage(err);
-          if (raw === 'cancelled') throw err;
-          if (raw === 'RANGE_NOT_SUPPORTED') throw err;
-          attempt += 1;
-          if (attempt >= 3) throw err;
-          await sleep(400 * attempt);
-        }
-      }
-    }));
-
+    await Promise.all(tasks);
+    await concatFiles(parts, staged, signal);
     if (signal?.aborted) throw new Error('cancelled');
-    await concatParts(partPaths, outputPath);
-    if (onProgress) onProgress(probe.size, probe.size);
+    if ((await fs.promises.stat(staged)).size !== probe.size) throw new Error('Неполное видео.');
+    await fs.promises.rename(staged, outputPath);
+    onProgress?.(probe.size, probe.size);
     success = true;
     return { mode: 'parallel-range', points: ranges.length, size: probe.size };
-  } catch (err) {
-    const raw = extractRawMessage(err);
-    if (raw === 'RANGE_NOT_SUPPORTED' && fallbackSingle) {
-      await fallbackSingle(url, outputPath, headers, onProgress, signal);
-      success = true;
-      return { mode: 'single-after-range-fail' };
-    }
-    throw err;
+  } catch (error) {
+    group.abort();
+    await Promise.allSettled(tasks);
+    await fs.promises.unlink(staged).catch(() => {});
+    if (signal?.aborted) throw new Error('cancelled');
+    if (error.message !== 'RANGE_NOT_SUPPORTED' || !fallbackSingle) throw error;
+    const result = await single('single-after-range-fail');
+    success = true;
+    return result;
   } finally {
-    // Части оставляем при ошибке/отмене — для resume после рестарта
-    if (success) {
-      try {
-        fs.rmSync(workDir, { recursive: true, force: true });
-      } catch (_) {}
-    }
+    if (success) await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-module.exports = {
-  parallelRangeDownload,
-  resolveTimelinePoints,
-  buildRanges,
-  probeFile,
-};
+module.exports = { parallelRangeDownload, resolveTimelinePoints, buildRanges, probeFile };

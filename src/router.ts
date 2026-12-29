@@ -22,6 +22,22 @@ export function getWatchParams(): URLSearchParams {
   return new URLSearchParams(fromHash || fromSearch);
 }
 
+/** Update the current episode without dropping the hash route or the history entry. */
+export function replaceWatchParams(params: URLSearchParams, watchProgressMapping?: unknown): void {
+  const { location, history } = window;
+  if (typeof history.replaceState !== 'function') return;
+  const hashRoute = location.hash.startsWith('#/watch');
+  const base = hashRoute ? '#/watch' : location.pathname;
+  const next = new URLSearchParams(params);
+  if (!hashRoute) {
+    const search = new URLSearchParams(location.search);
+    if (search.get('tv') === '1') next.set('tv', '1');
+    if (search.get('mode') === 'tv') next.set('mode', 'tv');
+  }
+  const state = watchProgressMapping === undefined ? history.state : { ...history.state, watchProgressMapping };
+  history.replaceState(state, '', next.size ? `${base}?${next}` : base);
+}
+
 /** Query-параметры страницы: в file:// они могут быть в hash (#/path?q=...) */
 export function getSearchParams(): URLSearchParams {
   const hash = window.location.hash || '';

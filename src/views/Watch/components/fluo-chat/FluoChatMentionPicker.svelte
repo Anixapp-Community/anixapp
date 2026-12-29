@@ -26,7 +26,8 @@
         class="fc-autocomplete__item"
         class:fc-autocomplete__item--active={i === activeIndex}
         onmouseenter={() => onhover(i)}
-        onmousedown={(e) => { e.preventDefault(); onpick(opt); }}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => onpick(opt)}
       >
         {#if opt.kind === 'user'}
           {#if opt.avatar}

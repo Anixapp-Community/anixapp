@@ -1,4 +1,5 @@
 import type { LobbyParticipant, LobbyActivityEntry, LobbyChatMessage, LobbyChatReaction, LobbyRole, ProposalData, VoteState } from './_types';
+import { chatGifUrl, type TimelineMessage } from './components/fluo-chat/chat-model';
 
 const LOG_MAX = 5;
 const LOG_TTL = 10000;
@@ -7,16 +8,16 @@ const MAX_DATE_MS = 8.64e15;
 
 function normalizeReactions(raw: unknown): LobbyChatReaction[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const out: LobbyChatReaction[] = [];
+  const out = new Map<string, LobbyChatReaction>();
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
     const emoji = typeof r.emoji === 'string' ? r.emoji.trim().slice(0, 16) : '';
     const peerIds = Array.isArray(r.peerIds) ? r.peerIds.filter((x): x is string => typeof x === 'string') : [];
     const count = typeof r.count === 'number' && Number.isFinite(r.count) ? r.count : peerIds.length;
-    if (emoji && count > 0) out.push({ emoji, count, peerIds });
+    if (emoji && count > 0) out.set(emoji, { emoji, count, peerIds });
   }
-  return out.length ? out : undefined;
+  return out.size ? [...out.values()] : undefined;
 }
 
 /** Сообщения приходят от других участников комнаты — не доверяем типам. */
@@ -25,7 +26,7 @@ function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
   const r = m as Record<string, unknown>;
   const id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id) : '';
   const text = typeof r.text === 'string' ? r.text.slice(0, 500) : '';
-  const gifUrl = typeof r.gifUrl === 'string' && r.gifUrl.startsWith('https://') ? r.gifUrl : undefined;
+  const gifUrl = chatGifUrl(r.gifUrl);
   if (!id || (!text && !gifUrl)) return null;
   const ts = Number(r.ts);
   const reply = r.reply as Record<string, unknown> | undefined;
@@ -55,7 +56,7 @@ function normalizeChatMessage(m: unknown): LobbyChatMessage | null {
 export class LobbyState {
   participants = $state<LobbyParticipant[]>([]);
   activityLog  = $state<LobbyActivityEntry[]>([]);
-  chatMessages = $state<LobbyChatMessage[]>([]);
+  chatMessages = $state<TimelineMessage[]>([]);
   roomCode     = $state('');
   roomName     = $state('');
   visibility   = $state<'public' | 'private' | 'closed'>('public');
@@ -120,7 +121,8 @@ export class LobbyState {
 
   deleteChat(messageId: string) {
     if (!messageId) return;
-    this.chatMessages = this.chatMessages.filter((m) => m.id !== messageId);
+    this.chatMessages = this.chatMessages.filter((m) => m.id !== messageId)
+      .map(m => m.reply?.id === messageId ? { ...m, reply: undefined } : m);
   }
 
   setChatReactions(messageId: string, reactions: unknown) {
@@ -138,12 +140,13 @@ export class LobbyState {
   }
 
   setChatHistory(messages: LobbyChatMessage[]) {
-    if (!Array.isArray(messages) || messages.length === 0) return;
-    const byId = new Map<string, LobbyChatMessage>();
-    for (const m of this.chatMessages) byId.set(m.id, m);
+    if (!Array.isArray(messages)) return;
+    const byId = new Map<string, TimelineMessage>();
+    // Reconnect replaces the timeline: deleted messages must not survive offline.
+
     for (const raw of messages) {
       const m = normalizeChatMessage(raw);
-      if (m) byId.set(m.id, m);
+      if (m) byId.set(m.id, { ...m, replay: true });
     }
     this.chatMessages = [...byId.values()]
       .sort((a, b) => a.ts - b.ts)
@@ -151,6 +154,8 @@ export class LobbyState {
   }
 
   resetRoom() {
+    this.destroy();
+    this.activityLog = [];
     this.participants = [];
     this.chatMessages = [];
     this.roomCode = '';
@@ -172,5 +177,8 @@ export class LobbyState {
     if (this.resultTimer) clearTimeout(this.resultTimer);
     if (this.chatErrorTimer) clearTimeout(this.chatErrorTimer);
     this.logTimers.forEach(t => clearTimeout(t));
+    this.logTimers.clear();
+    this.resultTimer = null;
+    this.chatErrorTimer = null;
   }
 }

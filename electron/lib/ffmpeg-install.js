@@ -1,192 +1,225 @@
 'use strict';
 
-/**
- * Поиск / установка FFmpeg для быстрой сборки HLS.
- * Без FFmpeg зашифрованные потоки и надёжный remux недоступны.
- */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const https = require('node:https');
+const { randomUUID } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { createGunzip } = require('node:zlib');
+const { Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { app, shell, dialog } = require('electron');
 
-const fs = require('fs');
-const path = require('path');
-const { spawn, execFile } = require('child_process');
-const { promisify } = require('util');
-const https = require('https');
-const http = require('http');
-const { app, shell } = require('electron');
+const exec = promisify(execFile);
+const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+const downloadPage = 'https://ffmpeg.org/download.html';
+const toolsDir = () => path.join(app.getPath('userData'), 'tools', 'ffmpeg');
+const preference = () => path.join(app.getPath('userData'), 'ffmpeg-path.json');
 
-const execFileAsync = promisify(execFile);
-
-const GYAN_ESSENTIALS_PAGE = 'https://www.gyan.dev/ffmpeg/builds/';
-const GYAN_ESSENTIALS_ZIP = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip';
-
-function toolsDir() {
-  return path.join(app.getPath('userData'), 'tools', 'ffmpeg');
+function customPath() {
+  try {
+    const value = JSON.parse(fs.readFileSync(preference(), 'utf8'));
+    if (typeof value === 'string' && path.isAbsolute(value)) return value;
+  } catch { /* No user override yet. */ }
+  return null;
 }
 
-function findFfmpegBinary(root) {
-  if (!root || !fs.existsSync(root)) return null;
-  const preferred = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
-  const stack = [root];
-  while (stack.length) {
-    const dir = stack.pop();
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-    for (const ent of entries) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) stack.push(full);
-      else if (ent.isFile() && ent.name.toLowerCase() === preferred.toLowerCase()) {
-        return full;
-      }
+function bundledPath() {
+  // Spawn needs an actual file outside app.asar. Ignore arbitrary FFMPEG_BIN overrides.
+  try {
+    const dir = path.dirname(require.resolve('ffmpeg-static'));
+    return path.join(dir.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'), exe);
+  } catch { return null; }
+}
+
+function* candidates(custom) {
+  if (custom) yield [custom, 'custom'];
+  const user = app.getPath('userData');
+  const tools = toolsDir();
+  for (const dir of [tools, path.join(tools, 'bin'), path.join(user, 'tools'), path.join(user, 'ffmpeg'), user]) {
+    yield [path.join(dir, exe), 'portable'];
+  }
+  // Prior versions extracted a Windows essentials ZIP into a versioned directory.
+  try {
+    for (const item of fs.readdirSync(tools, { withFileTypes: true }).slice(0, 100)) {
+      if (item.isDirectory() && /^ffmpeg[-.]/i.test(item.name)) yield [path.join(tools, item.name, 'bin', exe), 'portable'];
+    }
+  } catch { /* First run. */ }
+  yield [bundledPath(), 'bundled'];
+  const home = os.homedir();
+  const dirs = (process.env.PATH || '').split(path.delimiter).map(s => s.trim().replace(/^"|"$/g, ''));
+  if (process.platform === 'win32') {
+    dirs.push('C:\\ffmpeg\\bin', path.join(home, 'scoop', 'shims'));
+    for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]) {
+      if (base) dirs.push(path.join(base, 'ffmpeg', 'bin'), path.join(base, 'Programs', 'ffmpeg', 'bin'));
+    }
+    if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'));
+    if (process.env.ProgramData) dirs.push(path.join(process.env.ProgramData, 'chocolatey', 'bin'));
+  } else {
+    dirs.push('/usr/local/bin', '/usr/bin', '/bin', '/opt/homebrew/bin', '/opt/local/bin', '/snap/bin', path.join(home, '.local', 'bin'));
+  }
+  for (const dir of dirs) if (path.isAbsolute(dir)) yield [path.join(dir, exe), 'system'];
+}
+
+function fingerprint(file) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || !st.size) return null;
+    fs.accessSync(file, fs.constants.X_OK);
+    return `${st.dev}-${st.ino}-${st.size}-${st.mtimeMs}-${st.ctimeMs}`;
+  } catch { return null; }
+}
+
+async function probe(file) {
+  if (!file || !path.isAbsolute(file) || !fingerprint(file)) return null;
+  try {
+    const { stdout } = await exec(file, ['-version'], {
+      timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 128 * 1024, windowsHide: true,
+    });
+    return /^ffmpeg version ([a-z0-9][a-z0-9@+:_.~/-]{0,119})(?=\s|$)/i.exec(stdout)?.[1] || null;
+  } catch { return null; }
+}
+
+async function getFfmpegStatus(cache = {}, force = false) {
+  const custom = customPath();
+  const common = { customPath: custom, installDir: toolsDir(), downloadPage };
+  const generation = cache.generation = (cache.generation || 0) + 1;
+  const seen = new Set();
+  for (const [file, source] of candidates(custom)) {
+    if (!file || seen.has(file)) continue;
+    seen.add(file);
+    const signature = fingerprint(file);
+    if (!signature) continue;
+    const cached = !force && cache.value === file && cache.signature === signature && Date.now() - cache.checked < 60_000;
+    const version = cached ? cache.version : await probe(file);
+    if (!version) continue;
+    if (cache.generation === generation && !cached) {
+      Object.assign(cache, { value: file, version, signature, checked: Date.now() });
+    }
+    return { ...common, available: true, source, path: file, version };
+  }
+  // Never cache a negative result: a newly installed executable should work immediately.
+  if (cache.generation === generation) cache.value = undefined;
+  return { ...common, available: false, source: 'missing', path: null };
+}
+
+async function chooseFfmpegPath(cache, reset, parent) {
+  if (typeof reset !== 'boolean') throw new TypeError('Ожидался флаг сброса пути.');
+  const current = async flags => ({ ...await getFfmpegStatus(cache), ...flags });
+  let file = null;
+  if (!reset) {
+    const result = await dialog.showOpenDialog(...(parent ? [parent] : []), {
+      title: 'Выберите исполняемый файл FFmpeg', properties: ['openFile'],
+      ...(process.platform === 'win32' ? { filters: [{ name: 'FFmpeg', extensions: ['exe'] }] } : {}),
+    });
+    file = result.filePaths?.[0];
+    if (result.canceled || !file) return current({ cancelled: true });
+    if (!/^ffmpeg(?:[-_.][a-z0-9._-]+)?$/i.test(path.basename(file))
+      || (process.platform === 'win32' && !/\.exe$/i.test(file)) || !await probe(file)) {
+      return current({ error: `Не удалось запустить ${exe} и определить версию. Проверьте файл и права на запуск.` });
     }
   }
-  return null;
-}
-
-async function resolveSystemFfmpeg() {
-  const tryCmd = process.platform === 'win32' ? 'where ffmpeg' : 'which ffmpeg';
+  const tmp = `${preference()}.${randomUUID()}.tmp`;
   try {
-    const { stdout } = await execFileAsync(tryCmd, { shell: true });
-    const line = stdout.trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean);
-    if (line && fs.existsSync(line)) return line;
-  } catch (_) {}
-  return null;
+    await fs.promises.writeFile(tmp, JSON.stringify(file), { flag: 'wx', mode: 0o600 });
+    await fs.promises.rename(tmp, preference());
+  } catch {
+    await fs.promises.unlink(tmp).catch(() => {});
+    return current({ error: 'Не удалось сохранить путь к FFmpeg.' });
+  }
+  return getFfmpegStatus(cache, true);
 }
 
-async function resolveBundledFfmpeg() {
-  try {
-    let bundled = require('ffmpeg-static');
-    if (typeof bundled !== 'string') return null;
-    // В сборке путь указывает внутрь app.asar: existsSync через asar-обёртку Electron
-    // отвечает true, но spawn падает с ENOTDIR. Бинарник лежит в app.asar.unpacked.
-    bundled = bundled.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
-    if (fs.existsSync(bundled)) return bundled;
-  } catch (_) {}
-  return null;
-}
-
-async function getFfmpegStatus(cacheRef) {
-  if (cacheRef && cacheRef.value !== undefined) {
-    const p = cacheRef.value;
-    return {
-      available: !!p,
-      path: p,
-      source: p ? (cacheRef.source || 'cached') : 'missing',
-      installDir: toolsDir(),
-      downloadPage: GYAN_ESSENTIALS_PAGE,
-    };
+const releaseHosts = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com']);
+async function openRelease(url, signal, hops = 0) {
+  if (hops > 5 || url.protocol !== 'https:' || !releaseHosts.has(url.hostname) || url.port || url.username || url.password) {
+    throw new Error('Недопустимый адрес загрузки FFmpeg.');
   }
-
-  const portable = findFfmpegBinary(toolsDir());
-  if (portable) {
-    if (cacheRef) { cacheRef.value = portable; cacheRef.source = 'portable'; }
-    return { available: true, path: portable, source: 'portable', installDir: toolsDir(), downloadPage: GYAN_ESSENTIALS_PAGE };
-  }
-
-  const bundled = await resolveBundledFfmpeg();
-  if (bundled) {
-    if (cacheRef) { cacheRef.value = bundled; cacheRef.source = 'bundled'; }
-    return { available: true, path: bundled, source: 'bundled', installDir: toolsDir(), downloadPage: GYAN_ESSENTIALS_PAGE };
-  }
-
-  const system = await resolveSystemFfmpeg();
-  if (system) {
-    if (cacheRef) { cacheRef.value = system; cacheRef.source = 'system'; }
-    return { available: true, path: system, source: 'system', installDir: toolsDir(), downloadPage: GYAN_ESSENTIALS_PAGE };
-  }
-
-  if (cacheRef) { cacheRef.value = null; cacheRef.source = 'missing'; }
-  return { available: false, path: null, source: 'missing', installDir: toolsDir(), downloadPage: GYAN_ESSENTIALS_PAGE };
-}
-
-function downloadFile(url, destPath, onProgress) {
-  return new Promise((resolve, reject) => {
-    const follow = (target, left) => {
-      const lib = target.startsWith('https') ? https : http;
-      const req = lib.get(target, { headers: { 'User-Agent': 'AnixApp/ffmpeg-installer' } }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          res.resume();
-          if (left <= 0) { reject(new Error('Слишком много редиректов при скачивании FFmpeg')); return; }
-          follow(res.headers.location.startsWith('http') ? res.headers.location : new URL(res.headers.location, target).href, left - 1);
-          return;
-        }
-        if (res.statusCode && res.statusCode >= 400) {
-          reject(new Error(`Не удалось скачать FFmpeg (HTTP ${res.statusCode})`));
-          res.resume();
-          return;
-        }
-        const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
-        let received = 0;
-        fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        const ws = fs.createWriteStream(destPath);
-        res.on('data', (chunk) => {
-          received += chunk.length;
-          if (onProgress) onProgress(received, total);
-        });
-        res.pipe(ws);
-        ws.on('finish', () => resolve({ received, total }));
-        ws.on('error', reject);
-        res.on('error', reject);
-      });
-      req.on('error', reject);
-    };
-    follow(url, 8);
+  const response = await new Promise((resolve, reject) => {
+    const req = https.get(url, { signal, headers: { 'User-Agent': 'AnixApp/ffmpeg-static', 'Accept-Encoding': 'identity' } }, resolve);
+    req.once('error', reject);
+    req.setTimeout(30_000, () => req.destroy(new Error('Таймаут загрузки FFmpeg.')));
   });
-}
-
-async function extractZipWindows(zipPath, destDir) {
-  fs.mkdirSync(destDir, { recursive: true });
-  await execFileAsync('powershell.exe', [
-    '-NoProfile', '-NonInteractive', '-Command',
-    `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
-  ], { windowsHide: true, timeout: 120_000 });
-}
-
-/**
- * Скачивает portable FFmpeg (Windows essentials) в userData.
- * На других ОС открывает страницу установки.
- */
-async function installFfmpeg(cacheRef, onProgress) {
-  if (process.platform !== 'win32') {
-    await shell.openExternal(GYAN_ESSENTIALS_PAGE);
-    return {
-      ok: false,
-      openedPage: true,
-      error: 'Автоустановка FFmpeg сейчас доступна только на Windows. Открыта страница загрузки — установите FFmpeg и добавьте в PATH.',
-    };
-  }
-
-  const dir = toolsDir();
-  fs.mkdirSync(dir, { recursive: true });
-  const zipPath = path.join(dir, 'ffmpeg-essentials.zip');
-
-  try {
-    await downloadFile(GYAN_ESSENTIALS_ZIP, zipPath, onProgress);
-    await extractZipWindows(zipPath, dir);
-    try { fs.unlinkSync(zipPath); } catch (_) {}
-
-    const bin = findFfmpegBinary(dir);
-    if (!bin) {
-      return { ok: false, error: 'Архив скачан, но ffmpeg.exe не найден. Откройте папку tools/ffmpeg и проверьте содержимое.' };
+  if (response.statusCode !== 200) {
+    response.destroy();
+    if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+      return openRelease(new URL(response.headers.location, url), signal, hops + 1);
     }
-    if (cacheRef) { cacheRef.value = bin; cacheRef.source = 'portable'; }
-    return { ok: true, path: bin, source: 'portable' };
-  } catch (err) {
-    await shell.openExternal(GYAN_ESSENTIALS_PAGE).catch(() => {});
-    return {
-      ok: false,
-      openedPage: true,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    throw new Error(`Не удалось скачать FFmpeg (HTTP ${response.statusCode}).`);
   }
+  return { stream: response, total: Number(response.headers['content-length']) || 0, compressed: true };
 }
 
-function openFfmpegDownloadPage() {
-  return shell.openExternal(GYAN_ESSENTIALS_PAGE);
+async function installSource(signal) {
+  const bundled = bundledPath();
+  if (await probe(bundled)) return { stream: fs.createReadStream(bundled), total: fs.statSync(bundled).size, compressed: false };
+  // Same release as the application's ffmpeg-static dependency. One gzip stream, no
+  // archive-controlled output names or shell-based unpacker on any platform.
+  const target = `${process.platform}-${process.arch}`;
+  if (!/^(?:linux-(?:x64|arm64|arm|ia32)|darwin-(?:x64|arm64)|win32-(?:x64|ia32))$/.test(target)) {
+    throw new Error('Нет подходящей сборки. Выберите установленный FFmpeg вручную.');
+  }
+  return openRelease(new URL(`https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-${target}.gz`), signal);
+}
+
+function limitBytes(maximum, progress) {
+  let size = 0;
+  return new Transform({ transform(chunk, _encoding, done) {
+    size += chunk.length;
+    if (size > maximum) return done(new Error('Превышен размер файла FFmpeg.'));
+    progress?.(size);
+    done(null, chunk);
+  } });
+}
+
+async function installFfmpeg(cache, onProgress, receive = installSource) {
+  const dir = toolsDir();
+  const staging = path.join(dir, `.install-${randomUUID()}${process.platform === 'win32' ? '.exe' : ''}`);
+  const dest = path.join(dir, exe);
+  const signal = AbortSignal.timeout(10 * 60_000);
+  try {
+    await fs.promises.mkdir(dir, { recursive: true });
+    onProgress?.(0, 0, 'download');
+    const { stream, total, compressed } = await receive(signal);
+    let received = 0;
+    let last = 0;
+    const count = limitBytes(compressed ? 150 * 1024 ** 2 : 400 * 1024 ** 2, size => {
+      received = size;
+      if (Date.now() - last >= 100 || size === total) {
+        last = Date.now();
+        onProgress?.(size, total, 'download');
+      }
+    });
+    await pipeline(stream, count, ...(compressed ? [createGunzip(), limitBytes(400 * 1024 ** 2)] : []),
+      fs.createWriteStream(staging, { flags: 'wx', mode: 0o600 }), { signal });
+    if (!received || (total && received !== total)) throw new Error('Загрузка FFmpeg прервана.');
+    onProgress?.(received, total, 'verify');
+    const handle = await fs.promises.open(staging, 'r');
+    const magic = Buffer.alloc(4);
+    try { await handle.read(magic, 0, magic.length, 0); } finally { await handle.close(); }
+    const signature = magic.toString('hex');
+    const native = process.platform === 'win32' ? signature.startsWith('4d5a')
+      : process.platform === 'darwin' ? /^(cffaedfe|feedfacf|cafebabe|cafebabf)$/.test(signature) : signature === '7f454c46';
+    if (!native) throw new Error('Некорректный формат файла FFmpeg.');
+    await fs.promises.chmod(staging, 0o700);
+    const version = await probe(staging);
+    if (!version) throw new Error('Не удалось проверить версию FFmpeg.');
+    onProgress?.(received, total, 'install');
+    await fs.promises.rename(staging, dest);
+    if (cache) cache.value = undefined;
+    return { ok: true, path: dest, version, source: 'portable' };
+  } catch (error) {
+    const message = signal.aborted ? 'Время установки FFmpeg истекло.' : error?.code === 'ENOSPC'
+      ? 'Недостаточно места для FFmpeg.' : /^[А-ЯЁ]/.test(error?.message || '') ? error.message : 'Не удалось установить FFmpeg. Проверьте подключение и права на запись.';
+    return { ok: false, error: message };
+  } finally {
+    await fs.promises.unlink(staging).catch(() => {});
+  }
 }
 
 module.exports = {
-  getFfmpegStatus,
-  installFfmpeg,
-  openFfmpegDownloadPage,
-  toolsDir,
-  GYAN_ESSENTIALS_PAGE,
+  getFfmpegStatus, chooseFfmpegPath, installFfmpeg, toolsDir,
+  openFfmpegDownloadPage: () => shell.openExternal(downloadPage),
 };

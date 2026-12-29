@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusPanel } from './chat-actions';
   import type { LobbyRole } from '../../_types';
   import {
     iconX,
@@ -15,7 +16,7 @@
     iconVolumeX,
     iconVolume2,
   } from '../../../../components/icons';
-  import { resolveCdnAssetUrl } from '../../../../utils/posterUrl';
+  import FluoAvatar from './FluoAvatar.svelte';
   import AppBadges from '../../../../components/AppBadges.svelte';
   import { resolveNameColor } from './chat-prefs';
 
@@ -35,6 +36,8 @@
   type Props = {
     target: UserCardTarget;
     isSelf: boolean;
+    present: boolean;
+    now: number;
     iAmHost: boolean;
     iAmMod: boolean;
     isBlocked: boolean;
@@ -56,6 +59,8 @@
   let {
     target,
     isSelf,
+    present,
+    now,
     iAmHost,
     iAmMod,
     isBlocked,
@@ -74,8 +79,10 @@
     ontransferHost,
   }: Props = $props();
 
-  const isMuted = $derived((target.mutedUntil ?? 0) > Date.now());
-  const canModerate = $derived(!isSelf && (iAmHost || (iAmMod && target.role === 'member')));
+  let confirm = $state<'kick' | 'transfer' | null>(null);
+  const isMuted = $derived((target.mutedUntil ?? 0) > now);
+  const canModerate = $derived(present && !isSelf && target.role !== 'host' && (iAmHost || (iAmMod && target.role === 'member')));
+  const canTransfer = $derived(iAmHost && !!ontransferHost && !target.reconnecting);
   const roleLabel = $derived(
     target.role === 'host' ? 'Ведущий' : target.role === 'mod' ? 'Модератор' : 'Участник',
   );
@@ -84,23 +91,16 @@
 
 <div class="fc-usercard-backdrop" role="presentation" onclick={onclose}>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="fc-usercard" role="dialog" tabindex="-1" aria-label={`Профиль ${target.login}`} onclick={(e) => e.stopPropagation()}>
+  <div class="fc-usercard" role="dialog" use:focusPanel aria-modal="true" tabindex="-1" aria-label={`Профиль ${target.login}`} onclick={(e) => e.stopPropagation()}>
     <button type="button" class="fc-icon-btn fc-usercard__close" aria-label="Закрыть карточку" onclick={onclose}>
       {@html iconX(15)}
     </button>
 
     <div class="fc-usercard__head">
-      {#if target.avatar}
-        <img class="fc-usercard__avatar" src={resolveCdnAssetUrl(target.avatar)} alt="" />
-      {:else}
-        <span class="fc-usercard__avatar fc-usercard__avatar--fallback" style:background={resolveNameColor(target.login, target.color)}>
-          {(target.login[0] ?? '?').toUpperCase()}
-        </span>
-      {/if}
+      <FluoAvatar login={target.login} avatar={target.avatar} color={target.color} />
       <div class="fc-usercard__meta">
         <div class="fc-usercard__name-row">
-          <span class="fc-usercard__name" style:color={resolveNameColor(target.login, target.color)}>{target.login}</span>
+          <span class="fc-usercard__name" style:--fc-name={resolveNameColor(target.login, target.color)}>{target.login}</span>
           {#if isSelf}<span class="fc-pill">Вы</span>{/if}
         </div>
         <div class="fc-usercard__role">
@@ -123,80 +123,94 @@
       </div>
     </div>
 
-    <div class="fc-usercard__actions">
-      {#if target.profileId && target.profileId > 0 && onopenProfile}
-        <button type="button" class="fc-usercard__btn" onclick={() => { onopenProfile?.(target.profileId!); onclose(); }}>
-          {@html iconUser(14)} <span>Профиль</span>
-        </button>
-      {/if}
-      {#if chatEnabled && !isSelf}
-        <button type="button" class="fc-usercard__btn" onclick={() => { onmention(target.login); onclose(); }}>
-          {@html iconAtSign(14)} <span>Упомянуть</span>
-        </button>
-      {/if}
-      {#if chatEnabled && onreply}
-        <button type="button" class="fc-usercard__btn" onclick={() => { onreply?.(); onclose(); }}>
-          {@html iconReply(14)} <span>Ответить</span>
-        </button>
-      {/if}
-      <button type="button" class="fc-usercard__btn" onclick={() => { oncopyLogin(target.login); onclose(); }}>
-        {@html iconCopy(14)} <span>Копировать ник</span>
-      </button>
-      {#if !isSelf}
-        <button type="button" class="fc-usercard__btn" onclick={() => { ontoggleHide(target.peerId); onclose(); }}>
-          {@html isHidden ? iconEye(14) : iconEyeOff(14)}
-          <span>{isHidden ? 'Показать сообщения' : 'Скрыть сообщения'}</span>
-        </button>
-        <button type="button" class="fc-usercard__btn" onclick={() => { ontoggleBlock(blockKey, target.login); onclose(); }}>
-          {@html iconBan(14)}
-          <span>{isBlocked ? 'Разблокировать' : 'Заблокировать локально'}</span>
-        </button>
-      {/if}
-    </div>
-
-    {#if canModerate}
-      <div class="fc-usercard__mod">
-        <div class="fc-usercard__mod-title">Модерация</div>
+    {#if confirm && canModerate && iAmHost && (confirm === 'kick' ? onkick : canTransfer)}
+      <div class="fc-usercard__confirm">
+        <p>{confirm === 'kick' ? `Исключить ${target.login} из комнаты?` : `Передать управление комнатой ${target.login}? Вы перестанете быть ведущим.`}</p>
         <div class="fc-usercard__mod-grid">
-          {#if onmute}
-            {#if isMuted}
-              <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 0); onclose(); }}>
-                {@html iconVolume2(13)} Размутить
-              </button>
-            {:else}
-              <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 60_000); onclose(); }}>
-                {@html iconVolumeX(13)} Мут 1м
-              </button>
-              <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 600_000); onclose(); }}>
-                {@html iconVolumeX(13)} Мут 10м
-              </button>
-              <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 3_600_000); onclose(); }}>
-                {@html iconVolumeX(13)} Мут 1ч
-              </button>
-            {/if}
-          {/if}
-          {#if iAmHost && onsetModerator && target.role !== 'host'}
-            <button
-              type="button"
-              class="fc-chip"
-              onclick={() => { onsetModerator?.(target.peerId, target.role !== 'mod'); onclose(); }}
-            >
-              {@html iconShieldCheck(13)}
-              {target.role === 'mod' ? 'Снять модератора' : 'Сделать модератором'}
-            </button>
-          {/if}
-          {#if iAmHost && ontransferHost && target.role !== 'host'}
-            <button type="button" class="fc-chip" onclick={() => { ontransferHost?.(target.peerId); onclose(); }}>
-              {@html iconStar(13, false)} Передать ведущего
-            </button>
-          {/if}
-          {#if onkick}
-            <button type="button" class="fc-chip fc-chip--danger" onclick={() => { onkick?.(target.peerId); onclose(); }}>
-              {@html iconUserX(13)} Исключить
-            </button>
-          {/if}
+          <button type="button" class="fc-chip" onclick={() => { confirm = null; }}>Отмена</button>
+          <button type="button" class="fc-chip" class:fc-chip--danger={confirm === 'kick'} onclick={() => {
+            if (confirm === 'kick') onkick?.(target.peerId);
+            else ontransferHost?.(target.peerId);
+            onclose();
+          }}>{confirm === 'kick' ? 'Исключить' : 'Передать права'}</button>
         </div>
       </div>
+    {:else}
+      <div class="fc-usercard__actions">
+        {#if target.profileId && target.profileId > 0 && onopenProfile}
+          <button type="button" class="fc-usercard__btn" onclick={() => { onopenProfile?.(target.profileId!); onclose(); }}>
+            {@html iconUser(14)} <span>Профиль</span>
+          </button>
+        {/if}
+        {#if chatEnabled && !isSelf}
+          <button type="button" class="fc-usercard__btn" onclick={() => { onmention(target.login); onclose(); }}>
+            {@html iconAtSign(14)} <span>Упомянуть</span>
+          </button>
+        {/if}
+        {#if chatEnabled && onreply}
+          <button type="button" class="fc-usercard__btn" onclick={() => { onreply?.(); onclose(); }}>
+            {@html iconReply(14)} <span>Ответить</span>
+          </button>
+        {/if}
+        <button type="button" class="fc-usercard__btn" onclick={() => { oncopyLogin(target.login); onclose(); }}>
+          {@html iconCopy(14)} <span>Копировать ник</span>
+        </button>
+        {#if !isSelf}
+          <button type="button" class="fc-usercard__btn" onclick={() => { ontoggleHide(target.peerId); onclose(); }}>
+            {@html isHidden ? iconEye(14) : iconEyeOff(14)}
+            <span>{isHidden ? 'Показать сообщения' : 'Скрыть сообщения'}</span>
+          </button>
+          <button type="button" class="fc-usercard__btn" onclick={() => { ontoggleBlock(blockKey, target.login); onclose(); }}>
+            {@html iconBan(14)}
+            <span>{isBlocked ? 'Разблокировать' : 'Заблокировать локально'}</span>
+          </button>
+        {/if}
+      </div>
+
+      {#if canModerate}
+        <div class="fc-usercard__mod">
+          <div class="fc-usercard__mod-title">Модерация</div>
+          <div class="fc-usercard__mod-grid">
+            {#if onmute}
+              {#if isMuted}
+                <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 0); onclose(); }}>
+                  {@html iconVolume2(13)} Размутить
+                </button>
+              {:else}
+                <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 60_000); onclose(); }}>
+                  {@html iconVolumeX(13)} Мут 1м
+                </button>
+                <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 600_000); onclose(); }}>
+                  {@html iconVolumeX(13)} Мут 10м
+                </button>
+                <button type="button" class="fc-chip" onclick={() => { onmute?.(target.peerId, 3_600_000); onclose(); }}>
+                  {@html iconVolumeX(13)} Мут 1ч
+                </button>
+              {/if}
+            {/if}
+            {#if iAmHost && onsetModerator}
+              <button
+                type="button"
+                class="fc-chip"
+                onclick={() => { onsetModerator?.(target.peerId, target.role !== 'mod'); onclose(); }}
+              >
+                {@html iconShieldCheck(13)}
+                {target.role === 'mod' ? 'Снять модератора' : 'Сделать модератором'}
+              </button>
+            {/if}
+            {#if canTransfer}
+              <button type="button" class="fc-chip" onclick={() => { confirm = 'transfer'; }}>
+                {@html iconStar(13, false)} Передать права ведущего
+              </button>
+            {/if}
+            {#if iAmHost && onkick}
+              <button type="button" class="fc-chip fc-chip--danger" onclick={() => { confirm = 'kick'; }}>
+                {@html iconUserX(13)} Исключить
+              </button>
+            {/if}
+          </div>
+        </div>
+      {/if}
     {/if}
   </div>
 </div>

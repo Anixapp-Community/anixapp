@@ -102,120 +102,29 @@ ipcMain.handle('anix:getVideoInCategory', async (_, releaseId, categoryId, page 
   }
 });
 
-const BACKEND_SOURCES_TTL_MS = 120_000;
-const backendSourcesCache = new Map();
-const backendSourcesInflight = new Map();
+const { createDubberCatalog } = require('../lib/dubber-catalog.mjs');
 
 function getBackendSourcesBase() {
   return (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
 }
 
-async function fetchBackendDubbersCached(id, wait = false) {
-  const t0 = Date.now();
-  const hit = backendSourcesCache.get(id);
-  if (hit && Date.now() - hit.at < BACKEND_SOURCES_TTL_MS) {
-    return {
-      code: 0,
-      types: hit.types,
-      sources_map: hit.sourcesMap,
-      partial: false,
-      _debug: { via: 'ram-cache', ms: 0, cached: true },
-    };
-  }
-  const key = wait ? `${id}:wait` : String(id);
-  let pending = backendSourcesInflight.get(key);
-  if (!pending) {
-    pending = (async () => {
-      const url = `${getBackendSourcesBase()}/api/releases/${id}/dubbers${wait ? '?wait=1' : ''}`;
-      try {
-        const res = await net.fetch(url, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(15_000),
-        });
-        const ms = Date.now() - t0;
-        if (!res.ok) {
-          return { _err: `HTTP ${res.status}`, _ms: ms, _url: url };
-        }
-        const data = await res.json();
-        if (data?.code === 0 && Array.isArray(data.types) && data.types.length > 0) {
-          const sourcesMap = data.sources_map && typeof data.sources_map === 'object' ? data.sources_map : {};
-          const partial = data.partial === true;
-          if (!partial) {
-            backendSourcesCache.set(id, {
-              at: Date.now(),
-              types: data.types,
-              sourcesMap,
-            });
-            if (backendSourcesCache.size > 64) {
-              backendSourcesCache.delete(backendSourcesCache.keys().next().value);
-            }
-          } else if (!wait) {
-            // Automatically warm the full third-party cache in the background (crucial when prefetched on release page!)
-            void fetchBackendDubbersCached(id, true).catch(() => {});
-          }
-          return {
-            code: 0,
-            types: data.types,
-            sources_map: sourcesMap,
-            partial,
-            _debug: {
-              via: data.cached ? 'backend-cache' : partial ? 'backend-fast' : 'backend-live',
-              ms,
-              cached: data.cached === true,
-              url,
-            },
-          };
-        }
-        return { _err: `empty types (code=${data?.code})`, _ms: ms, _url: url };
-      } catch (err) {
-        return { _err: err?.message || String(err), _ms: Date.now() - t0, _url: url };
-      }
-    })().finally(() => {
-      backendSourcesInflight.delete(key);
-    });
-    backendSourcesInflight.set(key, pending);
-  }
-  return pending;
-}
+const backendDubbers = createDubberCatalog(async (id, wait) => {
+  const res = await net.fetch(`${getBackendSourcesBase()}/api/releases/${id}/dubbers${wait ? '?wait=1' : ''}`, {
+    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000),
+  });
+  return res.ok ? res.json() : null;
+}, getBackendSourcesBase);
 
 ipcMain.handle('anix:getDubbers', async (_, releaseId, officialOnly) => {
   const id = toPositiveInt(releaseId);
   if (id == null) return { types: [] };
-  if (officialOnly === 'preview') {
-    const hit = backendSourcesCache.get(id);
-    if (hit && Date.now() - hit.at < BACKEND_SOURCES_TTL_MS) {
-      return {
-        code: 0,
-        types: hit.types,
-        sources_map: hit.sourcesMap,
-        partial: false,
-        _debug: { via: 'ram-preview', ms: 0, cached: true },
-      };
-    }
-    return { code: 0, types: [] };
-  }
-  let backendErr = null;
+  if (officialOnly === 'preview') return backendDubbers.peek(id) ?? { code: 0, types: [] };
   if (officialOnly !== true) {
-    const remote = await fetchBackendDubbersCached(id, officialOnly === 'wait');
-    if (remote?.types?.length) return remote;
-    if (remote?._err) backendErr = `${remote._err} (${remote._ms}ms)`;
+    const remote = await backendDubbers.get(id, officialOnly === 'wait');
+    if (remote) return remote;
   }
   try {
-    const t0 = Date.now();
-    const client = getAnixart();
-    const localRes = await (await getCustomSources()).getDubbers(client.endpoints.release, id, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
-    if (localRes && typeof localRes === 'object' && officialOnly !== true) {
-      return {
-        ...localRes,
-        _debug: {
-          via: 'local-fallback',
-          ms: Date.now() - t0,
-          cached: false,
-          error: backendErr,
-        },
-      };
-    }
-    return localRes;
+    return await (await getCustomSources()).getDubbers(getAnixart().endpoints.release, id, officialOnly === true);
   } catch (err) {
     handleAnixError(err, 'getDubbers');
   }
@@ -259,8 +168,7 @@ ipcMain.handle('anix:getDubberSources', async (_, releaseId, dubberId, officialO
   const dubId = toPositiveInt(dubberId);
   if (id == null || dubId == null) return { sources: [] };
   if (officialOnly !== true) {
-    const hit = backendSourcesCache.get(id);
-    const preloaded = hit && Date.now() - hit.at < BACKEND_SOURCES_TTL_MS ? hit.sourcesMap[String(dubId)] : undefined;
+    const preloaded = backendDubbers.peek(id)?.sources_map[String(dubId)];
     if (Array.isArray(preloaded) && preloaded.length > 0) {
       return { code: 0, sources: preloaded };
     }

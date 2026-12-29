@@ -77,7 +77,7 @@
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
         <p class="uiv2-settings__desc">
-          В веб-версии источники видео и обложки автоматически работают через пул узлов AnixApp с автопереключением при сбоях. Запросы к API Anixart идут напрямую ради безопасности аккаунта.
+          Для просмотра нужен вход. Совместимые CDN, включая AniLibria, загружаются напрямую. При ошибке подключения плеер пробует прокси.
         </p>
         <div class="uiv2-settings__group">
           <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
@@ -95,7 +95,7 @@
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">AnixApp Proxy</h3>
         <p class="uiv2-settings__desc">
-          Маршрутизация источников видео и обложек через распределённый пул узлов AnixApp с автопереключением при сбоях.
+          Для просмотра через прокси нужен вход. Совместимые CDN плеер сначала открывает напрямую. Скачивание серий всегда идёт напрямую.
         </p>
 
         <div class="uiv2-settings__group">

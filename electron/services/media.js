@@ -2,10 +2,12 @@
 
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
-const { session, net, dialog, shell, app, ipcMain } = require('electron');
+const { pipeline } = require('node:stream/promises');
+const { muxAdaptive } = require('../lib/download-mux');
+const { resolveAdaptive, probeQualities, mediaFormat, selectDownloadUrl } = require('../lib/download-adaptive');
+const { session, dialog, shell, app, ipcMain } = require('electron');
+const { directMediaUrl, downloadHeaders, fetchDirectDownload } = require('../lib/direct-media.mjs');
 const { BROWSER_UA } = require('../cdn-proxy');
-const { ANIXART_UA } = require('../lib/constants');
 const { getDynamicMediaHeaders, getSourceHeaders, matchesSourceHost } = require('../lib/source-domains.mjs');
 const { getDirectVideoLink, isHtmlPlayerPage } = require('../lib/direct-video-link');
 const { resolveViaAnixback } = require('../lib/stream-resolve-remote');
@@ -15,7 +17,7 @@ const { formatDownloadError, extractRawMessage } = require('../lib/download-erro
 const downloadQueue = require('../lib/download-queue');
 const downloadThrottle = require('../lib/download-throttle');
 const { nodeFetchBuffer, nodeFetchToFile } = downloadQueue;
-const { saveFolderMeta, getFolderMeta, parseEpisodeFromFilename } = require('../lib/download-meta');
+const { saveFolderMeta, getFolderMeta, parseEpisodeFromFilename, guessTitleFromFilename } = require('../lib/download-meta');
 const { writeSkipSidecar, readSkipSidecar, normalizeSkipMarks } = require('../lib/skip-marks');
 const { isPathInside, isTraversalSegment } = require('../lib/safe-path');
 const { migrateLibraryLayout } = require('../lib/library-migrate');
@@ -34,7 +36,7 @@ const media = {
 };
 
 function register(deps) {
-  const { appendLog, getAnixart } = deps;
+  const { getAnixart } = deps;
   try {
     downloadThrottle.setLimit(config.getDownloadSpeedLimitMBps() * 1024 * 1024);
   } catch (_) { /* без лимита */ }
@@ -57,36 +59,17 @@ async function refreshDownloadUrl(job) {
   if (!client?.endpoints?.release?.getEpisode) return null;
 
   const resolveFromSource = async (srcId) => {
-    const data = await client.endpoints.release.getEpisode(releaseId, srcId, epPos);
-    const embed = data?.episode?.url;
-    if (!embed || typeof embed !== 'string') return null;
-    const embedUrl = embed.startsWith('http') ? embed : `https:${embed}`;
-
-    const direct = await (async () => {
-      try {
-        const remote = await resolveViaAnixback(embedUrl);
-        if (remote?.directUrl) return remote;
-      } catch (e) {
-        console.warn('[stream] anixback resolve failed in download refresh:', e?.message || e);
-      }
-      return getDirectVideoLink(embedUrl);
-    })();
-    let url = direct?.directUrl || '';
-    if (!url) return null;
-    // То же качество, что было: иначе докачка HLS по частям склеит сегменты разных потоков
-    const prevQuality = /\/(\d{3,4})\.mp4/i.exec(String(job?.url || ''))?.[1];
-    const sameQuality = prevQuality && direct?.qualityMap
-      ? (direct.qualityMap[prevQuality] || direct.qualityMap[`${prevQuality}p`])
-      : '';
-    if (sameQuality) url = sameQuality;
-    url = String(url)
-      .replace(/:hls:manifest\.m3u8$/, '')
-      .replace(/:hls:hls\.m3u8$/, '');
-    if (!/^https?:\/\//i.test(url)) url = `https:${url}`;
-    if (isHtmlPlayerPage(url)) return null;
+    const { resolveEpisodeDownload } = require('../lib/download-source');
+    const direct = await resolveEpisodeDownload(client.endpoints.release, {
+      releaseId, sourceId: srcId, episodePosition: epPos, signal: job.signal,
+      qualityKey: job.qualityKey || /\/(\d{3,4})\.mp4/i.exec(String(job.url || ''))?.[1],
+    });
+    const url = direct?.url;
+    if (!url || isHtmlPlayerPage(url)) return null;
 
     const headers = downloadHeadersForUrl(url, direct.downloadHeaders || {});
     const skip = normalizeSkipMarks(direct?.skip);
+    if (job.signal?.aborted) return null;
     if (skip && job?.filePath) writeSkipSidecar(job.filePath, skip);
     return { url, headers, skip, sourceId: srcId };
   };
@@ -119,11 +102,8 @@ async function refreshDownloadUrl(job) {
       if (/libria|анилиб/i.test(String(src?.name || ''))) continue;
       try {
         const alt = await resolveFromSource(sid);
-        if (alt) {
-          job.sourceId = sid;
-          if (src?.name) job.sourceName = String(src.name);
-          return alt;
-        }
+        if (alt) return { ...alt, sourceName: src?.name ? String(src.name) : job.sourceName };
+        if (job.signal?.aborted) return null;
       } catch { /* next */ }
     }
   } catch { /* ignore */ }
@@ -131,7 +111,7 @@ async function refreshDownloadUrl(job) {
 }
 
 function downloadHeadersForUrl(url, extra = {}) {
-  const headers = extra && typeof extra === 'object' ? { ...extra } : {};
+  const headers = downloadHeaders(extra);
   let host = '';
   try { host = new URL(url).host; } catch { /* ignore */ }
   if (!headers.Referer) {
@@ -189,102 +169,28 @@ function downloadHeadersForUrl(url, extra = {}) {
     }
   }
   if (!headers['User-Agent']) headers['User-Agent'] = BROWSER_UA;
-  return headers;
+  if (headers.Referer && !headers.Origin) headers.Origin = new URL(headers.Referer).origin;
+  return downloadHeaders(headers);
 }
 
-
-/** Загрузка через session Chromium — те же Referer/UA, что и у плеера */
-function sessionFetchBuffer(url, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const req = net.request({ url, session: session.defaultSession, redirect: 'follow' });
-    const merged = { 'User-Agent': ANIXART_UA, ...headers };
-    for (const [k, v] of Object.entries(merged)) {
-      if (v != null && v !== '') req.setHeader(k, String(v));
-    }
-    const chunks = [];
-    const fail = async (err) => {
-      const base = extractRawMessage(err);
-      if (/BLOCKED_BY_CLIENT|ERR_FAILED|ERR_CERT|CERT_|certificate|SSL|TLS/i.test(base)) {
-        try {
-          const insecure = /ERR_CERT|CERT_|certificate|SSL|TLS/i.test(base);
-          resolve(await nodeFetchBuffer(url, merged, null, insecure ? { insecureTls: true } : {}));
-          return;
-        } catch (nodeErr) {
-          reject(new Error(extractRawMessage(nodeErr) ? `${extractRawMessage(nodeErr)} @ ${url}` : url));
-          return;
-        }
-      }
-      reject(new Error(base ? `${base} @ ${url}` : url));
-    };
-    req.on('response', (res) => {
-      if (res.statusCode && res.statusCode >= 400) {
-        reject(new Error(`HTTP ${res.statusCode} @ ${url}`));
-        res.resume();
-        return;
-      }
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve(Buffer.concat(chunks)));
-      res.on('error', fail);
-    });
-    req.on('error', fail);
-    req.end();
-  });
+async function readManifest(url, headers, signal, insecureTls = false) {
+  const deadline = AbortSignal.timeout(15_000);
+  const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  try {
+    return await nodeFetchBuffer(url, headers, combined, { insecureTls, manifest: true, maxBytes: 4 * 1024 ** 2 });
+  } catch (error) {
+    if (deadline.aborted && !signal?.aborted) throw new Error('ETIMEDOUT');
+    throw error;
+  }
 }
 
-async function sessionFetchText(url, headers = {}) {
-  return (await sessionFetchBuffer(url, headers)).toString('utf8');
-}
-
-function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgress = null) {
-  return new Promise((resolve, reject) => {
-    const req = net.request({ url, session: session.defaultSession, redirect: 'follow' });
-    const merged = { 'User-Agent': ANIXART_UA, ...headers };
-    for (const [k, v] of Object.entries(merged)) {
-      if (v != null && v !== '') req.setHeader(k, String(v));
-    }
-    const filename = path.basename(outputPath);
-    const fail = (err) => {
-      try { ws.destroy(); } catch (_) {}
-      const base = extractRawMessage(err);
-      reject(new Error(base ? `${base} @ ${url}` : url));
-    };
-    const ws = fs.createWriteStream(outputPath);
-    req.on('response', (res) => {
-      if (res.statusCode && res.statusCode >= 400) {
-        fail(new Error(`HTTP ${res.statusCode}`));
-        res.resume();
-        return;
-      }
-      const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
-      let received = 0;
-      let lastEmit = 0;
-      res.on('data', (chunk) => {
-        received += chunk.length;
-        if (!ws.write(chunk)) {
-          res.pause();
-          ws.once('drain', () => res.resume());
-        }
-        downloadThrottle.throttleStream(res, chunk.length);
-        const now = Date.now();
-        if (onProgress && now - lastEmit >= 300) {
-          lastEmit = now;
-          onProgress(received, total);
-        }
-      });
-      res.on('end', () => {
-        ws.end();
-        ws.on('finish', () => {
-          if (onProgress) onProgress(received || 1, total || received || 1);
-          resolve();
-        });
-      });
-      res.on('error', fail);
-      ws.on('error', fail);
-    });
-    req.on('error', fail);
-    req.end();
-  });
-}
+ipcMain.handle('episode-download:qualities', async (_, payload) => {
+  const url = directMediaUrl(payload?.url);
+  if (!url || isHtmlPlayerPage(url)) return { qualities: [] };
+  try {
+    return { qualities: await probeQualities(url, downloadHeadersForUrl(url, payload.headers), readManifest) };
+  } catch { return { qualities: [] }; }
+});
 
 async function resolveFfmpegPath() {
   const status = await ffmpegInstall.getFfmpegStatus(ffmpegCacheRef);
@@ -292,127 +198,33 @@ async function resolveFfmpegPath() {
   return status.path;
 }
 
-function buildFfmpegHeaderArg(headers = {}) {
-  const lines = [];
-  if (headers.Referer) lines.push(`Referer: ${headers.Referer}`);
-  lines.push(`User-Agent: ${headers['User-Agent'] || BROWSER_UA}`);
-  return `${lines.join('\r\n')}\r\n`;
-}
-
-/** Разбор m3u8: master → media, список сегментов, нужна ли расшифровка */
-async function resolveHlsSegments(m3u8Url, headers = {}) {
-  const text = await sessionFetchText(m3u8Url, headers);
-  if (text.includes('#EXT-X-STREAM-INF')) {
-    const lines = text.split('\n');
-    let bestUrl = null;
-    let bestBw = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line.startsWith('#EXT-X-STREAM-INF')) continue;
-      const bwMatch = /BANDWIDTH=(\d+)/i.exec(line);
-      const bw = bwMatch ? parseInt(bwMatch[1], 10) : 0;
-      const next = lines[i + 1]?.trim();
-      if (next && !next.startsWith('#') && bw >= bestBw) {
-        bestBw = bw;
-        bestUrl = next.startsWith('http') ? next : new URL(next, m3u8Url).href;
-      }
-    }
-    if (!bestUrl) throw new Error('В master-плейлисте нет потока — попробуйте другое качество');
-    return resolveHlsSegments(bestUrl, headers);
-  }
-
-  const encrypted = /#EXT-X-KEY:/i.test(text);
-  const baseUrl = m3u8Url.substring(0, m3u8Url.lastIndexOf('/') + 1);
-  const segments = text.split('\n')
-    .map(l => l.trim())
-    .filter(l => l && !l.startsWith('#'))
-    .map(s => (s.startsWith('http') ? s : baseUrl + s));
-
-  if (segments.length === 0) {
-    throw new Error('В плейлисте нет сегментов — ссылка могла устареть или качество недоступно (HTTP 404 на сегментах)');
-  }
-  return { segments, encrypted };
-}
-
 /** Сегмент HLS — ~1 МБ; если CDN молчит дольше, быстрее переспросить, чем ждать (иначе «99%» висит). */
 const HLS_SEGMENT_IDLE_TIMEOUT_MS = 12_000;
 const HLS_SEGMENT_SESSION_TIMEOUT_MS = 30_000;
-
-async function sessionFetchWithTimeout(url, headers, signal, timeoutMs) {
-  const ctrl = new AbortController();
-  const onAbort = () => ctrl.abort();
-  if (signal) signal.addEventListener('abort', onAbort, { once: true });
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await session.defaultSession.fetch(url, { headers, redirect: 'follow', signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
-    return Buffer.from(await res.arrayBuffer());
-  } catch (err) {
-    if (signal?.aborted) throw new Error('cancelled');
-    if (ctrl.signal.aborted) throw new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${url}`);
-    throw err;
-  } finally {
-    clearTimeout(timer);
-    if (signal) signal.removeEventListener('abort', onAbort);
-  }
-}
-
-async function sessionFetchBufferForHls(url, headers = {}, signal = null, opts = {}) {
-  if (signal?.aborted) throw new Error('cancelled');
-  // Прямой Node HTTP быстрее при десятках параллельных сегментов,
-  // чем Electron session.fetch (ограниченный пул соединений).
-  try {
-    return await nodeFetchBuffer(url, headers, signal, { ...opts, timeoutMs: HLS_SEGMENT_IDLE_TIMEOUT_MS });
-  } catch (err) {
-    const raw = extractRawMessage(err);
-    if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled');
-    if (opts.insecureTls) throw err;
-    // SSL CDN: повтор с допуском просроченного сертификата (цепочка и хост проверяются)
-    if (/CERT_|UNABLE_TO_VERIFY|certificate|SSL|TLS|ERR_CERT/i.test(raw)) {
-      try {
-        return await nodeFetchBuffer(url, headers, signal, { insecureTls: true, timeoutMs: HLS_SEGMENT_IDLE_TIMEOUT_MS });
-      } catch (_) { /* fall through */ }
-    }
-    if (typeof session?.defaultSession?.fetch === 'function') {
-      return sessionFetchWithTimeout(url, headers, signal, HLS_SEGMENT_SESSION_TIMEOUT_MS);
-    }
-    throw err;
-  }
-}
 
 async function sessionFetchToFileWithTimeout(url, destPath, headers, signal, timeoutMs) {
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort();
   if (signal) signal.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  const ws = fs.createWriteStream(destPath);
-  let reader = null;
   let bytes = 0;
   try {
-    const res = await session.defaultSession.fetch(url, { headers, redirect: 'follow', signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
-    if (!res.body) throw new Error(`Empty body @ ${url}`);
-    reader = res.body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.length;
-      if (!ws.write(Buffer.from(value))) {
-        await new Promise((resolve, reject) => {
-          ws.once('drain', resolve);
-          ws.once('error', reject);
-        });
-      }
-      await downloadThrottle.take(value.length, signal);
+    if (signal?.aborted) throw new Error('cancelled');
+    const res = await fetchDirectDownload(session.defaultSession, url, headers, ctrl.signal);
+    if (!res.ok || !res.body || /text\/html|application\/json/i.test(res.headers.get('content-type') || '')) {
+      await res.body?.cancel();
+      throw new Error(`HTTP ${res.status}`);
     }
-    await new Promise((resolve, reject) => {
-      ws.end(() => resolve());
-      ws.on('error', reject);
-    });
+    await pipeline(res.body, async function* (source) {
+      for await (const chunk of source) {
+        bytes += chunk.length;
+        await downloadThrottle.take(chunk.length, ctrl.signal);
+        yield chunk;
+      }
+    }, fs.createWriteStream(destPath), { signal: ctrl.signal });
+    if (!bytes) throw new Error('Empty body');
     return { bytes };
   } catch (err) {
-    try { await reader?.cancel(); } catch (_) {}
-    try { ws.destroy(); } catch (_) {}
     if (signal?.aborted) throw new Error('cancelled');
     if (ctrl.signal.aborted) throw new Error(`ETIMEDOUT: нет ответа ${timeoutMs / 1000} с @ ${url}`);
     throw err;
@@ -451,25 +263,21 @@ async function downloadHlsToFile(m3u8Url, outputPath, headers = {}, onProgress =
   globalSegmentBudget.setLimit(budgetLimit);
 
   // Потоковая запись каждого сегмента сразу на диск — без буферизации гигабайтов в RAM.
-  const fetchToFile = async (url, destPath, hdrs, sig) => {
+  const fetchToFile = async (url, destPath, hdrs, sig, onBytes) => {
     const release = await globalSegmentBudget.acquire();
     try {
-      return await sessionFetchToFileForHls(url, destPath, hdrs, sig, { insecureTls });
+      return await sessionFetchToFileForHls(url, destPath, hdrs, sig, { insecureTls, onBytes });
     } finally {
       release();
     }
   };
 
-  const { segments, encrypted } = await resolveHlsSegments(m3u8Url, headers);
-  if (encrypted) {
-    await downloadWithFfmpeg(m3u8Url, outputPath, headers, onProgress, signal);
-    return;
-  }
-
   const ffmpeg = await resolveFfmpegPath();
-  // Всегда max: все сегменты текущего файла (как Kodik-Download-Watch).
+  if (!ffmpeg) throw new Error('Для HLS и DASH нужен FFmpeg.');
+  const plan = await resolveAdaptive({ url: m3u8Url, headers, signal, read: readManifest, qualityKey: opts.qualityKey, insecureTls });
+  if (plan.tracks) return muxAdaptive(ffmpeg, plan, outputPath, signal, onProgress, fetchToFile);
   await fastDownloadHls({
-    segments,
+    segments: plan.segments,
     outputPath,
     headers,
     fetchToFile,
@@ -477,85 +285,7 @@ async function downloadHlsToFile(m3u8Url, outputPath, headers = {}, onProgress =
     onProgress,
     signal,
     hlsMode: 'max',
-    hlsConcurrency: segments.length,
-  });
-}
-
-/** HLS → MP4 через ffmpeg (fallback для зашифрованных потоков) */
-async function downloadWithFfmpeg(inputUrl, outputPath, headers = {}, onProgress = null, signal = null) {
-  const ffmpeg = await resolveFfmpegPath();
-  if (!ffmpeg) {
-    throw new Error('Для этого источника нужен FFmpeg (зашифрованный HLS). Установите FFmpeg во вкладке «Загрузки».');
-  }
-
-  return new Promise((resolve, reject) => {
-    const args = [
-      '-y', '-hide_banner', '-loglevel', 'error',
-      '-headers', buildFfmpegHeaderArg(headers),
-      '-i', inputUrl,
-      '-c', 'copy',
-      '-bsf:a', 'aac_adtstoasc',
-      '-movflags', '+faststart',
-      '-progress', 'pipe:1',
-      '-nostats',
-      outputPath,
-    ];
-
-    const proc = spawn(ffmpeg, args, { windowsHide: true });
-    let durationUs = 0;
-    let lastEmit = 0;
-    let settled = false;
-
-    const onAbort = () => {
-      try { proc.kill('SIGTERM'); } catch (_) {}
-      if (!settled) {
-        settled = true;
-        reject(new Error('cancelled'));
-      }
-    };
-    if (signal) {
-      if (signal.aborted) { onAbort(); return; }
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    proc.stdout.on('data', (chunk) => {
-      for (const line of chunk.toString().split('\n')) {
-        if (line.startsWith('duration=')) {
-          const v = parseFloat(line.slice(9));
-          if (Number.isFinite(v) && v > 0) durationUs = Math.round(v * 1e6);
-        }
-        if (line.startsWith('out_time_us=')) {
-          const outUs = parseInt(line.slice(12), 10);
-          if (!Number.isFinite(outUs) || !onProgress) continue;
-          const now = Date.now();
-          if (now - lastEmit < 350) continue;
-          lastEmit = now;
-          onProgress(outUs, durationUs > 0 ? durationUs : 0);
-        }
-      }
-    });
-
-    let stderr = '';
-    proc.stderr.on('data', (c) => { stderr += c.toString(); });
-    proc.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    });
-    proc.on('close', (code) => {
-      if (settled) return;
-      settled = true;
-      if (signal?.aborted) {
-        reject(new Error('cancelled'));
-        return;
-      }
-      if (code === 0) {
-        if (onProgress) onProgress(1, 1);
-        resolve();
-      } else {
-        reject(new Error(stderr.trim() || `Сборка через FFmpeg не удалась (код ${code})`));
-      }
-    });
+    hlsConcurrency: rawConcurrency,
   });
 }
 
@@ -574,9 +304,7 @@ ipcMain.handle('anix:getDirectVideoLink', async (_, embedUrl) => {
     const remote = await resolveViaAnixback(url);
     if (remote?.directUrl) return remote;
     if (remote?.error === 'libria-release-missing') return remote;
-  } catch (e) {
-    console.warn('[stream] anixback resolve failed, local fallback:', e?.message || e);
-  }
+  } catch { /* local resolver below */ }
   return local ?? getDirectVideoLink(url);
 });
 
@@ -679,12 +407,6 @@ function titleKeyFromFolder(folder) {
     .map((p) => sanitizeDownloadDirName(p))
     .filter((p) => p && !isTraversalSegment(p));
   return parts[0] || '';
-}
-
-function guessTitleFromFilename(name) {
-  const m = name.match(/^(.+?) [^ ]+ \d{2}\.\w+$/i);
-  if (m) return m[1].trim();
-  return name.replace(/\.[^.]+$/, '');
 }
 
 function isTempOrIncompleteName(name) {
@@ -997,8 +719,16 @@ ipcMain.handle('downloads:resetDirectory', () => {
 });
 
 ipcMain.handle('downloads:getFfmpegStatus', async () => {
-  ffmpegCacheRef.value = undefined;
-  return ffmpegInstall.getFfmpegStatus(ffmpegCacheRef);
+  const status = await ffmpegInstall.getFfmpegStatus(ffmpegCacheRef, true);
+  state.ffmpegPathCache = status.path;
+  return status;
+});
+
+ipcMain.handle('downloads:chooseFfmpegPath', async (_, reset) => {
+  if (typeof reset !== 'boolean') throw new TypeError('Ожидался флаг сброса пути.');
+  const status = await ffmpegInstall.chooseFfmpegPath(ffmpegCacheRef, reset, state.mainWindow);
+  state.ffmpegPathCache = status.path;
+  return status;
 });
 
 const ffmpegInstallRuntime = {
@@ -1007,43 +737,35 @@ const ffmpegInstallRuntime = {
   total: 0,
 };
 
-function broadcastFfmpegProgress(received, total) {
-  ffmpegInstallRuntime.received = received;
-  ffmpegInstallRuntime.total = total;
+function broadcastFfmpegProgress(received, total, stage, error) {
+  Object.assign(ffmpegInstallRuntime, { received, total, stage, error, busy: stage !== 'done' && stage !== 'error' });
   try {
     const { BrowserWindow } = require('electron');
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed()) continue;
       try {
-        win.webContents.send('downloads:ffmpeg-install-progress', { received, total });
+        win.webContents.send('downloads:ffmpeg-install-progress', { ...ffmpegInstallRuntime });
       } catch (_) {}
     }
   } catch (_) {}
 }
 
-ipcMain.handle('downloads:getFfmpegInstallState', async () => ({
-  busy: ffmpegInstallRuntime.busy,
-  received: ffmpegInstallRuntime.received,
-  total: ffmpegInstallRuntime.total,
-}));
+ipcMain.handle('downloads:getFfmpegInstallState', () => ({ ...ffmpegInstallRuntime }));
 
 ipcMain.handle('downloads:installFfmpeg', async () => {
   if (ffmpegInstallRuntime.busy) {
     return { ok: false, busy: true, error: 'FFmpeg уже скачивается' };
   }
-  ffmpegInstallRuntime.busy = true;
-  ffmpegInstallRuntime.received = 0;
-  ffmpegInstallRuntime.total = 0;
-  ffmpegCacheRef.value = undefined;
+  broadcastFfmpegProgress(0, 0, 'download');
+  let result;
   try {
-    const result = await ffmpegInstall.installFfmpeg(ffmpegCacheRef, broadcastFfmpegProgress);
-    state.ffmpegPathCache = result.path ?? null;
-    return result;
-  } finally {
-    ffmpegInstallRuntime.busy = false;
-    ffmpegInstallRuntime.received = 0;
-    ffmpegInstallRuntime.total = 0;
+    result = await ffmpegInstall.installFfmpeg(ffmpegCacheRef, broadcastFfmpegProgress);
+    if (result.ok) state.ffmpegPathCache = result.path;
+  } catch {
+    result = { ok: false, error: 'Ошибка установки FFmpeg.' };
   }
+  broadcastFfmpegProgress(ffmpegInstallRuntime.received, ffmpegInstallRuntime.total, result.ok ? 'done' : 'error', result.error);
+  return result;
 });
 
 ipcMain.handle('downloads:openFfmpegPage', async () => {
@@ -1402,8 +1124,10 @@ function isEmbedDownloadUrl(url) {
 function getDownloadQueueDeps() {
   return {
     downloadHlsToFile,
+    resolveFfmpegPath,
     formatDownloadError,
     isEmbedPageUrl: isEmbedDownloadUrl,
+    getLibraryRoots,
     resolveHlsConcurrency: () => config.resolveDownloadHlsConcurrency(),
     resolveParallelFiles: () => config.getDownloadParallelFiles(),
     refreshDownloadUrl,
@@ -1438,23 +1162,16 @@ ipcMain.handle('episode-download:queue', async (_, payload) => {
   const deps = getDownloadQueueDeps();
 
   for (const item of items) {
-    let url = typeof item?.url === 'string' ? item.url : '';
-    // Скачивание серий всегда идёт напрямую через интернет пользователя, без AnixApp Proxy
-    try {
-      const parsed = new URL(url);
-      if (
-        parsed.pathname.includes('/api/anixapp-proxy/media')
-        || parsed.pathname.includes('/tv/media')
-      ) {
-        const directTarget = parsed.searchParams.get('u');
-        if (directTarget) url = directTarget;
-      }
-    } catch { /* keep */ }
+    const url = item && selectDownloadUrl(item);
+    if (!url) continue;
     const organize = config.getDownloadOrganizeByTitle();
     const rawFolder = typeof item?.folder === 'string' ? item.folder : '';
     const subFolder = organize && rawFolder ? rawFolder : '';
     const targetDir = subFolder ? resolveDownloadSubDir(baseDir, subFolder) : baseDir;
-    try { fs.mkdirSync(targetDir, { recursive: true }); } catch {}
+    try {
+      fs.mkdirSync(targetDir, { recursive: true });
+      if (!isPathInside(fs.realpathSync(baseDir), fs.realpathSync(targetDir))) continue;
+    } catch { continue; }
     const requestedName = organize
       ? (item?.filename || path.basename(url.split('?')[0]) || 'episode.mp4')
       : (flatFilenameFromItem(item) || item?.filename || 'episode.mp4');
@@ -1492,6 +1209,8 @@ ipcMain.handle('episode-download:queue', async (_, payload) => {
       filePath,
       filename,
       headers: downloadHeadersForUrl(url, item?.headers),
+      qualityKey: item.qualityKey,
+      format: mediaFormat(url, item.format),
       folder: subFolder.replace(/\\/g, '/') || '',
       releaseId: item?.releaseId,
       sourceId: item?.sourceId,
@@ -1554,9 +1273,7 @@ ipcMain.handle('downloads:reorder', (_, payload) => {
 ipcMain.handle('downloads:cancelAll', () => ({ ok: true, cancelled: downloadQueue.cancelAll() }));
 
 ipcMain.handle('downloads:getActiveQueue', () => {
-  try {
-    downloadQueue.restorePersistedJobs(getDownloadQueueDeps(), getDownloadDirectory());
-  } catch (_) { /* ignore */ }
+  // Startup restoration belongs to main.js. A renderer snapshot is read-only.
   return downloadQueue.getQueueSnapshot()
     .filter((j) =>
       j.status === 'queued'
@@ -1581,13 +1298,14 @@ ipcMain.handle('downloads:getActiveQueue', () => {
       folder: j.folder,
       dubberName: j.dubberName,
       sourceName: j.sourceName,
+      qualityKey: j.qualityKey,
+      format: j.format,
     }));
 });
 
 ipcMain.handle('downloads:removeEntry', (_, id) => {
   if (typeof id !== 'string' || !id) return { ok: false };
-  downloadQueue.cancelJob(id);
-  return { ok: true };
+  return { ok: downloadQueue.removeFailedJob(id) };
 });
 
 ipcMain.handle('downloads:playInApp', async (_, payload) => {
@@ -1658,11 +1376,14 @@ function sanitizeDownloadName(name) {
 
 function uniqueDownloadPath(dir, fileName) {
   const parsed = path.parse(sanitizeDownloadName(fileName));
-  const ext = parsed.ext || '.mp4';
+  const ext = DOWNLOAD_VIDEO_EXT.has(parsed.ext.toLowerCase()) ? parsed.ext : '.mp4';
   const base = parsed.name || 'episode';
   let candidate = path.join(dir, `${base}${ext}`);
   let idx = 2;
-  while (fs.existsSync(candidate)) {
+  const reserved = downloadQueue.getActiveDownloadPaths();
+  const occupied = file => reserved.has(path.resolve(file)) || ['', '.anixdl', '.anixskip', '.part', '.range-parts', '.hls-parts']
+    .some(suffix => fs.lstatSync(`${file}${suffix}`, { throwIfNoEntry: false }));
+  while (occupied(candidate)) {
     candidate = path.join(dir, `${base} (${idx})${ext}`);
     idx++;
   }
@@ -1688,8 +1409,8 @@ ipcMain.handle('episode-download:download', async (_, payload) => {
   const errors = [];
 
   for (const item of items) {
-    const url = typeof item?.url === 'string' ? item.url : '';
-    if (!/^https?:\/\//i.test(url)) {
+    const url = item && selectDownloadUrl(item);
+    if (!url || isEmbedDownloadUrl(url)) {
       errors.push({ filename: item?.filename, error: 'invalid-url' });
       continue;
     }
@@ -1697,10 +1418,11 @@ ipcMain.handle('episode-download:download', async (_, payload) => {
     const filePath = uniqueDownloadPath(targetDir, item?.filename || path.basename(url.split('?')[0]) || 'episode.mp4');
     const dlHeaders = downloadHeadersForUrl(url, item?.headers && typeof item.headers === 'object' ? item.headers : {});
     try {
-      if (/\.m3u8(\?|$)/i.test(url)) {
-        await downloadHlsToFile(url, filePath, dlHeaders);
+      if (mediaFormat(url, item.format) !== 'direct') {
+        await downloadHlsToFile(url, filePath, dlHeaders, null, null, { qualityKey: item.qualityKey });
       } else {
-        await sessionFetchStreamToFile(url, filePath, dlHeaders);
+        await nodeFetchToFile(url, `${filePath}.part`, dlHeaders);
+        await fs.promises.rename(`${filePath}.part`, filePath);
       }
       if (!firstDownloadedPath) firstDownloadedPath = filePath;
       downloaded++;
@@ -1709,7 +1431,9 @@ ipcMain.handle('episode-download:download', async (_, payload) => {
         filename: path.basename(filePath),
         error: formatDownloadError(err, { url, filename: path.basename(filePath) }),
       });
-      try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
+      // Unlike the persisted queue, this one-off dialog has no resume entry.
+      await fs.promises.unlink(`${filePath}.part`).catch(() => {});
+      await fs.promises.rm(`${filePath}.hls-parts`, { recursive: true, force: true }).catch(() => {});
     }
   }
 

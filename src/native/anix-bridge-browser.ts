@@ -8,16 +8,12 @@ import { customSources } from './custom-sources';
 import { isCapacitorNative } from './anix-api-native';
 import { getFluoRoomId } from '../fluo/sync';
 import { getAnixbackOrigin } from '../services/anixback-endpoint';
+import { isPlaybackAccessError } from '../services/anixapp-proxy';
 
-const backendDubbersCache = new Map<
-  number,
-  { at: number; types: unknown[]; sourcesMap: Record<string, unknown[]> }
->();
-const backendDubbersInflight = new Map<
-  string,
-  Promise<{ code: number; types: unknown[]; sources_map?: Record<string, unknown[]>; partial?: boolean } | null>
->();
-const BACKEND_DUBBERS_TTL_MS = 2 * 60_000;
+import { createDubberCatalog } from '../../electron/lib/dubber-catalog.mjs';
+
+const backendDubbers = createDubberCatalog((id, wait) =>
+  fetchBackendReleaseJson(`/api/releases/${id}/dubbers${wait ? '?wait=1' : ''}`, 15_000), getAnixbackOrigin);
 
 async function fetchBackendReleaseJson<T>(pathname: string, timeoutMs = 10_000): Promise<T | null> {
   try {
@@ -34,64 +30,6 @@ async function fetchBackendReleaseJson<T>(pathname: string, timeoutMs = 10_000):
   } catch {
     return null;
   }
-}
-
-async function fetchBackendDubbers(id: number, wait = false): Promise<{
-  code: number;
-  types: unknown[];
-  sources_map?: Record<string, unknown[]>;
-  partial?: boolean;
-  _debug?: { via: string; ms: number; cached: boolean; error?: string | null };
-} | null> {
-  const t0 = performance.now();
-  const hit = backendDubbersCache.get(id);
-  if (hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS) {
-    return { code: 0, types: hit.types, sources_map: hit.sourcesMap, partial: false, _debug: { via: 'ram-cache', ms: 0, cached: true } };
-  }
-  const key = wait ? `${id}:wait` : String(id);
-  let task = backendDubbersInflight.get(key);
-  if (!task) {
-    const qs = wait ? '?wait=1' : '';
-    task = fetchBackendReleaseJson<{ code: number; types: unknown[]; sources_map?: Record<string, unknown[]>; partial?: boolean; cached?: boolean }>(
-      `/api/releases/${id}/dubbers${qs}`,
-      15_000,
-    )
-      .then((res) => {
-        if (res?.types?.length && res.partial !== true) {
-          backendDubbersCache.set(id, {
-            at: Date.now(),
-            types: res.types,
-            sourcesMap: res.sources_map && typeof res.sources_map === 'object' ? res.sources_map : {},
-          });
-          if (backendDubbersCache.size > 64) {
-            const first = backendDubbersCache.keys().next().value;
-            if (first !== undefined) backendDubbersCache.delete(first);
-          }
-        } else if (res?.partial === true && !wait) {
-          void fetchBackendDubbers(id, true).catch(() => {});
-        }
-        return res;
-      })
-      .finally(() => {
-        backendDubbersInflight.delete(key);
-      });
-    backendDubbersInflight.set(key, task);
-  }
-  const res = await task;
-  const ms = Math.round(performance.now() - t0);
-  return res?.types?.length
-    ? {
-        code: 0,
-        types: res.types,
-        sources_map: res.sources_map,
-        partial: res.partial === true,
-        _debug: {
-          via: (res as { cached?: boolean }).cached ? 'backend-cache' : res.partial ? 'backend-fast' : 'backend-live',
-          ms,
-          cached: (res as { cached?: boolean }).cached === true,
-        },
-      }
-    : null;
 }
 
 function sourceCatalogMode(officialOnly: unknown) {
@@ -1146,15 +1084,9 @@ export function createBrowserAnixBridge() {
     'anix:getDubbers': h(async (c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
-      if (officialOnly === 'preview') {
-        const hit = backendDubbersCache.get(id);
-        if (hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS) {
-          return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
-        }
-        return { code: 0, types: [] };
-      }
+      if (officialOnly === 'preview') return backendDubbers.peek(id) ?? { code: 0, types: [] };
       if (officialOnly !== true) {
-        const remote = await fetchBackendDubbers(id, officialOnly === 'wait');
+        const remote = await backendDubbers.get(id, officialOnly === 'wait');
         if (remote?.types?.length) return remote;
       }
       return customSources.getDubbers(c.getClient().endpoints.release, id, sourceCatalogMode(officialOnly));
@@ -1167,8 +1099,7 @@ export function createBrowserAnixBridge() {
       const dub = toPositiveInt(dubberId);
       if (id == null || dub == null) return { sources: [] };
       if (officialOnly !== true) {
-        const hit = backendDubbersCache.get(id);
-        const preloaded = hit && Date.now() - hit.at < BACKEND_DUBBERS_TTL_MS ? hit.sourcesMap[String(dub)] : undefined;
+        const preloaded = backendDubbers.peek(id)?.sources_map[String(dub)];
         if (Array.isArray(preloaded) && preloaded.length > 0) {
           return { code: 0, sources: preloaded };
         }
@@ -1212,14 +1143,24 @@ export function createBrowserAnixBridge() {
       c.getClient().endpoints.release.episodeUpdates?.(toPositiveInt(releaseId), page)),
     'anix:getDirectVideoLink': async (_c, args) => {
       const embedUrl = String(args?.[0] || '');
+      if (args?.[1] === 'download' && isCapacitorNative()) {
+        // An Android download belongs to this device, not the current viewer's playback exit.
+        const { getDirectVideoLink } = await import('./kodik-direct');
+        const direct = await getDirectVideoLink(embedUrl);
+        if (direct?.directUrl || (direct && 'error' in direct && direct.error)) return direct;
+        // Non-native providers can still be resolved as public catalog metadata. No media ticket.
+        const { resolveViaAnixback } = await import('../services/stream-resolve');
+        return resolveViaAnixback(embedUrl, 'download');
+      }
       // Prefer AnixBack server-side resolve (stable IP / headers for Kodik etc.).
       try {
         const { resolveViaAnixback } = await import('../services/stream-resolve');
         const remote = await resolveViaAnixback(embedUrl);
         if (remote?.directUrl) return remote;
         if (remote?.error === 'libria-release-missing') return remote;
-      } catch (e) {
-        console.warn('[stream] anixback resolve failed:', e);
+      } catch (error) {
+        // Never translate an app session rejection or an expired request into a guest request.
+        if (isPlaybackAccessError(error) || (error instanceof Error && /^(?:AbortError|TimeoutError)$/.test(error.name))) throw error;
       }
       const { getDirectVideoLink } = await import('./kodik-direct');
       return getDirectVideoLink(embedUrl);
@@ -1492,7 +1433,7 @@ export function createBrowserAnixBridge() {
           profileStatusNotificationPreferences: list,
         });
       } catch (err) {
-        if (String(err?.message || err || '').includes('empty response')) return { code: 0 };
+        if (String(err && typeof err === 'object' && 'message' in err ? err.message : err).includes('empty response')) return { code: 0 };
         throw err;
       }
     }),
@@ -1505,7 +1446,7 @@ export function createBrowserAnixBridge() {
           profileTypeNotificationPreferences: list,
         });
       } catch (err) {
-        if (String(err?.message || err || '').includes('empty response')) return { code: 0 };
+        if (String(err && typeof err === 'object' && 'message' in err ? err.message : err).includes('empty response')) return { code: 0 };
         throw err;
       }
     }),
@@ -1521,7 +1462,7 @@ export function createBrowserAnixBridge() {
           profile_release_type_notification_preferences: list,
         });
       } catch (err) {
-        if (String(err?.message || err || '').includes('empty response')) return { code: 0 };
+        if (String(err && typeof err === 'object' && 'message' in err ? err.message : err).includes('empty response')) return { code: 0 };
         throw err;
       }
     }),
@@ -1740,6 +1681,8 @@ export function createBrowserAnixBridge() {
     try {
       return await handler(ctx(), args);
     } catch (err) {
+      // A stream service refusal is not an Anixart account status. Preserve it for the player gate.
+      if (channel === 'anix:getDirectVideoLink' && isPlaybackAccessError(err)) throw err;
       throw enrichAnixError(err);
     }
   }

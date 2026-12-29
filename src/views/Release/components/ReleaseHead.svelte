@@ -17,7 +17,7 @@
     iconTriangleAlert,
     iconShuffle,
   } from '../../../components/icons';
-  import { downloadsAvailable } from '../../../native/anix-downloads';
+  import { canDownloadTitles } from '../../../platform/downloads';
   import {
     shellNavIcon,
     shellIconComments,
@@ -211,7 +211,6 @@ import { requestOpenExternal } from '../../../utils/external-link';
     return () => ro.disconnect();
   });
 
-  let downloadOpen = $state(false);
   function currentReleaseId(): number {
     return parseInt(/release\/(\d+)/.exec(window.location.pathname)?.[1] ?? '0', 10);
   }
@@ -526,7 +525,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       titleEn={titleOriginal}
       {titleAlt}
       {releaseId}
-      onDownload={isMobileMode() && downloadsAvailable() ? () => { downloadOpen = true; } : undefined}
+      onDownload={canDownloadTitles() && !playBtnDisabled ? onWatch : undefined}
     />
   </div>
 {/snippet}
@@ -760,7 +759,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
           titleEn={titleOriginal}
           {titleAlt}
           {releaseId}
-          onDownload={isMobileMode() && downloadsAvailable() ? () => { downloadOpen = true; } : undefined}
+          onDownload={canDownloadTitles() && !playBtnDisabled ? onWatch : undefined}
         />
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { directMediaUrl, downloadHeaders } from '../../electron/lib/direct-media.mjs';
 import { isCapacitorNative } from '../native/anix-api-native';
 import { isMobileMode } from '../platform/mobile';
 /**
@@ -223,10 +224,10 @@ async function resolveEpisodeStream(
   if (!embed) throw new Error('Не удалось получить ссылку на серию');
   const direct = await api.getDirectVideoLink(embed);
   throwIfAborted(opts?.signal);
-  const abs = pickDirectUrl(direct);
+  const abs = directMediaUrl(pickDirectUrl(direct));
   if (!abs) throw new Error('Источник не отдал прямую ссылку — попробуйте другой плеер или источник');
   const headers: string[] = [];
-  for (const [k, v] of Object.entries(direct?.downloadHeaders ?? {})) headers.push(k, String(v));
+  for (const [k, v] of Object.entries(downloadHeaders(direct?.downloadHeaders))) headers.push(k, String(v));
   return {
     url: abs,
     headers,
