@@ -1,6 +1,6 @@
 import { writable, get } from 'svelte/store';
 import { getAnixbackDirectOrigin, getAnixbackOrigin } from './anixback-endpoint';
-import { authedFetch } from './app-session';
+import { AppSessionRejected, authedFetch, sessionGeneration } from './app-session';
 import { directMediaUrl } from '../../electron/lib/direct-media.mjs';
 
 export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
@@ -24,6 +24,8 @@ export interface AnixAppProxyRemoteStatus {
   poolSize: number;
   healthyNodes: number;
   assignedNode: {
+    backend?: 'relay' | 'vless';
+    nodeRef?: string;
     country: string | null;
     latencyMs: number | null;
   } | null;
@@ -183,6 +185,7 @@ export async function buildAnixAppProxyMediaUrl(
   if (fmt === 'mpd' || /\.mpd(?:[?#]|$)/i.test(u)) return u;
   // Manifest children are root-relative; the Vite API prefix must not become the media origin.
   const base = getAnixbackDirectOrigin();
+  const version = sessionGeneration();
   const res = await authedSourceFetch('/anixapp-proxy/media-ticket', {
     method: 'POST',
     headers: { ...getAnixAppProxyHeaders(), 'Content-Type': 'application/json' },
@@ -195,6 +198,7 @@ export async function buildAnixAppProxyMediaUrl(
     throw new Error('media_ticket_failed');
   }
   const data = await res.json() as { ok?: boolean; url?: string };
+  if (version !== sessionGeneration()) throw new Error('session_changed');
   if (!data.ok || !data.url || !isMediaTicketPath(data.url) || !isAnixAppProxySourcesEnabled()
     || base !== getAnixbackDirectOrigin()) throw new Error('invalid_media_ticket');
   return `${base}${data.url}`;
@@ -339,7 +343,10 @@ export function shouldProxyImageHost(rawUrl: string): boolean {
 
 export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatus | null> {
   try {
+    const version = sessionGeneration();
     const res = await authedFetch('/anixapp-proxy/status', {
+      cache: 'no-store',
+      credentials: 'omit',
       redirect: 'error',
       method: 'GET',
       headers: getAnixAppProxyHeaders(),
@@ -347,10 +354,13 @@ export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatu
     });
     if (!res.ok) {
       discardResponse(res);
+      if (res.status === 401) throw new AppSessionRejected();
       return null;
     }
-    return (await res.json()) as AnixAppProxyRemoteStatus;
-  } catch {
+    const data = await res.json() as AnixAppProxyRemoteStatus;
+    return version === sessionGeneration() ? data : null;
+  } catch (error) {
+    if (error instanceof AppSessionRejected) throw error;
     return null;
   }
 }
@@ -378,7 +388,9 @@ interface AnixAppProxyRotation {
 
 export async function requestAnixAppProxyRotation(reason: string): Promise<AnixAppProxyRotation | null> {
   try {
+    const version = sessionGeneration();
     const res = await authedFetch('/anixapp-proxy/rotate', {
+      credentials: 'omit',
       redirect: 'error',
       method: 'POST',
       headers: {
@@ -393,7 +405,7 @@ export async function requestAnixAppProxyRotation(reason: string): Promise<AnixA
       return null;
     }
     const data = await res.json();
-    if (data?.ok !== true || !isAssignedNode(data.assignedNode)) return null;
+    if (version !== sessionGeneration() || data?.ok !== true || !isAssignedNode(data.assignedNode)) return null;
     if (data.result !== undefined && !['changed', 'renewed', 'assigned'].includes(data.result)) return null;
     return data;
   } catch {

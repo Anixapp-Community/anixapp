@@ -8,6 +8,7 @@ const { outputFiles } = await build({
   stdin: { contents: `
     export * from './src/services/app-session';
     export * from './src/services/anixapp-proxy';
+    export { resolveViaAnixback } from './src/services/stream-resolve';
     export { installNoReferrerFetch } from './src/native/api-failover';
   `, resolveDir: process.cwd() },
   bundle: true, write: false, format: 'esm', platform: 'browser',
@@ -279,6 +280,26 @@ test('a delayed unauthenticated status cannot renew a session after logout', asy
   assert.equal(await status, null);
   assert.equal(requests.length, 1);
   assert.equal(appSession.mock.callCount(), 1);
+});
+
+test('an account change while reading the response body discards the old assignment', async t => {
+  const { api } = await client(t, () => {
+    const response = Response.json({ ...ready, authenticated: true,
+      directUrl: 'https://cdn.test/stream.mp4', url: '/api/anixapp-proxy/media?t=fixture' });
+    const parse = response.json.bind(response);
+    response.json = async () => {
+      const value = await parse();
+      api.resetAppSession();
+      return value;
+    };
+    return response;
+  });
+  const status = await api.fetchAnixAppProxyStatus();
+  const rotation = await api.requestAnixAppProxyRotation('manual-switch');
+  await assert.rejects(api.resolveViaAnixback('https://embed.test/video'), /session_changed/);
+  await assert.rejects(api.buildAnixAppProxyMediaUrl('https://cdn.test/stream.mp4'), /session_changed/);
+  assert.equal(status, null);
+  assert.equal(rotation, null);
 });
 
 test('rotation requires a successful response with an assigned node, not just HTTP 200', async t => {

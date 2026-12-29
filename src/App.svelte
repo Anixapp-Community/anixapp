@@ -87,6 +87,7 @@
   import { canDownloadTitles } from './platform/downloads';
   import { isEmbeddedWebPlayer, playerWindowOpener } from './utils/watch-nav';
   import { startAppPresence } from './services/app-presence';
+  import { startWebProxyAssignment } from './stores/proxy-status';
   import { pullUserSyncSettings, fetchSharedThemePreview, applyAppearancePreset } from './services/user-sync';
   import SupportModal from './components/SupportModal.svelte';
   import SupportPromo from './components/SupportPromo.svelte';
@@ -415,6 +416,7 @@
 
     // Launch/heartbeat → «В AnixApp» badge + analytics (not from embedded player windows).
     if (!isEmbeddedWebPlayer()) startAppPresence();
+    const stopProxyAssignment = startWebProxyAssignment(endpointReady);
 
     // Routing listeners
     const onNav = () => {
@@ -937,6 +939,7 @@
 
     return () => {
       mounted = false;
+      stopProxyAssignment();
       window.removeEventListener('hashchange', onNav);
       window.removeEventListener('popstate', onNav);
       window.removeEventListener('anix:navigate', onAnixNavigate);

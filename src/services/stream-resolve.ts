@@ -7,6 +7,7 @@ import { directDownloadUrl, directMediaUrl, downloadHeaders, isDirectCorsMedia }
 import { getSourceHeaders, matchesSourceHost } from '../../electron/lib/source-domains.mjs';
 import { currentRendition, qualityChoices, qualityKey } from '../views/Watch/core/quality';
 import { getAnixbackOrigin } from './anixback-endpoint';
+import { sessionGeneration } from './app-session';
 import { authedSourceFetch, detectProxyPlatform, getAnixAppProxyHeaders, isAnixAppProxySourcesEnabled } from './anixapp-proxy';
 
 const RESOLVE_TIMEOUT_MS = 28_000;
@@ -155,9 +156,9 @@ export async function resolveViaAnixback(embedUrl: string, intent?: 'download'):
       signal: ctrl.signal,
       credentials: 'omit',
     };
-    const res = !downloadMetadata && isAnixAppProxySourcesEnabled()
-      ? await authedSourceFetch('/stream/resolve', request)
-      : await fetch(endpoint, request);
+    const proxied = !downloadMetadata && isAnixAppProxySourcesEnabled();
+    const version = sessionGeneration();
+    const res = proxied ? await authedSourceFetch('/stream/resolve', request) : await fetch(endpoint, request);
     const json = (await res.json().catch(() => null)) as {
       ok?: boolean;
       error?: string;
@@ -169,6 +170,7 @@ export async function resolveViaAnixback(embedUrl: string, intent?: 'download'):
       skip?: unknown;
     } | null;
 
+    if (proxied && version !== sessionGeneration()) throw new Error('session_changed');
     if (!res.ok || !json || json.ok === false) {
       const code = json?.code || '';
       if (code === 'libria-release-missing' || /удал[её]н|недоступен на AniLibria/i.test(String(json?.error || ''))) {

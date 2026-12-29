@@ -7,12 +7,19 @@ let generation = 0;
 
 export function sessionGeneration(): number { return generation; }
 
+/** A refused login is different from a timeout, network error or unavailable verifier. */
+export class AppSessionRejected extends Error {
+  constructor() { super('session_failed'); }
+}
+
 async function requestSession(origin: string, version: number): Promise<AppSession> {
   // The bridge needs the real origin (its allow-list rejects the dev Vite proxy path).
   const bridge = window.anixApi?.client?.appSession;
   if (!bridge) throw new Error('no_bridge');
   const res = await bridge(origin);
-  if (version !== generation || origin !== getAnixbackDirectOrigin() || !res?.ok || !res.session) {
+  if (version !== generation || origin !== getAnixbackDirectOrigin()) throw new Error('session_changed');
+  if (!res?.ok || !res.session) {
+    if (res?.status === 401 || res?.error === 'not_logged_in') throw new AppSessionRejected();
     throw new Error('session_failed');
   }
   const exp = res.expires_at ? Date.parse(res.expires_at) : Date.now() + 60 * 60 * 1000;
