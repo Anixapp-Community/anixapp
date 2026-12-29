@@ -11,6 +11,81 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+it('shares official catalog requests and returns them while external discovery is pending', async () => {
+  const { createCustomSources } = await import('../custom-sources.mjs');
+  const info = Promise.withResolvers();
+  const dubbers = { types: [{ id: 10, name: 'AniLibria' }] };
+  const sources = { sources: [{ id: 9, name: 'Kodik' }] };
+  let dubberCalls = 0;
+  let sourceCalls = 0;
+  let fullFinished = false;
+  const release = {
+    info: () => info.promise,
+    async getDubbers() { dubberCalls++; return dubbers; },
+    async getDubberSources() { sourceCalls++; return sources; },
+  };
+  const custom = createCustomSources({ fetcher: async () => jsonResponse({}, 404) });
+  const full = Promise.all([custom.getDubbers(release, 1), custom.getDubberSources(release, 1, 10)])
+    .then((results) => { fullFinished = true; return results; });
+  try {
+    assert.deepEqual(await custom.getDubbers(release, 1, true), dubbers);
+    assert.deepEqual(await custom.getDubberSources(release, 1, 10, true), sources);
+    assert.equal(fullFinished, false);
+  } finally {
+    info.resolve({ release: {} });
+    await full;
+  }
+  assert.equal(dubberCalls, 1);
+  assert.equal(sourceCalls, 1);
+});
+
+describe('AnimeGO quality variants', () => {
+  const embed = 'https://aniboom.one/embed/episode-7';
+  const master = 'https://ya-low1.site/frieren/master.m3u8';
+  const manifest = [
+    '#EXTM3U',
+    '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080',
+    '1080.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360',
+    '360.m3u8',
+  ].join('\n');
+
+  async function resolve(playlist) {
+    const { resolveAniboomStream } = await import('../providers/animego.mjs');
+    return resolveAniboomStream(embed, {
+      fetcher: async (url) => {
+        if (url === embed) return new Response(`<div data-parameters='{"hls":{"src":"${master}"}}'></div>`);
+        assert.equal(url, master);
+        return new Response(playlist);
+      },
+    });
+  }
+
+  it('keeps the adaptive master when the levels share a separate audio track', async () => {
+    const playlist = manifest.replace('#EXTM3U', [
+      '#EXTM3U',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Dub",DEFAULT=YES,URI="audio.m3u8"',
+    ].join('\n')).replaceAll('RESOLUTION=', 'AUDIO="audio",RESOLUTION=');
+    const result = await resolve(playlist);
+    assert.equal(result.directUrl, master);
+    assert.equal(result.quality, null);
+    assert.deepEqual(result.qualityMap, {});
+  });
+
+  it('preserves distinct quality URLs for muxed streams and leaves unknown quality unset', async () => {
+    const muxed = await resolve(manifest);
+    assert.equal(muxed.quality, '1080');
+    assert.deepEqual(muxed.qualityMap, {
+      360: 'https://ya-low1.site/frieren/360.m3u8',
+      1080: 'https://ya-low1.site/frieren/1080.m3u8',
+    });
+    const unknown = await resolve('#EXTM3U\n#EXTINF:5,\nvideo.ts');
+    assert.equal(unknown.directUrl, master);
+    assert.equal(unknown.quality, null);
+    assert.deepEqual(unknown.qualityMap, {});
+  });
+});
+
 describe('AnimeLib custom source integration', () => {
   it('supports cdnlibs.org in sourceStreamUrl', () => {
     assert.equal(
@@ -200,7 +275,7 @@ describe('AnimeLib custom source integration', () => {
     assert.deepEqual(fallback.episode.qualityMap, { '360': proxy });
   });
 
-  it('resolves YummyAnime CVH with Chrome User-Agent and prefers HLS', async () => {
+  it('resolves YummyAnime CVH with the embed origin and prefers HLS', async () => {
     const { createCustomSources } = await import('../custom-sources.mjs');
     const seenUa = [];
     let progressive = false;
@@ -225,6 +300,9 @@ describe('AnimeLib custom source integration', () => {
       }
       if (url.hostname === 'plapi.cdnvideohub.com' && url.pathname.endsWith('/video/999')) {
         seenUa.push(ua);
+        if (init.headers.Origin !== 'https://ru.yummyani.me' || init.headers.Referer !== 'https://ru.yummyani.me/') {
+          return jsonResponse({ error: 'forbidden' }, 403);
+        }
         return jsonResponse({
           sources: {
             dashUrl: 'https://vd1.okcdn.ru/?id=1',

@@ -4,6 +4,7 @@
   import { getWatchParams } from '../../router';
   import { navigate } from '../../stores/navigation';
   import { PlayerCore } from '../Watch/core/PlayerCore';
+  import type { StreamQuality } from '../Watch/core/hls-engine';
   import { getFluoPlayer, installWindowFluo } from '../../fluo';
   import { allowsIframeFallback, toCorsSafePlayUrl, userPlaybackError } from '../Watch/_utils';
   import {
@@ -11,6 +12,7 @@
     clampSkipMarksToDuration,
     endingIsAtEpisodeEnd,
     normalizeSkipMarks,
+    resolveVerifiedSkipMarks,
     skipMarkActive,
     type SkipMarkKind,
     type SkipMarks,
@@ -38,7 +40,7 @@
   } from '../../components/icons';
 
   type LoadState = 'idle' | 'loading' | 'ready' | 'error';
-  type Episode = EpisodeItem & { url: string; iframe: boolean; qualityMap?: Record<string, string>; currentQuality?: string };
+  type Episode = EpisodeItem & { url: string; iframe: boolean; qualityMap?: Record<string, string>; currentQuality?: string; skip?: unknown };
 
   const params = getWatchParams();
   const releaseId = params.get('releaseId') || '';
@@ -83,7 +85,8 @@
   const SEEK_FLASH_MS = 900;
   let tickTimer = 0;
   let tickInterval = 0;
-  let skipMarks = $state<SkipMarks | null>(null);
+  let skipMarksRaw = $state<SkipMarks | null>(null);
+  const skipMarks = $derived(clampSkipMarksToDuration(skipMarksRaw, duration));
   let skipDismissedKind = $state<SkipMarkKind | null>(null);
   let timelineFocused = $state(false);
   /** Пошли первые кадры: до этого держим экран загрузки, а не чёрный плеер. */
@@ -94,6 +97,7 @@
   /** Пользователь двигает ◀ ▶ — бегунок «отцеплен» от воспроизведения до OK / «Назад». */
   let scrubbing = $state(false);
   let qualityMap = $state<Record<string, string>>({});
+  let streamQuality = $state<StreamQuality | null>(null);
   let currentQuality = $state('auto');
   let playbackRate = $state(1);
 
@@ -124,7 +128,7 @@
   });
   const currentEpisodeIsFiller = $derived(isFillerEpisode(title, episodes.find((item) => item.position === ep) ?? { position: ep }));
   const currentEpisodeQuality = $derived(Math.max(
-    qualityHeight(currentQuality), ...(Object.keys(qualityMap)).map(qualityHeight),
+    qualityHeight(currentQuality), ...(streamQuality?.heights ?? Object.keys(qualityMap)).map(qualityHeight),
   ));
   const topMetaLine = $derived.by(() => {
     return [epLabel, dubberName, sourceName].filter(Boolean).join(' · ');
@@ -189,7 +193,7 @@
   });
 
   const qualityOptions = $derived.by(() => {
-    const keys = Object.keys(qualityMap).sort((a, b) => Number.parseInt(b, 10) - Number.parseInt(a, 10));
+    const keys = (streamQuality?.heights ?? Object.keys(qualityMap)).slice().sort((a, b) => Number(b) - Number(a));
     const opts = [{ id: 'auto', label: 'Автонастройка' }];
     for (const key of keys) {
       opts.push({ id: key, label: qualityLabel(key) });
@@ -457,18 +461,11 @@
         }
       }
     }
-    if (skipMarks && duration > 0) {
-      const clamped = clampSkipMarksToDuration(skipMarks, duration);
-      if (clamped !== skipMarks) skipMarks = clamped;
-    }
   }
 
   function applySkipMarks(raw: unknown) {
     skipDismissedKind = null;
-    skipMarks = normalizeSkipMarks(raw);
-    if (skipMarks && duration > 0) {
-      skipMarks = clampSkipMarksToDuration(skipMarks, duration);
-    }
+    skipMarksRaw = normalizeSkipMarks(raw);
   }
 
   function rememberSkipPref(kind: SkipMarkKind, pref: 'auto' | 'watch') {
@@ -606,6 +603,7 @@
     seekTime?: number,
     initialPaused?: boolean,
   ) {
+    streamQuality = null;
     playUrl = nextUrl;
     useVideo = nextUseVideo;
     ep = nextEp;
@@ -655,6 +653,12 @@
       sourceId,
       syncPlaybackRate: () => {
         if (videoEl) videoEl.playbackRate = playbackRate;
+      },
+      onStreamQuality: (quality) => {
+        if (isCustomSourceId(sourceId) && quality.heights.length && Object.keys(qualityMap).length <= 1) {
+          streamQuality = quality;
+          currentQuality = quality.heights.length > 1 ? 'auto' : quality.heights[0];
+        }
       },
       onFallback: () => {
         switching = false;
@@ -731,7 +735,22 @@
       core.setOrigEpisodeUrl(episode.url);
       const resolved = await core.resolve(episode.url, episode.iframe);
       if (myGen !== episodeLoadGen) return;
-      applySkipMarks(resolved.skip);
+      const epSkip = normalizeSkipMarks(resolved.skip ?? episode.skip);
+      applySkipMarks(epSkip);
+      if (resolved.useVideo && !/kodik|aniqit/i.test(sourceName || '')) {
+        void resolveVerifiedSkipMarks(epSkip, {
+          releaseId: rId,
+          currentSourceId: sId,
+          dubberId: positiveId(dubberId),
+          dubberName,
+          episodePosition: nextEp,
+          episodeName: episode?.name,
+          episodes,
+        }).then((verified) => {
+          if (!verified || myGen !== episodeLoadGen) return;
+          if (!epSkip || verified !== epSkip) applySkipMarks(verified);
+        });
+      }
       const epQualityMap = (episode as Episode & { qualityMap?: Record<string, string> }).qualityMap;
       const epCurrentQuality = (episode as Episode & { currentQuality?: string }).currentQuality;
       qualityMap = epQualityMap
@@ -828,6 +847,13 @@
   }
 
   function applyQuality(qualityId: string) {
+    if (streamQuality) {
+      if (streamQuality.select(qualityId)) {
+        currentQuality = qualityId;
+        showOverlay(false);
+      }
+      return;
+    }
     currentQuality = qualityId;
     if (!useVideo || !videoEl) return;
     const url = qualityId === 'auto'

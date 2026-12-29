@@ -1,11 +1,17 @@
 <script lang="ts">
   import { isMobileMode } from '../../platform/mobile';
   import { onMount } from 'svelte';
+  import { fade } from 'svelte/transition';
   import {
     closeFeedMediaLightbox,
     feedMediaLightbox,
+    setFeedMediaLightboxIndex,
     stepFeedMediaLightbox,
   } from '../../utils/feed-media-lightbox';
+  import { titlebarMediaDock } from '../../stores/titlebar-media-dock';
+  import UiV2ArticleBlocks from './UiV2ArticleBlocks.svelte';
+  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './UiV2PopupMenu.svelte';
+  import { shellIconSliders } from '../shell-icons';
   import { toCdnProxyUrl, unwrapCdnUrl } from '../../utils/posterUrl';
   import { showToast } from '../../stores/toast';
   import { forceDarkSystemBars } from '../../native/anix-system-bars';
@@ -46,15 +52,62 @@
   let overlayEl = $state<HTMLDivElement | null>(null);
   let stageEl = $state<HTMLElement | null>(null);
   let upscaleCanvasEl = $state<HTMLCanvasElement | null>(null);
-  let pointerStartX = $state<number | null>(null);
   let closing = $state(false);
   let openedKey = $state('');
   let downloadBusy = $state(false);
   let copyBusy = $state(false);
 
+  // Desktop zoom / pan / wheel navigation & auto-hiding filmstrip state
+  let desktopPanning = $state(false);
+  let desktopPanStart = { x: 0, y: 0, panX: 0, panY: 0 };
+  let lastWheelNavAt = 0;
+  let filmstripEl = $state<HTMLDivElement | null>(null);
+  let filmstripVisible = $state(false);
+  let filmstripHovered = $state(false);
+  let filmstripHideTimer: number | null = null;
+
+  function revealFilmstrip() {
+    if (mobile || !canNav) return;
+    filmstripVisible = true;
+    if (filmstripHideTimer !== null) {
+      window.clearTimeout(filmstripHideTimer);
+      filmstripHideTimer = null;
+    }
+    if (!filmstripHovered) {
+      filmstripHideTimer = window.setTimeout(() => {
+        filmstripHideTimer = null;
+        if (!filmstripHovered) filmstripVisible = false;
+      }, 1500);
+    }
+  }
+
+  function onDesktopMouseMove() {
+    if (mobile || !canNav || closing) return;
+    revealFilmstrip();
+  }
+
+  function onFilmstripEnter() {
+    filmstripHovered = true;
+    filmstripVisible = true;
+    if (filmstripHideTimer !== null) {
+      window.clearTimeout(filmstripHideTimer);
+      filmstripHideTimer = null;
+    }
+  }
+
+  function onFilmstripLeave() {
+    filmstripHovered = false;
+    revealFilmstrip();
+  }
+
   let upscalePanelOpen = $state(false);
+  let upscaleAnchorEl = $state<HTMLElement | null>(null);
+  let downloadMenuOpen = $state(false);
+  let downloadAnchorEl = $state<HTMLElement | null>(null);
   let upscaleBusy = $state(false);
   let upscaleActive = $state(false);
+  let upscaleCompareOriginal = $state(false);
+  const upscaleShowing = $derived(upscaleActive && !upscaleCompareOriginal);
   let upscaleType = $state<Anime4kType>('balance');
   let upscaleIntensity = $state<Anime4kIntensity>('optimal');
   let upscaleTargetRes = $state<Anime4kTargetRes>('1080');
@@ -62,6 +115,134 @@
   let upscaleToken = 0;
 
   const a4kTypes = ANIME4K_TYPES.filter((t) => t.id !== 'off');
+
+  const currentTypeLabel = $derived(a4kTypes.find((t) => t.id === upscaleType)?.label ?? 'Баланс');
+  const currentIntensityLabel = $derived(ANIME4K_INTENSITIES.find((t) => t.id === upscaleIntensity)?.label ?? 'Оптимально');
+  const currentResLabel = $derived(ANIME4K_TARGET_RES.find((t) => t.id === upscaleTargetRes)?.label ?? '1080p');
+
+  const upscaleMenuItems = $derived.by<UiV2PopupMenuItem[]>(() => {
+    const items: UiV2PopupMenuItem[] = [
+      {
+        id: 'a4k-type',
+        label: 'Режим',
+        icon: shellIconSliders(17),
+        valueText: currentTypeLabel,
+        children: a4kTypes.map((opt) => ({
+          id: `type:${opt.id}`,
+          label: opt.recommended ? `${opt.label} ★` : opt.label,
+          type: 'radio' as const,
+          checked: upscaleType === opt.id,
+          keepOpen: true,
+        })),
+      },
+      {
+        id: 'a4k-intensity',
+        label: 'Нагрузка',
+        valueText: currentIntensityLabel,
+        children: ANIME4K_INTENSITIES.map((opt) => ({
+          id: `int:${opt.id}`,
+          label: opt.label,
+          type: 'radio' as const,
+          checked: upscaleIntensity === opt.id,
+          keepOpen: true,
+        })),
+      },
+      {
+        id: 'a4k-res',
+        label: 'Разрешение',
+        valueText: currentResLabel,
+        children: ANIME4K_TARGET_RES.map((opt) => ({
+          id: `res:${opt.id}`,
+          label: opt.label,
+          type: 'radio' as const,
+          checked: upscaleTargetRes === opt.id,
+          keepOpen: true,
+        })),
+      },
+      {
+        id: 'a4k-apply',
+        label: upscaleBusy ? 'Обработка…' : upscaleActive ? 'Применить снова' : 'Применить улучшение',
+        icon: iconSparkles(17),
+        dividerBefore: true,
+        disabled: upscaleBusy || !gpuOk,
+      },
+    ];
+    if (upscaleActive) {
+      items.push(
+        {
+          id: 'a4k-toggle-view',
+          label: upscaleShowing ? 'Показать оригинал' : 'Показать Anime4K',
+          valueText: 'Пробел',
+          disabled: upscaleBusy,
+        },
+        {
+          id: 'a4k-reset',
+          label: 'Сбросить апскейл',
+          disabled: upscaleBusy,
+        },
+      );
+    }
+    return items;
+  });
+
+  function toggleUpscaleView() {
+    if (!upscaleActive || upscaleBusy) return;
+    upscaleCompareOriginal = !upscaleCompareOriginal;
+  }
+
+  function handleUpscaleMenuSelect(id: string) {
+    if (id.startsWith('type:')) {
+      upscaleType = id.slice(5) as Anime4kType;
+      return;
+    }
+    if (id.startsWith('int:')) {
+      upscaleIntensity = id.slice(4) as Anime4kIntensity;
+      return;
+    }
+    if (id.startsWith('res:')) {
+      upscaleTargetRes = id.slice(4) as Anime4kTargetRes;
+      return;
+    }
+    if (id === 'a4k-apply') {
+      void applyUpscale();
+      return;
+    }
+    if (id === 'a4k-toggle-view') {
+      toggleUpscaleView();
+      upscalePanelOpen = false;
+      return;
+    }
+    if (id === 'a4k-reset') {
+      stopUpscale();
+      upscalePanelOpen = false;
+    }
+  }
+
+  const downloadMenuItems = $derived.by<UiV2PopupMenuItem[]>(() => {
+    const origExt = item ? fileNameFromUrl(item.url).split('.').pop()?.toUpperCase() || 'IMG' : 'IMG';
+    return [
+      {
+        id: 'save-upscaled',
+        label: 'Сохранить улучшенное',
+        icon: iconSparkles(17),
+        valueText: 'PNG',
+        disabled: downloadBusy,
+      },
+      {
+        id: 'save-original',
+        label: 'Сохранить оригинал',
+        icon: iconDownload(17),
+        valueText: origExt,
+        disabled: downloadBusy,
+      },
+    ];
+  });
+
+  function handleDownloadMenuSelect(id: string) {
+    downloadMenuOpen = false;
+    if (id === 'save-upscaled') void downloadUpscaled();
+    else if (id === 'save-original') void downloadOriginal();
+  }
 
   // ── Мобильный просмотр: на весь экран, жесты пальцами ──
   const mobile = isMobileMode();
@@ -114,13 +295,19 @@
   }
 
   function viewCenter(): { cx: number; cy: number } {
+    if (!mobile && stageEl) {
+      const r = stageEl.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) {
+        return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      }
+    }
     const el = overlayEl;
     return { cx: (el?.clientWidth ?? window.innerWidth) / 2, cy: (el?.clientHeight ?? window.innerHeight) / 2 };
   }
 
   /**
    * Сдвиг не даёт увести увеличенную картинку дальше её краёв.
-   * img растянут на весь экран с object-fit: contain — считаем по видимой части, а не по рамке
+   * На ПК картинка расширяется на всё окно (как в Telegram), поэтому учитываем реальные размеры окна.
    */
   function clampPan(x: number, y: number, z: number): { x: number; y: number } {
     const img = stageEl?.querySelector('img');
@@ -134,8 +321,23 @@
       w = img.naturalWidth * fit;
       h = img.naturalHeight * fit;
     }
-    const maxX = Math.max(0, (w * z - vw) / 2);
-    const maxY = Math.max(0, (h * z - vh) / 2);
+    const scaledW = w * z;
+    const scaledH = h * z;
+    if (!mobile) {
+      const { cx, cy } = viewCenter();
+      // Позволяем дотянуть любой край картинки до края окна (с небольшим запасом под верхний островок)
+      const minX = Math.min(0, vw - cx - scaledW / 2);
+      const maxX = Math.max(0, -cx + scaledW / 2);
+      const minY = Math.min(0, vh - cy - scaledH / 2);
+      const maxY = Math.max(0, 56 - cy + scaledH / 2);
+      if (scaledW <= vw) x = 0;
+      else x = Math.max(minX, Math.min(maxX, x));
+      if (scaledH <= vh) y = 0;
+      else y = Math.max(minY, Math.min(maxY, y));
+      return { x, y };
+    }
+    const maxX = Math.max(0, (scaledW - vw) / 2);
+    const maxY = Math.max(0, (scaledH - vh) / 2);
     return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
   }
 
@@ -172,11 +374,60 @@
     zoomAround(e.clientX, e.clientY, zoom * Math.exp(-e.deltaY * 0.0025));
   }
 
+  function onDesktopWheel(e: WheelEvent) {
+    if (closing || !lightbox) return;
+    if (upscalePanelOpen || downloadMenuOpen) return;
+
+    // Если курсор над длинным текстом поста с прокруткой — даём прокрутить текст
+    const captionEl = (e.target as Element | null)?.closest('.uiv2-media-lightbox__caption') as HTMLElement | null;
+    if (captionEl && captionEl.scrollHeight > captionEl.clientHeight + 2) {
+      return;
+    }
+
+    // Ctrl + колёсико (или ⌘ + колёсико) — плавный зум вокруг курсора
+    if (e.ctrlKey || e.metaKey) {
+      if (!canZoom()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = Math.exp(-e.deltaY * 0.0022);
+      zoomAround(e.clientX, e.clientY, zoom * factor);
+      return;
+    }
+
+    // Обычное колёсико без Ctrl — перелистывание картинок (даже если картинка была приближена)
+    if (canNav) {
+      e.preventDefault();
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(delta) < 6) return;
+      const now = performance.now();
+      if (now - lastWheelNavAt < 140) return;
+      lastWheelNavAt = now;
+      stepFeedMediaLightbox(delta > 0 ? 1 : -1);
+      return;
+    }
+
+    e.preventDefault();
+  }
+
+  function stepDesktopZoom(delta: number) {
+    if (!canZoom()) return;
+    const { cx, cy } = viewCenter();
+    const next = Math.round((zoom + delta) * 100) / 100;
+    zoomAround(cx, cy, next);
+  }
+
+  function resetDesktopZoom() {
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+  }
+
   $effect(() => {
     const el = overlayEl;
-    if (!mobile || !el) return;
-    el.addEventListener('wheel', onMobileWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onMobileWheel);
+    if (!el) return;
+    const handler = mobile ? onMobileWheel : onDesktopWheel;
+    el.addEventListener('wheel', handler, { passive: false });
+    return () => el.removeEventListener('wheel', handler);
   });
 
   /** Перелистывание: текущий кадр уезжает, соседний въезжает на его место, без отката назад */
@@ -464,10 +715,31 @@
     );
   }
 
+  function syncUpscaleCanvasSize() {
+    const canvas = upscaleCanvasEl;
+    const img = stageEl?.querySelector('img');
+    if (!canvas || canvas.width < 2 || !img || !upscaleActive) return;
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const boxW = img.clientWidth;
+    const boxH = img.clientHeight;
+    if (boxW < 4 || boxH < 4) return;
+    let w = boxW;
+    let h = w / aspect;
+    if (h > boxH) {
+      h = boxH;
+      w = h * aspect;
+    }
+    canvas.style.width = `${Math.round(w)}px`;
+    canvas.style.height = `${Math.round(h)}px`;
+    canvas.style.maxWidth = 'none';
+    canvas.style.maxHeight = 'none';
+  }
+
   function stopUpscale() {
     upscaleToken += 1;
     upscaleBusy = false;
     upscaleActive = false;
+    upscaleCompareOriginal = false;
     try {
       upscaleSession?.stop();
     } catch {
@@ -543,27 +815,10 @@
 
       upscaleSession = result.session;
       upscaleActive = true;
+      upscaleCompareOriginal = false;
       upscalePanelOpen = false;
       // После показа img снова измерим и подгоним display (на случай смены layout)
-      queueMicrotask(() => {
-        const canvas = upscaleCanvasEl;
-        const img = stageEl?.querySelector('img');
-        if (!canvas || canvas.width < 2 || !img) return;
-        const aspect = canvas.width / Math.max(1, canvas.height);
-        const boxW = img.clientWidth;
-        const boxH = img.clientHeight;
-        if (boxW < 4 || boxH < 4) return;
-        let w = boxW;
-        let h = w / aspect;
-        if (h > boxH) {
-          h = boxH;
-          w = h * aspect;
-        }
-        canvas.style.width = `${Math.round(w)}px`;
-        canvas.style.height = `${Math.round(h)}px`;
-        canvas.style.maxWidth = 'none';
-        canvas.style.maxHeight = 'none';
-      });
+      queueMicrotask(() => syncUpscaleCanvasSize());
       showToast('Anime4K применён');
     } catch (err) {
       if (token === upscaleToken) {
@@ -580,26 +835,33 @@
     closing = true;
     stopUpscale();
     upscalePanelOpen = false;
-    const el = stageEl;
-    const origin = lightbox.origin;
-    if (el && origin && !prefersReducedMotion()) {
-      clearStageInlineStyles(el);
-      const last = el.getBoundingClientRect();
-      const { dx, dy, scale } = flipMotion(origin, last);
-      try {
-        await el.animate(
-          [
-            { transform: 'none', opacity: 1 },
-            { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.45 },
-          ],
-          { duration: 240, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'none' },
-        ).finished;
-      } catch {
-        /* ignore cancelled animation */
+    downloadMenuOpen = false;
+    titlebarMediaDock.set(null);
+
+    if (mobile) {
+      const el = stageEl;
+      const origin = lightbox.origin;
+      if (el && origin && !prefersReducedMotion()) {
+        clearStageInlineStyles(el);
+        const last = el.getBoundingClientRect();
+        const { dx, dy, scale } = flipMotion(origin, last);
+        try {
+          await el.animate(
+            [
+              { transform: 'none', opacity: 1 },
+              { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.45 },
+            ],
+            { duration: 240, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'none' },
+          ).finished;
+        } catch {
+          /* ignore cancelled animation */
+        }
       }
     }
+
     closeFeedMediaLightbox();
     resetMobileView();
+    desktopPanning = false;
     gesturing = false;
     chromeHidden = false;
     closing = false;
@@ -618,25 +880,67 @@
     window.setTimeout(() => URL.revokeObjectURL(href), 1500);
   }
 
-  async function downloadCurrent() {
+  async function saveBlobWithDialog(blob: Blob, name: string): Promise<'saved' | 'canceled'> {
+    const picker = (window as Window & {
+      showSaveFilePicker?: (opts?: {
+        suggestedName?: string;
+        types?: { description?: string; accept: Record<string, string[]> }[];
+      }) => Promise<{
+        createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }>;
+      }>;
+    }).showSaveFilePicker;
+
+    if (!mobile && typeof picker === 'function') {
+      const extMatch = name.match(/\.[a-z0-9]+$/i);
+      const ext = extMatch ? extMatch[0].toLowerCase() : '.png';
+      const mime = blob.type || (ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg');
+      try {
+        const handle = await picker({
+          suggestedName: name,
+          types: [{ description: 'Изображение', accept: { [mime]: [ext] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return 'saved';
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return 'canceled';
+        // Если системный picker недоступен в текущем окружении — fallback на обычную загрузку
+      }
+    }
+
+    triggerBlobDownload(blob, name);
+    return 'saved';
+  }
+
+  async function downloadUpscaled() {
+    if (!item || downloadBusy || !upscaleActive || !upscaleCanvasEl) return;
+    downloadBusy = true;
+    try {
+      const blob = await snapshotCanvasImage(upscaleCanvasEl, 'image/png');
+      if (!blob) {
+        showToast('Не удалось сохранить улучшенное изображение', 'err');
+        return;
+      }
+      const res = await saveBlobWithDialog(blob, upscaledFileName(item.url));
+      if (res === 'saved') showToast('Улучшенное изображение сохранено');
+    } catch {
+      showToast('Не удалось сохранить улучшенное изображение', 'err');
+    } finally {
+      downloadBusy = false;
+    }
+  }
+
+  async function downloadOriginal() {
     if (!item || downloadBusy) return;
     downloadBusy = true;
     try {
-      if (upscaleActive && upscaleCanvasEl) {
-        const blob = await snapshotCanvasImage(upscaleCanvasEl, 'image/png');
-        if (blob) {
-          triggerBlobDownload(blob, upscaledFileName(item.url));
-          showToast('Улучшенное изображение сохранено');
-          return;
-        }
-        showToast('Не удалось сохранить улучшенное изображение, скачиваю оригинал', 'err');
-      }
       const fetchUrl = toCdnProxyUrl(item.url) || item.url;
       const res = await fetch(fetchUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
-      triggerBlobDownload(blob, fileNameFromUrl(item.url, blob.type));
-      showToast('Файл сохранён');
+      const saved = await saveBlobWithDialog(blob, fileNameFromUrl(item.url, blob.type));
+      if (saved === 'saved') showToast('Файл сохранён');
     } catch {
       try {
         const a = document.createElement('a');
@@ -653,6 +957,14 @@
       }
     } finally {
       downloadBusy = false;
+    }
+  }
+
+  async function downloadCurrent() {
+    if (upscaleActive) {
+      await downloadUpscaled();
+    } else {
+      await downloadOriginal();
     }
   }
 
@@ -674,12 +986,35 @@
     if (e.key === 'Escape' || e.key === 'Back' || e.key === 'BrowserBack') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (upscalePanelOpen) {
+      if (upscalePanelOpen || downloadMenuOpen) {
         upscalePanelOpen = false;
+        downloadMenuOpen = false;
         return;
       }
       void closeWithMotion();
       return;
+    }
+    if (!mobile && canZoom()) {
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        stepDesktopZoom(0.35);
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        stepDesktopZoom(-0.35);
+        return;
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        resetDesktopZoom();
+        return;
+      }
+      if ((e.key === ' ' || e.code === 'Space') && upscaleActive) {
+        e.preventDefault();
+        toggleUpscaleView();
+        return;
+      }
     }
     if (!canNav) return;
     if (e.key === 'ArrowLeft') {
@@ -691,18 +1026,41 @@
     }
   }
 
-  function onPointerDown(e: PointerEvent) {
-    if (mobile) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pointerStartX = e.clientX;
+  function onDesktopPointerDown(e: PointerEvent) {
+    if (mobile || closing) return;
+    if (e.button !== 0) return;
+    if (!canZoom() || zoom <= 1.01) return;
+    e.preventDefault();
+    desktopPanning = true;
+    desktopPanStart = { x: e.clientX, y: e.clientY, panX, panY };
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
   }
 
-  function onPointerUp(e: PointerEvent) {
-    if (pointerStartX == null) return;
-    const dx = e.clientX - pointerStartX;
-    pointerStartX = null;
-    if (!canNav || Math.abs(dx) < 56) return;
-    stepFeedMediaLightbox(dx > 0 ? -1 : 1);
+  function onDesktopPointerMove(e: PointerEvent) {
+    if (!desktopPanning) return;
+    const dx = e.clientX - desktopPanStart.x;
+    const dy = e.clientY - desktopPanStart.y;
+    const next = clampPan(desktopPanStart.panX + dx, desktopPanStart.panY + dy, zoom);
+    panX = next.x;
+    panY = next.y;
+  }
+
+  function onDesktopPointerUp() {
+    desktopPanning = false;
+  }
+
+  function onDesktopDblClick(e: MouseEvent) {
+    if (mobile || !canZoom()) return;
+    e.preventDefault();
+    if (zoom > 1.05) {
+      resetDesktopZoom();
+    } else {
+      zoomAround(e.clientX, e.clientY, 2);
+    }
   }
 
   async function loadUpscaleDefaults() {
@@ -727,12 +1085,70 @@
     if (openedKey === key) return;
     openedKey = key;
     resetMobileView();
+    desktopPanning = false;
     stopUpscale();
     upscalePanelOpen = false;
+    downloadMenuOpen = false;
     const origin = next.origin;
     queueMicrotask(() => {
-      if (origin) playOpen(origin);
+      if (mobile && origin) playOpen(origin);
       overlayEl?.focus();
+      if (!mobile && canNav) {
+        revealFilmstrip();
+        const activeThumb = filmstripEl?.querySelector<HTMLElement>('.uiv2-media-lightbox__thumb--active');
+        activeThumb?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      }
+    });
+  });
+
+  // На ПК выносим все действия просмотра в верхний динамический островок TitleBar
+  $effect(() => {
+    if (mobile) return;
+    const lb = lightbox;
+    const cur = item;
+    if (!lb || !cur || closing) {
+      titlebarMediaDock.set(null);
+      return;
+    }
+    titlebarMediaDock.set({
+      index: lb.index,
+      total: lb.items.length,
+      zoomPct: Math.round(zoom * 100),
+      canZoom: cur.kind !== 'video',
+      canUpscale,
+      upscaleActive,
+      upscaleShowing,
+      upscaleOpen: upscalePanelOpen,
+      upscaleBusy,
+      downloadMenuOpen,
+      downloadBusy,
+      copyBusy,
+      onPrev: () => stepFeedMediaLightbox(-1),
+      onNext: () => stepFeedMediaLightbox(1),
+      onZoomOut: () => stepDesktopZoom(-0.35),
+      onZoomIn: () => stepDesktopZoom(0.35),
+      onZoomReset: resetDesktopZoom,
+      onToggleUpscale: (anchorEl: HTMLElement) => {
+        if (!gpuOk) {
+          showToast('WebGPU недоступен для Anime4K', 'err');
+          return;
+        }
+        downloadMenuOpen = false;
+        upscaleAnchorEl = anchorEl;
+        upscalePanelOpen = !upscalePanelOpen;
+      },
+      onToggleUpscaleView: toggleUpscaleView,
+      onDownload: (anchorEl: HTMLElement) => {
+        upscalePanelOpen = false;
+        if (upscaleActive) {
+          downloadAnchorEl = anchorEl;
+          downloadMenuOpen = !downloadMenuOpen;
+        } else {
+          void downloadOriginal();
+        }
+      },
+      onCopy: () => void copyCurrentLink(),
+      onClose: () => void closeWithMotion(),
     });
   });
 
@@ -745,21 +1161,26 @@
     void loadUpscaleDefaults();
     return () => {
       window.clearTimeout(tapTimer);
+      if (filmstripHideTimer !== null) window.clearTimeout(filmstripHideTimer);
       if (mobile) forceDarkSystemBars(false);
+      else titlebarMediaDock.set(null);
       stopUpscale();
       document.body.style.overflow = '';
     };
   });
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
+<svelte:window onkeydowncapture={onKey} onresize={syncUpscaleCanvasSize} />
 
 {#if lightbox && item}
   <div
     bind:this={overlayEl}
     class="uiv2-media-lightbox"
+    class:uiv2-media-lightbox--desktop={!mobile}
+    class:uiv2-media-lightbox--zoomed={!mobile && zoom > 1.01}
+    class:uiv2-media-lightbox--panning={!mobile && desktopPanning}
     class:uiv2-media-lightbox--closing={closing}
-    class:uiv2-media-lightbox--upscaled={upscaleActive}
+    class:uiv2-media-lightbox--upscaled={upscaleShowing}
     class:uiv2-media-lightbox--mobile={mobile}
     class:uiv2-media-lightbox--bare={mobile && chromeHidden}
     class:uiv2-media-lightbox--settle={mobile && !gesturing}
@@ -768,8 +1189,10 @@
     aria-modal="true"
     aria-label="Просмотр изображения"
     tabindex="-1"
+    in:fade={{ duration: mobile ? 0 : 150 }}
+    out:fade={{ duration: mobile ? 0 : 120 }}
     onpointerdown={mobile ? onMobilePointerDown : undefined}
-    onpointermove={mobile ? onMobilePointerMove : undefined}
+    onpointermove={mobile ? onMobilePointerMove : onDesktopMouseMove}
     onpointerup={mobile ? onMobilePointerUp : undefined}
     onpointercancel={mobile ? onMobilePointerCancel : undefined}
   >
@@ -780,165 +1203,65 @@
       onclick={() => void closeWithMotion()}
     ></button>
 
-    <div class="uiv2-media-lightbox__toolbar">
-      {#if canUpscale}
+    {#if mobile}
+      <div class="uiv2-media-lightbox__toolbar">
         <button
           type="button"
           class="uiv2-media-lightbox__tool"
-          class:uiv2-media-lightbox__tool--active={upscaleActive || upscalePanelOpen}
-          aria-label="Anime4K"
-          title="Anime4K"
-          aria-expanded={upscalePanelOpen}
-          aria-controls="uiv2-media-lightbox-a4k"
-          disabled={upscaleBusy}
-          onclick={() => {
-            if (!gpuOk) {
-              showToast('WebGPU недоступен для Anime4K', 'err');
-              return;
-            }
-            upscalePanelOpen = !upscalePanelOpen;
-          }}
+          aria-label="Скачать"
+          title="Скачать"
+          disabled={downloadBusy}
+          onclick={() => void downloadCurrent()}
         >
-          {@html iconSparkles(18)}
+          {@html iconDownload(18)}
         </button>
-      {/if}
-      <button
-        type="button"
-        class="uiv2-media-lightbox__tool"
-        aria-label={upscaleActive ? 'Скачать улучшенное изображение' : 'Скачать'}
-        title={upscaleActive ? 'Скачать улучшенное изображение' : 'Скачать'}
-        disabled={downloadBusy}
-        onclick={() => void downloadCurrent()}
-      >
-        {@html iconDownload(18)}
-      </button>
-      <button
-        type="button"
-        class="uiv2-media-lightbox__tool"
-        aria-label="Скопировать ссылку"
-        title="Скопировать ссылку"
-        disabled={copyBusy}
-        onclick={() => void copyCurrentLink()}
-      >
-        {@html iconCopy(18)}
-      </button>
-      <button
-        type="button"
-        class="uiv2-media-lightbox__tool"
-        aria-label="Закрыть"
-        title="Закрыть"
-        onclick={() => void closeWithMotion()}
-      >
-        {@html iconX(18)}
-      </button>
-    </div>
-
-    {#if upscalePanelOpen && canUpscale}
-      <div
-        id="uiv2-media-lightbox-a4k"
-        class="uiv2-media-lightbox__a4k"
-        role="dialog"
-        aria-label="Пресет Anime4K"
-      >
-        <p class="uiv2-media-lightbox__a4k-title">Anime4K</p>
-
-        <div class="uiv2-media-lightbox__a4k-row" role="radiogroup" aria-label="Тип улучшения">
-          {#each a4kTypes as opt (opt.id)}
-            <button
-              type="button"
-              class="uiv2-media-lightbox__a4k-chip"
-              class:uiv2-media-lightbox__a4k-chip--active={upscaleType === opt.id}
-              aria-checked={upscaleType === opt.id}
-              role="radio"
-              disabled={upscaleBusy || !gpuOk}
-              onclick={() => {
-                upscaleType = opt.id;
-              }}
-            >
-              {opt.label}{#if opt.recommended}<span aria-hidden="true"> ★</span>{/if}
-            </button>
-          {/each}
-        </div>
-
-        <div class="uiv2-media-lightbox__a4k-row" role="radiogroup" aria-label="Нагрузка">
-          {#each ANIME4K_INTENSITIES as opt (opt.id)}
-            <button
-              type="button"
-              class="uiv2-media-lightbox__a4k-chip"
-              class:uiv2-media-lightbox__a4k-chip--active={upscaleIntensity === opt.id}
-              aria-checked={upscaleIntensity === opt.id}
-              role="radio"
-              disabled={upscaleBusy || !gpuOk}
-              onclick={() => {
-                upscaleIntensity = opt.id;
-              }}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
-
-        <div class="uiv2-media-lightbox__a4k-row" role="radiogroup" aria-label="Целевое разрешение">
-          {#each ANIME4K_TARGET_RES as opt (opt.id)}
-            <button
-              type="button"
-              class="uiv2-media-lightbox__a4k-chip"
-              class:uiv2-media-lightbox__a4k-chip--active={upscaleTargetRes === opt.id}
-              aria-checked={upscaleTargetRes === opt.id}
-              role="radio"
-              disabled={upscaleBusy || !gpuOk}
-              onclick={() => {
-                upscaleTargetRes = opt.id;
-              }}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
-
-        <div class="uiv2-media-lightbox__a4k-actions">
-          {#if upscaleActive}
-            <button
-              type="button"
-              class="uiv2-media-lightbox__a4k-btn uiv2-media-lightbox__a4k-btn--ghost"
-              disabled={upscaleBusy}
-              onclick={() => {
-                stopUpscale();
-                upscalePanelOpen = false;
-              }}
-            >
-              Оригинал
-            </button>
-          {/if}
-          <button
-            type="button"
-            class="uiv2-media-lightbox__a4k-btn"
-            disabled={upscaleBusy || !gpuOk}
-            onclick={() => void applyUpscale()}
-          >
-            {upscaleBusy ? 'Обработка…' : upscaleActive ? 'Применить снова' : 'Улучшение'}
-          </button>
-        </div>
+        <button
+          type="button"
+          class="uiv2-media-lightbox__tool"
+          aria-label="Скопировать ссылку"
+          title="Скопировать ссылку"
+          disabled={copyBusy}
+          onclick={() => void copyCurrentLink()}
+        >
+          {@html iconCopy(18)}
+        </button>
+        <button
+          type="button"
+          class="uiv2-media-lightbox__tool"
+          aria-label="Закрыть"
+          title="Закрыть"
+          onclick={() => void closeWithMotion()}
+        >
+          {@html iconX(18)}
+        </button>
       </div>
     {/if}
 
-    {#if canNav && !mobile}
-      <button
-        type="button"
-        class="uiv2-media-lightbox__nav uiv2-media-lightbox__nav--prev"
-        aria-label="Предыдущее"
-        onclick={() => stepFeedMediaLightbox(-1)}
-      >
-        {@html iconChevronLeft(22)}
-      </button>
-      <button
-        type="button"
-        class="uiv2-media-lightbox__nav uiv2-media-lightbox__nav--next"
-        aria-label="Следующее"
-        onclick={() => stepFeedMediaLightbox(1)}
-      >
-        {@html iconChevronRight(22)}
-      </button>
+    {#if canUpscale}
+      <UiV2PopupMenu
+        open={upscalePanelOpen}
+        anchor={upscaleAnchorEl}
+        dropdown
+        title="Anime4K"
+        items={upscaleMenuItems}
+        onClose={() => {
+          upscalePanelOpen = false;
+        }}
+        onSelect={(id) => handleUpscaleMenuSelect(id)}
+      />
+    {/if}
+
+    {#if !mobile}
+      <UiV2PopupMenu
+        open={downloadMenuOpen}
+        anchor={downloadAnchorEl}
+        dropdown
+        items={downloadMenuItems}
+        onClose={() => {
+          downloadMenuOpen = false;
+        }}
+        onSelect={(id) => handleDownloadMenuSelect(id)}
+      />
     {/if}
 
     {#if mobile && canNav}
@@ -963,11 +1286,11 @@
       style:transform={mobile && dragY ? `translate3d(0, ${dragY}px, 0)` : undefined}
       role="group"
       aria-label="Изображение"
-      onpointerdown={onPointerDown}
-      onpointerup={onPointerUp}
-      onpointercancel={() => {
-        pointerStartX = null;
-      }}
+      onpointerdown={!mobile ? onDesktopPointerDown : undefined}
+      onpointermove={!mobile ? onDesktopPointerMove : undefined}
+      onpointerup={!mobile ? onDesktopPointerUp : undefined}
+      onpointercancel={!mobile ? onDesktopPointerUp : undefined}
+      ondblclick={!mobile ? onDesktopDblClick : undefined}
     >
       {#if item.kind === 'video'}
         <!-- svelte-ignore a11y_media_has_caption -->
@@ -978,22 +1301,80 @@
           alt=""
           decoding="async"
           draggable="false"
-          style:transform={mobile ? imgTransform : undefined}
-          class:uiv2-media-lightbox__source--hidden={upscaleActive}
+          style:transform={imgTransform}
+          class:uiv2-media-lightbox__source--hidden={upscaleShowing}
         />
         <canvas
           bind:this={upscaleCanvasEl}
           class="uiv2-media-lightbox__upscale"
-          class:uiv2-media-lightbox__upscale--visible={upscaleActive}
-          aria-hidden={!upscaleActive}
+          class:uiv2-media-lightbox__upscale--visible={upscaleShowing}
+          style:transform={imgTransform}
+          aria-hidden={!upscaleShowing}
         ></canvas>
       {/if}
     </div>
 
-    {#if canNav}
+    {#if !mobile && lightbox.caption}
+      <div
+        class="uiv2-media-lightbox__caption"
+        class:uiv2-media-lightbox__caption--above-strip={canNav && filmstripVisible}
+        class:uiv2-media-lightbox__caption--hidden={zoom > 1.01}
+      >
+        {#if lightbox.caption.headline}
+          <p class="uiv2-media-lightbox__caption-headline">{lightbox.caption.headline}</p>
+        {/if}
+        {#if lightbox.caption.blocks?.length}
+          <div class="uiv2-media-lightbox__caption-body">
+            <UiV2ArticleBlocks blocks={lightbox.caption.blocks} />
+          </div>
+        {:else if lightbox.caption.text}
+          <p class="uiv2-media-lightbox__caption-text">{lightbox.caption.text}</p>
+        {/if}
+        {#if lightbox.caption.tags?.length}
+          <div class="uiv2-media-lightbox__caption-tags">
+            {#each lightbox.caption.tags as tag, ti (tag + ':' + ti)}
+              <span class="uiv2-media-lightbox__caption-tag">#{tag.replace(/^#/, '')}</span>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if !mobile && canNav}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        bind:this={filmstripEl}
+        class="uiv2-media-lightbox__filmstrip"
+        class:uiv2-media-lightbox__filmstrip--visible={filmstripVisible}
+        role="tablist"
+        aria-label="Миниатюры"
+        onpointerenter={onFilmstripEnter}
+        onpointerleave={onFilmstripLeave}
+      >
+        {#each lightbox.items as thumb, idx (thumb.url + ':' + idx)}
+          <button
+            type="button"
+            role="tab"
+            class="uiv2-media-lightbox__thumb"
+            class:uiv2-media-lightbox__thumb--active={idx === lightbox.index}
+            aria-selected={idx === lightbox.index}
+            aria-label={`Изображение ${idx + 1} из ${total}`}
+            onclick={() => setFeedMediaLightboxIndex(idx)}
+          >
+            {#if thumb.kind === 'video'}
+              <span class="uiv2-media-lightbox__thumb-video">▶</span>
+            {:else}
+              <img src={toCdnProxyUrl(thumb.url) || thumb.url} alt="" loading="lazy" decoding="async" draggable="false" />
+            {/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if mobile && canNav}
       <p class="uiv2-media-lightbox__count">{lightbox.index + 1} / {total}</p>
     {/if}
-    {#if upscaleActive}
+    {#if mobile && upscaleShowing}
       <p class="uiv2-media-lightbox__badge">Anime4K</p>
     {/if}
   </div>

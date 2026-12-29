@@ -1,5 +1,6 @@
 /** Unread support tickets, so the left rail can say «вам ответили» outside the support screen. */
 import { get, writable } from 'svelte/store';
+import { AGENT_ENABLED } from '../constants/sidebar-nav';
 import { fetchAgentMe } from '../services/agent-api';
 import { isAuthenticated } from './auth';
 
@@ -23,6 +24,7 @@ export function supportInboxLabel(inbox: SupportInbox): string {
 let stopWatch: (() => void) | null = null;
 
 export function watchSupportInbox(): () => void {
+  if (!AGENT_ENABLED) return () => {};
   if (stopWatch) return stopWatch;
   let alive = true;
 

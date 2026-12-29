@@ -16,9 +16,13 @@ export type Uiv2CustomScrollOptions = {
 };
 
 const DEFAULT_VIEWPORT = '.uiv2-scroll-area__viewport, [data-uiv2-scroll]';
-const SCROLLBAR_PROXIMITY = 36;
+const SCROLLBAR_PROXIMITY = 56;
 const THUMB_MIN = 20;
-const SCROLLBAR_SHOW_DURATION = 1200;
+const SCROLLBAR_SHOW_DURATION = 1500;
+const JOG_MIN_VIEWPORT_HEIGHT = 200;
+const JOG_TICK_COUNT = 9;
+const JOG_TICK_PITCH_PX = 56;
+const JOG_DEADZONE_PX = 4;
 
 function resolveViewport(root: HTMLElement, selector: string): HTMLElement | null {
   return root.querySelector<HTMLElement>(selector);
@@ -57,6 +61,357 @@ export function uiv2CustomScroll(
   let dragGrabOffsetRatio = 0;
   let dragThumbEl: HTMLElement | null = null;
 
+  // ── Сегментный Jog-Wheel скролл ──
+  const isMobileDoc = typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-mode');
+  const JOG_WHEEL_H = 92;
+  const JOG_ARC_X = 14;
+  const JOG_ARC_Y = JOG_WHEEL_H / 2 + 8; // 54px: компактный зазор без наложения
+  const JOG_DOT_STEP = 9;
+
+  let jogMode = false;
+  let jogRoot: HTMLDivElement | null = null;
+  let jogDotsLayer: HTMLDivElement | null = null;
+  let jogWheelEl: HTMLDivElement | null = null;
+  let jogDotEls: HTMLButtonElement[] = [];
+  let jogTicks: HTMLSpanElement[] = [];
+  let lastSegCount = 0;
+  let jogDragging = false;
+  let jogDragStartY = 0;
+  let jogDragDeltaY = 0;
+  let jogVelocityRaf = 0;
+  let jogLastFrameTs = 0;
+  let jogTargetFloatIdx = 0;
+  let jogDisplayFloatIdx = 0;
+  let jogDotAnimRaf = 0;
+  let jogInitializedIdx = false;
+  let jogCurrentShift = 0;
+  let jogCurrentIntensity = 0;
+  let jogDrawerHost: HTMLElement | null = null;
+
+  function mountVTrackToDrawerIfNeeded() {
+    if (!vTrack) return;
+    const drawer = root.closest<HTMLElement>('.schedule-panel-shell--left');
+    if (!drawer) return;
+    if (vTrack.parentElement !== drawer) {
+      drawer.appendChild(vTrack);
+    }
+    jogDrawerHost = drawer;
+    vTrack.classList.add('uiv2-scroll-area__v-track--drawer-outside');
+  }
+
+  function restoreVTrackFromDrawer() {
+    if (!vTrack) return;
+    vTrack.classList.remove(
+      'uiv2-scroll-area__v-track--drawer-outside',
+      'uiv2-scroll-area__v-track--jog',
+      'uiv2-scroll-area__v-track--visible',
+      'uiv2-scroll-area__v-track--dragging',
+    );
+    if (jogDrawerHost && vTrack.parentElement === jogDrawerHost && root.isConnected) {
+      root.appendChild(vTrack);
+    }
+    jogDrawerHost = null;
+  }
+
+  function ensureJogDom(): boolean {
+    if (!vTrack || isMobileDoc) return false;
+    if (jogRoot && vTrack.contains(jogRoot)) return true;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'uiv2-scroll-jog';
+
+    const dotsLayer = document.createElement('div');
+    dotsLayer.className = 'uiv2-scroll-jog__dots-layer';
+
+    const wheel = document.createElement('div');
+    wheel.className = 'uiv2-scroll-jog__wheel';
+
+    const ticks: HTMLSpanElement[] = [];
+    for (let i = 0; i < JOG_TICK_COUNT; i += 1) {
+      const tick = document.createElement('span');
+      tick.className = 'uiv2-scroll-jog__tick';
+      wheel.appendChild(tick);
+      ticks.push(tick);
+    }
+
+    wrap.appendChild(dotsLayer);
+    wrap.appendChild(wheel);
+    vTrack.appendChild(wrap);
+
+    jogRoot = wrap;
+    jogDotsLayer = dotsLayer;
+    jogWheelEl = wheel;
+    jogTicks = ticks;
+    wheel.addEventListener('pointerdown', onJogWheelPointerDown);
+    return true;
+  }
+
+  function stopJogDotAnim() {
+    if (jogDotAnimRaf) {
+      cancelAnimationFrame(jogDotAnimRaf);
+      jogDotAnimRaf = 0;
+    }
+  }
+
+  function destroyJogDom() {
+    stopJogVelocity();
+    stopJogDotAnim();
+    if (jogWheelEl) {
+      jogWheelEl.removeEventListener('pointerdown', onJogWheelPointerDown);
+    }
+    jogRoot?.remove();
+    jogRoot = null;
+    jogDotsLayer = null;
+    jogWheelEl = null;
+    jogDotEls = [];
+    jogTicks = [];
+    lastSegCount = 0;
+    jogInitializedIdx = false;
+    jogMode = false;
+    restoreVTrackFromDrawer();
+    root.classList.remove('uiv2-scroll-area--v-jog');
+  }
+
+  function scrollToSegment(segIdx: number) {
+    if (!scrollEl || lastSegCount < 2) return;
+    const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    const target = (segIdx / (lastSegCount - 1)) * maxScroll;
+    scrollEl.scrollTo({ top: target, behavior: 'smooth' });
+  }
+
+  function ensureJogDots(segCount: number) {
+    if (!jogDotsLayer || segCount === lastSegCount) return;
+    const prevCount = lastSegCount;
+    lastSegCount = segCount;
+
+    // Инкрементально добавляем новые точки без пересоздания существующих
+    while (jogDotEls.length < segCount) {
+      const idx = jogDotEls.length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = prevCount > 0 ? 'uiv2-scroll-jog__dot uiv2-scroll-jog__dot--new' : 'uiv2-scroll-jog__dot';
+      btn.dataset.segIdx = String(idx);
+      btn.setAttribute('aria-label', `Экран ${idx + 1} из ${segCount}`);
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollToSegment(idx);
+        setScrollbarsVisible(true);
+        scheduleScrollbarHide();
+      });
+      jogDotsLayer.appendChild(btn);
+      jogDotEls.push(btn);
+    }
+
+    // Лишние точки с хвоста аккуратно убираем
+    while (jogDotEls.length > segCount) {
+      jogDotEls.pop()?.remove();
+    }
+  }
+
+  function layoutJogDots(floatIdx: number) {
+    if (!jogDotEls.length || !jogRoot) return;
+    const halfPi = Math.PI / 2;
+    const arcDir = jogDrawerHost ? 1 : -1;
+    let maxExtent = JOG_ARC_Y + 12;
+
+    for (let i = 0; i < jogDotEls.length; i += 1) {
+      const d = i - floatIdx;
+      const absD = Math.abs(d);
+      let x = 0;
+      let y = 0;
+      let active = 0;
+
+      if (absD < 1) {
+        const theta = absD * halfPi;
+        x = arcDir * JOG_ARC_X * Math.cos(theta);
+        y = Math.sign(d) * JOG_ARC_Y * Math.sin(theta);
+        active = Math.pow(1 - absD, 1.4);
+      } else {
+        x = 0;
+        y = Math.sign(d) * (JOG_ARC_Y + (absD - 1) * JOG_DOT_STEP);
+      }
+
+      if (Math.abs(y) + 12 > maxExtent) maxExtent = Math.abs(y) + 12;
+
+      const dot = jogDotEls[i];
+      dot.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+      dot.style.setProperty('--dot-active', active.toFixed(3));
+    }
+
+    jogRoot.style.height = `${Math.ceil(maxExtent * 2)}px`;
+  }
+
+  function jogDotAnimStep() {
+    jogDotAnimRaf = 0;
+    if (!jogDotEls.length) return;
+    const diff = jogTargetFloatIdx - jogDisplayFloatIdx;
+    if (Math.abs(diff) < 0.002) {
+      jogDisplayFloatIdx = jogTargetFloatIdx;
+      layoutJogDots(jogDisplayFloatIdx);
+      return;
+    }
+    jogDisplayFloatIdx += diff * 0.24;
+    layoutJogDots(jogDisplayFloatIdx);
+    jogDotAnimRaf = requestAnimationFrame(jogDotAnimStep);
+  }
+
+  function updateJogDots(segCount: number, floatIdx: number) {
+    ensureJogDots(segCount);
+    jogTargetFloatIdx = floatIdx;
+    if (!jogInitializedIdx) {
+      jogInitializedIdx = true;
+      jogDisplayFloatIdx = floatIdx;
+      layoutJogDots(jogDisplayFloatIdx);
+      return;
+    }
+    if (Math.abs(jogTargetFloatIdx - jogDisplayFloatIdx) < 0.002) {
+      jogDisplayFloatIdx = jogTargetFloatIdx;
+      layoutJogDots(jogDisplayFloatIdx);
+      return;
+    }
+    if (!jogDotAnimRaf) {
+      jogDotAnimRaf = requestAnimationFrame(jogDotAnimStep);
+    }
+  }
+
+  function updateJogTicks(scrollTop: number, maxScroll: number) {
+    if (!jogTicks.length) return;
+    const phase = scrollTop / JOG_TICK_PITCH_PX;
+    const frac = 1 - (((phase % 1) + 1) % 1);
+    const halfPi = Math.PI / 2;
+    // Плавное скрытие полосок на той половине колёсика, куда дальше крутить уже некуда
+    const topAllow = Math.max(0, Math.min(1, scrollTop / 110));
+    const bottomAllow = Math.max(0, Math.min(1, (maxScroll - scrollTop) / 110));
+
+    for (let i = 0; i < jogTicks.length; i += 1) {
+      const u = ((i + frac) / JOG_TICK_COUNT) * 2 - 1; // -1 (верх) .. +1 (низ)
+      const angle = u * halfPi;
+      const yPct = 50 + Math.sin(angle) * 43;
+      const cosA = Math.max(0, Math.cos(angle));
+      let opacity = 0.14 + 0.86 * Math.pow(cosA, 1.35);
+
+      if (u < -0.04) {
+        const edgeMix = Math.min(1, (-u - 0.04) / 0.22);
+        opacity *= 1 - edgeMix * (1 - topAllow);
+      } else if (u > 0.04) {
+        const edgeMix = Math.min(1, (u - 0.04) / 0.22);
+        opacity *= 1 - edgeMix * (1 - bottomAllow);
+      }
+
+      const scaleX = 0.62 + 0.38 * cosA;
+      const tick = jogTicks[i];
+      tick.style.top = `${yPct.toFixed(2)}%`;
+      tick.style.opacity = opacity.toFixed(3);
+      tick.style.transform = `translate(-50%, -50%) scaleX(${scaleX.toFixed(3)})`;
+    }
+  }
+
+  function stopJogVelocity() {
+    if (jogVelocityRaf) {
+      cancelAnimationFrame(jogVelocityRaf);
+      jogVelocityRaf = 0;
+    }
+    jogLastFrameTs = 0;
+    jogDragging = false;
+    jogDragDeltaY = 0;
+    jogCurrentShift = 0;
+    jogCurrentIntensity = 0;
+    vTrack?.classList.remove('uiv2-scroll-area__v-track--dragging');
+    if (jogRoot) {
+      jogRoot.classList.remove('uiv2-scroll-jog--dragging');
+      jogRoot.style.setProperty('--jog-shift', '0px');
+      jogRoot.style.setProperty('--jog-intensity', '0');
+    }
+  }
+
+  function clampJogDelta(deltaY: number): number {
+    if (!scrollEl) return 0;
+    const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    if (deltaY < 0 && scrollEl.scrollTop <= 0.5) return 0;
+    if (deltaY > 0 && scrollEl.scrollTop >= maxScroll - 0.5) return 0;
+    return deltaY;
+  }
+
+  function stepJogVisualDrag(rawDeltaY: number) {
+    if (!jogRoot) return;
+    const delta = clampJogDelta(rawDeltaY);
+    const abs = Math.abs(delta);
+    const targetShift = Math.sign(delta) * Math.min(34, Math.pow(abs, 0.78) * 1.6);
+    const targetIntensity = Math.min(1, Math.max(0, (abs - JOG_DEADZONE_PX) / 145));
+
+    // При упоре в край плавно гасим смещение обратно в 0, без резкого рывка
+    const hitEdge = delta === 0 && Math.abs(rawDeltaY) >= JOG_DEADZONE_PX;
+    const factor = hitEdge ? 0.16 : 0.36;
+    jogCurrentShift += (targetShift - jogCurrentShift) * factor;
+    jogCurrentIntensity += (targetIntensity - jogCurrentIntensity) * factor;
+
+    if (Math.abs(jogCurrentShift) < 0.05 && targetShift === 0) jogCurrentShift = 0;
+    if (jogCurrentIntensity < 0.005 && targetIntensity === 0) jogCurrentIntensity = 0;
+
+    jogRoot.style.setProperty('--jog-shift', `${jogCurrentShift.toFixed(1)}px`);
+    jogRoot.style.setProperty('--jog-intensity', jogCurrentIntensity.toFixed(3));
+  }
+
+  function jogVelocityTick(now: number) {
+    if (!jogDragging || !scrollEl) {
+      jogVelocityRaf = 0;
+      return;
+    }
+    const dt = jogLastFrameTs ? Math.min(0.05, (now - jogLastFrameTs) / 1000) : 0.016;
+    jogLastFrameTs = now;
+
+    const delta = clampJogDelta(jogDragDeltaY);
+    const abs = Math.abs(delta);
+    if (abs >= JOG_DEADZONE_PX) {
+      const norm = Math.min(1, (abs - JOG_DEADZONE_PX) / 145);
+      const pxPerSec = (140 + 5200 * Math.pow(norm, 2.2)) * Math.sign(delta);
+      scrollEl.scrollTop += pxPerSec * dt;
+    }
+    stepJogVisualDrag(jogDragDeltaY);
+
+    jogVelocityRaf = requestAnimationFrame(jogVelocityTick);
+  }
+
+  function onJogWheelPointerDown(e: PointerEvent) {
+    if (!scrollEl || !jogWheelEl || !jogRoot || !e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (scrollEl.scrollHeight <= scrollEl.clientHeight + 1) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    dragAxis = 'v';
+    dragPointerId = e.pointerId;
+    isDraggingV = true;
+    jogDragging = true;
+    jogDragStartY = e.clientY;
+    jogDragDeltaY = 0;
+    jogCurrentShift = 0;
+    jogCurrentIntensity = 0;
+    jogLastFrameTs = 0;
+
+    setScrollbarsVisible(true);
+    applyDraggingStyles(true);
+    vTrack?.classList.add('uiv2-scroll-area__v-track--dragging');
+    jogRoot.classList.add('uiv2-scroll-jog--dragging');
+    dragThumbEl = jogWheelEl;
+    jogWheelEl.setPointerCapture?.(e.pointerId);
+    jogWheelEl.addEventListener('lostpointercapture', onLostPointerCapture, { once: true });
+
+    document.addEventListener('pointermove', onPointerMove, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('pointercancel', onPointerUp, true);
+    document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', cancelDrag);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    jogVelocityRaf = requestAnimationFrame(jogVelocityTick);
+  }
+
   function axisAllowsV() {
     return axis === 'y' || axis === 'both';
   }
@@ -80,9 +435,10 @@ export function uiv2CustomScroll(
 
   function setScrollbarsVisible(visible: boolean) {
     const shouldShow = visible || isDraggingV || isDraggingH;
-    if (shouldShow === scrollbarsVisible) return;
     scrollbarsVisible = shouldShow;
-    root.classList.toggle('uiv2-scroll-area--v-visible', scrollbarsVisible && vVisible);
+    const showV = (jogMode || scrollbarsVisible) && vVisible;
+    root.classList.toggle('uiv2-scroll-area--v-visible', showV);
+    vTrack?.classList.toggle('uiv2-scroll-area__v-track--visible', showV);
     root.classList.toggle('uiv2-scroll-area--h-visible', scrollbarsVisible && hVisible);
   }
 
@@ -97,12 +453,12 @@ export function uiv2CustomScroll(
   function updateVThumb() {
     if (!scrollEl || !vTrack || !vThumb || !axisAllowsV()) {
       if (vThumb) vThumb.style.display = 'none';
+      if (jogRoot) jogRoot.style.display = 'none';
       vVisible = false;
       return;
     }
 
     const { scrollHeight, clientHeight, scrollTop } = scrollEl;
-    const trackHeight = vTrack.clientHeight;
     if (scrollHeight <= clientHeight + 1) {
       vThumb.style.display = 'none';
       vVisible = false;
@@ -110,6 +466,35 @@ export function uiv2CustomScroll(
     }
 
     vVisible = true;
+    const useJog = !isMobileDoc && clientHeight >= JOG_MIN_VIEWPORT_HEIGHT;
+    if (useJog && ensureJogDom()) {
+      jogMode = true;
+      root.classList.add('uiv2-scroll-area--v-jog');
+      vTrack.classList.add('uiv2-scroll-area__v-track--jog');
+      mountVTrackToDrawerIfNeeded();
+      vThumb.style.display = 'none';
+      if (jogRoot) jogRoot.style.display = 'flex';
+
+      const maxScroll = Math.max(1, scrollHeight - clientHeight);
+      const availableForDots = Math.max(36, clientHeight - 140);
+      const maxDots = Math.max(3, Math.min(12, Math.floor(availableForDots / JOG_DOT_STEP)));
+      const segCount = Math.min(maxDots, Math.max(2, Math.ceil(scrollHeight / Math.max(1, clientHeight))));
+      const progress = Math.max(0, Math.min(1, scrollTop / maxScroll));
+      const floatIdx = progress * (segCount - 1);
+
+      updateJogDots(segCount, floatIdx);
+      updateJogTicks(scrollTop, maxScroll);
+      return;
+    }
+
+    if (jogMode) {
+      jogMode = false;
+      root.classList.remove('uiv2-scroll-area--v-jog');
+      restoreVTrackFromDrawer();
+    }
+    if (jogRoot) jogRoot.style.display = 'none';
+
+    const trackHeight = vTrack.clientHeight;
     vThumb.style.display = 'block';
     const ratio = clientHeight / scrollHeight;
     const thumbHeight = Math.max(THUMB_MIN, Math.round(trackHeight * ratio));
@@ -195,10 +580,13 @@ export function uiv2CustomScroll(
 
   function cancelDrag() {
     if (!dragAxis) return;
+    const wasJog = jogDragging;
     isDraggingV = false;
     isDraggingH = false;
     applyDraggingStyles(false);
-    if (dragAxis === 'v' && vThumb) {
+    if (wasJog) {
+      stopJogVelocity();
+    } else if (dragAxis === 'v' && vThumb) {
       addReleaseAnimation(vThumb, 'uiv2-scroll-area__v-thumb--active', 'uiv2-scroll-area__v-thumb--release');
     }
     if (dragAxis === 'h' && hThumb) {
@@ -229,6 +617,10 @@ export function uiv2CustomScroll(
 
   function onPointerMove(ev: PointerEvent) {
     if (!scrollEl || dragPointerId == null || ev.pointerId !== dragPointerId) return;
+    if (jogDragging) {
+      jogDragDeltaY = ev.clientY - jogDragStartY;
+      return;
+    }
     if (dragRaf) return;
     dragRaf = requestAnimationFrame(() => {
       dragRaf = 0;
@@ -281,6 +673,7 @@ export function uiv2CustomScroll(
   }
 
   function onVTrackPointerDown(e: PointerEvent) {
+    if (jogMode) return;
     if (!vThumb || !vTrack || vThumb.contains(e.target as Node)) return;
     if (!scrollEl || !e.isPrimary) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -438,15 +831,27 @@ export function uiv2CustomScroll(
     ro = new ResizeObserver(updateScrollbars);
     ro.observe(scrollEl);
     if (scrollEl.parentElement) ro.observe(scrollEl.parentElement);
+    for (const child of Array.from(scrollEl.children)) {
+      if (child instanceof HTMLElement) ro.observe(child);
+    }
 
-    mo = new MutationObserver(updateScrollbars);
+    mo = new MutationObserver(() => {
+      if (ro && scrollEl) {
+        for (const child of Array.from(scrollEl.children)) {
+          if (child instanceof HTMLElement) ro.observe(child);
+        }
+      }
+      updateScrollbars();
+    });
     mo.observe(scrollEl, { childList: true, subtree: true });
+    window.addEventListener('resize', updateScrollbars);
 
     requestAnimationFrame(updateScrollbars);
   }
 
   function detachListeners() {
     cancelDrag();
+    destroyJogDom();
     if (scrollbarHideTimeout) clearTimeout(scrollbarHideTimeout);
 
     if (scrollEl) {
@@ -462,6 +867,7 @@ export function uiv2CustomScroll(
     hThumb?.removeEventListener('pointerdown', onHThumbPointerDown);
     vTrack?.removeEventListener('pointerdown', onVTrackPointerDown);
     hTrack?.removeEventListener('pointerdown', onHTrackPointerDown);
+    window.removeEventListener('resize', updateScrollbars);
     ro?.disconnect();
     mo?.disconnect();
     ro = null;

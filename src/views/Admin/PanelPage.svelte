@@ -224,7 +224,7 @@
   const currentTypeMeta = $derived(typeMeta(formType));
 </script>
 
-<div class="adm-root">
+<div class="adm-root" class:adm-root--standalone={standaloneWindow}>
 
   <!-- ── Top bar ── -->
   <header class="adm-topbar">
@@ -523,6 +523,14 @@
   font-family: var(--uikit-v2-font);
 }
 
+:global(html:not(.mobile-mode, .tv-mode)) .adm-root:not(.adm-root--standalone) {
+  padding-top: 56px;
+
+  .adm-topbar {
+    border-top: 1px solid var(--uiv2-border-subtle);
+  }
+}
+
 /* ── Top bar ── */
 .adm-topbar {
   display: flex;
@@ -554,6 +562,13 @@
   gap: 0;
   height: 100%;
   flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .adm-tab {

@@ -1,7 +1,7 @@
 @use 'variables' as *;
 
 .discover-page {
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
   min-width: 0;
@@ -434,12 +434,18 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
   margin: 0;
-  padding: 0;
+  padding: 0.45rem;
+  border-radius: 20px;
+  background: color-mix(in srgb, $color-bg 82%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 0;
+  overflow: hidden;
 
   & + & {
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
   }
 }
 
@@ -448,21 +454,18 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  padding: 0 0.9rem 0 0.35rem;
-  border-radius: 16px;
-  border: 1px solid var(--uiv2-border-subtle);
-  background: var(--uiv2-surface-subtle);
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+  padding: 0 0.85rem 0 0.35rem;
+  border-radius: 14px;
+  border: 0;
+  background: transparent;
+  transition: background-color 0.15s ease;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+    background: color-mix(in srgb, $color-text 4%, transparent);
   }
 
   &--skeleton {
-    padding-left: 0.9rem;
+    padding-left: 0.85rem;
   }
 }
 

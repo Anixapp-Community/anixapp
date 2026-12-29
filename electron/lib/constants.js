@@ -1,6 +1,7 @@
 'use strict';
 
 const { BookmarkType } = require('anixapi');
+const { getConfiguredVideoHosts } = require('./source-domains.mjs');
 
 const AUTH_FILE = 'auth.json';
 const DEFAULT_BASE_URL = 'https://api-s.anixsekai.com';
@@ -15,16 +16,17 @@ const LOG_DIR = 'logs';
 /** Anixart 10.0. В anixapi по умолчанию всё ещё 9.0 — передаём явно при new Anixart(...). */
 const ANIXART_UA = 'AnixartApp/10.5-26101718 (Android 14; SDK 34; x86_64; ROG ASUS AI2201_B; ru)';
 
-const VIDEO_HOSTS = [
+const VIDEO_HOSTS = [...new Set([
   'anixis.com', 'aniqart.com', 'aniqit.com', 'video.sibnet.ru', 'sibnet.ru',
   'kodikplayer.com', 'kodik-cdn.com', 'kodik-storage.com', 'solodcdn.com', 'collaps.io',
   'aniliberty.top', 'anilibria.tv', 'anilibria.top', 'libria.fun', 'cache.libria.fun',
   'vkuservideo.net', 'okcdn.ru', 'userapi.com', 'mycdn.me', 'rutubelist.ru', 'rutube.ru',
   'studiomir.club', 'animedia.tv', 'zerocdn.com',
   'mail.ru', 'imgsmail.ru', 'myvi.top', 'myvi.tv',
-  'secvideo1.online', 'csst.online', 'sstrge.online', 'sovetromantica.com',
+  'secvideo1.online', 'csst.online', 'sstrge.online',
   'cdnlibs.org', 'imglib.info', 'tut-video.net',
-];
+  ...getConfiguredVideoHosts(),
+])];
 
 /** Не подменять CORS-заголовки — ломает YouTube/Rutube embed */
 const EMBED_MEDIA_HOSTS = [

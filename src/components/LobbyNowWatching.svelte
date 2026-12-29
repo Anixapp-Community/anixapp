@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from '../stores/modals';
   import { getCurrentRoomId, getCurrentParticipants } from '../services/lobby-state';
-  import { leaveLobbyRoomFromUi } from '../utils/lobby-player';
+  import { leaveLobbyRoomFromUi, openLobbyPlayerWindow } from '../utils/lobby-player';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
+  import { getSidebarPopoverX } from '../utils/sidebar-popover';
+  import { navigate } from '../stores/navigation';
+  import { iconPlay } from './icons';
+  import { shellIconLobby } from './shell-icons';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
 
   let playback = $derived($lobbyCurrentPlayback);
@@ -11,6 +17,12 @@
   let watchingPeerIds = $derived($lobbyWatchingPeerIds);
   let inLobby = $state(false);
   let participants = $state<{ login: string; avatar?: string | null; peerId?: string | null }[]>([]);
+
+  let btnEl = $state<HTMLButtonElement | null>(null);
+  let hoverOpen = $state(false);
+  let anchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
+  let openTimer: ReturnType<typeof setTimeout> | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   function isWatchingPeer(p: { peerId?: string | null }): boolean {
     const id = p.peerId != null ? String(p.peerId) : '';
@@ -21,8 +33,8 @@
   const lobbyOnlyParticipants = $derived.by(() => participants.filter((p) => !isWatchingPeer(p)));
 
   const avatarRows = $derived.by(() => {
-    const w = watchingParticipants.slice(0, 5);
-    const rest = 5 - w.length;
+    const w = watchingParticipants.slice(0, 6);
+    const rest = 6 - w.length;
     const l = rest > 0 ? lobbyOnlyParticipants.slice(0, rest) : [];
     return [
       ...w.map((p) => ({ p, kind: 'watch' as const })),
@@ -39,13 +51,85 @@
     return '';
   });
 
+  const liveLabel = $derived.by(() => {
+    if (watchingParticipants.length === 0) return 'В лобби';
+    if (watchingParticipants.length === 1) return `Смотрит · ${watchingParticipants[0].login}`;
+    return `В эфире · ${watchingParticipants.length}`;
+  });
+
+  const subtitle = $derived.by(() => {
+    if (!playback) return '';
+    return [
+      `${playback.ep} серия`,
+      playback.sourceName || '',
+      playback.paused ? 'На паузе' : '',
+    ].filter(Boolean).join(' · ');
+  });
+
   function syncState() {
     inLobby = !!getCurrentRoomId();
     participants = getCurrentParticipants();
   }
 
   function onParticipantsChanged() { syncState(); }
-  function onLeft() { inLobby = false; participants = []; }
+  function onLeft() {
+    inLobby = false;
+    participants = [];
+    hoverOpen = false;
+  }
+
+  function updateAnchor() {
+    if (!btnEl) return;
+    const r = btnEl.getBoundingClientRect();
+    const cardEstHeight = 168;
+    const maxY = Math.max(12, window.innerHeight - cardEstHeight - 12);
+    anchor = {
+      x: getSidebarPopoverX(btnEl),
+      y: Math.min(Math.max(12, r.top - 8), maxY),
+    };
+  }
+
+  function scheduleOpen() {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (hoverOpen) return;
+    if (openTimer) clearTimeout(openTimer);
+    openTimer = setTimeout(() => {
+      openTimer = null;
+      updateAnchor();
+      hoverOpen = true;
+    }, 90);
+  }
+
+  function scheduleClose() {
+    if (openTimer) {
+      clearTimeout(openTimer);
+      openTimer = null;
+    }
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      hoverOpen = false;
+    }, 150);
+  }
+
+  function keepOpen() {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  }
+
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
 
   onMount(() => {
     syncState();
@@ -53,7 +137,10 @@
     window.addEventListener('lobby:left', onLeft);
     window.addEventListener('lobby:remotePlayback', onParticipantsChanged);
   });
+
   onDestroy(() => {
+    if (openTimer) clearTimeout(openTimer);
+    if (closeTimer) clearTimeout(closeTimer);
     window.removeEventListener('lobby:participantsChanged', onParticipantsChanged);
     window.removeEventListener('lobby:left', onLeft);
     window.removeEventListener('lobby:remotePlayback', onParticipantsChanged);
@@ -61,306 +148,309 @@
 
   let show = $derived(inLobby && !!playback && !playerOpen);
 
+  $effect(() => {
+    if (!show) hoverOpen = false;
+  });
+
   async function joinWatch() {
     if (!playback) return;
-    isPlayerWindowOpen.set(true);
-    await window.electron?.openPlayerWindow?.({
-      releaseId: playback.releaseId,
-      sourceId: playback.sourceId,
-      ep: playback.ep,
-      title: playback.title,
-      sourceName: playback.sourceName,
-      ...(playback.dubberId ? { dubberId: playback.dubberId } : {}),
-    });
-    window.electron?.syncPlayerState?.({ ...playback });
+    hoverOpen = false;
+    await openLobbyPlayerWindow({ applyRoomPlayback: true });
+  }
+
+  function openRelease() {
+    if (!playback?.releaseId) return;
+    hoverOpen = false;
+    navigate(`/release/${playback.releaseId}`);
   }
 
   function handleLeave() {
+    hoverOpen = false;
     void leaveLobbyRoomFromUi();
     lobbyCurrentPlayback.set(null);
   }
 </script>
 
 {#if show && playback}
-  <div class="lobby-now-watching">
-    <div
-      class="lobby-now-watching__live"
-      class:lobby-now-watching__live--idle={watchingParticipants.length === 0}
-    >
-      <span class="lobby-now-watching__dot"></span>
-      {#if watchingParticipants.length === 0}
-        В лобби
-      {:else if watchingParticipants.length === 1}
-        <span class="lobby-now-watching__live-truncate" title={watchingParticipants[0].login}>
-          Смотрит · {watchingParticipants[0].login}
-        </span>
-      {:else}
-        В эфире · {watchingParticipants.length}
-      {/if}
-    </div>
-
-    <div class="lobby-now-watching__info">
-      <span class="lobby-now-watching__title">{playback.title}</span>
-      <span class="lobby-now-watching__meta">
-        {playback.ep} Серия
-        {#if playback.sourceName}
-          <span class="lobby-now-watching__sep"></span>
-          {playback.sourceName}
-        {/if}
-        {#if playback.paused}
-          <span class="lobby-now-watching__sep"></span>
-          На паузе
-        {/if}
-      </span>
-      {#if hintText}
-        <span class="lobby-now-watching__hint">{hintText}</span>
-      {/if}
-    </div>
-
-    {#if avatarRows.length > 0}
-      <div class="lobby-now-watching__avatars">
-        {#each avatarRows as row (`${row.kind}:${row.p.peerId ?? ''}:${row.p.login}`)}
-          <UiV2Tooltip text={row.p.login} placement="bottom">
-            <span
-              class="lobby-now-watching__avatar"
-              class:lobby-now-watching__avatar--watching={row.kind === 'watch'}
-              class:lobby-now-watching__avatar--idle={row.kind === 'idle'}
-              title={row.p.login}
-            >
-              {#if row.p.avatar}
-                <img src={resolveCdnAssetUrl(row.p.avatar)} alt={row.p.login} />
-              {:else}
-                {row.p.login?.[0]?.toUpperCase() ?? '?'}
-              {/if}
-            </span>
-          </UiV2Tooltip>
-        {/each}
-      </div>
-    {/if}
-
+  <div class="sidebar-continue sidebar-lobby">
     <button
+      bind:this={btnEl}
       type="button"
-      class="lobby-now-watching__join"
-      onclick={joinWatch}
+      class="uiv2-sidenav__tab sidebar-continue__btn sidebar-lobby__btn"
+      class:uiv2-sidenav__tab--active={hoverOpen}
+      class:sidebar-lobby__btn--live={watchingParticipants.length > 0}
+      aria-label={`Лобби: ${playback.title}`}
+      onpointerenter={scheduleOpen}
+      onpointerleave={scheduleClose}
+      onfocus={scheduleOpen}
+      onblur={scheduleClose}
+      onclick={(e) => {
+        void joinWatch();
+        (e.currentTarget as HTMLElement).blur();
+      }}
     >
-      Присоединиться
+      <span class="sidebar-lobby__icon" aria-hidden="true">
+        {@html shellIconLobby(22)}
+      </span>
+      <span
+        class="sidebar-lobby__status-dot"
+        class:sidebar-lobby__status-dot--idle={watchingParticipants.length === 0}
+        aria-hidden="true"
+      ></span>
     </button>
-
-    <UiV2Tooltip text="Покинуть лобби" placement="bottom">
-      <button
-        type="button"
-        class="lobby-now-watching__leave"
-        aria-label="Покинуть лобби"
-        onclick={handleLeave}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-          <polyline points="16 17 21 12 16 7"/>
-          <line x1="21" y1="12" x2="9" y2="12"/>
-        </svg>
-      </button>
-    </UiV2Tooltip>
   </div>
+
+  {#if hoverOpen}
+    <div
+      use:portal
+      class="sidebar-continue__popover sidebar-lobby__popover"
+      style={`left:${anchor.x}px;top:${anchor.y}px`}
+      role="dialog"
+      aria-label="Совместный просмотр в лобби"
+      tabindex="-1"
+      onpointerenter={keepOpen}
+      onpointerleave={scheduleClose}
+      in:fly={{ x: -6, duration: 180, easing: cubicOut }}
+      out:fade={{ duration: 120 }}
+    >
+      <div class="sidebar-lobby__card">
+        <div class="sidebar-lobby__head">
+          <span
+            class="sidebar-lobby__live"
+            class:sidebar-lobby__live--idle={watchingParticipants.length === 0}
+          >
+            <span class="sidebar-lobby__live-dot"></span>
+            <span class="sidebar-lobby__live-text">{liveLabel}</span>
+          </span>
+          <UiV2Tooltip text="Покинуть лобби" placement="top">
+            <button
+              type="button"
+              class="sidebar-lobby__leave"
+              aria-label="Покинуть лобби"
+              onclick={handleLeave}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                <polyline points="16 17 21 12 16 7"/>
+                <line x1="21" y1="12" x2="9" y2="12"/>
+              </svg>
+            </button>
+          </UiV2Tooltip>
+        </div>
+
+        <button type="button" class="sidebar-continue__title sidebar-lobby__title" onclick={openRelease}>
+          {playback.title}
+        </button>
+
+        {#if subtitle}
+          <span class="sidebar-continue__sub">{subtitle}</span>
+        {/if}
+
+        {#if hintText}
+          <span class="sidebar-lobby__hint">{hintText}</span>
+        {/if}
+
+        {#if avatarRows.length > 0}
+          <div class="sidebar-lobby__avatars">
+            {#each avatarRows as row (`${row.kind}:${row.p.peerId ?? ''}:${row.p.login}`)}
+              <UiV2Tooltip text={row.p.login} placement="bottom">
+                <span
+                  class="sidebar-lobby__avatar"
+                  class:sidebar-lobby__avatar--watching={row.kind === 'watch'}
+                  class:sidebar-lobby__avatar--idle={row.kind === 'idle'}
+                >
+                  {#if row.p.avatar}
+                    <img src={resolveCdnAssetUrl(row.p.avatar)} alt={row.p.login} />
+                  {:else}
+                    {row.p.login?.[0]?.toUpperCase() ?? '?'}
+                  {/if}
+                </span>
+              </UiV2Tooltip>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="sidebar-lobby__actions">
+          <button
+            type="button"
+            class="sidebar-continue__watch-btn sidebar-lobby__join-btn"
+            onclick={() => void joinWatch()}
+          >
+            {@html iconPlay(14)}
+            <span>Присоединиться</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 {/if}
 
 <style lang="scss">
   @use '../styles/variables' as *;
 
-  .lobby-now-watching {
+  .sidebar-lobby__btn {
+    position: relative;
+  }
+
+  .sidebar-lobby__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sidebar-lobby__status-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--uikit-v2-accent, $color-accent);
+    animation: lobby-dot-pulse 1.5s ease-in-out infinite;
+
+    &--idle {
+      animation: none;
+    }
+  }
+
+  @keyframes lobby-dot-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  .sidebar-continue__popover.sidebar-lobby__popover {
+    width: 17.75rem;
+  }
+
+  .sidebar-lobby__card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    width: 100%;
+    padding: 0.1rem 0.15rem;
+  }
+
+  .sidebar-lobby__head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 6px 12px;
-    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface) 88%);
-    border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent 70%);
-    flex-shrink: 0;
-    overflow: hidden;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
 
-  .lobby-now-watching__live {
-    display: flex;
+  .sidebar-lobby__live {
+    display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #fff;
-    background: var(--color-accent);
-    padding: 2px 7px;
-    border-radius: 4px;
-    flex-shrink: 0;
-    max-width: min(200px, 38vw);
+    gap: 0.38rem;
     min-width: 0;
+    padding: 0.2rem 0.55rem;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--uikit-v2-accent, $color-accent) 18%, transparent);
+    color: var(--uikit-v2-accent, $color-accent);
+    font-size: 0.74rem;
+    font-weight: 650;
+
+    &--idle {
+      .sidebar-lobby__live-dot {
+        animation: none;
+      }
+    }
   }
 
-  .lobby-now-watching__live--idle {
-    background: var(--color-border);
-    color: var(--color-text-muted);
-    font-weight: 600;
-    text-transform: none;
-    letter-spacing: 0.02em;
-  }
-
-  .lobby-now-watching__live-truncate {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 700;
-    text-transform: none;
-    letter-spacing: 0.02em;
-  }
-
-  .lobby-now-watching__live--idle .lobby-now-watching__dot {
-    animation: none;
-    opacity: 0.55;
-    background: var(--color-text-muted);
-  }
-
-  .lobby-now-watching__live:not(.lobby-now-watching__live--idle) .lobby-now-watching__dot {
-    animation: lobby-pulse 1.4s ease-in-out infinite;
-  }
-
-  .lobby-now-watching__dot {
+  .sidebar-lobby__live-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--uikit-v2-accent, $color-accent);
     flex-shrink: 0;
+    animation: lobby-dot-pulse 1.5s ease-in-out infinite;
   }
 
-  @keyframes lobby-pulse {
-    0%, 100% { opacity: 1; }
-    50%       { opacity: 0.4; }
-  }
-
-  .lobby-now-watching__info {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
+  .sidebar-lobby__live-text {
     min-width: 0;
-    flex: 1;
-  }
-
-  .lobby-now-watching__title {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--color-text);
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .lobby-now-watching__meta {
-    font-size: 0.7rem;
-    color: var(--color-text-muted);
-    display: flex;
-    align-items: center;
-    gap: 5px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
-  .lobby-now-watching__hint {
-    font-size: 0.62rem;
-    color: var(--color-text-muted);
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .lobby-now-watching__sep {
-    display: inline-block;
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--color-text-muted);
-    flex-shrink: 0;
-  }
-
-  .lobby-now-watching__avatars {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-  }
-
-  .lobby-now-watching__avatar {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--color-surface-hover);
-    border: 2px solid var(--color-bg);
-    display: flex;
+  .sidebar-lobby__leave {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: var(--color-text);
-    overflow: hidden;
-    margin-left: -6px;
-    position: relative;
-    cursor: default;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
 
-    &:first-child { margin-left: 0; }
+    &:hover {
+      background: color-mix(in srgb, var(--color-error, #e05252) 16%, transparent);
+      color: var(--color-error, #e05252);
+    }
+  }
+
+  .sidebar-lobby__title {
+    margin: 0;
+    text-align: left;
+  }
+
+  .sidebar-lobby__hint {
+    font-size: 0.74rem;
+    color: var(--color-text-muted);
+    opacity: 0.85;
+  }
+
+  .sidebar-lobby__avatars {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.1rem;
+  }
+
+  .sidebar-lobby__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+    color: var(--color-text);
+    font-size: 0.7rem;
+    font-weight: 700;
+    box-sizing: border-box;
 
     img {
+      display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      display: block;
     }
 
     &--watching {
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent);
-      z-index: 1;
+      box-shadow: 0 0 0 1.5px var(--uikit-v2-accent, $color-accent);
     }
 
     &--idle {
-      opacity: 0.55;
+      opacity: 0.88;
     }
   }
 
-  .lobby-now-watching__join {
-    flex-shrink: 0;
-    height: 26px;
-    padding: 0 12px;
-    border-radius: 6px;
-    background: var(--color-accent);
-    color: #fff;
-    font-size: 0.75rem;
-    font-weight: 600;
-    border: none;
-    cursor: pointer;
-    transition: background 0.15s, opacity 0.15s;
-
-    &:hover { background: var(--color-accent-hover); }
-    &:active { opacity: 0.85; }
-  }
-
-  .lobby-now-watching__leave {
-    flex-shrink: 0;
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
-    background: transparent;
-    border: 1px solid var(--color-border);
-    color: var(--color-text-muted);
+  .sidebar-lobby__actions {
     display: flex;
     align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-    position: relative;
+    margin-top: 0.25rem;
+  }
 
-    &:hover {
-      background: rgba(255, 80, 80, 0.12);
-      border-color: rgba(255, 80, 80, 0.5);
-      color: #ff5050;
-    }
+  .sidebar-lobby__join-btn {
+    width: 100%;
+    justify-content: center;
+    border-radius: 10px;
   }
 </style>

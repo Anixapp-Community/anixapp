@@ -3,7 +3,7 @@
 .collections-page,
 .view-collections-list {
   position: relative;
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
   min-width: 0;
@@ -212,7 +212,7 @@
 }
 
 .collection-editor {
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
   padding-bottom: 2rem;
@@ -668,7 +668,7 @@ body.collection-editor--grabbing {
 }
 
 .collection-release-picker {
-  max-width: 56rem;
+  max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
   width: 100%;
 }

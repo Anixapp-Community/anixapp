@@ -46,9 +46,11 @@
     onClose?: () => void;
     /** Отдельная страница (телефон, планшет, TV) вместо всплывающей панели. */
     page?: boolean;
+    /** Выезжающая боковая панель на ПК (рендерится внутри Layout). */
+    drawer?: boolean;
   }
 
-  const { onClose, page = false }: Props = $props();
+  const { onClose, page = false, drawer = false }: Props = $props();
 
   type LoadState = 'loading' | 'no-api' | 'empty' | 'error' | 'loaded';
 
@@ -366,18 +368,18 @@
       <div class="notifications-modal__header-actions">
         <UiV2RoundButton
           label="Пометить как прочитанное"
-          size="sm"
+          size={drawer ? 'md' : 'sm'}
           disabled={markBusy || !hasUnread}
           onclick={() => { void handleMarkRead(); }}
         >
-          {@html iconListChecks(16)}
+          {@html iconListChecks(drawer ? 17 : 16)}
         </UiV2RoundButton>
-        <UiV2RoundButton label="Настройки уведомлений" size="sm" onclick={openNotificationSettings}>
-          {@html iconSettings(16)}
+        <UiV2RoundButton label="Настройки уведомлений" size={drawer ? 'md' : 'sm'} onclick={openNotificationSettings}>
+          {@html iconSettings(drawer ? 17 : 16)}
         </UiV2RoundButton>
         {#if !page}
-          <UiV2RoundButton label="Закрыть" size="sm" onclick={close}>
-            {@html iconX(16)}
+          <UiV2RoundButton label="Закрыть" size={drawer ? 'md' : 'sm'} onclick={close}>
+            {@html iconX(drawer ? 17 : 16)}
           </UiV2RoundButton>
         {/if}
       </div>
@@ -523,6 +525,10 @@
 
 {#if page}
   <section class="notifications-page uikit-v2" aria-label="Уведомления">
+    {@render content()}
+  </section>
+{:else if drawer}
+  <section class="notifications-drawer uikit-v2" aria-label="Уведомления">
     {@render content()}
   </section>
 {:else}

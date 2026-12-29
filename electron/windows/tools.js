@@ -10,56 +10,6 @@ const { macTitleBarOptions, setupMacWindow } = require('../lib/mac-window');
 function register(deps) {
   const { isDev, applyUiZoom, electronDir, getIconPath, config } = deps;
 
-// ——— Theme editor window ———
-
-function createThemeEditorWindow(themeId, isNew) {
-  if (state.themeEditorWindow && !state.themeEditorWindow.isDestroyed()) {
-    state.themeEditorWindow.focus();
-    return;
-  }
-  const iconPath = getIconPath();
-  state.themeEditorWindow = new BrowserWindow({
-    width: 680,
-    height: 560,
-    minWidth: 560,
-    minHeight: 440,
-    frame: false,
-    titleBarStyle: 'hidden',
-    ...macTitleBarOptions(44),
-    title: 'AnixApp — Редактор темы',
-    show: false,
-    resizable: true,
-    webPreferences: {
-      preload: path.join(electronDir, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-    ...(iconPath && { icon: iconPath }),
-  });
-  setupMacWindow(state.themeEditorWindow, 44);
-  state.themeEditorWindow.on('closed', () => { state.themeEditorWindow = null; });
-  state.themeEditorWindow.once('ready-to-show', () => {
-    applyUiZoom(config.getUiZoom());
-    state.themeEditorWindow.show();
-  });
-
-  const query = new URLSearchParams();
-  if (themeId) query.set('id', themeId);
-  if (isNew)   query.set('new', '1');
-  const qs = query.toString();
-
-  if (isDev) {
-    state.themeEditorWindow.loadURL(`${getDevServerOrigin()}/theme-editor.html${qs ? `?${qs}` : ''}`);
-  } else {
-    const p = path.join(electronDir, '../dist/theme-editor.html');
-    state.themeEditorWindow.loadFile(p, qs ? { query: Object.fromEntries(query) } : {});
-  }
-}
-
-ipcMain.handle('theme-editor:open', (_, { themeId, isNew } = {}) => {
-  createThemeEditorWindow(themeId, isNew);
-});
-
 // ——— Upscale Preview Tool ———
 
 function createUpscaleToolWindow() {
@@ -349,27 +299,6 @@ ipcMain.handle('tool:saveScreenshot', async (_, dataUrl, filename) => {
   } catch (err) {
     console.error('[UpscaleTool] Failed to save screenshot:', err);
     throw err;
-  }
-});
-
-// Theme editor → main window: theme was saved, re-apply it
-ipcMain.on('theme-editor:saved', (_, themeId) => {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    state.mainWindow.webContents.send('theme-editor:saved', themeId);
-  }
-});
-
-// Theme editor → main window: live color update while editing
-ipcMain.on('theme-editor:liveUpdate', (_, vars) => {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    state.mainWindow.webContents.send('theme-editor:liveUpdate', vars);
-  }
-});
-
-// Theme editor → main window: theme was deleted
-ipcMain.on('theme-editor:deleted', (_, themeId) => {
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    state.mainWindow.webContents.send('theme-editor:deleted', themeId);
   }
 });
 }

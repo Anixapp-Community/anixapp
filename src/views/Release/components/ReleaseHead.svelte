@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
+  import { titlebarReleaseActions } from '../../../stores/titlebar-release-actions';
   import Select from '../../../components/Select.svelte';
   import type { SelectOption } from '../../../components/select';
   import {
@@ -39,6 +40,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     ageIsRestricted: boolean;
     isFavorite:      boolean;
     favoritesCount:  number;
+    commentCount?:   number;
     isViewBlocked:   boolean;
     noteHtml:        string;
     descHtml:        string;
@@ -58,6 +60,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     onSetStatus:      (v: string) => void;
     onToggleDesc:     () => void;
     onOpenNotify?:    () => void;
+    onAddToCollection?: () => void;
     airDate?:          Snippet;
     /** TV: широкая шапка и кнопка статуса вместо Select */
     tvMode?:           boolean;
@@ -70,7 +73,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   let {
     releaseId,
     posterUrl, posterAnimation, title, titleRu, titleOriginal, titleAlt, ageRateText, ageIsRestricted,
-    isFavorite, favoritesCount,
+    isFavorite, favoritesCount, commentCount = 0,
     isViewBlocked,
     noteHtml, descHtml, descClean, descNeedsTruncate, descCollapsed,
     metaInfoRows, playBtnText, playBtnDisabled, episodeAddedText,
@@ -79,6 +82,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     showNotify = false,
     onToggleFavorite, onWatch, onSetStatus, onToggleDesc,
     onOpenNotify,
+    onAddToCollection,
     airDate,
     tvMode = false,
     statusButtonLabel = 'В список',
@@ -98,6 +102,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
 
   const favLabel = $derived(
     favoritesCount > 0 ? formatVoteCount(favoritesCount).replace(/\s/g, ' ') : '',
+  );
+  const commentsLabel = $derived(
+    commentCount > 0 ? formatVoteCount(commentCount).replace(/\s/g, ' ') : '',
   );
 
   $effect(() => {
@@ -179,6 +186,90 @@ import { requestOpenExternal } from '../../../utils/external-link';
   function scrollToComments() {
     document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  let descEl = $state<HTMLDivElement | null>(null);
+  let descCollapsedMaxPx = $state<number | null>(null);
+  let descFullHeightPx = $state<number | null>(null);
+  let descOverflows = $state(false);
+
+  const showDescToggle = $derived(isWide && !tvMode ? descOverflows : descNeedsTruncate);
+  const descMaxHeightStyle = $derived.by(() => {
+    if (!showDescToggle) return undefined;
+    if (descCollapsed) {
+      return descCollapsedMaxPx ? `max-height: ${descCollapsedMaxPx}px` : undefined;
+    }
+    return descFullHeightPx ? `max-height: ${descFullHeightPx}px` : undefined;
+  });
+
+  $effect(() => {
+    void descClean;
+    const el = descEl;
+    const aside = asideEl;
+    if (!el) return;
+
+    const measure = () => {
+      const fullHeight = el.scrollHeight;
+      if (fullHeight > 0) descFullHeightPx = fullHeight;
+
+      if (!isWide || tvMode || !aside) {
+        descCollapsedMaxPx = null;
+        descOverflows = descNeedsTruncate;
+        return;
+      }
+
+      const asideRect = aside.getBoundingClientRect();
+      const descRect = el.getBoundingClientRect();
+      if (asideRect.height <= 0) return;
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
+      const available = Math.max(lineHeight * 4, asideRect.bottom - descRect.top);
+      if (fullHeight <= available + 4) {
+        descOverflows = false;
+        descCollapsedMaxPx = null;
+      } else {
+        const lines = Math.max(4, Math.floor((available - 28) / lineHeight));
+        descCollapsedMaxPx = Math.round(lines * lineHeight);
+        descOverflows = true;
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (aside) ro.observe(aside);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  /** На широком ПК переносим кнопки действий релиза в верхнюю панель. */
+  const useTopbarActions = $derived(!isMobileMode() && !tvMode && isWide);
+
+  $effect(() => {
+    if (!useTopbarActions) {
+      titlebarReleaseActions.set(null);
+      return;
+    }
+    titlebarReleaseActions.set({
+      releaseId,
+      titleRu: titleRu || title,
+      titleEn: titleOriginal,
+      titleAlt,
+      currentStatus,
+      statusOptions,
+      isFavorite,
+      favLabel,
+      commentsLabel,
+      showNotify,
+      notifyEnabled,
+      onSetStatus,
+      onToggleFavorite,
+      onOpenNotify: () => onOpenNotify?.(),
+      onScrollToComments: scrollToComments,
+      onAddToCollection,
+    });
+  });
+
+  onDestroy(() => {
+    titlebarReleaseActions.set(null);
+  });
 
   /**
    * Ссылки внутри описания/примечания (сырой HTML от API) перехватываем и отдаём
@@ -398,12 +489,14 @@ import { requestOpenExternal } from '../../../utils/external-link';
 
     {#if descClean}
       <div
-        class="release-page__desc{descCollapsed && descNeedsTruncate ? ' release-page__desc--collapsed' : ''}"
+        bind:this={descEl}
+        class="release-page__desc{descCollapsed && showDescToggle ? ' release-page__desc--collapsed' : ''}"
+        style={descMaxHeightStyle}
         onclick={onRichTextClick}
       >
         {@html descHtml}
       </div>
-      {#if descNeedsTruncate}
+      {#if showDescToggle}
         <button type="button" class="release-page__desc-toggle" onclick={onToggleDesc}>
           {descCollapsed ? 'Показать полностью' : 'Свернуть'}
         </button>
@@ -426,7 +519,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
       {@render briefBlock()}
     </div>
 
-    {@render actionsBlock()}
+    {#if !useTopbarActions}
+      {@render actionsBlock()}
+    {/if}
 
     {#if !isWide}
       {@render playBlock()}

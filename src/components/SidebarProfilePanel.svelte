@@ -61,12 +61,17 @@
   role="dialog"
   aria-label="Профиль"
 >
-  <header class="profile-panel__chrome" class:profile-panel__chrome--multi={showHistoryNav}>
+  <header
+    class="profile-panel__chrome"
+    class:profile-panel__chrome--multi={showHistoryNav}
+    class:profile-panel__chrome--over-banner={innerView === 'overview'}
+  >
     {#if showHistoryNav}
       <div class="profile-panel__nav-slot" transition:fly={{ y: -10, duration: 300, easing: cubicOut }}>
         <UiV2PillBar
           items={pillItems}
           {activeIndex}
+          alwaysShowArrows
           onBack={() => profilePanelBack()}
           onForward={() => profilePanelForward()}
           onSelect={(i) => profilePanelGoTo(i)}
@@ -76,7 +81,7 @@
 
     <div class="profile-panel__close">
       <UiV2RoundButton label="Закрыть" onclick={onClose}>
-        {@html iconX(18)}
+        {@html iconX(17)}
       </UiV2RoundButton>
     </div>
   </header>

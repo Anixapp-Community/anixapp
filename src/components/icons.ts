@@ -134,7 +134,7 @@ function toSvg(icon: IconNode[], size: number, extraAttrs: Record<string, string
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '2',
+    'stroke-width': '1.75',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true',
@@ -340,9 +340,9 @@ export function iconTags(size = 16): string {
   return toSvg(Tags, size);
 }
 
-/** Дом (вкладка «Главная») */
+/** Дом (вкладка «Главная» — единый мягкий силуэт без выступающих козырьков) */
 export function iconHome(size = 20): string {
-  return toSvg(Home, size);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 10.65a2 2 0 0 1 .72-1.54l5.75-4.78a2 2 0 0 1 2.56 0l5.75 4.78a2 2 0 0 1 .72 1.54v7.6A2.25 2.25 0 0 1 17.5 20.5h-2.75a.75.75 0 0 1-.75-.75v-4.25a1.5 1.5 0 0 0-1.5-1.5h-1a1.5 1.5 0 0 0-1.5 1.5v4.25a.75.75 0 0 1-.75.75H6.5a2.25 2.25 0 0 1-2.25-2.25v-7.6Z"/></svg>`;
 }
 
 /**

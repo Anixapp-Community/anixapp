@@ -1,36 +1,47 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { fade } from 'svelte/transition';
+  import { cubicIn, cubicOut, quintOut } from 'svelte/easing';
   import { get } from 'svelte/store';
   import type { Snippet } from 'svelte';
   import { navigate, goBack, goForward, navigateSidebarTab } from '../stores/navigation';
   import { openAdminArea, restoreAdminSession, checkTeamMembership, isTeamMember } from '../stores/admin';
-  import { toggleNotificationsModal, openNotificationsModal, openSettingsModal, settingsModalOpen, settingsBossFightLock } from '../stores/modals';
+  import {
+    toggleNotificationsModal,
+    openNotificationsModal,
+    closeNotificationsModal,
+    notificationsModalOpen,
+    openSettingsModal,
+    settingsModalOpen,
+    settingsBossFightLock,
+  } from '../stores/modals';
   import { isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
   import { showToast } from '../stores/toast';
   import { ensureProfileId } from '../utils/profile';
   import { bindSearchHotkeys, openSearch } from '../search-controller';
   import { loadSelfProfileGlobal } from '../utils/profile';
+  import { clearReleaseDynamicTheme } from '../utils/poster-theme-sync';
+  import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
   import { downloads } from '../stores/downloads';
 
   import TitleBar from '../components/TitleBar.svelte';
   import LobbyNowWatching from '../components/LobbyNowWatching.svelte';
   import SidebarSchedulePanel from '../components/SidebarSchedulePanel.svelte';
+  import NotificationsModal from '../components/NotificationsModal.svelte';
   import SidebarProfilePanel from '../components/SidebarProfilePanel.svelte';
   import CommentsPanel from '../components/CommentsPanel.svelte';
   import SettingsModal from '../components/SettingsModal.svelte';
   import SidebarPanelResizeHandle from '../components/SidebarPanelResizeHandle.svelte';
-  import SidebarPins from '../components/SidebarPins.svelte';
-  import SidebarNavigation, { type SidebarDrag } from '../components/SidebarNavigation.svelte';
   import SidebarNavRail from '../components/SidebarNavRail.svelte';
+  import SidebarContinueButton from '../components/SidebarContinueButton.svelte';
+  import SidebarAccountMenu from '../components/SidebarAccountMenu.svelte';
   import Page from '../components/Page.svelte';
   import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
-  import { openSupportModal, supportModalUnseen } from '../stores/support-promo';
   import { watchSupportInbox } from '../stores/support-inbox';
   import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
-  import { requestOpenExternal } from '../utils/external-link';
-  import { initSidebarPins } from '../stores/sidebar-pins';
+  import { initShellIconHover } from '../utils/shell-icon-hover';
   import {
     profilePanelOpen,
     profilePanelUserId,
@@ -51,12 +62,20 @@
     setProfilePanelWidthPx,
     setSettingsPanelWidthPx,
     setSchedulePanelWidthPx,
-    getSidebarNavChromeSide,
-    getSidebarNavEntriesForSide,
-    getSidebarPinsPlacement,
-    type SidebarNavRailEntry,
+    getTransparentSidebar,
+    getCustomBgEnabled,
+    getCustomBgOpacity,
+    getCustomBgOpacityEnd,
+    getCustomBgBlur,
+    getCustomBgLayout,
+    getCustomBgGradient,
+    getCustomBgGradientAngle,
+    getCustomBgPosY,
+    applyPageMaxWidthPx,
+    type CustomBgLayout,
   } from '../prefs';
-  import { SIDEBAR_NAV_ITEMS, type SidebarPinsPlacement } from '../constants/sidebar-nav';
+  import { loadCustomWallpaperBlob } from '../utils/custom-wallpaper';
+  import { AGENT_ENABLED, SIDEBAR_NAV_ITEMS } from '../constants/sidebar-nav';
   import { isMac } from '../utils/platform';
 
   interface Props {
@@ -66,37 +85,26 @@
   }
 
   let { children, currentPath = '/', onConnectionRetry }: Props = $props();
-
-  let leftNavEntries = $state<SidebarNavRailEntry[]>(getSidebarNavEntriesForSide('left'));
-  let rightNavEntries = $state<SidebarNavRailEntry[]>(getSidebarNavEntriesForSide('right'));
-  let pinsPlacement = $state<SidebarPinsPlacement>(getSidebarPinsPlacement());
-  let navChromeSide = $state<'left' | 'right'>(getSidebarNavChromeSide());
-  let draggingNavigation = $state<SidebarDrag | null>(null);
-  const showLeftSidebar = $derived(leftNavEntries.length > 0 || pinsPlacement === 'left');
-  const showRightSidebar = $derived(rightNavEntries.length > 0 || pinsPlacement === 'right');
-
-  function syncSidebarNavPrefs() {
-    leftNavEntries = getSidebarNavEntriesForSide('left');
-    rightNavEntries = getSidebarNavEntriesForSide('right');
-    navChromeSide = getSidebarNavChromeSide();
-  }
-
-  function syncPinsPlacement() {
-    pinsPlacement = getSidebarPinsPlacement();
-  }
+  let appVersion = $state('');
+  const appLogoSrc = typeof window !== 'undefined' && window.location.protocol === 'file:'
+    ? 'logo/512x512.png'
+    : '/logo/512x512.png';
 
   onMount(() => {
     const cleanupDl = downloads.init();
-    const cleanupPins = initSidebarPins();
-    syncSidebarNavPrefs();
-    syncPinsPlacement();
-    window.addEventListener('anix:sidebarNavPrefsChanged', syncSidebarNavPrefs);
-    window.addEventListener('anix:sidebarPinsPrefsChanged', syncPinsPlacement);
+    const cleanupIconHover = initShellIconHover();
+    void (async () => {
+      try {
+        const versions = await window.electron?.getVersions?.();
+        const v = versions?.app || (await window.electron?.getAppVersion?.());
+        if (v) appVersion = String(v).replace(/^v/i, '');
+      } catch {
+        /* ignore */
+      }
+    })();
     return () => {
       cleanupDl?.();
-      cleanupPins();
-      window.removeEventListener('anix:sidebarNavPrefsChanged', syncSidebarNavPrefs);
-      window.removeEventListener('anix:sidebarPinsPrefsChanged', syncPinsPlacement);
+      cleanupIconHover();
     };
   });
 
@@ -115,6 +123,9 @@
   let settingsVisible = $state(false);
   let settingsActive = $state(false);
   let settingsCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  let notificationsVisible = $state(false);
+  let notificationsActive = $state(false);
+  let notificationsCloseTimer: ReturnType<typeof setTimeout> | null = null;
   /** После анимации закрытия профиля открыть расписание */
   let openScheduleAfterProfileClose = $state(false);
   /** После анимации закрытия расписания открыть профиль */
@@ -300,178 +311,113 @@
     }
   }
 
-  function openSchedule() {
-    openSettingsAfterProfileClose = false;
-    openSettingsAfterScheduleClose = false;
-    openProfileAfterSettingsClose = null;
+  function closeAllLeftExcept(keep: 'schedule' | 'notifications' | 'profile' | 'settings' | null) {
     closeComments(true);
-    if (settingsVisible) {
-      openScheduleAfterSettingsClose = true;
-      closeSettings(false);
-      return;
-    }
-    if (profileVisible) {
-      // Сначала анимация закрытия профиля, потом расписание
-      openScheduleAfterProfileClose = true;
-      openProfileAfterScheduleClose = null;
-      closeProfile(false);
-      return;
-    }
-    actuallyOpenSchedule();
-  }
-
-  function closeSchedule(immediate = false) {
-    if (!scheduleVisible) return;
-    scheduleActive = false;
-    clearScheduleCloseTimer();
-    if (immediate) {
+    if (keep !== 'schedule' && (scheduleActive || scheduleVisible)) {
+      clearScheduleCloseTimer();
+      scheduleActive = false;
       scheduleVisible = false;
-      const pendingId = openProfileAfterScheduleClose;
-      if (pendingId != null) {
-        openProfileAfterScheduleClose = null;
-        actuallyOpenProfile(pendingId);
-      }
-      return;
     }
-    scheduleCloseTimer = setTimeout(finishScheduleClose, SCHEDULE_ANIM_MS + 50);
+    if (keep !== 'notifications' && (notificationsActive || notificationsVisible || get(notificationsModalOpen))) {
+      if (notificationsCloseTimer != null) {
+        clearTimeout(notificationsCloseTimer);
+        notificationsCloseTimer = null;
+      }
+      notificationsActive = false;
+      notificationsVisible = false;
+      if (get(notificationsModalOpen)) closeNotificationsModal();
+    }
+    if (keep !== 'profile' && (profileActive || profileVisible || get(profilePanelOpen))) {
+      clearProfileCloseTimer();
+      profileActive = false;
+      profileVisible = false;
+      panelUserId = null;
+      profilePanelOpen.set(false);
+      profilePanelUserId.set(null);
+      resetProfilePanelHistory();
+    }
+    if (keep !== 'settings' && !$settingsBossFightLock && (settingsActive || settingsVisible || get(settingsModalOpen))) {
+      clearSettingsCloseTimer();
+      settingsActive = false;
+      settingsVisible = false;
+      if (get(settingsModalOpen)) settingsModalOpen.set(false);
+    }
   }
 
-  function actuallyOpenProfile(userId: number) {
-    clearProfileCloseTimer();
-    panelUserId = userId;
-    profilePanelUserId.set(userId);
-    profilePanelOpen.set(true);
-    if (profileVisible && profileActive) return;
-    profileVisible = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        profileActive = true;
-      });
-    });
+  function openSchedule() {
+    if ($settingsBossFightLock && settingsActive) return;
+    closeAllLeftExcept('schedule');
+    scheduleVisible = true;
+    scheduleActive = true;
+  }
+
+  function closeSchedule(_immediate = false) {
+    clearScheduleCloseTimer();
+    scheduleActive = false;
+    scheduleVisible = false;
   }
 
   function openProfile(userId: number) {
-    openScheduleAfterProfileClose = false;
-    openSettingsAfterProfileClose = false;
-    openSettingsAfterScheduleClose = false;
-    openScheduleAfterSettingsClose = false;
-    closeComments(true);
-    if (settingsVisible) {
-      openProfileAfterSettingsClose = userId;
-      closeSettings(false);
-      return;
-    }
-    if (scheduleVisible) {
-      // Сначала анимация закрытия расписания, потом профиль
-      openProfileAfterScheduleClose = userId;
-      closeSchedule(false);
-      return;
-    }
-    actuallyOpenProfile(userId);
+    if ($settingsBossFightLock && settingsActive) return;
+    closeAllLeftExcept('profile');
+    panelUserId = userId;
+    profilePanelUserId.set(userId);
+    profilePanelOpen.set(true);
+    profileVisible = true;
+    profileActive = true;
   }
 
-  function closeProfile(immediate = false) {
-    if (!profileVisible) {
-      if (immediate) openScheduleAfterProfileClose = false;
-      return;
-    }
-    profileActive = false;
-    profilePanelOpen.set(false);
+  function closeProfile(_immediate = false) {
     clearProfileCloseTimer();
-    if (immediate) {
-      profileVisible = false;
-      panelUserId = null;
-      profilePanelUserId.set(null);
-      resetProfilePanelHistory();
-      if (openScheduleAfterProfileClose) {
-        openScheduleAfterProfileClose = false;
-        actuallyOpenSchedule();
-      }
-      return;
-    }
-    profileCloseTimer = setTimeout(finishProfileClose, SCHEDULE_ANIM_MS + 50);
-  }
-
-  function actuallyOpenSettings() {
-    clearSettingsCloseTimer();
-    settingsModalOpen.set(true);
-    if (settingsVisible && settingsActive) return;
-    settingsVisible = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        settingsActive = true;
-      });
-    });
+    profileActive = false;
+    profileVisible = false;
+    panelUserId = null;
+    profilePanelOpen.set(false);
+    profilePanelUserId.set(null);
+    resetProfilePanelHistory();
   }
 
   function openSettings() {
-    openScheduleAfterProfileClose = false;
-    openProfileAfterScheduleClose = null;
-    openScheduleAfterSettingsClose = false;
-    openProfileAfterSettingsClose = null;
-    closeComments(true);
-    if (settingsVisible && settingsActive) return;
-    if (profileVisible) {
-      openSettingsAfterProfileClose = true;
-      openSettingsAfterScheduleClose = false;
-      closeProfile(false);
-      return;
-    }
-    if (scheduleVisible) {
-      openSettingsAfterScheduleClose = true;
-      openSettingsAfterProfileClose = false;
-      closeSchedule(false);
-      return;
-    }
-    actuallyOpenSettings();
+    closeAllLeftExcept('settings');
+    if (!get(settingsModalOpen)) settingsModalOpen.set(true);
+    settingsVisible = true;
+    settingsActive = true;
   }
 
-  function closeSettings(immediate = false) {
+  function closeSettings(_immediate = false) {
     if ($settingsBossFightLock) return;
-    if (!settingsVisible) return;
-    if (!settingsActive && !immediate) return;
-    settingsActive = false;
-    settingsModalOpen.set(false);
     clearSettingsCloseTimer();
-    if (immediate) {
-      settingsVisible = false;
-      const pendingSchedule = openScheduleAfterSettingsClose;
-      const pendingProfile = openProfileAfterSettingsClose;
-      openScheduleAfterSettingsClose = false;
-      openProfileAfterSettingsClose = null;
-      if (pendingSchedule) actuallyOpenSchedule();
-      else if (pendingProfile != null) actuallyOpenProfile(pendingProfile);
-      return;
-    }
-    settingsCloseTimer = setTimeout(finishSettingsClose, SCHEDULE_ANIM_MS + 50);
+    settingsActive = false;
+    settingsVisible = false;
+    if (get(settingsModalOpen)) settingsModalOpen.set(false);
   }
 
   function toggleSchedule() {
-    if (scheduleVisible && scheduleActive) closeSchedule();
+    if (scheduleActive) closeSchedule();
     else openSchedule();
   }
 
-  function onScheduleTransitionEnd(e: TransitionEvent) {
-    if (e.target !== e.currentTarget) return;
-    if (e.propertyName !== 'width') return;
-    if (!scheduleActive) finishScheduleClose();
+  function openNotifications() {
+    if ($settingsBossFightLock && settingsActive) return;
+    closeAllLeftExcept('notifications');
+    if (!get(notificationsModalOpen)) openNotificationsModal();
+    notificationsVisible = true;
+    notificationsActive = true;
   }
 
-  function onProfileTransitionEnd(e: TransitionEvent) {
-    if (e.target !== e.currentTarget) return;
-    if (e.propertyName !== 'width') return;
-    if (!profileActive) finishProfileClose();
-  }
-
-  function onSettingsTransitionEnd(e: TransitionEvent) {
-    if (e.target !== e.currentTarget) return;
-    if (e.propertyName !== 'width') return;
-    if (!settingsActive) finishSettingsClose();
+  function closeNotifications(_immediate = false) {
+    if (notificationsCloseTimer != null) {
+      clearTimeout(notificationsCloseTimer);
+      notificationsCloseTimer = null;
+    }
+    notificationsActive = false;
+    notificationsVisible = false;
+    if (get(notificationsModalOpen)) closeNotificationsModal();
   }
 
   const isChatPage = $derived(/^\/announcement\/[^/]+\/chat$/.test(currentPath ?? ''));
   const isFeedPage = $derived((currentPath ?? '') === '/feed');
-  const isAgentPage = $derived((currentPath ?? '') === '/agent');
+  const isAgentPage = $derived(AGENT_ENABLED && (currentPath ?? '') === '/agent');
   const pageExtraClass = $derived(
     [isChatPage ? 'page--chat' : '', isFeedPage ? 'page--feed' : '', isAgentPage ? 'page--agent' : '']
       .filter(Boolean)
@@ -489,6 +435,125 @@
   $effect(() => {
     if ($settingsModalOpen) openSettings();
     else if (settingsVisible && settingsActive) closeSettings();
+  });
+
+  const isReleasePage = $derived(/^\/release\/\d+$/.test(currentPath));
+  let leavingDrawers = $state(0);
+  const anyLeftDrawerOpen = $derived(
+    scheduleActive || notificationsActive || (profileActive && !!panelUserId) || settingsActive || leavingDrawers > 0
+  );
+
+  // Пользовательский фон окна и прозрачный сайдбар (настройки «Внешний вид»)
+  let transparentSidebar = $state(getTransparentSidebar());
+  let customBgEnabled = $state(getCustomBgEnabled());
+  let customBgOpacity = $state(getCustomBgOpacity());
+  let customBgOpacityEnd = $state(getCustomBgOpacityEnd());
+  let customBgBlur = $state(getCustomBgBlur());
+  let customBgLayout = $state<CustomBgLayout>(getCustomBgLayout());
+  let customBgGradient = $state(getCustomBgGradient());
+  let customBgGradientAngle = $state(getCustomBgGradientAngle());
+  let customBgPosY = $state(getCustomBgPosY());
+  let customBgScrollY = $state(0);
+  let contentScrollY = $state(0);
+  let contentScrolled = $state(false);
+  let customBgUrl = $state<string | null>(null);
+  let releaseBackdropReady = $state(false);
+
+  const customBgVisible = $derived(
+    customBgEnabled && !!customBgUrl && !(isReleasePage && releaseBackdropReady)
+  );
+  const customBgScrolledPast = $derived(
+    (customBgVisible && customBgLayout === 'top-scroll' && contentScrollY >= 290)
+    || (isReleasePage && contentScrollY >= 290)
+  );
+
+  function syncShellAppearancePrefs() {
+    transparentSidebar = getTransparentSidebar();
+    customBgEnabled = getCustomBgEnabled();
+    customBgOpacity = getCustomBgOpacity();
+    customBgOpacityEnd = getCustomBgOpacityEnd();
+    customBgBlur = getCustomBgBlur();
+    customBgLayout = getCustomBgLayout();
+    customBgGradient = getCustomBgGradient();
+    customBgGradientAngle = getCustomBgGradientAngle();
+    customBgPosY = getCustomBgPosY();
+    applyPageMaxWidthPx();
+    if (customBgLayout !== 'top-scroll') customBgScrollY = 0;
+  }
+
+  $effect(() => {
+    void currentPath;
+    customBgScrollY = 0;
+    contentScrollY = 0;
+    contentScrolled = false;
+    if (!isReleasePage) releaseBackdropReady = false;
+  });
+
+  async function reloadCustomWallpaper() {
+    const blob = await loadCustomWallpaperBlob();
+    const prev = customBgUrl;
+    if (blob) {
+      customBgUrl = URL.createObjectURL(blob);
+    } else {
+      customBgUrl = null;
+    }
+    if (prev) URL.revokeObjectURL(prev);
+  }
+
+  onMount(() => {
+    applyPageMaxWidthPx();
+    void reloadCustomWallpaper();
+    const onShellPrefs = () => syncShellAppearancePrefs();
+    const onWallpaperUpdated = () => { void reloadCustomWallpaper(); };
+    const onReleaseBackdropReady = (event: Event) => {
+      releaseBackdropReady = Boolean((event as CustomEvent<{ ready?: boolean }>).detail?.ready);
+    };
+    const onPageScroll = (event: Event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.closest('.schedule-panel-shell, [role="dialog"]')) return;
+      if (el.id !== 'content' && !(el.hasAttribute('data-page-scroll') && el.closest('.content-panel'))) return;
+      contentScrollY = Math.max(0, el.scrollTop);
+      contentScrolled = el.scrollTop > 8;
+      if (customBgLayout === 'top-scroll') {
+        customBgScrollY = Math.max(0, Math.min(el.scrollTop, 720));
+      }
+    };
+    window.addEventListener('anix:appearanceShellChanged', onShellPrefs);
+    window.addEventListener('anix:customWallpaperUpdated', onWallpaperUpdated);
+    window.addEventListener('anix:releaseBackdropReady', onReleaseBackdropReady);
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('anix:appearanceShellChanged', onShellPrefs);
+      window.removeEventListener('anix:customWallpaperUpdated', onWallpaperUpdated);
+      window.removeEventListener('anix:releaseBackdropReady', onReleaseBackdropReady);
+      document.removeEventListener('scroll', onPageScroll, true);
+      if (customBgUrl) {
+        URL.revokeObjectURL(customBgUrl);
+        customBgUrl = null;
+      }
+    };
+  });
+
+  function onDrawerOutroStart() {
+    leavingDrawers += 1;
+  }
+
+  function onDrawerOutroEnd() {
+    leavingDrawers = Math.max(0, leavingDrawers - 1);
+  }
+
+  $effect(() => {
+    if ($notificationsModalOpen) openNotifications();
+    else if (notificationsVisible && notificationsActive) closeNotifications();
+  });
+
+  // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы и очищаем кнопки шапки
+  $effect(() => {
+    if (!isReleasePage) {
+      clearReleaseDynamicTheme();
+      titlebarReleaseActions.set(null);
+    }
   });
 
   // Панель комментариев открывается стором (страница тайтла, «Показать всё», прямой адрес).
@@ -509,6 +574,7 @@
         closeSettings();
       }
       if (e.key === 'Escape' && scheduleVisible && scheduleActive) closeSchedule();
+      if (e.key === 'Escape' && notificationsVisible && notificationsActive) closeNotifications();
       if (e.key === 'Escape' && commentsVisible && commentsActive) closeCommentsPanel();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -596,6 +662,24 @@
     };
   });
 
+  function drawerSlide(
+    _node: HTMLElement,
+    params: { width: number; duration?: number; easing?: (t: number) => number }
+  ) {
+    const { width, duration = 340, easing = quintOut } = params;
+    const travel = width + 24;
+    return {
+      duration,
+      easing,
+      css: (t: number) => {
+        const x = -((1 - t) * travel);
+        const shadowAlpha = (0.52 * t).toFixed(3);
+        const opacity = t < 0.25 ? (t / 0.25).toFixed(3) : '1';
+        return `transform: translate3d(${x.toFixed(1)}px, 0, 0); box-shadow: 20px 0 48px rgba(0, 0, 0, ${shadowAlpha}); opacity: ${opacity}; --drawer-t: ${t.toFixed(3)};`;
+      },
+    };
+  }
+
   async function onProfileClick(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
@@ -606,117 +690,92 @@
   }
 </script>
 
-{#snippet sidebarChrome(side: 'left' | 'right')}
-  {@const tipSide = side === 'right' ? 'left' : 'right'}
-  <div class="sidebar__bottom">
-    {#if $isTeamMember}
-      <UiV2Tooltip text="Команда" placement={tipSide} class="sidebar__tooltip">
-        <button
-          type="button"
-          class="sidebar__link sidebar__link--social sidebar__link--admin"
-          class:sidebar__link--active={currentPath.startsWith('/admin')}
-          aria-label="Команда"
-          onclick={(e) => {
-            closeSchedule();
-            openAdminArea();
-            (e.currentTarget as HTMLElement).blur();
-          }}
-        >
-          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-        </button>
-      </UiV2Tooltip>
-    {/if}
-    <UiV2Tooltip text="Discord" placement={tipSide} class="sidebar__tooltip">
-      <button
-        type="button"
-        class="sidebar__link sidebar__link--social sidebar__link--discord"
-        aria-label="Discord"
-        onclick={(e) => {
-          requestOpenExternal('https://discord.gg/qdFMFxzU9A');
-          (e.currentTarget as HTMLElement).blur();
-        }}
-      >
-        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-          <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
-        </svg>
-      </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Telegram" placement={tipSide} class="sidebar__tooltip">
-      <button
-        type="button"
-        class="sidebar__link sidebar__link--social sidebar__link--telegram"
-        aria-label="Telegram"
-        onclick={(e) => {
-          requestOpenExternal('https://t.me/anixapp');
-          (e.currentTarget as HTMLElement).blur();
-        }}
-      >
-        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-        </svg>
-      </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Поддержать AnixApp" placement={tipSide} class="sidebar__tooltip">
-      <button
-        type="button"
-        class="sidebar__link sidebar__link--social sidebar__link--support"
-        class:sidebar__link--support-new={$supportModalUnseen}
-        aria-label="Поддержать AnixApp"
-        onclick={(e) => {
-          openSupportModal();
-          (e.currentTarget as HTMLElement).blur();
-        }}
-      >
-        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M6 3h12l4 6-10 12L2 9z" />
-          <path d="M2 9h20M9 3 7.5 9 12 21l4.5-12L15 3" />
-        </svg>
-      </button>
-    </UiV2Tooltip>
-  </div>
-{/snippet}
-
-<div class="layout">
-  <TitleBar
-    onSchedule={toggleSchedule}
-    scheduleOpen={scheduleActive}
-    onNotifications={() => {
-      if (!requireAuth()) return;
-      toggleNotificationsModal();
-    }}
-    onSettings={() => openSettingsModal()}
-    settingsOpen={settingsActive}
-    onProfile={onProfileClick}
-    {onConnectionRetry}
-  />
-
-  <LobbyNowWatching />
+<div
+  class="layout"
+  class:layout--release-immersive={isReleasePage}
+  class:layout--sidebar-transparent={transparentSidebar}
+  class:layout--has-custom-bg={!!customBgUrl}
+  class:layout--custom-bg-active={customBgVisible}
+  class:layout--custom-bg-scrolled-past={customBgScrolledPast}
+  class:layout--scrolled={contentScrolled}
+  class:layout--drawer-open={anyLeftDrawerOpen}
+>
+  {#if customBgUrl}
+    <div
+      class="layout__custom-bg"
+      class:layout__custom-bg--visible={customBgVisible}
+      class:layout__custom-bg--top={customBgLayout === 'top-fixed' || customBgLayout === 'top-scroll'}
+      class:layout__custom-bg--top-scroll={customBgLayout === 'top-scroll'}
+      class:layout__custom-bg--gradient={customBgGradient}
+      style={`--custom-bg-opacity: ${customBgOpacity}; --custom-bg-opacity-end: ${customBgOpacityEnd}; --custom-bg-blur: ${customBgBlur}px; --custom-bg-angle: ${customBgGradientAngle}deg; --custom-bg-pos-y: ${customBgPosY}%; --custom-bg-scroll: ${customBgScrollY}px;`}
+      aria-hidden="true"
+    >
+      {#key customBgUrl}
+        <img
+          src={customBgUrl}
+          alt=""
+          class="layout__custom-bg-img"
+          decoding="async"
+          transition:fade={{ duration: 480, easing: cubicOut }}
+        />
+      {/key}
+    </div>
+  {/if}
 
   <div class="layout__body">
-    {#if showLeftSidebar || draggingNavigation}
-      <div class="sidebar-column">
-        <SidebarNavigation side="left" bind:dragging={draggingNavigation}>
-          <SidebarNavRail
-            entries={leftNavEntries}
-            {currentPath}
-            side="left"
-            onNavigate={closeSchedule}
-          />
-          {#if pinsPlacement === 'left'}
-            <SidebarPins currentPath={currentPath} side="left" />
-          {/if}
-          {#if navChromeSide === 'left'}
-            {@render sidebarChrome('left')}
-          {/if}
-        </SidebarNavigation>
-      </div>
-    {/if}
+    <div class="sidebar-column">
+      <aside class="sidebar" aria-label="Навигация">
+        <div class="sidebar__brand">
+          <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
+            <a
+              href="#/"
+              class="sidebar__logo-btn"
+              aria-label={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'}
+              onclick={(e) => {
+                e.preventDefault();
+                closeSchedule();
+                navigateSidebarTab('/');
+                (e.currentTarget as HTMLElement).blur();
+              }}
+            >
+              <img src={appLogoSrc} alt="" class="sidebar__logo-img" />
+            </a>
+          </UiV2Tooltip>
+        </div>
+
+        <SidebarNavRail
+          {currentPath}
+          onNavigate={closeSchedule}
+        />
+
+        <SidebarContinueButton />
+        <LobbyNowWatching />
+
+        <SidebarAccountMenu
+          scheduleOpen={scheduleActive}
+          notificationsOpen={notificationsActive}
+          settingsOpen={settingsActive}
+          onSchedule={() => {
+            if (notificationsActive) closeNotifications(true);
+            toggleSchedule();
+          }}
+          onNotifications={() => {
+            if (!requireAuth()) return;
+            toggleNotificationsModal();
+          }}
+          onProfile={onProfileClick}
+          onSettings={() => openSettingsModal()}
+          onAdmin={() => {
+            closeSchedule();
+            openAdminArea();
+          }}
+        />
+      </aside>
+    </div>
 
     <main class="layout__main">
-      <div class="content-panel" class:content-panel--with-right={showRightSidebar}
-        class:content-panel--without-left={!showLeftSidebar && !draggingNavigation}>
+      <TitleBar {onConnectionRetry} />
+      <div class="content-panel">
         <div class="content-panel__body">
           <Page scrollId="content" extraClass={pageExtraClass} noPadding={isFeedPage || isAgentPage}>
             {@render children?.()}
@@ -724,59 +783,54 @@
         </div>
       </div>
     </main>
-
-    {#if showRightSidebar || draggingNavigation}
-      <div class="sidebar-column sidebar-column--right">
-        <SidebarNavigation side="right" bind:dragging={draggingNavigation}>
-          <SidebarNavRail
-            entries={rightNavEntries}
-            {currentPath}
-            side="right"
-            onNavigate={closeSchedule}
-          />
-          {#if pinsPlacement === 'right'}
-            <SidebarPins currentPath={currentPath} side="right" />
-          {:else if navChromeSide !== 'right'}
-            <div class="sidebar__spacer" aria-hidden="true"></div>
-          {/if}
-          {#if navChromeSide === 'right'}
-            {@render sidebarChrome('right')}
-          {/if}
-        </SidebarNavigation>
-      </div>
-    {/if}
   </div>
 
-  {#if scheduleVisible || (profileVisible && panelUserId) || settingsVisible || (commentsVisible && commentsTarget)}
+  {#if scheduleActive || notificationsActive || (profileActive && panelUserId) || settingsActive}
     <button
       type="button"
-      class="schedule-panel-backdrop"
-      class:schedule-panel-backdrop--open={scheduleActive || profileActive || settingsActive || commentsActive}
+      class="schedule-panel-backdrop schedule-panel-backdrop--open schedule-panel-backdrop--from-left"
       class:schedule-panel-backdrop--locked={$settingsBossFightLock && settingsActive}
       aria-label="Закрыть панель"
+      in:fade={{ duration: 300, easing: cubicOut }}
+      out:fade={{ duration: 240, easing: cubicIn }}
       onclick={() => {
         if ($settingsBossFightLock && settingsActive) return;
         if (scheduleActive) closeSchedule();
+        else if (notificationsActive) closeNotifications();
         else if (profileActive) closeProfile();
         else if (settingsActive) closeSettings();
-        else if (commentsActive) closeCommentsPanel();
+      }}
+    ></button>
+  {:else if commentsVisible && commentsTarget}
+    <button
+      type="button"
+      class="schedule-panel-backdrop"
+      class:schedule-panel-backdrop--open={commentsActive}
+      aria-label="Закрыть панель"
+      onclick={() => {
+        if (commentsActive) closeCommentsPanel();
       }}
     ></button>
   {/if}
 
-  {#if scheduleVisible}
+  {#if scheduleActive}
     <aside
-      class="schedule-panel-wrap"
-      class:schedule-panel-wrap--open={scheduleActive}
+      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--open"
       aria-label="Расписание"
-      aria-hidden={!scheduleActive}
-      ontransitionend={onScheduleTransitionEnd}
     >
-      <div class="schedule-panel-shell" style={`width: ${schedulePanelWidthPx}px`}>
+      <div
+        class="schedule-panel-shell schedule-panel-shell--left"
+        style={`width: ${schedulePanelWidthPx}px`}
+        in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
+        out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
+      >
         <div class="schedule-panel-shell__body">
           <SidebarSchedulePanel onClose={() => closeSchedule()} />
         </div>
         <SidebarPanelResizeHandle
+          side="right"
           widthPx={schedulePanelWidthPx}
           label="Ширина расписания"
           onWidthChange={(w) => {
@@ -788,19 +842,57 @@
         />
       </div>
     </aside>
-  {:else if profileVisible && panelUserId}
+  {/if}
+
+  {#if notificationsActive}
     <aside
-      class="schedule-panel-wrap schedule-panel-wrap--profile"
-      class:schedule-panel-wrap--open={profileActive}
-      aria-label="Профиль"
-      aria-hidden={!profileActive}
-      ontransitionend={onProfileTransitionEnd}
+      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--notifications schedule-panel-wrap--open"
+      aria-label="Уведомления"
     >
-      <div class="schedule-panel-shell schedule-panel-shell--profile" style={`width: ${profilePanelWidthPx}px`}>
+      <div
+        class="schedule-panel-shell schedule-panel-shell--left"
+        style={`width: ${schedulePanelWidthPx}px`}
+        in:drawerSlide={{ width: schedulePanelWidthPx, duration: 340, easing: quintOut }}
+        out:drawerSlide={{ width: schedulePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
+      >
+        <div class="schedule-panel-shell__body">
+          <NotificationsModal drawer onClose={() => closeNotifications()} />
+        </div>
+        <SidebarPanelResizeHandle
+          side="right"
+          widthPx={schedulePanelWidthPx}
+          label="Ширина уведомлений"
+          onWidthChange={(w) => {
+            schedulePanelWidthPx = w;
+          }}
+          onWidthCommit={(w) => {
+            schedulePanelWidthPx = setSchedulePanelWidthPx(w);
+          }}
+        />
+      </div>
+    </aside>
+  {/if}
+
+  {#if profileActive && panelUserId}
+    <aside
+      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--profile schedule-panel-wrap--open"
+      aria-label="Профиль"
+    >
+      <div
+        class="schedule-panel-shell schedule-panel-shell--left schedule-panel-shell--profile"
+        style={`width: ${profilePanelWidthPx}px`}
+        in:drawerSlide={{ width: profilePanelWidthPx, duration: 340, easing: quintOut }}
+        out:drawerSlide={{ width: profilePanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
+      >
         <div class="schedule-panel-shell__body">
           <SidebarProfilePanel userId={panelUserId} onClose={() => closeProfile()} />
         </div>
         <SidebarPanelResizeHandle
+          side="right"
           widthPx={profilePanelWidthPx}
           label="Ширина профиля"
           onWidthChange={(w) => {
@@ -812,19 +904,26 @@
         />
       </div>
     </aside>
-  {:else if settingsVisible}
+  {/if}
+
+  {#if settingsActive}
     <aside
-      class="schedule-panel-wrap schedule-panel-wrap--profile"
-      class:schedule-panel-wrap--open={settingsActive}
+      class="schedule-panel-wrap schedule-panel-wrap--left schedule-panel-wrap--profile schedule-panel-wrap--open"
       aria-label="Настройки"
-      aria-hidden={!settingsActive}
-      ontransitionend={onSettingsTransitionEnd}
     >
-      <div class="schedule-panel-shell schedule-panel-shell--profile" style={`width: ${settingsPanelWidthPx}px`}>
+      <div
+        class="schedule-panel-shell schedule-panel-shell--left schedule-panel-shell--profile"
+        style={`width: ${settingsPanelWidthPx}px`}
+        in:drawerSlide={{ width: settingsPanelWidthPx, duration: 340, easing: quintOut }}
+        out:drawerSlide={{ width: settingsPanelWidthPx, duration: 260, easing: cubicIn }}
+        onoutrostart={onDrawerOutroStart}
+        onoutroend={onDrawerOutroEnd}
+      >
         <div class="schedule-panel-shell__body">
           <SettingsModal onClose={() => closeSettings()} />
         </div>
         <SidebarPanelResizeHandle
+          side="right"
           widthPx={settingsPanelWidthPx}
           label="Ширина настроек"
           onWidthChange={(w) => {
@@ -836,7 +935,9 @@
         />
       </div>
     </aside>
-  {:else if commentsVisible && commentsTarget}
+  {/if}
+
+  {#if commentsVisible && commentsTarget}
     <aside
       class="schedule-panel-wrap schedule-panel-wrap--comments"
       class:schedule-panel-wrap--open={commentsActive}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { getCurrentRoomId, getCurrentParticipants, proposeAnimeChange, getLastPlayback, getLobbyHostPeerId, getLobbyMyPeerId } from '../services/lobby-state';
   import { getFluoRoomSettings } from '../fluo/sync';
   import { fluoAnimeSelectModeOf, fluoPlaybackControlMode, isFluoAnimeVoteEnabled } from '../fluo/types';
@@ -154,6 +154,9 @@
   let catalogQualities = $state<Record<number, number>>({});
   let checkedQualities = $state<Record<string, Record<number, number>>>({});
   let episodeRequest = 0;
+  let sourceListRequest = 0;
+  let dubbersResolved = $state(false);
+  const episodeLists = new Map<string, { task: Promise<Episode[]>; expires: number }>();
 
   function sourceCatalog(source: Source) {
     return !isCustomSourceId(source.id) ? 'Anixart'
@@ -172,11 +175,10 @@
   }
 
   $effect(() => {
+    if (!dubbersResolved || modalView !== 'variants') return;
     const id = releaseId;
-    const rows = dubbers.map((d) => d.id);
+    const rows = dubbers.map((d) => d.id).filter((dubberId) => !untrack(() => sourceCounts[dubberId]));
     let active = true;
-    sourceCounts = {};
-    catalogQualities = {};
     let index = 0;
     async function loadCounts() {
       while (active && index < rows.length) {
@@ -446,6 +448,7 @@
   }
 
   function setEpisodeWatchedLocal(position: number, watched: boolean) {
+    episodeLists.clear();
     episodes = episodes.map((ep) => (
       ep.position === position ? { ...ep, is_watched: watched, isWatched: watched } : ep
     ));
@@ -746,6 +749,7 @@
     }
     if (modalView === 'sources' || modalView === 'updates') {
       episodeRequest++;
+      sourceListRequest++;
       sourceCheckGeneration++;
       modalView = 'variants';
       focusTvModalContent();
@@ -762,6 +766,24 @@
     const generation = ++sourceCheckGeneration;
     for (const { id } of pending) sourceAvailability[id] = 'checking';
     void checkDubberSources(pending, selectedDubber.id, generation, undefined, true);
+  }
+
+  function loadEpisodeList(id: number, dubberId: number, sourceId: number, refresh = false): Promise<Episode[]> {
+    const key = `${id}:${dubberId}:${sourceId}`;
+    const hit = episodeLists.get(key);
+    if (!refresh && hit && hit.expires > Date.now()) return hit.task;
+    if (episodeLists.size >= 16) episodeLists.delete(episodeLists.keys().next().value!);
+    const task = Promise.resolve().then(async () => {
+      const result = await window.anixApi?.release?.getEpisodes(id, dubberId, sourceId);
+      const rows = result?.episodes ?? [];
+      if (rows.length === 0 && episodeLists.get(key)?.task === task) episodeLists.delete(key);
+      return rows;
+    }).catch((error) => {
+      if (episodeLists.get(key)?.task === task) episodeLists.delete(key);
+      throw error;
+    });
+    episodeLists.set(key, { task, expires: Date.now() + 60_000 });
+    return task;
   }
 
   function scrollToEpisode(position: number) {
@@ -790,8 +812,8 @@
         const source = rows[next++];
         let status: SourceAvailability = 'unknown';
         try {
-          const list = await api.getEpisodes(id, dubberId, source.id);
-          const candidates = (list?.episodes ?? []).filter((ep) => Number.isFinite(ep.position)
+          const list = await loadEpisodeList(id, dubberId, source.id, refresh);
+          const candidates = list.filter((ep) => Number.isFinite(ep.position)
             && (ep.url || isCustomSourceId(source.id)));
           const first = candidates.find((ep) => ep.position === preferredEpisode) ?? candidates[0];
           const second = candidates.find((ep) => ep.position !== first?.position);
@@ -839,8 +861,9 @@
   }
 
   async function openDubber(dubber: Dubber, preferredSourceId?: number, focusEpisode?: number) {
-    const request = ++episodeRequest;
-    const generation = ++sourceCheckGeneration;
+    const initialEpisodeRequest = ++episodeRequest;
+    const request = ++sourceListRequest;
+    ++sourceCheckGeneration;
     sourceAvailability = {};
     modalView = 'sources';
     selectedDubber = dubber;
@@ -859,27 +882,52 @@
       return;
     }
 
-    try {
-      const srcs = await listPlayableDubberSources(releaseId, dubber.id);
-      if (request !== episodeRequest || modalView !== 'sources') return;
-      sources = srcs;
-      episodesLoading = false;
-      sourceAvailability = Object.fromEntries(srcs.map(({ id }) => [id, 'checking']));
-      void checkDubberSources(srcs, dubber.id, generation, focusEpisode);
-      if (srcs.length === 0) {
-        episodesLoading = false;
-        episodesError = NO_EPISODE_PICK_OTHER_DUB;
-        return;
+    const id = releaseId;
+    const isCurrent = () => request === sourceListRequest && id === releaseId
+      && (modalView === 'sources' || modalView === 'episodes');
+    let complete = false;
+    let checks = Promise.resolve();
+    const showSources = async (rows: Source[]) => {
+      if (!isCurrent() || rows.length === 0) return;
+      const alreadyShown = new Set(sources.map(({ id }) => id));
+      const added = rows.filter(({ id }) => !alreadyShown.has(id));
+      const merged = new Map(sources.map((source) => [source.id, source]));
+      for (const source of rows) merged.set(source.id, source);
+      sources = [...merged.values()];
+      for (const { id } of added) sourceAvailability[id] = 'checking';
+      if (modalView === 'sources') episodesLoading = false;
+      if (added.length) {
+        checks = checks.then(() => {
+          if (isCurrent()) return checkDubberSources(added, dubber.id, sourceCheckGeneration, focusEpisode);
+        }).catch(() => {});
       }
-      const preferred = srcs.find((source) => source.id === preferredSourceId);
-      if (preferred) {
+      const preferred = rows.find((source) => source.id === preferredSourceId);
+      if (preferred && modalView === 'sources' && episodeRequest === initialEpisodeRequest) {
+        preferredSourceId = undefined;
         await selectSource(preferred, false, focusEpisode);
         return;
       }
-      await tick();
-      focusTvModalContent();
+      if (!alreadyShown.size && modalView === 'sources') {
+        await tick();
+        if (isCurrent()) focusTvModalContent();
+      }
+    };
+
+    const full = listPlayableDubberSources(id, dubber.id);
+    if (dubber.id < 1_000_000_000) {
+      void listPlayableDubberSources(id, dubber.id, api.release, true)
+        .then((rows) => !complete ? showSources(rows) : undefined).catch(() => {});
+    }
+    try {
+      const rows = await full;
+      complete = true;
+      await showSources(rows);
+      if (!isCurrent() || modalView !== 'sources' || sources.length) return;
+      episodesLoading = false;
+      episodesError = NO_EPISODE_PICK_OTHER_DUB;
     } catch {
-      if (request !== episodeRequest || modalView !== 'sources') return;
+      complete = true;
+      if (!isCurrent() || modalView !== 'sources' || sources.length) return;
       episodesLoading = false;
       episodesError = 'Ошибка загрузки источников';
     }
@@ -899,9 +947,9 @@
     episodes = [];
 
     try {
-      const res = await window.anixApi?.release?.getEpisodes(releaseId, dubberId, source.id);
+      const rows = await loadEpisodeList(releaseId, dubberId, source.id);
       if (request !== episodeRequest || modalView !== 'episodes') return false;
-      episodes = (res?.episodes ?? []).filter((ep) => !!ep?.url || (isCustomSourceId(source.id) && Number.isFinite(ep?.position)));
+      episodes = rows.filter((ep) => !!ep?.url || (isCustomSourceId(source.id) && Number.isFinite(ep?.position)));
       episodesLoading = false;
       if (episodes.length === 0) {
         episodesError = NO_EPISODE_PICK_OTHER_DUB;
@@ -1029,6 +1077,7 @@
 
   async function setAllWatched(watched: boolean) {
     if (!selectedSource || episodes.length === 0 || actionBusy) return;
+    episodeLists.clear();
     const previous = episodes;
     actionBusy = watched ? 'mark-all' : 'unmark-all';
     episodes = episodes.map((ep) => ({ ...ep, is_watched: watched, isWatched: watched }));
@@ -1171,54 +1220,74 @@
         lastEpisodeTypeUpdateId = readLastEpisodeTypeUpdateId(infoRes?.release ?? infoRes);
       }).catch(() => {});
 
-      api.release.getDubbers(releaseId)
-        .then(async (res: { types?: Dubber[] }) => {
-          const types = (res?.types ?? []).filter(d => !isDubberBlacklisted(String(d.name ?? '')));
-          sourcesLoading = false;
-          if (types.length === 0) {
-            sourcesError = 'Нет озвучек';
-            return;
-          }
-          dubbers = sortDubbersPinnedFirst(types);
+      const id = releaseId;
+      const initialRequest = episodeRequest;
+      let active = true;
+      let complete = false;
+      let restorePending = true;
+      if (cached) variantFilter = cached.variantFilter;
+
+      const showDubbers = async (rows: Dubber[]) => {
+        if (!active || id !== releaseId) return;
+        const types = rows.filter((d) => !isDubberBlacklisted(String(d.name ?? '')));
+        if (!types.length) return;
+        const firstPaint = dubbers.length === 0;
+        const pinned = new Map(dubbers.map((d) => [d.id, d.pinned]));
+        dubbers = sortDubbersPinnedFirst(types.map((d) => pinned.has(d.id) ? { ...d, pinned: pinned.get(d.id) } : d));
+        sourcesLoading = false;
+        if (firstPaint) {
           await tick();
-          focusTvModalContent();
-
-          // «Продолжить»: сразу последняя озвучка и серия, которые смотрел пользователь.
-          const targetDubber = target && types.find((d) => d.id === target.dubberId);
-          if (target && targetDubber) {
-            await openDubber(targetDubber, target.sourceId, target.episode);
-            return;
-          }
-
-          if (!cached) return;
-
-          variantFilter = cached.variantFilter;
+          if (active && modalView === 'variants') focusTvModalContent();
+        }
+        if (!active || !restorePending || episodeRequest !== initialRequest || modalView !== 'variants') return;
+        const targetDubber = target && types.find((d) => d.id === target.dubberId);
+        if (targetDubber && target) {
+          restorePending = false;
+          await openDubber(targetDubber, target.sourceId, target.episode);
+          return;
+        }
+        if (target && !complete) return;
+        if (cached?.modalView === 'updates') {
+          restorePending = false;
+          void openUpdatesView();
+          return;
+        }
+        if (!cached || (cached.modalView !== 'sources' && cached.modalView !== 'episodes')) return;
+        const dubber = types.find((d) => d.id === cached.selectedDubberId);
+        if (!dubber) return;
+        restorePending = false;
+        await openDubber(dubber, cached.modalView === 'episodes' ? cached.selectedSourceId ?? undefined : undefined);
+        if (active && selectedSourceId != null && selectedSourceId === cached.selectedSourceId && selectedDubber?.id === dubber.id) {
           searchInput = cached.searchInput;
           selectedEpisodePos = cached.selectedEpisodePos;
+        }
+      };
 
-          if (cached.modalView === 'updates') {
-            void openUpdatesView();
-            return;
-          }
-
-          if ((cached.modalView === 'sources' || cached.modalView === 'episodes') && cached.selectedDubberId != null) {
-            const dubber = types.find((d) => d.id === cached.selectedDubberId);
-            if (!dubber) return;
-            await openDubber(dubber, cached.modalView === 'episodes' ? cached.selectedSourceId ?? undefined : undefined);
-            if (modalView === 'episodes' && selectedDubber?.id === dubber.id) {
-              searchInput = cached.searchInput;
-              selectedEpisodePos = cached.selectedEpisodePos;
-            }
-          }
-        })
-        .catch(() => {
-          sourcesLoading = false;
-          sourcesError = 'Ошибка загрузки';
-        });
+      const official = api.release.getDubbers(id, true)
+        .then((res) => !complete ? showDubbers(res?.types ?? []) : undefined)
+        .catch(() => {});
+      void api.release.getDubbers(id).then(async (res) => {
+        if (!active || id !== releaseId) return;
+        complete = true;
+        await showDubbers(res?.types ?? []);
+        if (!active || id !== releaseId) return;
+        sourcesLoading = false;
+        if (dubbers.length === 0) sourcesError = 'Нет озвучек';
+      }).catch(async () => {
+        await official;
+        if (!active || id !== releaseId) return;
+        sourcesLoading = false;
+        if (dubbers.length === 0) sourcesError = 'Ошибка загрузки';
+      }).finally(() => {
+        if (active && id === releaseId) dubbersResolved = true;
+      });
+      return () => { active = false; };
     }
   });
 
   onDestroy(() => {
+    episodeRequest++;
+    sourceListRequest++;
     sourceCheckGeneration++;
     // отписка от загрузок выполняется ниже вместе с остальной очисткой
     stopDlWatch?.();

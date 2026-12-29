@@ -9,6 +9,7 @@
     onWidthChange: (widthPx: number) => void;
     onWidthCommit?: (widthPx: number) => void;
     label?: string;
+    side?: 'left' | 'right';
   }
 
   let {
@@ -16,6 +17,7 @@
     onWidthChange,
     onWidthCommit,
     label = 'Изменить ширину панели',
+    side = 'left',
   }: Props = $props();
 
   let dragging = $state(false);
@@ -89,8 +91,8 @@
 
   function onPointerMove(e: PointerEvent) {
     if (!dragging) return;
-    // Левый край панели: тянем влево — шире, вправо — уже
-    applyWidth(startWidth + (startX - e.clientX));
+    const delta = side === 'right' ? (e.clientX - startX) : (startX - e.clientX);
+    applyWidth(startWidth + delta);
     followPointerY(e);
   }
 
@@ -135,6 +137,7 @@
 
 <div
   class="schedule-panel-resize"
+  class:schedule-panel-resize--right={side === 'right'}
   class:schedule-panel-resize--dragging={dragging}
   class:schedule-panel-resize--bounce={bouncing}
   style={`--resize-y: ${offsetY}px`}
