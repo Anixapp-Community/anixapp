@@ -4,12 +4,15 @@
   import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
   import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
   import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
+  import { authReady, isAuthenticated } from '../../../stores/auth';
+  import { showToast } from '../../../stores/toast';
   import {
     anixappProxySettings,
     fetchAnixAppProxyStatus,
+    hasAnixAppProxyRoute,
     isWebPlatform,
+    requestAnixAppProxyRotation,
     resetLegacyAnixartProxyEndpoint,
-    rotateAnixAppProxyNode,
     updateAnixAppProxySettings,
     type AnixAppProxyRemoteStatus,
   } from '../../../services/anixapp-proxy';
@@ -18,6 +21,12 @@
   let statusLoading = $state(false);
   let rotating = $state(false);
   const webPlatform = isWebPlatform();
+  const guest = $derived($authReady && !$isAuthenticated);
+  const proxySources = $derived(webPlatform || $anixappProxySettings.proxySources);
+  const checkStatus = $derived($anixappProxySettings.enabled && proxySources && !guest);
+  const serverDisabled = $derived(remoteStatus?.enabled === false || remoteStatus?.allowSources === false);
+  const switchDisabled = $derived(!checkStatus || rotating || statusLoading || !!remoteStatus?.blocked
+    || serverDisabled || remoteStatus?.authenticated === false);
 
   function onEndpointChange() {
     window.dispatchEvent(new CustomEvent('anix:offline'));
@@ -33,10 +42,21 @@
   }
 
   async function switchProxyServer() {
+    if (switchDisabled) return;
     rotating = true;
     try {
-      await rotateAnixAppProxyNode('manual-switch');
+      const rotation = await requestAnixAppProxyRotation('manual-switch');
+      if (!checkStatus) return;
       await refreshStatus();
+      if (!rotation) {
+        showToast('Не удалось сменить узел', 'err');
+      } else if (rotation.result && checkStatus && hasAnixAppProxyRoute(remoteStatus)) {
+        showToast({
+          changed: 'Узел изменён',
+          renewed: 'Сессия на текущем узле обновлена',
+          assigned: 'Узел назначен',
+        }[rotation.result]);
+      }
     } finally {
       rotating = false;
     }
@@ -44,19 +64,27 @@
 
   onMount(() => {
     void resetLegacyAnixartProxyEndpoint();
-    void refreshStatus();
+  });
+
+  $effect(() => {
+    if (checkStatus) void refreshStatus();
+    else remoteStatus = null;
   });
 
   const statusLine = $derived.by(() => {
     if (!$anixappProxySettings.enabled) return 'Выключен — прямое соединение';
-    if (statusLoading && !remoteStatus) return 'Подключение к AnixApp Proxy…';
-    if (!remoteStatus) return 'Сервер прокси временно недоступен';
+    if (!proxySources) return $anixappProxySettings.proxyImages
+      ? 'Только обложки — видео загружается напрямую' : 'Прокси не используется';
+    if (guest) return 'Войдите в аккаунт, чтобы использовать прокси';
+    if (statusLoading) return 'Проверка AnixApp Proxy…';
+    if (!remoteStatus?.ok) return 'Сервер прокси временно недоступен';
     if (remoteStatus.blocked) return 'Доступ ограничен администратором';
-    if (!remoteStatus.enabled) return 'Отключён на сервере';
+    if (serverDisabled) return 'Отключён на сервере';
+    if (remoteStatus.authenticated === false) return 'Не удалось подтвердить вход в аккаунт';
+    if (!remoteStatus.poolReady) return 'Нет доступных узлов';
+    if (!hasAnixAppProxyRoute(remoteStatus)) return 'Узел не назначен';
     const node = remoteStatus.assignedNode;
-    const nodeText = node
-      ? [node.country, node.latencyMs ? `${node.latencyMs} мс` : null].filter(Boolean).join(' · ')
-      : null;
+    const nodeText = [node.country, node.latencyMs != null ? `${node.latencyMs} мс` : null].filter(Boolean).join(' · ');
     const poolText = remoteStatus.poolSize > 0 ? `${remoteStatus.healthyNodes}/${remoteStatus.poolSize} узлов` : null;
     return ['Активен', nodeText, poolText].filter(Boolean).join(' · ');
   });
@@ -85,7 +113,7 @@
               label={rotating ? 'Смена…' : 'Сменить сервер'}
               variant="chrome"
               size="sm"
-              disabled={rotating}
+              disabled={switchDisabled}
               onclick={() => void switchProxyServer()}
             />
           </UiV2SettingsRow>
@@ -104,9 +132,7 @@
             description={statusLine}
             checked={$anixappProxySettings.enabled}
             onChange={(checked) => {
-              void updateAnixAppProxySettings({ enabled: checked }).then(() => {
-                if (checked) void refreshStatus();
-              });
+              void updateAnixAppProxySettings({ enabled: checked });
             }}
           />
 
@@ -129,15 +155,17 @@
               }}
             />
 
-            <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
-              <UiV2Button
-                label={rotating ? 'Смена…' : 'Сменить сервер'}
-                variant="chrome"
-                size="sm"
-                disabled={rotating}
-                onclick={() => void switchProxyServer()}
-              />
-            </UiV2SettingsRow>
+            {#if proxySources}
+              <UiV2SettingsRow title="Текущий узел" desc={statusLine}>
+                <UiV2Button
+                  label={rotating ? 'Смена…' : 'Сменить сервер'}
+                  variant="chrome"
+                  size="sm"
+                  disabled={switchDisabled}
+                  onclick={() => void switchProxyServer()}
+                />
+              </UiV2SettingsRow>
+            {/if}
           {/if}
         </div>
       </section>

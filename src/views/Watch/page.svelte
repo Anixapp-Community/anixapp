@@ -2007,7 +2007,7 @@
         if (tryCdnBackup()) return;
         recoverStream();
       },
-      onReresolve: (savedTime, wasPaused) => {
+      onReresolve: (savedTime, wasPaused, cause) => {
         if (retryPending || !current()) return;
         if (startupTarget !== null) {
           savedTime = startupTarget;
@@ -2030,7 +2030,7 @@
         setPlayerReconnecting(true);
         core.invalidateCache(curEpUrl);
         retryPending = true;
-        const rotateStep = mediaTicketUrl(pUrl) && isAnixAppProxySourcesEnabled()
+        const rotateStep = cause !== 'refresh-ticket' && mediaTicketUrl(pUrl) && isAnixAppProxySourcesEnabled()
           ? rotateAnixAppProxyNode('player-reresolve')
           : Promise.resolve(false);
         const metadata = activeEpisode;

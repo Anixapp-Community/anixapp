@@ -20,7 +20,7 @@ export type PlayerCorePlayOpts = {
   volume: number;
   muted?: boolean;
   onFallback: () => void;
-  onReresolve: (savedTime: number, wasPaused: boolean) => void;
+  onReresolve: (savedTime: number, wasPaused: boolean, cause?: 'refresh-ticket') => void;
   /** Soft mid-watch reconnect (HLS backoff / stall). */
   onReconnect?: (active: boolean) => void;
   onStreamQuality?: (quality: StreamQuality) => void;
@@ -145,13 +145,19 @@ export class PlayerCore {
     // HTMLMediaElement.load() resets currentTime and paused. Keep the pre-reload
     // intent until a new frame is decoded or the independent deadline expires.
     let reload: { at: number; paused: boolean; cancel: () => void } | undefined;
-    const silentReresolve = () => {
+    const silentReresolve = (cause?: 'refresh-ticket') => {
       if (myGen !== this.wdGen) return;
       const savedTime = reload?.at ?? (Number.isFinite(video.currentTime) ? video.currentTime : 0);
       const wasPaused = reload?.paused ?? video.paused;
       reload?.cancel();
+      if (cause === 'refresh-ticket') {
+        // Keep the frame, but retire every retry path for the expired playlist.
+        this.wdClear();
+        this.clearStallWatch();
+        this.mediaAbort?.abort();
+      }
       opts.onReconnect?.(true);
-      opts.onReresolve(savedTime, wasPaused);
+      opts.onReresolve(savedTime, wasPaused, cause);
     };
     const kickProgressiveReload = (at: number) => {
       if (signal.aborted || reload) return;
@@ -200,8 +206,8 @@ export class PlayerCore {
       },
       onFatal: (kind) => {
         if (myGen !== this.wdGen) return;
-        if (kind === 'reresolve') {
-          silentReresolve();
+        if (kind === 'reresolve' || kind === 'refresh-ticket') {
+          silentReresolve(kind === 'refresh-ticket' ? kind : undefined);
         } else if (kind === 'fallback') {
           fallback();
         }
@@ -209,6 +215,7 @@ export class PlayerCore {
       },
     });
 
+    if (signal.aborted) return;
     video.addEventListener('loadedmetadata', () => opts.syncPlaybackRate(), { once: true, signal });
     video.addEventListener('playing', () => {
       if (myGen !== this.wdGen) return;

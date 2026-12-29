@@ -25,31 +25,35 @@ export function installNoReferrerFetch(): void {
     const next: RequestInit = { ...(init ?? {}) };
     if (next.referrerPolicy == null) next.referrerPolicy = 'no-referrer';
     if (next.referrer == null) next.referrer = '';
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    const isAnixProxy = !!mediaTicketUrl(url);
-    const canAutoRetry = isAnixProxy && (!next.method || next.method.toUpperCase() === 'GET' || next.method.toUpperCase() === 'HEAD');
+    const request = input instanceof Request ? input : undefined;
+    const method = (next.method ?? request?.method ?? 'GET').toUpperCase();
+    if (!mediaTicketUrl(request?.url ?? String(input)) || (method !== 'GET' && method !== 'HEAD')) {
+      return original(input, next);
+    }
+    const signal = next.signal ?? request?.signal;
+    let reason: string;
     try {
       const res = await original(input, next);
-      if (canAutoRetry && (res.status === 403 || res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504)) {
-        const now = Date.now();
-        if (now - lastAutoRotateAt > 3000) {
-          lastAutoRotateAt = now;
-          await rotateAnixAppProxyNode(`http-${res.status}`);
-        }
-        return original(input, next);
-      }
-      return res;
+      // Local policy isn't a node failure, and a signed Kodik 403 needs a
+      // fresh link from the player, not a replay of the same ticket.
+      if (res.status !== 502 && res.status !== 503 && res.status !== 504) return res;
+      // Local JSON 503 means disabled proxy or empty pool. Neither can be fixed by rotation.
+      if (res.status === 503 && !res.headers.has('X-AnixApp-Proxy-Node')
+        && /^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type') ?? '')) return res;
+      void res.body?.cancel().catch(() => undefined);
+      reason = `http-${res.status}`;
     } catch (err) {
-      if (canAutoRetry && !(err instanceof DOMException && err.name === 'AbortError')) {
-        const now = Date.now();
-        if (now - lastAutoRotateAt > 3000) {
-          lastAutoRotateAt = now;
-          await rotateAnixAppProxyNode('network-error');
-        }
-        return original(input, next);
-      }
-      throw err;
+      if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
+      reason = 'network-error';
     }
+    signal?.throwIfAborted();
+    const now = Date.now();
+    if (now - lastAutoRotateAt > 3000) {
+      lastAutoRotateAt = now;
+      await rotateAnixAppProxyNode(reason);
+    }
+    signal?.throwIfAborted();
+    return original(input, next);
   };
 }
 

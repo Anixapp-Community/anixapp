@@ -17,7 +17,7 @@ type VideoWithHls = HTMLVideoElement & {
   _hlsLastKickAt?: number;
 };
 
-export type HlsFatalKind = 'recover' | 'reresolve' | 'fallback';
+export type HlsFatalKind = 'recover' | 'reresolve' | 'refresh-ticket' | 'fallback';
 
 export type StreamQuality = {
   heights: string[];
@@ -128,9 +128,10 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
   const gen = (el._hlsGen ?? 0) + 1;
   el._hlsGen = gen;
   el._hlsNetTimers = [];
+  let refreshingTicket = false;
 
   const onReady = () => {
-    if (el._hlsGen !== gen) return;
+    if (el._hlsGen !== gen || refreshingTicket) return;
     handlers.onReconnect?.(false);
     const byHeight = new Map<string, number>();
     hls.levels.forEach((level, index) => {
@@ -145,7 +146,7 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
       heights: [...byHeight.keys()],
       select(quality) {
         const level = quality === 'auto' ? -1 : byHeight.get(quality);
-        if (level == null || el._hlsGen !== gen || el._hls !== hls) return false;
+        if (level == null || refreshingTicket || el._hlsGen !== gen || el._hls !== hls) return false;
         hls.nextLevel = level;
         return true;
       },
@@ -167,7 +168,7 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
   };
 
   const onFragLoaded = () => {
-    if (el._hlsGen !== gen) return;
+    if (el._hlsGen !== gen || refreshingTicket) return;
     // Successful fragment → forget prior soft failures so one drop doesn't stack.
     resetSoftCounters();
   };
@@ -231,7 +232,18 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
   };
 
   const onError = (_evt: string, data: { fatal: boolean; type: string; details?: string; response?: { code?: number } }) => {
-    if (el._hlsGen !== gen) return;
+    if (el._hlsGen !== gen || refreshingTicket) return;
+    // Segments share the manifest expiry. Retrying them independently can generate
+    // dozens of 401s. A signed-link 403 also needs a fresh URL, not a new exit IP.
+    const code = data.response?.code;
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && (code === 401 || code === 403)
+      && hls.url && mediaTicketUrl(hls.url) && handlers.onFatal) {
+      refreshingTicket = true;
+      clearNetBackoffTimers(el);
+      try { hls.stopLoad(); } catch { /* an already detached loader must not prevent renewal */ }
+      handlers.onFatal('refresh-ticket');
+      return;
+    }
     if (!data.fatal) {
       // Gap nudges are non-fatal by design — recoverMediaError flushes MSE and
       // often reloads from the wrong place (black screen / OP flash / seg-1).
@@ -245,7 +257,7 @@ function bindHlsHandlers(hls: Hls, video: HTMLVideoElement, handlers: SwapMediaH
       return;
     }
     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-      if (hls.url && (canRetryViaProxy(hls.url) || (data.response?.code === 401 && mediaTicketUrl(hls.url)))) {
+      if (hls.url && canRetryViaProxy(hls.url)) {
         handlers.onFatal?.('reresolve');
         return;
       }

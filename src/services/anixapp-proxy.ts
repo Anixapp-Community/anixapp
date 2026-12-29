@@ -13,6 +13,7 @@ export interface AnixAppProxySettings {
 
 export interface AnixAppProxyRemoteStatus {
   ok: boolean;
+  authenticated?: boolean;
   enabled: boolean;
   blocked?: boolean;
   allowSources: boolean;
@@ -151,30 +152,21 @@ export function mediaTicketUrl(value: string): string | null {
   return isMediaTicketPath(path) ? `${origin}${path}` : null;
 }
 
-/** The shared session bridge can stall before fetch starts observing its signal. Bound this
- * caller's wait without invalidating the session or cancelling requests owned by others. */
+function discardResponse(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
+}
+
 export async function authedSourceFetch(
   path: '/stream/resolve' | '/anixapp-proxy/fetch' | '/anixapp-proxy/media-ticket',
   init: RequestInit & { signal: AbortSignal },
 ): Promise<Response> {
   if (!isAnixAppProxySourcesEnabled()) throw new Error('media_proxy_disabled');
-  const { signal } = init;
-  if (signal.aborted) throw signal.reason;
-  let onAbort!: () => void;
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason ?? new Error('resolve_timeout'));
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-  try {
-    const response = await Promise.race([authedFetch(path, { ...init, credentials: 'omit', redirect: 'error' }), aborted]);
-    if (path !== '/anixapp-proxy/fetch' && (response.status === 401 || response.status === 403)) {
-      void response.body?.cancel().catch(() => undefined);
-      throw new Error(`HTTP ${response.status}`);
-    }
-    return response;
-  } finally {
-    signal.removeEventListener('abort', onAbort);
+  const response = await authedFetch(path, { ...init, credentials: 'omit', redirect: 'error' });
+  if (path !== '/anixapp-proxy/fetch' && (response.status === 401 || response.status === 403)) {
+    discardResponse(response);
+    throw new Error(`HTTP ${response.status}`);
   }
+  return response;
 }
 
 export function isPlaybackAccessError(error: unknown): boolean {
@@ -198,7 +190,10 @@ export async function buildAnixAppProxyMediaUrl(
     signal: AbortSignal.timeout(8_000),
     redirect: 'error',
   });
-  if (!res.ok) throw new Error('media_ticket_failed');
+  if (!res.ok) {
+    discardResponse(res);
+    throw new Error('media_ticket_failed');
+  }
   const data = await res.json() as { ok?: boolean; url?: string };
   if (!data.ok || !data.url || !isMediaTicketPath(data.url) || !isAnixAppProxySourcesEnabled()
     || base !== getAnixbackDirectOrigin()) throw new Error('invalid_media_ticket');
@@ -350,14 +345,38 @@ export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatu
       headers: getAnixAppProxyHeaders(),
       signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      discardResponse(res);
+      return null;
+    }
     return (await res.json()) as AnixAppProxyRemoteStatus;
   } catch {
     return null;
   }
 }
 
-export async function rotateAnixAppProxyNode(reason = 'auto-failover'): Promise<boolean> {
+type AnixAppProxyNode = NonNullable<AnixAppProxyRemoteStatus['assignedNode']>;
+
+function isAssignedNode(node: unknown): node is AnixAppProxyNode {
+  if (!node || typeof node !== 'object') return false;
+  const { country, latencyMs } = node as Partial<AnixAppProxyNode>;
+  return (country === null || typeof country === 'string') && (latencyMs === null || Number.isFinite(latencyMs));
+}
+
+export function hasAnixAppProxyRoute(
+  status: AnixAppProxyRemoteStatus | null,
+): status is AnixAppProxyRemoteStatus & { assignedNode: AnixAppProxyNode } {
+  return status?.ok === true && status.enabled === true && status.allowSources !== false
+    && !status.blocked && status.authenticated !== false && status.poolReady === true && isAssignedNode(status.assignedNode);
+}
+
+interface AnixAppProxyRotation {
+  ok: true;
+  result?: 'changed' | 'renewed' | 'assigned';
+  assignedNode: AnixAppProxyNode;
+}
+
+export async function requestAnixAppProxyRotation(reason: string): Promise<AnixAppProxyRotation | null> {
   try {
     const res = await authedFetch('/anixapp-proxy/rotate', {
       redirect: 'error',
@@ -369,8 +388,19 @@ export async function rotateAnixAppProxyNode(reason = 'auto-failover'): Promise<
       body: JSON.stringify({ reason }),
       signal: AbortSignal.timeout(6_000),
     });
-    return res.ok;
+    if (!res.ok) {
+      discardResponse(res);
+      return null;
+    }
+    const data = await res.json();
+    if (data?.ok !== true || !isAssignedNode(data.assignedNode)) return null;
+    if (data.result !== undefined && !['changed', 'renewed', 'assigned'].includes(data.result)) return null;
+    return data;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function rotateAnixAppProxyNode(reason = 'auto-failover'): Promise<boolean> {
+  return (await requestAnixAppProxyRotation(reason)) !== null;
 }
