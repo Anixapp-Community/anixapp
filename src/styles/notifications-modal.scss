@@ -2,7 +2,7 @@
 
 .notifications-modal-overlay {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--shell-bottom, 0px) 0;
   z-index: 10010;
   display: flex;
   align-items: flex-start;
@@ -14,7 +14,7 @@
 
 .notifications-modal-panel {
   width: min(420px, calc(100vw - 1.5rem));
-  max-height: min(740px, calc(100vh - 4.25rem));
+  max-height: min(740px, 100%);
   display: flex;
   flex-direction: column;
   overflow: hidden;

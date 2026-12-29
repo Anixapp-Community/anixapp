@@ -102,6 +102,8 @@
   import BanAlertDialog from './components/BanAlertDialog.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import UpdateBottomBar from './components/UpdateBottomBar.svelte';
+  import { startAppUpdates } from './stores/app-updates';
+  import { feedMediaLightbox } from './utils/feed-media-lightbox';
   import ControllerHintsBar from './components/ControllerHintsBar.svelte';
 
   initTheme();
@@ -359,6 +361,8 @@
     closeLoginPrompt();
     if (pathRequiresAuth(path)) navigate('/');
   }
+
+  onMount(() => getPath() === '/feed/composer' ? undefined : startAppUpdates());
 
   onMount(() => {
     if (getPath() === '/feed/composer') {
@@ -1096,7 +1100,6 @@
     onDismiss={$loginPromptOpen ? dismissLoginPrompt : () => appScreen.set('main')}
     onConnectionRetry={checkAndShow}
   />
-  <UpdateBottomBar />
   <ControllerHintsBar />
   {#if $settingsModalOpen}
     <SettingsModal onClose={() => settingsModalOpen.set(false)} standalone flushTop />
@@ -1129,6 +1132,10 @@
     source={$bulletinWebModal.source}
     onClose={closeBulletinWeb}
   />
+{/if}
+
+{#if $authReady && !isComposerWindow && !isWatchRoute && !$watchModalOpen && !$feedMediaLightbox}
+  <UpdateBottomBar />
 {/if}
 
 <Toast />

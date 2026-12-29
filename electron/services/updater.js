@@ -2,7 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, ipcMain, shell, dialog } = require('electron');
+const { app, ipcMain, shell } = require('electron');
 const state = require('../lib/app-state');
 const logger = require('../logger');
 
@@ -15,7 +15,7 @@ function register() {
  * Определяет способ установки AnixApp на текущей Linux-системе.
  * Приоритет: flatpak → appimage → pacman (Arch/AUR) → deb (Debian/Ubuntu) → appimage (fallback)
  */
-function getLinuxInstallType() {
+function detectLinuxInstallType() {
   if (process.platform !== 'linux') return null;
   // Запущено внутри Flatpak-контейнера
   if (process.env.FLATPAK_ID) return 'flatpak';
@@ -29,6 +29,14 @@ function getLinuxInstallType() {
   return 'appimage';
 }
 
+// The installation type is fixed for this process. Do not spawn package-manager
+// probes for every release in the catalog or every progress event.
+let linuxInstallType;
+function getLinuxInstallType() {
+  if (linuxInstallType === undefined) linuxInstallType = detectLinuxInstallType();
+  return linuxInstallType;
+}
+
 /** Возвращает regex-паттерны ассетов в порядке предпочтения для текущей ОС. */
 function getUpdateAssetPatterns() {
   if (process.platform === 'linux') {
@@ -37,8 +45,7 @@ function getUpdateAssetPatterns() {
     if (t === 'pacman') patterns.push(/\.(pacman|pkg\.tar\.zst)(\?|$)/i);
     else if (t === 'deb') patterns.push(/\.deb(\?|$)/i);
     else if (t === 'flatpak') patterns.push(/\.flatpak(\?|$)/i);
-    // AppImage — универсальный fallback на Linux (в старых релизах часто только он)
-    patterns.push(/\.AppImage(\?|$)/i);
+    else patterns.push(/\.AppImage(\?|$)/i);
     return patterns;
   }
   if (process.platform === 'darwin') {
@@ -52,9 +59,9 @@ function getUpdateAssetPatterns() {
 function getUpdateAssetLabel() {
   if (process.platform === 'linux') {
     const t = getLinuxInstallType();
-    if (t === 'pacman') return '.pacman / .AppImage';
-    if (t === 'deb') return '.deb / .AppImage';
-    if (t === 'flatpak') return '.flatpak / .AppImage';
+    if (t === 'pacman') return '.pacman / .pkg.tar.zst';
+    if (t === 'deb') return '.deb';
+    if (t === 'flatpak') return '.flatpak';
     return '.AppImage';
   }
   if (process.platform === 'darwin') return `${process.arch}.dmg`;
@@ -104,6 +111,7 @@ function sendUpdateProgress(extra) {
   if (!state.mainWindow || state.mainWindow.isDestroyed()) return;
   const payload = {
     state: state.updateDownloadState.state,
+    targetVersion: state.updateDownloadState.targetVersion ?? null,
     received: state.updateDownloadState.received,
     total: state.updateDownloadState.total,
     percent: state.updateDownloadState.total > 0 ? Math.round((state.updateDownloadState.received / state.updateDownloadState.total) * 100) : 0,
@@ -384,7 +392,7 @@ function parseContentDispositionFileName(header) {
 }
 
 function fallbackInstallerName(versionOrNull) {
-  const ver = String(versionOrNull || '').replace(/^v/i, '').replace(/[^\w.\-]+/g, '');
+  const ver = String(versionOrNull || '').replace(/^v/i, '').replace(/[^\w.-]+/g, '');
   if (process.platform === 'darwin') return ver ? `AnixApp-${ver}.dmg` : 'AnixApp.dmg';
   if (process.platform === 'linux') return ver ? `AnixApp-${ver}.AppImage` : 'AnixApp.AppImage';
   return ver ? `AnixApp-Setup-${ver}.exe` : 'AnixApp-Setup.exe';
@@ -414,8 +422,9 @@ async function downloadInstaller(versionOrNull, downloadUrlOverride, fileNameHin
   let destPath = null;
 
   try {
-    state.updateDownloadState = { state: 'downloading', received: 0, total: 0 };
-    sendUpdateProgress({ targetVersion: versionOrNull ? String(versionOrNull).replace(/^v/i, '') : null });
+    const targetVersion = versionOrNull ? String(versionOrNull).replace(/^v/i, '') : null;
+    state.updateDownloadState = { state: 'downloading', received: 0, total: 0, targetVersion };
+    sendUpdateProgress();
 
     const downloadUrl = downloadUrlOverride
       ? String(downloadUrlOverride)
@@ -491,9 +500,7 @@ async function downloadInstaller(versionOrNull, downloadUrlOverride, fileNameHin
 
     state.pendingInstallerPath = destPath;
     state.updateDownloadState.state = 'ready';
-    sendUpdateProgress({
-      targetVersion: versionOrNull ? String(versionOrNull).replace(/^v/i, '') : null,
-    });
+    sendUpdateProgress();
   } catch (e) {
     console.error('Updater download error', e);
     state.updateDownloadState = { state: 'error', received: 0, total: 0 };
@@ -507,7 +514,7 @@ async function downloadInstaller(versionOrNull, downloadUrlOverride, fileNameHin
 }
 
 ipcMain.handle('app:startUpdateDownload', async (_, versionOrOpts, maybeUrl) => {
-  if (state.updateDownloadState.state === 'downloading') return;
+  if (state.updateDownloadState.state === 'downloading') throw new Error('UPDATE_BUSY');
   let target = null;
   let downloadUrl = null;
   let fileNameHint = null;

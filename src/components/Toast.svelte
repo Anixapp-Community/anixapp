@@ -20,7 +20,7 @@
 <style>
   .toast-container {
     position: fixed;
-    bottom: 24px;
+    bottom: calc(var(--shell-bottom, 0px) + 24px);
     left: 50%;
     transform: translateX(-50%);
     display: flex;

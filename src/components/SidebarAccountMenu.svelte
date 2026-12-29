@@ -13,9 +13,6 @@
   import { openSupportModal, supportModalUnseen } from '../stores/support-promo';
   import { showToast } from '../stores/toast';
   import { requestOpenExternal } from '../utils/external-link';
-  import { isMac } from '../utils/platform';
-  import { checkForBetaUpdate, checkForUpdate, getUpdateChannel, type UpdateInfo } from '../services/update-checker';
-  import type { AppUpdateProgress } from '../types/electron';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import BadgeTip from './BadgeTip.svelte';
   import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
@@ -26,18 +23,14 @@
     shellIconCalendar,
     shellIconDiamond,
     shellIconDiscord,
-    shellIconDownload,
     shellIconEdit,
     shellIconPlus,
     shellIconSettings,
     shellIconSwitch,
     shellIconTelegram,
-    shellIconTv,
     shellIconUser,
   } from './shell-icons';
   import { iconVerifiedSeal } from './icons';
-
-  const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
 
   interface Props {
     scheduleOpen?: boolean;
@@ -118,62 +111,6 @@
   let menuOpen = $state(false);
   let avatarBtnEl = $state<HTMLButtonElement | null>(null);
   let menuAnchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  let updateInfo: UpdateInfo | null = $state(null);
-  let updateDownloading = $state(false);
-  let updatePct = $state(0);
-  let updateState: 'idle' | 'downloading' | 'ready' | 'error' | 'installing' | 'install-error' = $state('idle');
-  let installType: string | null = $state(null);
-
-
-  function installLabel(): string {
-    if (installType === 'appimage') return 'Установить и перезапустить';
-    if (installType === 'pacman')   return 'Установить (Arch)';
-    if (installType === 'flatpak')  return 'Обновить (Flatpak)';
-    return 'Установить обновление';
-  }
-
-  function installTooltip(): string {
-    if (installType === 'appimage') return 'Файл скачан — приложение заменится и перезапустится';
-    if (installType === 'pacman')   return 'Откроется окно pkexec (ввод пароля root)';
-    if (installType === 'flatpak')  return 'Запустится flatpak update';
-    if (isMac) return 'Откроется образ .dmg — перетащите AnixApp в «Программы»';
-    return 'Откроется установщик пакета';
-  }
-
-  async function loadUpdateInfo() {
-    const currentVersion =
-      (await window.electron?.getVersions?.().then((v: any) => v?.app).catch(() => undefined))
-      ?? (await window.electron?.getAppVersion?.().catch(() => undefined));
-    if (!currentVersion) return;
-    const info = getUpdateChannel() === 'beta'
-      ? await checkForBetaUpdate(String(currentVersion)).catch(() => null)
-      : await checkForUpdate(String(currentVersion)).catch(() => null);
-    if (info) updateInfo = info;
-  }
-
-  function handleStartUpdate() {
-    if (updateState === 'ready') {
-      (window.electron as any)?.installUpdate?.();
-      return;
-    }
-    if (updateDownloading || !updateInfo) return;
-    updateDownloading = true;
-    updateState = 'downloading';
-    updatePct = 0;
-    (window.electron as any)?.startUpdateDownload?.(
-      updateInfo.downloadUrl
-        ? {
-            version: updateInfo.version,
-            downloadUrl: updateInfo.downloadUrl,
-            fileName: updateInfo.fileName ?? undefined,
-          }
-        : undefined,
-    ).catch(() => {
-      updateDownloading = false;
-      updateState = 'error';
-    });
-  }
 
   const hasUnread = $derived($notificationUnreadCount > 0);
   const canSwitchAccounts = $derived(typeof window !== 'undefined' && !!window.anixApi?.auth?.listAccounts);
@@ -526,36 +463,9 @@
       }
     });
 
-    window.electron?.getLinuxInstallType?.().then((t) => {
-      if (t) installType = t;
-    }).catch(() => {});
-    void loadUpdateInfo();
-
-    const onUpdateProgress = (ev: Event) => {
-      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
-      if (data.installType && !installType) installType = data.installType;
-      if (data.state === 'downloading') {
-        updatePct = data.total > 0 ? Math.round((data.received / data.total) * 100) : data.percent || 0;
-        updateState = 'downloading';
-      } else if (data.state === 'ready') {
-        updateState = 'ready';
-        updatePct = 100;
-      } else if (data.state === 'error') {
-        updateState = 'error';
-        updateDownloading = false;
-      } else if (data.state === 'installing') {
-        updateState = 'installing';
-      } else if (data.state === 'install-error') {
-        updateState = 'ready';
-        updateDownloading = false;
-      }
-    };
-    window.addEventListener('app-update-progress', onUpdateProgress);
-
     return () => {
       mq.removeEventListener('change', syncMotion);
       window.removeEventListener('anix:profileUpdated', onProfileUpdated);
-      window.removeEventListener('app-update-progress', onUpdateProgress);
       unsubAuth();
     };
   });

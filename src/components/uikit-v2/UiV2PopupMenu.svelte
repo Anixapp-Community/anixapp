@@ -8,7 +8,8 @@
   import { tick } from 'svelte';
   import { iconArrowLeft, iconCheck, iconChevronRight, iconSearch, iconX } from '../icons';
   import { isMobileMode } from '../../platform/mobile';
-  import { getCssZoom, isTvMode } from '../../platform/tv';
+  import { isTvMode } from '../../platform/tv';
+  import { scaledRect, shellViewport } from '../../utils/shell-viewport';
   import { inputMode } from '../../stores/input-mode';
   import UiV2Tooltip from './UiV2Tooltip.svelte';
   import UiV2Skeleton from './UiV2Skeleton.svelte';
@@ -516,36 +517,15 @@
     }, POPUP_LEAVE_MS);
   }
 
-  function scaledRect(el: HTMLElement, z: number) {
-    const r = el.getBoundingClientRect();
-    if (z === 1) return r;
-    return {
-      left: r.left / z,
-      right: r.right / z,
-      top: r.top / z,
-      bottom: r.bottom / z,
-      width: r.width / z,
-      height: r.height / z,
-    };
-  }
-
-  function getUpdateBarInset(z: number): number {
-    if (typeof document === 'undefined') return 0;
-    const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--update-bar-h')) || 0;
-    return raw / z;
-  }
-
   async function place() {
     await tick();
     const el = panelEl;
     if (!el) return;
-    const z = getCssZoom();
+    const { z, width: vw, height: vh } = shellViewport();
     const pad = 8;
     const gap = 8;
     const w = el.offsetWidth || el.getBoundingClientRect().width / z;
     const h = el.offsetHeight || el.getBoundingClientRect().height / z;
-    const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     if ((dropdown || placement === 'anchor') && anchor) {
       const r = scaledRect(anchor, z);
@@ -607,15 +587,13 @@
     await tick();
     const sub = subPanelEl;
     if (!sub) return;
-    const z = getCssZoom();
+    const { z, width: vw, height: vh } = shellViewport();
     const pad = 8;
     const gap = SUBMENU_GAP;
     const ar = scaledRect(anchorEl, z);
     const panelRect = panelEl ? scaledRect(panelEl, z) : undefined;
     const w = sub.offsetWidth || sub.getBoundingClientRect().width / z || 200;
     const h = sub.offsetHeight || sub.getBoundingClientRect().height / z || 120;
-    const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     const edgeLeft = panelRect?.left ?? ar.left;
     const edgeRight = panelRect?.right ?? ar.right;
@@ -663,7 +641,7 @@
     const nest = nestedPanelEl;
     const parent = subPanelEl;
     if (!nest || !parent) return;
-    const z = getCssZoom();
+    const { z, width: vw, height: vh } = shellViewport();
     const pad = 8;
     const gap = SUBMENU_GAP;
     const ar = scaledRect(anchorEl, z);
@@ -671,8 +649,6 @@
     const mainRect = panelEl ? scaledRect(panelEl, z) : undefined;
     const w = nest.offsetWidth || nest.getBoundingClientRect().width / z || 280;
     const h = nest.offsetHeight || nest.getBoundingClientRect().height / z || 200;
-    const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z - getUpdateBarInset(z);
 
     const edgeLeft = parentRect.left;
     const edgeRight = parentRect.right;

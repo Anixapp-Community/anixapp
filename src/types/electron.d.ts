@@ -103,6 +103,7 @@ declare global {
   interface Window {
     electron?: {
       platform?: string;
+      arch?: string;
       devWindow?: string | null;
       isTv?: boolean;
       getZoomFactor?: () => number;

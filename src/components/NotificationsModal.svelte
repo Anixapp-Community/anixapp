@@ -31,7 +31,7 @@
     iconGift,
     iconAward,
   } from './icons';
-  import type { AppUpdateProgress } from '../types/electron';
+  import { installUpdate, updatePercent, updateTransfer } from '../stores/app-updates';
   import Page from './Page.svelte';
   import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tabs, { type UiV2TabItem } from './uikit-v2/UiV2Tabs.svelte';
@@ -68,7 +68,7 @@
   let loadState = $state<LoadState>('loading');
   let errorMsg = $state('');
   let notifications = $state<unknown[]>([]);
-  let updateCard = $state<AppUpdateProgress | null>(null);
+  const updateCard = $derived($updateTransfer?.progress);
   let revealedSpoilers = $state<Record<string, boolean>>({});
   let filter = $state<NotificationFilterId>('all');
   let markBusy = $state(false);
@@ -213,15 +213,6 @@
     revealedSpoilers = { ...revealedSpoilers, [key]: !revealedSpoilers[key] };
   }
 
-  function onUpdateProgress(e: Event) {
-    const data = (e as CustomEvent<AppUpdateProgress>).detail;
-    if (data) updateCard = data;
-  }
-
-  function handleInstallUpdate() {
-    window.electron?.installUpdate?.();
-  }
-
   function close() {
     onClose?.();
   }
@@ -243,7 +234,6 @@
 
   onMount(() => {
     if (!page) document.addEventListener('keydown', handleKeydown);
-    window.addEventListener('app-update-progress', onUpdateProgress);
 
     if (!window.anixApi) {
       loadState = 'no-api';
@@ -292,7 +282,6 @@
 
   onDestroy(() => {
     document.removeEventListener('keydown', handleKeydown);
-    window.removeEventListener('app-update-progress', onUpdateProgress);
   });
 </script>
 
@@ -414,9 +403,7 @@
       <div class="notifications-modal__body">
         {#if updateCard}
           {#if updateCard.state === 'downloading'}
-            {@const percent = updateCard.total > 0
-              ? Math.round((updateCard.received / updateCard.total) * 100)
-              : (updateCard.percent || 0)}
+            {@const percent = updatePercent(updateCard)}
             <div class="notifications-modal__item notifications-modal__item--app-update" role="status">
               <div class="notifications-modal__avatar-wrap">
                 <div class="notifications-modal__thumb notifications-modal__thumb--placeholder">
@@ -438,7 +425,7 @@
             <button
               type="button"
               class="notifications-modal__item notifications-modal__item--app-update"
-              onclick={handleInstallUpdate}
+              onclick={() => void installUpdate()}
             >
               <div class="notifications-modal__avatar-wrap">
                 <div class="notifications-modal__thumb notifications-modal__thumb--placeholder">
@@ -450,7 +437,7 @@
                 <div class="notifications-modal__content">
                   <div class="notifications-modal__text">Обновление скачано</div>
                   <div class="notifications-modal__time">
-                    Закройте приложение или нажмите, чтобы установить.
+                    Нажмите, чтобы установить обновление.
                   </div>
                 </div>
               </div>

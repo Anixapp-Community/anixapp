@@ -1,328 +1,64 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
-  import { slide } from 'svelte/transition';
   import { shellIconDownload } from './shell-icons';
-  import { isTvMode } from '../platform/tv';
-  import {
-    ANIXAPP_BETA_LATEST_API,
-    checkForBetaUpdate,
-    checkForUpdate,
-    getUpdateChannel,
-    setUpdateChannel,
-    isNewerVersion,
-    type UpdateInfo,
-  } from '../services/update-checker';
-  import { showToast } from '../stores/toast';
-  import type { AppUpdateProgress } from '../types/electron';
+  import { availableUpdate, downloadUpdate, installUpdate, updatePercent, updateTransfer } from '../stores/app-updates';
 
-  const GITHUB_LATEST_API = 'https://api.github.com/repos/Anixapp-Community/anixapp/releases/latest';
-
-  interface NativeUpdateAsset {
-    version: string;
-    downloadUrl: string;
-    fileName: string;
-    pageUrl: string;
-  }
-
-  let nativeAsset = $state<NativeUpdateAsset | null>(null);
-  let electronUpdateInfo = $state<UpdateInfo | null>(null);
-  let phase = $state<'available' | 'downloading' | 'ready' | 'installing' | 'error'>('available');
-  let pct = $state(0);
-  let downloadedApkPath = $state<string | null>(null);
   let barEl = $state<HTMLButtonElement | null>(null);
+  // An explicit rollback in Settings is never advertised as a new release.
+  const release = $derived($updateTransfer ? ($updateTransfer.release.isNewer ? $updateTransfer.release : null) : $availableUpdate);
+  const progress = $derived($updateTransfer?.progress);
+  const busy = $derived(progress?.state === 'downloading' || progress?.state === 'installing');
+  const ready = $derived(progress?.state === 'ready' || progress?.state === 'install-error');
+  const percent = $derived(progress ? updatePercent(progress) : 0);
+  const message = $derived.by(() => {
+    if (progress?.state === 'downloading') return `Загрузка обновления… ${percent}%`;
+    if (progress?.state === 'installing') return 'Установка обновления…';
+    if (ready) return `Установить v${release?.version}`;
+    if (progress?.state === 'error') return 'Ошибка загрузки · Повторить';
+    return `Обновиться до v${release?.version}`;
+  });
 
-  const tvMode = isTvMode();
-
-  const effectiveVersion = $derived(nativeAsset?.version ?? electronUpdateInfo?.version ?? '');
-  const visible = $derived(!tvMode && Boolean(effectiveVersion));
-
+  // Flex reserves the space in the shell; viewport-fixed panels need the actual inset too.
   $effect(() => {
-    if (typeof document === 'undefined') return;
+    const el = barEl;
+    if (!el) return;
     const root = document.documentElement;
-    if (!visible || !barEl) {
-      root.style.setProperty('--update-bar-h', '0px');
-      root.classList.remove('has-update-bar');
-      return;
-    }
     const sync = () => {
-      const h = barEl ? Math.ceil(barEl.offsetHeight) : 0;
-      root.style.setProperty('--update-bar-h', `${h}px`);
-      root.classList.toggle('has-update-bar', h > 0);
+      const height = el.offsetHeight;
+      root.style.setProperty('--update-bar-h', `${height}px`);
+      root.classList.toggle('has-update-bar', height > 0);
     };
     sync();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
-    ro?.observe(barEl);
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
     return () => {
-      ro?.disconnect();
-      root.style.setProperty('--update-bar-h', '0px');
+      observer.disconnect();
+      root.style.removeProperty('--update-bar-h');
       root.classList.remove('has-update-bar');
     };
   });
 
-  function hasNativeUpdater(): boolean {
-    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { AnixUpdater?: unknown } } }).Capacitor;
-    return Boolean(cap?.isNativePlatform?.() && cap?.Plugins?.AnixUpdater);
+  function activate() {
+    if (!release || busy) return;
+    if (ready) void installUpdate();
+    else void downloadUpdate(release, true);
   }
-
-  function pickAndroidApk(assets: Array<{ name?: string; browser_download_url?: string }>): { url: string; fileName: string } | null {
-    const apks = assets.filter((a) => typeof a?.name === 'string' && /\.apk$/i.test(a.name) && a.browser_download_url);
-    if (apks.length === 0) return null;
-    const picked = apks.find((a) => !/tv/i.test(a.name!)) ?? apks[0];
-    return picked?.browser_download_url && picked?.name
-      ? { url: picked.browser_download_url, fileName: picked.name }
-      : null;
-  }
-
-  async function checkNativeAndroidUpdate() {
-    const plugin = (
-      window as unknown as {
-        Capacitor?: { Plugins?: { AnixUpdater?: { info: () => Promise<{ versionName?: string }> } } };
-      }
-    ).Capacitor?.Plugins?.AnixUpdater;
-    if (!plugin) return;
-
-    try {
-      const info = await plugin.info();
-      const currentVersion = String(info?.versionName ?? '').trim();
-      if (!currentVersion) return;
-
-      if (getUpdateChannel() === 'beta') {
-        const res = await fetch(`${ANIXAPP_BETA_LATEST_API}?channel=prerelease&platform=android-mobile`, {
-          signal: AbortSignal.timeout(8000),
-        }).catch(() => null);
-        if (res?.ok) {
-          const rel = (await res.json()) as {
-            version?: string;
-            assets?: Array<{ filename?: string; platform?: string; download_url?: string }>;
-          };
-          const latestVersion = String(rel.version ?? '').replace(/^v/i, '').trim();
-          const asset = (rel.assets ?? []).find((a) => a.platform === 'android-mobile')
-            ?? (rel.assets ?? []).find((a) => /\.apk$/i.test(a.filename ?? '') && !/tv/i.test(a.filename ?? ''));
-          if (latestVersion && asset?.download_url && asset.filename) {
-            if (isNewerVersion(latestVersion, currentVersion)) {
-              nativeAsset = {
-                version: latestVersion,
-                downloadUrl: asset.download_url,
-                fileName: asset.filename,
-                pageUrl: asset.download_url,
-              };
-            } else {
-              nativeAsset = null;
-            }
-            return;
-          }
-        }
-        setUpdateChannel('stable');
-      }
-
-      const res = await fetch(GITHUB_LATEST_API, {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return;
-      const rel = (await res.json()) as {
-        tag_name?: string;
-        html_url?: string;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
-      };
-      const latestVersion = String(rel.tag_name ?? '').replace(/^v/i, '').trim();
-      if (!latestVersion || !isNewerVersion(latestVersion, currentVersion)) {
-        nativeAsset = null;
-        return;
-      }
-
-      const apk = pickAndroidApk(Array.isArray(rel.assets) ? rel.assets : []);
-      if (!apk) return;
-      nativeAsset = {
-        version: latestVersion,
-        downloadUrl: apk.url,
-        fileName: apk.fileName,
-        pageUrl: rel.html_url || apk.url,
-      };
-    } catch {
-      /* offline or rate-limited */
-    }
-  }
-
-  async function checkElectronUpdate() {
-    if (!window.electron?.checkForUpdate) return;
-    try {
-      const currentVersion =
-        (await window.electron.getVersions?.().then((v: { app?: string }) => v?.app).catch(() => undefined))
-        ?? (await window.electron.getAppVersion?.().catch(() => undefined));
-      if (!currentVersion) return;
-      const info = getUpdateChannel() === 'beta'
-        ? await checkForBetaUpdate(String(currentVersion)).catch(() => null)
-        : await checkForUpdate(String(currentVersion)).catch(() => null);
-      electronUpdateInfo = info;
-    } catch {
-      /* ignore */
-    }
-  }
-
-  function runCheck() {
-    if (tvMode) return;
-    if (hasNativeUpdater()) {
-      void checkNativeAndroidUpdate();
-    } else if (window.electron?.checkForUpdate) {
-      void checkElectronUpdate();
-    }
-  }
-
-  async function handleAction() {
-    if (phase === 'downloading' || phase === 'installing') return;
-
-
-    if (nativeAsset && hasNativeUpdater()) {
-      if (phase === 'ready' && downloadedApkPath) {
-        phase = 'installing';
-        try {
-          const plugin = (window as unknown as {
-            Capacitor?: { Plugins?: { AnixUpdater?: { install: (opts: { path: string }) => Promise<void> } } };
-          }).Capacitor?.Plugins?.AnixUpdater;
-          await plugin?.install({ path: downloadedApkPath });
-          phase = 'ready';
-        } catch {
-          phase = 'ready';
-          showToast('Не удалось запустить установщик APK', 'error');
-        }
-        return;
-      }
-      phase = 'downloading';
-      pct = 0;
-      try {
-        const plugin = (window as unknown as {
-          Capacitor?: {
-            Plugins?: {
-              AnixUpdater?: {
-                download: (opts: { url: string; fileName: string }) => Promise<{ path?: string }>;
-                install: (opts: { path: string }) => Promise<void>;
-              };
-            };
-          };
-        }).Capacitor?.Plugins?.AnixUpdater;
-        const result = await plugin?.download({
-          url: nativeAsset.downloadUrl,
-          fileName: nativeAsset.fileName,
-        });
-        if (result?.path) {
-          downloadedApkPath = result.path;
-          pct = 100;
-          phase = 'ready';
-          await plugin?.install({ path: result.path }).catch(() => {});
-        } else {
-          phase = 'error';
-          showToast('Ошибка скачивания обновления', 'error');
-        }
-      } catch {
-        phase = 'error';
-        showToast('Не удалось скачать обновление', 'error');
-      }
-      return;
-    }
-
-    if (electronUpdateInfo && window.electron) {
-      if (phase === 'ready') {
-        phase = 'installing';
-        try {
-          await (window.electron as { installUpdate?: () => Promise<void> }).installUpdate?.();
-        } catch {
-          phase = 'ready';
-        }
-        return;
-      }
-      phase = 'downloading';
-      pct = 0;
-      const startDl = (window.electron as {
-        startUpdateDownload?: (opts?: { version?: string; downloadUrl?: string; fileName?: string }) => Promise<void>;
-      }).startUpdateDownload;
-      if (startDl) {
-        void startDl(
-          electronUpdateInfo.downloadUrl
-            ? {
-                version: electronUpdateInfo.version,
-                downloadUrl: electronUpdateInfo.downloadUrl,
-                fileName: electronUpdateInfo.fileName ?? undefined,
-              }
-            : undefined,
-        ).catch(() => {
-          phase = 'error';
-        });
-      }
-    }
-  }
-
-  onMount(() => {
-    if (tvMode) return;
-    runCheck();
-
-    const onUpdateProgress = (ev: Event) => {
-      const data = (ev as CustomEvent<AppUpdateProgress>).detail;
-      if (!data) return;
-      if (data.state === 'downloading') {
-        pct = data.total > 0 ? Math.round((data.received / data.total) * 100) : Math.max(0, Math.min(100, Math.round(data.percent || 0)));
-        phase = 'downloading';
-      } else if (data.state === 'ready') {
-        phase = 'ready';
-        pct = 100;
-      } else if (data.state === 'installing') {
-        phase = 'installing';
-        pct = 100;
-      } else if (data.state === 'error' || data.state === 'install-error') {
-        phase = 'error';
-      }
-    };
-    const onChannelChanged = () => {
-      phase = 'available';
-      pct = 0;
-      runCheck();
-    };
-    window.addEventListener('app-update-progress', onUpdateProgress);
-    window.addEventListener('anix:updateChannelChanged', onChannelChanged);
-    return () => {
-      window.removeEventListener('app-update-progress', onUpdateProgress);
-      window.removeEventListener('anix:updateChannelChanged', onChannelChanged);
-    };
-  });
-
-  onDestroy(() => {
-    /* cleaned up in onMount */
-  });
-
-  const barMessage = $derived.by(() => {
-    if (phase === 'downloading') {
-      return `Загрузка обновления v${effectiveVersion}… ${pct}%`;
-    }
-    if (phase === 'installing') {
-      return 'Установка обновления…';
-    }
-    if (phase === 'ready') {
-      return `Обновление v${effectiveVersion} готово — нажмите для установки`;
-    }
-    if (phase === 'error') {
-      return 'Не удалось загрузить обновление — нажмите, чтобы повторить';
-    }
-    return `Доступно обновление v${effectiveVersion} — нажмите, чтобы обновить`;
-  });
 </script>
 
-{#if visible}
+{#if release}
   <button
     bind:this={barEl}
     type="button"
     class="update-bottom-bar"
-    class:update-bottom-bar--busy={phase === 'downloading' || phase === 'installing'}
-    disabled={phase === 'downloading' || phase === 'installing'}
-    aria-label={barMessage}
-    transition:slide={{ duration: 220 }}
-    onclick={() => void handleAction()}
+    aria-disabled={busy}
+    aria-busy={busy}
+    onclick={activate}
   >
-    {#if phase === 'downloading'}
-      <span class="update-bottom-bar__fill" style:width="{pct}%" aria-hidden="true"></span>
+    {#if progress?.state === 'downloading'}
+      <span class="update-bottom-bar__fill" style:transform="scaleX({percent / 100})" aria-hidden="true"></span>
     {/if}
     <span class="update-bottom-bar__content">
-      <span class="update-bottom-bar__icon" aria-hidden="true">{@html shellIconDownload(15)}</span>
-      <span class="update-bottom-bar__text">{barMessage}</span>
+      <span class="update-bottom-bar__icon" aria-hidden="true">{@html shellIconDownload(16)}</span>
+      <span class="update-bottom-bar__text">{message}</span>
     </span>
   </button>
 {/if}
@@ -331,51 +67,51 @@
   @use '../styles/variables' as *;
 
   .update-bottom-bar {
+    --inset: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+    --bar-size: 30px;
     position: relative;
     z-index: 12060;
-    flex-shrink: 0;
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    min-height: 30px;
-    padding: 5px 14px calc(5px + env(safe-area-inset-bottom, 0px));
+    min-height: calc(var(--bar-size) + var(--inset));
+    padding: 5px max(12px, var(--safe-right, env(safe-area-inset-right, 0px))) calc(5px + var(--inset)) max(12px, var(--safe-left, env(safe-area-inset-left, 0px)));
     border: 0;
     background: var(--color-accent, #{$color-accent});
     color: #fff;
     font: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 650;
     line-height: 1.25;
     cursor: pointer;
-    overflow: hidden;
     user-select: none;
-    transition: filter 0.14s ease, background-color 0.2s ease;
+    -webkit-app-region: no-drag;
+    touch-action: manipulation;
+    transition: filter 0.14s ease;
 
-    &:hover:not(:disabled) {
-      filter: brightness(1.08);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not([aria-disabled='true']) { filter: brightness(1.08); }
     }
-
-    &:active:not(:disabled) {
-      filter: brightness(0.95);
-    }
-
-    &:disabled {
-      cursor: default;
+    &:active:not([aria-disabled='true']) { filter: brightness(0.9); }
+    &[aria-disabled='true'] { cursor: default; }
+    &:focus-visible {
+      box-shadow: inset 0 0 0 3px #fff;
     }
   }
 
   .update-bottom-bar__fill {
     position: absolute;
-    inset: 0 auto 0 0;
-    background: rgba(255, 255, 255, 0.18);
+    inset: 0;
+    background: rgba(255, 255, 255, 0.2);
+    transform-origin: left center;
     pointer-events: none;
-    transition: width 0.2s ease;
+    transition: transform 0.18s ease-out;
   }
 
   .update-bottom-bar__content {
     position: relative;
-    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -384,22 +120,20 @@
     min-width: 0;
   }
 
-  .update-bottom-bar__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+  .update-bottom-bar__icon { display: inline-flex; flex: none; }
+  .update-bottom-bar__text { overflow-wrap: anywhere; }
+
+  :global(html.mobile-mode) .update-bottom-bar,
+  :global(html.tv-app) .update-bottom-bar {
+    --bar-size: 44px;
+    font-size: 0.91rem;
   }
 
-  .update-bottom-bar__text {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  @media (pointer: coarse), (max-width: 600px) {
+    .update-bottom-bar { --bar-size: 44px; font-size: 0.9rem; }
   }
 
-  :global(.layout--mobile) .update-bottom-bar {
-    min-height: 36px;
-    padding: 7px 14px calc(7px + env(safe-area-inset-bottom, 0px));
-    font-size: 0.8rem;
+  @media (prefers-reduced-motion: reduce) {
+    .update-bottom-bar, .update-bottom-bar__fill { transition: none; }
   }
 </style>
