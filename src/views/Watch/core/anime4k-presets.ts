@@ -7,6 +7,8 @@
  */
 
 import type { Model } from '../../../upscale/types';
+import type { AppSettings } from '../../../types/electron';
+import { manualOverride } from '../../../upscale/policy';
 import {
   encodeAnixPlayerMode,
   decodeAnixPlayerMode,
@@ -173,11 +175,11 @@ export { isAnixPlayerMode, decodeAnixPlayerMode };
 // остаются для изображений; код 0 занят старым фильтром DoG, а не «Выкл».
 export const VIDEO_MODELS: readonly { id: Model; mode: number; label: string; hint: string }[] = [
   { id: 'off', mode: -1, label: 'Выкл', hint: 'Исходное видео' },
-  { id: 'auto', mode: 200, label: 'Авто', hint: 'Подбор по скорости GPU' },
-  { id: 'lite', mode: 201, label: 'Лёгкий', hint: 'DoG · Чёткость без увеличения' },
-  { id: 's', mode: 202, label: 'Быстрый', hint: 'CNN-S · Меньше нагрузка' },
-  { id: 'm', mode: 203, label: 'Сбалансированный', hint: 'CNN-M · Детальнее линии' },
-  { id: 'high', mode: 204, label: 'Высокий', hint: 'Для мощных ПК' },
+  { id: 'auto', mode: 200, label: 'Авто', hint: 'Под размер окна и нагрузку' },
+  { id: 'lite', mode: 201, label: 'Лёгкий', hint: 'Чётче линии без увеличения' },
+  { id: 's', mode: 202, label: 'Быстрый', hint: 'Меньше нагрузка на устройство' },
+  { id: 'm', mode: 203, label: 'Стабильный', hint: 'Больше деталей' },
+  { id: 'high', mode: 204, label: 'Высокий', hint: 'Максимальная детализация' },
 ];
 
 const LEGACY_QUALITY: Record<Anime4kIntensity, Model> = { easy: 's', optimal: 'm', max: 'high' };
@@ -227,4 +229,30 @@ export function normalizeVideoTargetRes(value: unknown): Anime4kTargetRes {
   const id = typeof value === 'number' ? String(value) : value;
   if (id === '4320') return '2160';
   return isAnime4kTargetRes(id) ? id : 'auto';
+}
+
+export interface VideoEnhancement {
+  model: Model;
+  target: Anime4kTargetRes;
+  unlocked: boolean;
+}
+
+export function readEnhancement(raw: Partial<AppSettings> = {}): VideoEnhancement {
+  const model = videoPreset(raw);
+  return {
+    model,
+    target: normalizeVideoTargetRes(raw.upscaleTargetRes),
+    unlocked: manualOverride(model, raw.upscaleUnlocked),
+  };
+}
+
+export function enhancementSettings({ model, target, unlocked }: VideoEnhancement) {
+  return {
+    upscaleEnabled: model !== 'off',
+    upscaleMode: videoMode(model),
+    upscaleType: model,
+    upscaleIntensity: 'optimal',
+    upscaleTargetRes: target,
+    upscaleUnlocked: manualOverride(model, unlocked),
+  };
 }

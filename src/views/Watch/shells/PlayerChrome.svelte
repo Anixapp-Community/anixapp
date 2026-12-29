@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, NextEpAltDub, PopoverType, SourceItem } from '../_types';
-  import type { Model } from '../../../upscale/types';
-  import type { Anime4kTargetRes } from '../core/anime4k-presets';
+  import type { VideoEnhancement } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
   import type { SkipMarkKind, TimelineSausage } from '../_skipMarks';
   import ControlsBar from '../components/ControlsBar.svelte';
@@ -56,8 +55,7 @@
     currentSourceId: string;
     popoverType: PopoverType;
     popoverLoading: boolean;
-    upscaleType: Model;
-    upscaleTargetRes: Anime4kTargetRes;
+    enhancement: VideoEnhancement;
     playbackRate: number;
     aspectRatio: string;
     surroundMode: SurroundMode;
@@ -78,8 +76,7 @@
     /** Mute — тот же on* паттерн, что ontogglePlay (spread через SoloShell). */
     ontoggleMute: () => void;
     onvolumechange: (e: Event) => void;
-    onchangeAnime4k: (type: Model) => void;
-    onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
+    onchangeEnhancement: (next: VideoEnhancement) => void;
     onskipMark: () => void;
     onwatchSkip: () => void;
     onopenSeries: () => void;
@@ -198,8 +195,7 @@
       pipActive={props.pipActive === true}
       popoverType={props.popoverType}
       useVideo={props.useVideo}
-      upscaleType={props.upscaleType}
-      upscaleTargetRes={props.upscaleTargetRes}
+      enhancement={props.enhancement}
       playbackRate={props.playbackRate}
       aspectRatio={props.aspectRatio}
       surroundMode={props.surroundMode}
@@ -215,8 +211,7 @@
       ontogglePlay={props.ontogglePlay}
       ontoggleMute={props.ontoggleMute}
       onvolumechange={props.onvolumechange}
-      onchangeAnime4k={props.onchangeAnime4k}
-      onchangeAnime4kTargetRes={props.onchangeAnime4kTargetRes}
+      onchangeEnhancement={props.onchangeEnhancement}
       onopenSettings={props.onopenSettings}
       onclosePopover={props.onclosePopover}
       onfullscreen={props.onfullscreen}

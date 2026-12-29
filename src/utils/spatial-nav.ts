@@ -252,7 +252,8 @@ function isRangeInput(el: Element | null): el is HTMLInputElement {
 
 function isElementVisible(el: HTMLElement, measured?: DOMRect): boolean {
   if (!el.isConnected) return false;
-  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
+  // Keep the TV progress button navigable while its click handler ignores repeated OK presses.
+  if (el.hasAttribute('disabled') || (el.getAttribute('aria-disabled') === 'true' && !el.matches('.home-update'))) return false;
   if (el.closest('[inert], [aria-hidden="true"], .schedule-panel-backdrop')) return false;
   const rect = measured ?? el.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return false;
@@ -896,6 +897,14 @@ export function focusMainContent(): boolean {
     pendingContentFocus = false;
     const first = pickInitialOverlayTarget(overlay);
     return focusElement(first, { block: 'nearest' });
+  }
+  // A new release may have appeared after the first Home card received focus.
+  if (isTvMode() && isInSidebar(document.activeElement)) {
+    const update = document.querySelector<HTMLElement>('.view-home .home-update');
+    if (update && isElementVisible(update) && isInViewport(update, 0)) {
+      pendingContentFocus = false;
+      return focusElement(update, { block: 'nearest' });
+    }
   }
   if (
     lastContentFocused

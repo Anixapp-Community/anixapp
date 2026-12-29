@@ -1,7 +1,6 @@
 import { fmtTime } from './_utils';
 import type { PlayerLoadState } from './_types';
-import type { Model } from '../../upscale/types';
-import type { Anime4kTargetRes } from './core/anime4k-presets';
+import { readEnhancement } from './core/anime4k-presets';
 import type { SurroundMode } from './core/surround-audio';
 import { defaultEqGains, type EqGains } from './core/surround-eq';
 
@@ -18,9 +17,8 @@ export class PlayerState {
   volume         = $state(100);
   useVideo       = $state(false);
   playUrl        = $state('');
-  upscaleType    = $state<Model>('off');
-  upscaleEnabled = $derived(this.upscaleType !== 'off');
-  upscaleTargetRes = $state<Anime4kTargetRes>('auto');
+  enhancement = $state(readEnhancement());
+  upscaleEnabled = $derived(this.enhancement.model !== 'off');
   /** Canvas Anime4K показан (Svelte не должен заново ставить hidden). */
   upscaleCanvasOn = $state(false);
   /** Оверлей отладки (настройки → воспроизведение) */

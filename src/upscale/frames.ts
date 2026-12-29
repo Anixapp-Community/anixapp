@@ -9,12 +9,14 @@ export class Watchdog {
   private costs: number[] = [];
   private slow = 0;
   private blocked = 0;
+  private stableMs = 0;
+  private stableCost = 0;
   private quality?: VideoPlaybackQuality;
   private period = 1000 / 24;
   private lastTime = -1;
   private lastFrame = 0;
 
-  constructor(private video: HTMLVideoElement) {
+  constructor(private video: HTMLVideoElement, private onHeadroom?: (ms: number, period: number) => void) {
     this.quality = this.readQuality();
   }
 
@@ -48,6 +50,20 @@ export class Watchdog {
     const lagging = this.costs.filter(ms => ms > period).length > this.costs.length / 2
       || this.skipped >= this.samples * 0.2 || (total > 0 && dropped / total >= 0.15);
     this.slow = lagging ? this.slow + 1 : 0;
+    if (this.onHeadroom) {
+      const mean = this.costs.reduce((sum, ms) => sum + ms, 0) / this.costs.length;
+      if (lagging || mean > Math.min(10, period * 0.35) || this.skipped > 1 || (total > 0 && dropped / total > 0.02)) {
+        this.stableMs = this.stableCost = 0;
+      } else {
+        // Accumulate decoded time, not wall time: a long pause/stall earns no credit.
+        this.stableMs += this.samples * period;
+        this.stableCost = Math.max(this.stableCost, mean);
+        if (this.stableMs >= 30_000) {
+          this.onHeadroom(this.stableCost, period);
+          this.stableMs = this.stableCost = 0;
+        }
+      }
+    }
     this.skipped = this.samples = this.costs.length = 0;
     this.quality = q;
     return this.slow >= 5;
@@ -57,13 +73,14 @@ export class Watchdog {
 interface FrameSink {
   draw(): Promise<void>;
   complete(ms: number): void;
-  overload(): void;
+  overload?(): void;
+  headroom?(ms: number, period: number): void;
   failed(error: unknown): void;
 }
 
 /** One queued callback and at most one submitted frame, including on 144 Hz displays. */
 export function renderFrames(video: HTMLVideoElement, signal: AbortSignal, sink: FrameSink) {
-  const watch = new Watchdog(video);
+  const watch = sink.overload ? new Watchdog(video, sink.headroom) : null;
   const rvfc = typeof video.requestVideoFrameCallback === 'function';
   const quality = () => {
     try { return video.getVideoPlaybackQuality?.().totalVideoFrames; } catch { return undefined; }
@@ -98,7 +115,7 @@ export function renderFrames(video: HTMLVideoElement, signal: AbortSignal, sink:
     lastCount = count ?? -1;
     lastTime = time;
     lastSubmit = now;
-    watch.frame(time, count || ++fallbackFrames, busy);
+    watch?.frame(time, count || ++fallbackFrames, busy);
     if (busy) return;
     busy = true;
     const start = performance.now();
@@ -108,7 +125,7 @@ export function renderFrames(video: HTMLVideoElement, signal: AbortSignal, sink:
         if (!running()) return;
         const ms = performance.now() - start;
         sink.complete(ms);
-        if (watch.complete(ms)) { cancel(); sink.overload(); }
+        if (watch?.complete(ms)) { cancel(); sink.overload?.(); }
       }, failed);
     } catch (error) { failed(error); }
   }

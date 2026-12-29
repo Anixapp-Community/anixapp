@@ -479,6 +479,7 @@ declare global {
         upscaleType?: string;
         upscaleIntensity?: string;
         upscaleTargetRes?: string;
+        upscaleUnlocked?: boolean;
       }) => void;
       sendPlayerHotkeys?: (hotkeys: PlayerHotkeysSettings) => void;
       // Lobby proposal IPC
@@ -625,6 +626,7 @@ export interface AppSettings {
   upscaleType?: string;
   upscaleIntensity?: string;
   upscaleTargetRes?: string;
+  upscaleUnlocked?: boolean;
   /** Виртуальный объёмный звук / EQ */
   audioSurround?: string;
   /** Полосы графического эквалайзера (дБ) */

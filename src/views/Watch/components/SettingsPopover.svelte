@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTvMode } from '../../../platform/tv';
   import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconAudioLines, iconSettings, iconSparkles, iconTv } from '../../../components/icons';
+  import { iconAudioLines, iconSettings, iconTv } from '../../../components/icons';
   import {
     DEFAULT_PLAYBACK_RATE,
     PLAYBACK_RATE_MAX,
@@ -11,9 +11,7 @@
     clampPlaybackRate,
     formatPlaybackRate,
   } from '../../../utils/player-hotkeys';
-  import { upscaleStatus } from '../../../upscale/status.svelte';
-  import type { Model } from '../../../upscale/types';
-  import { VIDEO_MODELS, type Anime4kTargetRes } from '../core/anime4k-presets';
+  import type { VideoEnhancement } from '../core/anime4k-presets';
   import UpscalePicker from './UpscalePicker.svelte';
   import {
     SURROUND_GROUPS,
@@ -31,8 +29,7 @@
     x: number;
     y: number;
     anchor?: HTMLElement | null;
-    upscaleType: Model;
-    upscaleTargetRes: Anime4kTargetRes;
+    enhancement: VideoEnhancement;
     playbackRate: number;
     aspectRatio: string;
     surroundMode: SurroundMode;
@@ -41,8 +38,7 @@
     availableQualities: Record<string, string>;
     currentQuality: string;
     speedLocked?: boolean;
-    onchangeAnime4k: (type: Model) => void;
-    onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
+    onchangeEnhancement: (next: VideoEnhancement) => void;
     onchangeRate: (r: number) => void;
     onchangeAspect: (a: string) => void;
     onchangeSurround: (mode: SurroundMode) => void;
@@ -55,11 +51,11 @@
 
   let {
     open, x, y, anchor = null,
-    upscaleType, upscaleTargetRes,
+    enhancement,
     playbackRate, aspectRatio, surroundMode, eqGains, eqLevel,
     availableQualities, currentQuality,
     speedLocked = false,
-    onchangeAnime4k, onchangeAnime4kTargetRes, onchangeRate, onchangeAspect, onchangeSurround, onchangeEq, onchangeEqLevel, onresetEq,
+    onchangeEnhancement, onchangeRate, onchangeAspect, onchangeSurround, onchangeEq, onchangeEqLevel, onresetEq,
     onchangeQuality, onclose,
   }: Props = $props();
 
@@ -86,31 +82,23 @@
   const items = $derived.by((): UiV2PopupMenuItem[] => {
     const next: UiV2PopupMenuItem[] = [];
 
-    if (hasQualities) {
+    const tv = isTvMode();
+    if (hasQualities || !tv) {
+      const quality = currentQuality === 'auto' ? 'Авто' : /^\d+$/.test(currentQuality) ? `${currentQuality}p` : currentQuality;
       next.push({
         id: 'quality',
-        label: currentQuality === 'auto' ? 'Качество · Авто' : currentQuality ? `Качество · ${currentQuality}p` : 'Качество',
+        label: tv && quality ? `Качество · ${quality}` : 'Качество',
+        valueText: tv ? undefined : quality,
         icon: iconSettings(18),
-        type: sortedQualities.length === 1 ? 'label' : undefined,
-        children: sortedQualities.length > 1 ? sortedQualities.map((q) => ({
+        customSubmenu: !tv,
+        type: tv && sortedQualities.length === 1 ? 'label' : undefined,
+        children: tv && sortedQualities.length > 1 ? sortedQualities.map((q) => ({
           id: `quality:${q}`,
           label: q === 'auto' ? 'Авто' : `${q}p`,
           type: 'radio' as const,
           checked: currentQuality === q,
           keepOpen: true,
         })) : undefined,
-      });
-    }
-
-    if (!isTvMode()) {
-      const stopped = !upscaleStatus.active && upscaleStatus.message;
-      const current = VIDEO_MODELS.find((option) => option.id === (stopped ? 'off' : upscaleType));
-      next.push({
-        id: 'anime4k',
-        label: current ? `Anime4K · ${current.label}` : 'Anime4K',
-        icon: iconSparkles(18),
-        customSubmenu: true,
-        submenuWide: true,
       });
     }
 
@@ -237,12 +225,13 @@
   onValueChange={onMenuValueChange}
 >
   {#snippet submenuContent(item)}
-    {#if open && item.id === 'anime4k' && !isTvMode()}
+    {#if open && item.id === 'quality' && !isTvMode()}
       <UpscalePicker
-        model={upscaleType}
-        target={upscaleTargetRes}
-        onModel={onchangeAnime4k}
-        onTarget={onchangeAnime4kTargetRes}
+        {enhancement}
+        onChange={onchangeEnhancement}
+        qualities={sortedQualities}
+        {currentQuality}
+        {onchangeQuality}
       />
     {:else if item.id === 'surround:equalizer'}
       <EqualizerPanel

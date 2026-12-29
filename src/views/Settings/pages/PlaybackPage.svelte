@@ -36,13 +36,11 @@
     type PlayerHotkeyBindField,
     type PlayerHotkeysSettings,
   } from '../../../utils/player-hotkeys';
-  import type { Model } from '../../../upscale/types';
   import UpscalePicker from '../../Watch/components/UpscalePicker.svelte';
   import {
-    normalizeVideoTargetRes,
-    videoMode,
-    videoPreset,
-    type Anime4kTargetRes,
+    enhancementSettings,
+    readEnhancement,
+    type VideoEnhancement,
   } from '../../Watch/core/anime4k-presets';
   import {
     SURROUND_GROUPS,
@@ -73,8 +71,7 @@
     { field: 'alwaysOnTopCode', title: 'Поверх всех окон', desc: 'Закрепить окно плеера поверх остальных. По умолчанию — P.' },
   ];
 
-  let upscaleType = $state<Model>('off');
-  let upscaleTargetRes = $state<Anime4kTargetRes>('auto');
+  let enhancement = $state(readEnhancement());
   let audioSurround = $state<SurroundMode>('off');
   let playerDebugOverlay = $state(false);
   let adaptiveQualityByWindow = $state(false);
@@ -148,8 +145,7 @@
   async function loadPlayback() {
     if (!hasAppSettingsStore()) return;
     const settings = await loadAppSettings();
-    upscaleType = videoPreset(settings);
-    upscaleTargetRes = normalizeVideoTargetRes(settings.upscaleTargetRes);
+    enhancement = readEnhancement(settings);
     audioSurround = normalizeSurroundMode(settings.audioSurround);
     playerDebugOverlay = settings.playerDebugOverlay === true;
     adaptiveQualityByWindow = settings.adaptiveQualityByWindow === true;
@@ -157,14 +153,9 @@
     playbackLoaded = true;
   }
 
-  function saveUpscale() {
-    const detail = {
-      upscaleEnabled: upscaleType !== 'off',
-      upscaleMode: videoMode(upscaleType),
-      upscaleType,
-      upscaleIntensity: 'optimal',
-      upscaleTargetRes,
-    };
+  function saveUpscale(next: VideoEnhancement) {
+    enhancement = next;
+    const detail = enhancementSettings(next);
     void saveAppSettings(detail);
     window.electron?.sendUpscaleSettings?.(detail);
     window.dispatchEvent(new CustomEvent('anix:upscaleChanged', { detail }));
@@ -301,17 +292,9 @@
 
     {#if !isTvMode()}
       <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Anime4K</h3>
-        <p class="uiv2-settings__desc">
-          Делает линии чётче и уменьшает шум во встроенном плеере. В режиме «Авто» модель подбирается под видео и возможности устройства.
-        </p>
+        <h3 class="uiv2-settings__title">Изображение</h3>
         <div class="uiv2-settings__group">
-          <UpscalePicker
-            model={upscaleType}
-            target={upscaleTargetRes}
-            onModel={(value) => { upscaleType = value; saveUpscale(); }}
-            onTarget={(value) => { upscaleTargetRes = value; saveUpscale(); }}
-          />
+          <UpscalePicker {enhancement} onChange={saveUpscale} />
         </div>
       </section>
     {/if}

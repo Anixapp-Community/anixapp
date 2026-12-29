@@ -51,7 +51,7 @@
   import { openProfilePanel, openProfileBadgePanel } from './stores/profile-panel';
   import { openCommentsPanel } from './stores/comments-panel';
   import { openProfileFromPath } from './stores/user-profile';
-  import { initTvViewportScaling } from './platform/tv';
+  import { initTvViewportScaling, isTvMode } from './platform/tv';
   import { initSpatialNavigation, handleBackAction } from './utils/spatial-nav';
   import { initGamepadInput } from './utils/gamepad-input';
 
@@ -1134,7 +1134,7 @@
   />
 {/if}
 
-{#if $authReady && !isComposerWindow && !isWatchRoute && !$watchModalOpen && !$feedMediaLightbox}
+{#if !isTvMode() && $authReady && !isComposerWindow && !isWatchRoute && !$watchModalOpen && !$feedMediaLightbox}
   <UpdateBottomBar />
 {/if}
 

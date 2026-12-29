@@ -2,6 +2,7 @@
   import { shellIconDownload } from './shell-icons';
   import { availableUpdate, downloadUpdate, installUpdate, updatePercent, updateTransfer } from '../stores/app-updates';
 
+  let { tvHome = false }: { tvHome?: boolean } = $props();
   let barEl = $state<HTMLButtonElement | null>(null);
   // An explicit rollback in Settings is never advertised as a new release.
   const release = $derived($updateTransfer ? ($updateTransfer.release.isNewer ? $updateTransfer.release : null) : $availableUpdate);
@@ -20,7 +21,7 @@
   // Flex reserves the space in the shell; viewport-fixed panels need the actual inset too.
   $effect(() => {
     const el = barEl;
-    if (!el) return;
+    if (tvHome || !el) return;
     const root = document.documentElement;
     const sync = () => {
       const height = el.offsetHeight;
@@ -48,7 +49,7 @@
   <button
     bind:this={barEl}
     type="button"
-    class="update-bottom-bar"
+    class={tvHome ? 'home-update' : 'update-bottom-bar'}
     aria-disabled={busy}
     aria-busy={busy}
     onclick={activate}
@@ -57,7 +58,7 @@
       <span class="update-bottom-bar__fill" style:transform="scaleX({percent / 100})" aria-hidden="true"></span>
     {/if}
     <span class="update-bottom-bar__content">
-      <span class="update-bottom-bar__icon" aria-hidden="true">{@html shellIconDownload(16)}</span>
+      <span class="update-bottom-bar__icon" aria-hidden="true">{@html shellIconDownload(tvHome ? 22 : 16)}</span>
       <span class="update-bottom-bar__text">{message}</span>
     </span>
   </button>
@@ -69,18 +70,22 @@
   .update-bottom-bar {
     --inset: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
     --bar-size: 30px;
-    position: relative;
     z-index: 12060;
+    min-height: calc(var(--bar-size) + var(--inset));
+    padding: 5px max(12px, var(--safe-right, env(safe-area-inset-right, 0px))) calc(5px + var(--inset)) max(12px, var(--safe-left, env(safe-area-inset-left, 0px)));
+    background: var(--color-accent, #{$color-accent});
+    color: #fff;
+  }
+
+  .update-bottom-bar,
+  .home-update {
+    position: relative;
     flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    min-height: calc(var(--bar-size) + var(--inset));
-    padding: 5px max(12px, var(--safe-right, env(safe-area-inset-right, 0px))) calc(5px + var(--inset)) max(12px, var(--safe-left, env(safe-area-inset-left, 0px)));
     border: 0;
-    background: var(--color-accent, #{$color-accent});
-    color: #fff;
     font: inherit;
     font-size: 0.8rem;
     font-weight: 650;
@@ -123,8 +128,20 @@
   .update-bottom-bar__icon { display: inline-flex; flex: none; }
   .update-bottom-bar__text { overflow-wrap: anywhere; }
 
-  :global(html.mobile-mode) .update-bottom-bar,
-  :global(html.tv-app) .update-bottom-bar {
+  .home-update {
+    min-height: 3.25rem;
+    margin-bottom: 0.9rem;
+    padding: 0.8rem 1rem;
+    border-radius: 16px;
+    overflow: hidden;
+    background: $color-text;
+    color: $color-bg;
+    font-size: 1.1rem;
+
+    .update-bottom-bar__fill { background: $color-accent; opacity: 0.4; }
+  }
+
+  :global(html.mobile-mode) .update-bottom-bar {
     --bar-size: 44px;
     font-size: 0.91rem;
   }

@@ -2,8 +2,7 @@
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import SettingsPopover from './SettingsPopover.svelte';
-  import type { Model } from '../../../upscale/types';
-  import type { Anime4kTargetRes } from '../core/anime4k-presets';
+  import type { VideoEnhancement } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
   import {
     iconPlay,
@@ -33,8 +32,7 @@
     popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
     playbackLocked?: boolean;
     useVideo: boolean;
-    upscaleType: Model;
-    upscaleTargetRes: Anime4kTargetRes;
+    enhancement: VideoEnhancement;
     playbackRate: number;
     aspectRatio: string;
     surroundMode: SurroundMode;
@@ -50,8 +48,7 @@
     ontogglePlay: () => void;
     ontoggleMute: () => void;
     onvolumechange: (e: Event) => void;
-    onchangeAnime4k: (type: Model) => void;
-    onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
+    onchangeEnhancement: (next: VideoEnhancement) => void;
     onopenSettings: () => void;
     onclosePopover: () => void;
     onfullscreen: (opts?: { osd?: boolean }) => void;
@@ -70,10 +67,10 @@
 
   let {
     playbackLocked = false, paused, muted, volume, isFullscreen, pipActive = false, popoverType, useVideo,
-    upscaleType, upscaleTargetRes,
+    enhancement,
     playbackRate, aspectRatio, surroundMode, eqGains, eqLevel, availableQualities, currentQuality,
     speedLocked = false, currentTime, totalTime, seekSeconds, rewindSeconds,
-    ontogglePlay, ontoggleMute, onvolumechange, onchangeAnime4k, onchangeAnime4kTargetRes,
+    ontogglePlay, ontoggleMute, onvolumechange, onchangeEnhancement,
     onopenSettings, onclosePopover, onfullscreen, onpip,
     onchangeRate, onchangeAspect, onchangeSurround, onchangeEq, onchangeEqLevel, onresetEq, onchangeQuality,
     onseekBack, onseekForward, onseekRewind,
@@ -296,8 +293,7 @@
   x={settingsX}
   y={settingsY}
   anchor={settingsAnchor}
-  {upscaleType}
-  {upscaleTargetRes}
+  {enhancement}
   {playbackRate}
   {aspectRatio}
   {surroundMode}
@@ -306,8 +302,7 @@
   {availableQualities}
   {currentQuality}
   {speedLocked}
-  {onchangeAnime4k}
-  {onchangeAnime4kTargetRes}
+  {onchangeEnhancement}
   {onchangeRate}
   {onchangeAspect}
   {onchangeSurround}

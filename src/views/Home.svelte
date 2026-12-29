@@ -56,6 +56,7 @@
   } from '../stores/bulletins';
   import HomeBulletinBanner from '../components/HomeBulletinBanner.svelte';
   import HomeContinueWatching from '../components/HomeContinueWatching.svelte';
+  import UpdateBottomBar from '../components/UpdateBottomBar.svelte';
   import { isTvMode } from '../platform/tv';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import { isAuthenticated } from '../stores/auth';
@@ -1094,6 +1095,9 @@
 </script>
 
 <div class="view view-home" bind:this={wrapEl}>
+  {#if tvMode}
+    <UpdateBottomBar tvHome />
+  {/if}
   {#if announcements.length > 0}
     <div class="ann-list">
       {#each announcements as ann (ann.id)}

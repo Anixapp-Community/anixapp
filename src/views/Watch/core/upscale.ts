@@ -1,4 +1,4 @@
-import { demote, hardware, newProfile, pair, targetFor, type Profile } from '../../../upscale/policy';
+import { demote, hardware, manualOverride, newProfile, nextTrial, pair, targetFor, type Profile, type Trial } from '../../../upscale/policy';
 import { restore, save } from '../../../upscale/profile';
 import { cancelInspection, inspecting, loadEngine, setDimensions, showProfile, upscaleStatus } from '../../../upscale/status.svelte';
 import { playerHidden, renderFrames } from '../../../upscale/frames';
@@ -10,20 +10,25 @@ interface Playback {
   video: HTMLVideoElement;
   host: HTMLElement;
   model: Model;
+  unlocked?: boolean;
   aspect: string;
   limit: number | null;
 }
 
-const labels: Record<Tier, string> = { lite: 'Лёгкого', s: 'Быстрого', m: 'Сбалансированного', high: 'Высокого' };
-const disabled = 'Апскейл отключён: устройство не справляется с нагрузкой';
+const labels: Record<Tier, string> = { lite: 'Лёгкого', s: 'Быстрого', m: 'Стабильного', high: 'Высокого' };
+const disabled = 'Улучшение отключено: устройство не справляется с нагрузкой';
 
-function layout({ host, video, limit, aspect }: Playback): Dimensions {
+function layout({ host, video, limit, aspect, model }: Playback): Dimensions {
   const input = { width: video.videoWidth, height: video.videoHeight };
-  const area = host.parentElement?.getBoundingClientRect() ?? video.getBoundingClientRect();
-  const fit = Math.min(area.width / input.width, area.height / input.height);
+  const parent = host.parentElement;
+  const area = parent?.getBoundingClientRect() ?? video.getBoundingClientRect();
+  // CSS zoom affects the rendered area, but not the units of the host's inline dimensions.
+  const fit = Math.min((parent?.clientWidth || area.width) / input.width, (parent?.clientHeight || area.height) / input.height);
   host.style.width = aspect === 'auto' ? `${Math.round(input.width * fit)}px` : '';
   host.style.height = aspect === 'auto' ? `${Math.round(input.height * fit)}px` : '';
-  return { input, target: targetFor(input, area, window.devicePixelRatio, limit) };
+  const box = aspect === 'auto' ? area : host.getBoundingClientRect();
+  const target = targetFor(input, box, window.devicePixelRatio, model === 'auto' ? null : limit);
+  return { input, target };
 }
 
 // Only defer the initial, automatic startup. Live sources without seekable ranges
@@ -53,6 +58,8 @@ export class UpscaleController {
   private checking = false;
   private remoteChecking = false;
   private failedKey = '';
+  private trialKey = '';
+  private tried = new Set<Tier>();
   onVisible?: (visible: boolean) => void;
   onNotice?: (message: string) => void;
   frames = 0;
@@ -92,7 +99,7 @@ export class UpscaleController {
   detach() {
     this.stop();
     this.checking = false;
-    this.failedKey = this.lastError = '';
+    this.failedKey = this.lastError = this.trialKey = '';
     setDimensions();
     cancelInspection();
   }
@@ -101,7 +108,12 @@ export class UpscaleController {
     const { video, host, model } = opts;
     if (video.videoWidth < 2 || video.videoHeight < 2) { this.stop(); return; }
     const dims = layout(opts);
-    const key = `${pair(dims)}:${model}`;
+    const unlocked = manualOverride(model, opts.unlocked);
+    const key = `${pair(dims)}:${model}${unlocked ? ':unlocked' : ''}`;
+    if (this.trialKey !== key) {
+      this.trialKey = key;
+      this.tried.clear();
+    }
     if (this.checking || this.remoteChecking) return;
     setDimensions(dims);
     if (model === 'off') {
@@ -124,7 +136,8 @@ export class UpscaleController {
       }
     }
     const live = this.lease;
-    if (at === null && this.pauseTime === null && model === 'lite' && this.key.endsWith(':lite') && host === this.host && live &&
+    if (at === null && this.pauseTime === null && model === 'lite' && !unlocked && this.key.endsWith(':lite')
+      && host === this.host && live &&
       live.profile.dims.input.width === dims.input.width && live.profile.dims.input.height === dims.input.height) {
       // DoG always renders natively. Re-key the calibration, not the pipeline,
       // so the picker can still benchmark CNN at the current display resolution.
@@ -150,7 +163,7 @@ export class UpscaleController {
     this.schedule(opts, dims, at !== null || resume ? Math.min(delay, 100) : delay, 0);
   }
 
-  private schedule(opts: Playback, dims: Dimensions, delay: number, losses: number, prefer?: Backend, ceiling?: Tier) {
+  private schedule(opts: Playback, dims: Dimensions, delay: number, losses: number, prefer?: Backend, ceiling?: Tier, trial?: Trial) {
     this.job?.abort();
     this.freeze = undefined;
     this.lease = undefined;
@@ -161,6 +174,7 @@ export class UpscaleController {
     const job = this.job = new AbortController();
     const { signal } = job;
     const { video, model, host } = opts;
+    const unlocked = manualOverride(model, opts.unlocked);
     const resized = () => video.videoWidth !== dims.input.width || video.videoHeight !== dims.input.height;
     const current = () => !signal.aborted && !playerHidden() && !video.ended && !video.seeking && !resized()
       && (this.pauseTime === null ? !video.paused : video.paused && this.pauseTime === video.currentTime);
@@ -174,7 +188,7 @@ export class UpscaleController {
     const recover = (name: Backend) => {
       if (!signal.aborted && resized()) { this.update(opts, 250); return; }
       if (!current()) return;
-      if (losses >= 2) { fail('Апскейл отключён: потеряно соединение с GPU'); return; }
+      if (losses >= 2) { fail('Улучшение отключено: потеряна связь с GPU'); return; }
       this.schedule(opts, dims, 650, losses + 1, name === 'webgpu' ? 'webgl2' : 'webgpu', ceiling);
     };
     const overloaded = (profile: Profile, tier: Tier) => {
@@ -197,11 +211,11 @@ export class UpscaleController {
       upscaleStatus.message = '';
       const { acquire, bounded } = await loadEngine();
       if (signal.aborted) return;
-      const lease = await acquire({ dims, signal, mode: model, source: video, prefer, ceiling, onLost: recover, onProfile: showProfile });
+      const lease = await acquire({ dims, signal, mode: model, source: video, prefer, ceiling, trial, unlocked, onLost: recover, onProfile: showProfile });
       if (signal.aborted) return;
       if (!current()) { this.stop(); return; }
       upscaleStatus.busy = false;
-      if (!lease?.tier) { fail(model === 'auto' || ceiling ? disabled : 'Модель недоступна. Выберите «Авто» или перепроверьте устройство'); return; }
+      if (!lease?.tier) { fail(model === 'auto' ? disabled : 'Режим недоступен. Выберите «Авто».'); return; }
       this.lease = lease;
       const { renderer, canvas, tier } = lease;
       // Stop scheduling immediately on pause, but let any already submitted
@@ -254,7 +268,15 @@ export class UpscaleController {
           this.onVisible?.(true);
           if (ceiling) this.onNotice?.(`Апскейл снижен до ${labels[tier]} для плавности`);
         },
-        overload: () => overloaded(lease.profile, tier),
+        overload: unlocked ? undefined : () => overloaded(lease.profile, tier),
+        headroom: model !== 'auto' || tier === 'high' ? undefined : (ms, period) => {
+          if (!current() || this.tried.has(tier) || lowBuffer(video)) return;
+          const next = nextTrial(lease.profile, tier, ms, period);
+          if (!next || newProfile(renderer, hardware(), dims).ratings[next.to].status === 'unavailable') return;
+          // At most one upward trial per step for this video and viewport, even if it overheats again.
+          this.tried.add(tier);
+          this.schedule(opts, dims, 0, losses, renderer.backend, undefined, next);
+        },
         failed: err => {
           if (err instanceof DOMException && err.name === 'SecurityError') fail('Источник не разрешает обработку кадров');
           else recover(renderer.backend);
@@ -266,7 +288,7 @@ export class UpscaleController {
         if (signal.aborted) return;
         if (resized()) { this.update(opts, 250); return; }
         fail(error instanceof DOMException && error.name === 'SecurityError'
-          ? 'Источник не разрешает обработку кадров' : 'Апскейл отключён: не удалось запустить GPU');
+          ? 'Источник не разрешает обработку кадров' : 'Улучшение отключено: не удалось запустить GPU');
       });
     };
     this.timer = setTimeout(launch, delay);
