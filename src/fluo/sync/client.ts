@@ -1,29 +1,23 @@
-/**
- * Fluo sync — совместный просмотр поверх fluo.player (серверные медиа-часы).
- */
-
-import { getFluoHttpBase, getFluoWsBase } from '../endpoints';
+/** Fluo: сервер владеет часами и версиями, Watch — пользовательскими командами. */
+import { getFluoHttpBase } from '../endpoints';
 import { getFluoPlayer } from '../player';
 import {
-  isUsableFluoContent,
-  isFluoAnimeVoteEnabled,
-  isFluoTitleChange,
-  fluoPlaybackControlMode,
-  fluoAnimeSelectModeOf,
-  type FluoClockState,
-  type FluoContent,
-  type FluoCreateRoomOptions,
-  type FluoParticipant,
-  type FluoRoomPublic,
-  type FluoRoomSettings,
+  fluoContent, isUsableFluoContent, isFluoAnimeVoteEnabled, isFluoTitleChange,
+  fluoPlaybackControlMode, fluoAnimeSelectModeOf,
+  type FluoClockState, type FluoContent, type FluoCreateRoomOptions, type FluoCommandAction,
+  type FluoParticipant, type FluoPlayback, type FluoRoomPublic, type FluoRoomSettings,
 } from '../types';
 import { logFluoAction } from '../action-log';
-import { createFluoRoomWithOptions, joinFluoRoomWithPassword, FluoJoinError,
-  getFluoPeerSecret,
-  forgetFluoPeerSecret,
+import {
+  createFluoRoomWithOptions, joinFluoRoomWithPassword, getFluoPeerSecret, forgetFluoPeerSecret,
 } from '../rooms-api';
-import { createFluoClockOffset, fluoClockSample } from './clock-offset';
+import { createFluoClockOffset, type FluoClockSample } from './clock-offset';
+import { fluoTargetTime } from './correction';
+import { openFluoSocket } from './socket';
+import { rememberSession, readSession } from './session';
+import { createFluoHistory } from './chat-history';
 
+export { FluoJoinError } from '../rooms-api';
 export type FluoProfilePayload = {
   profileId?: number;
   login?: string;
@@ -31,1055 +25,503 @@ export type FluoProfilePayload = {
   deviceId?: string | null;
 };
 
-export { FluoJoinError };
+export type FluoPresence = {
+  inPlayer: boolean;
+  currentTime?: number;
+  ready?: boolean;
+  buffering?: boolean;
+  mediaVersion?: number;
+};
 
-type QueuedCmd =
-  | { type: 'play' | 'pause' | 'seek' | 'changeEpisode'; content: FluoContent; currentTime: number; paused: boolean; duration?: number }
-  | { type: 'chat'; text: string; replyTo?: string; color?: number; gifUrl?: string }
-  | { type: 'propose'; content: Partial<FluoContent> }
-  | { type: 'vote'; proposalId: string; accept: boolean };
-
+type Packet = Record<string, unknown>;
+type SourceReport = { state: string; ms?: number; mediaVersion?: number };
+const defaults: FluoRoomSettings = { controlMode: 'everyone', animeSelectMode: 'everyone', chatEnabled: true };
+const serverClockOffset = createFluoClockOffset();
+const history = createFluoHistory();
+let socket: ReturnType<typeof openFluoSocket> | null = null;
+/** Сохранённое место после F5 ещё не означает подтверждённое участие в комнате. */
+let restoring = false;
 let roomId: string | null = null;
 let roomCode: string | null = null;
 let roomName = '';
 let visibility: 'public' | 'private' | 'closed' = 'public';
-
-export function getFluoRoomInfo() {
-  return { roomName, visibility };
-}
 let myPeerId: string | null = null;
 let hostPeerId: string | null = null;
 let participants: FluoParticipant[] = [];
-let clock: FluoClockState | null = null;
-let roomSettings: FluoRoomSettings = { controlMode: 'everyone', animeSelectMode: 'everyone', chatEnabled: true };
-let ws: WebSocket | null = null;
-let activeWs: WebSocket | null = null;
-let intentionalClose = false;
-let reconnectAttempts = 0;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let softRateTimer: ReturnType<typeof setTimeout> | null = null;
-let driftTimer: ReturnType<typeof setInterval> | null = null;
-let pendingOutbound: QueuedCmd[] = [];
-let unsubPlayer: (() => void) | null = null;
-let roomBarrier = false;
-let lastAppliedSeq = 0;
-let lastEmittedPaused: boolean | null = null;
-let localControlUntil = 0;
+let roomSettings = { ...defaults };
 let lastPartySignature = '';
-/** После join не даём локальным play/seek с t≈0 откатить живые часы комнаты. */
+let clock: FluoClockState | null = null;
+let stateVersion: number | undefined;
+let mediaVersion: number | undefined;
+let barrier: { reason: string; joinerPeerId: string | null } | null = null;
 let joinGraceUntil = 0;
-/** Расхождение локальных часов с сервером; не сбрасываем между комнатами — это свойство машины. */
-const serverClockOffset = createFluoClockOffset();
+let localControlUntil = 0;
+let commandId = 0;
+let lastPresence: FluoPresence | null = null;
+let lastSourceReport: SourceReport | null = null;
+let pendingChat: Packet[] = [];
 
-const RECONNECT_MS = 3000;
-const MAX_RECONNECT = 10;
-const SOFT_LO = 0.85;
-const HARD_SEEK = 2.6;
-/** После локального play/pause/seek не принимать remote clock (иначе snapshot откатывает действие). */
-const LOCAL_CONTROL_GRACE_MS = 2200;
-
-export function markFluoLocalControl(ms = LOCAL_CONTROL_GRACE_MS): void {
-  localControlUntil = Date.now() + ms;
+function emit(type: string, detail?: unknown): void {
+  window.dispatchEvent(new CustomEvent(type, { detail }));
 }
 
-async function fetchFluo(path: string, options: RequestInit = {}): Promise<Response> {
-  return fetch(`${getFluoHttpBase()}${path}`, {
-    ...options,
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers as Record<string, string>),
-    },
-  });
-}
-
-function contentFromState(): FluoContent | null {
-  const s = getFluoPlayer().getState();
-  return s.content;
+export function getFluoRoomInfo() { return { roomName, visibility }; }
+export function isFluoRestoring() { return restoring; }
+export function getFluoRoomId() { return restoring ? null : roomId; }
+export function getFluoRoomCode() { return restoring ? null : roomCode; }
+export function getFluoParticipants() { return participants.slice(); }
+export function getFluoMyPeerId() { return restoring ? null : myPeerId; }
+export function getFluoHostPeerId() { return hostPeerId; }
+export function getFluoMediaVersion() { return mediaVersion; }
+export function getFluoRoomSettings() { return { ...roomSettings }; }
+export function isFluoChatEnabled() { return roomSettings.chatEnabled; }
+export function isFluoBarrier() { return !!barrier; }
+export function isFluoConnected() { return socket?.connected() ?? false; }
+export function getFluoChatHistory(): Packet[] { return history.snapshot(); }
+export function getFluoClock(): FluoClockState | null {
+  return clock ? { ...clock, content: clock.content ? { ...clock.content } : null } : null;
 }
 
 function emitParticipants(latencyOnly = false): void {
-  const hostSig = hostPeerId ?? '';
-  const sig = `${hostSig}|${participants.map((p) => String(p.peerId ?? p.id) + ':' + [p.rttMs, p.sourceState, p.sourceLoadMs, p.reconnecting, p.role, p.mutedUntil].join(':')).sort().join(',')}`;
+  const sig = JSON.stringify([hostPeerId, participants]);
   if (sig === lastPartySignature) return;
   lastPartySignature = sig;
-  window.dispatchEvent(new CustomEvent('fluo:participants', {
-    detail: { participants: participants.slice(), hostPeerId },
-  }));
-  window.dispatchEvent(new CustomEvent('lobby:participantsChanged', {
-    detail: { participants: participants.slice(), hostPeerId, latencyOnly },
-  }));
+  const detail = { participants: getFluoParticipants(), hostPeerId };
+  emit('fluo:participants', detail);
+  emit('lobby:participantsChanged', { ...detail, latencyOnly });
+  emit('lobby:viewerState', {
+    watchingPeerIds: participants.filter(p => p.online !== false && p.inPlayer && p.peerId).map(p => p.peerId),
+  });
 }
 
-function emitSession(): void {
+function emitSession(joined = false): void {
   const session = {
-    inLobby: !!roomId,
-    roomId,
-    roomCode,
-    ...getFluoRoomInfo(),
-    participants: participants.slice(),
-    hostPeerId,
-    myPeerId,
-    settings: { ...roomSettings },
+    joined,
+    inLobby: !!roomId, roomId, roomCode, roomName, visibility, hasMedia: !!clock?.content,
+    participants: getFluoParticipants(), hostPeerId, myPeerId, settings: getFluoRoomSettings(),
+    stateVersion, mediaVersion,
   };
-  window.dispatchEvent(new CustomEvent('fluo:session', { detail: session }));
-  window.dispatchEvent(new CustomEvent('lobby:session', { detail: session }));
+  emit('fluo:session', session);
+  emit('lobby:session', session);
 }
 
 function applyRoomSettings(raw: unknown): void {
   if (!raw || typeof raw !== 'object') return;
-  const s = raw as Partial<FluoRoomSettings> & { episodeVoteEnabled?: boolean; controlMode?: string };
-  const mode = String(s.controlMode ?? '');
-  const voteLegacy = mode === 'vote' || s.episodeVoteEnabled === true;
-  let anime = fluoAnimeSelectModeOf(s);
-  if (s.animeSelectMode == null && voteLegacy) anime = 'vote';
+  const settings = raw as Partial<FluoRoomSettings>;
   roomSettings = {
-    controlMode: mode === 'host' ? 'host' : 'everyone',
-    animeSelectMode: anime,
-    chatEnabled: s.chatEnabled !== false,
+    controlMode: fluoPlaybackControlMode(settings),
+    animeSelectMode: fluoAnimeSelectModeOf(settings),
+    chatEnabled: settings.chatEnabled !== false,
   };
 }
 
 function iAmHost(): boolean {
-  return !!myPeerId && !!hostPeerId && myPeerId === hostPeerId;
+  return !!myPeerId && hostPeerId === myPeerId;
 }
 
-/** Может ли локальный клиент слать команду (дублирует серверный canApplyCommand). */
-export function canLocalFluoCommand(
-  action: 'play' | 'pause' | 'seek' | 'changeEpisode',
-  playback?: { releaseId?: string } | null,
-): boolean {
+export function canLocalFluoCommand(action: FluoCommandAction, playback?: { releaseId?: string } | null): boolean {
   if (!roomId) return false;
-  if (action === 'changeEpisode' && isFluoTitleChange(clock?.content, playback ?? null)) {
-    const anime = fluoAnimeSelectModeOf(roomSettings);
-    if (anime === 'vote' && participants.length > 1) return false;
-    if (anime === 'host') return iAmHost();
-    return true;
+  if (action === 'changeEpisode' && isFluoTitleChange(clock?.content, playback)) {
+    if (isFluoAnimeVoteEnabled(roomSettings, participants.length)) return false;
+    return fluoAnimeSelectModeOf(roomSettings) !== 'host' || iAmHost();
   }
-  if (fluoPlaybackControlMode(roomSettings) === 'host') return iAmHost();
-  return true;
+  return fluoPlaybackControlMode(roomSettings) !== 'host' || iAmHost();
 }
 
-export function getFluoRoomSettings(): FluoRoomSettings {
-  return { ...roomSettings };
-}
-
-export function isFluoChatEnabled(): boolean {
-  return roomSettings.chatEnabled;
-}
-
-/** Текущее время по часам сервера (t0 в часах комнаты — серверное). */
 export function fluoServerNow(): number {
   return Date.now() + serverClockOffset.offsetMs();
 }
 
 export function computeFluoPosition(c: FluoClockState, now = fluoServerNow()): number {
-  if (c.paused) return c.mediaOrigin;
-  const elapsed = Math.max(0, (now - c.t0) / 1000) * (c.rate || 1);
-  return Math.max(0, c.mediaOrigin + elapsed);
+  return fluoTargetTime({ currentTime: c.mediaOrigin, sampledAt: c.t0, rate: c.rate, paused: c.paused }, now);
 }
 
-function computePosition(c: FluoClockState, now = fluoServerNow()): number {
-  // fluoServerNow уже учитывает задержку сети по времени ping/pong.
-  return computeFluoPosition(c, now);
+/** Делимся позицией на локальной временной шкале. Второе окно не прибавляет RTT повторно. */
+function playbackSample(action: FluoCommandAction | null = null, fromPeerId: string | null = null) {
+  if (!roomId || !clock?.content) return null;
+  const sampledAt = Date.now();
+  return {
+    ...clock.content, roomId, roomCode, action, fromPeerId, stateVersion, mediaVersion,
+    paused: clock.paused || !!barrier, seq: clock.seq, rate: clock.rate, sampledAt,
+    currentTime: barrier ? clock.mediaOrigin : computeFluoPosition(clock, sampledAt + serverClockOffset.offsetMs()),
+  };
 }
 
-function applyClockToPlayer(c: FluoClockState, forceHard = false): void {
-  const prev = clock;
-  const target = computePosition(c);
-  const seq = typeof c.seq === 'number' ? c.seq : 0;
-  const pausedChanged = lastEmittedPaused === null || lastEmittedPaused !== c.paused;
-  const contentChanged = !prev?.content
-    || !c.content
-    || prev.content.releaseId !== c.content.releaseId
-    || prev.content.ep !== c.content.ep
-    || prev.content.sourceId !== c.content.sourceId
-    || String(prev.content.dubberId ?? '') !== String(c.content.dubberId ?? '');
-  const seqAdvanced = seq > lastAppliedSeq;
+export function getLastFluoPlayback(): FluoPlayback | null { return playbackSample(); }
 
-  // Пока пользователь только что жал play/pause/seek — не откатываем snapshot'ом.
-  if (!forceHard && Date.now() < localControlUntil) {
-    return;
-  }
+export function getFluoBarrierPayload(): Packet | null {
+  return barrier ? {
+    ...barrier, roomId, mediaVersion, stateVersion, seq: clock?.seq,
+    playback: playbackSample('changeEpisode', barrier.joinerPeerId),
+  } : null;
+}
 
-  // Тик без нового seq и без смены pause/контента — не шлём IPC (иначе Discord/плеер спам).
-  if (!forceHard && seq > 0 && seq < lastAppliedSeq) {
-    return;
-  }
-  clock = c;
-  const needsIpc = forceHard || seqAdvanced || pausedChanged || contentChanged || roomBarrier;
-
-  if (seqAdvanced) lastAppliedSeq = seq;
-  lastEmittedPaused = c.paused;
-
-  const playback = c.content
-    ? {
-        ...c.content,
-        paused: c.paused || roomBarrier,
-        currentTime: target,
-      }
-    : null;
-
-  if (playback && needsIpc) {
-    window.dispatchEvent(new CustomEvent('lobby:remotePlayback', {
-      detail: {
-        playback,
-        fromPeerId: null,
-        action: pausedChanged ? (c.paused ? 'pause' : 'play') : (forceHard ? 'seek' : null),
-      },
-    }));
-    logFluoAction({
-      origin: 'server',
-      action: `clock.apply${pausedChanged ? (c.paused ? '.pause' : '.play') : ''}`,
-      detail: { seq, t: Math.round(target * 10) / 10, paused: c.paused },
-      via: 'ws',
+/** Команда маршрутизируется в Watch один раз через App. Для обычных снимков —
+ * ровно один контроллер дрейфа: ядро Web ИЛИ отдельное окно Electron. */
+function applyClockToPlayer(needsIpc: boolean, action: FluoCommandAction | null = null, fromPeerId: string | null = null, forceSeek = false) {
+  const playback = playbackSample(action, fromPeerId);
+  if (!playback) return;
+  if (needsIpc) {
+    // Только текущая доставка: следующие снимки и повторное открытие плеера используют обычные пороги.
+    const rollback = forceSeek ? { forceSeek: true } : {};
+    emit('lobby:remotePlayback', {
+      playback: { ...playback, ...rollback }, action, fromPeerId, mediaVersion, stateVersion, seq: playback.seq, ...rollback,
     });
+    return;
   }
-
+  if (barrier || Date.now() < localControlUntil) return;
   const player = getFluoPlayer();
-  if (!player.hasVideo()) return;
-
-  const local = player.getProgress();
-  const drift = Math.abs(local - target);
-  let softRate: number | undefined;
-  if (!c.paused && !forceHard && drift >= SOFT_LO && drift < HARD_SEEK) {
-    softRate = local < target ? 1.04 : 0.96;
-    if (softRateTimer) clearTimeout(softRateTimer);
-    softRateTimer = setTimeout(() => {
-      softRateTimer = null;
-      if (roomId) player.setRate(1, { origin: 'sync' });
-    }, 3000);
-  } else if (softRateTimer && (forceHard || drift >= HARD_SEEK || c.paused)) {
-    clearTimeout(softRateTimer);
-    softRateTimer = null;
-    player.setRate(1, { origin: 'sync' });
-  }
-
-  // Мягкий тик без hard: только rate, без seek/play echo.
-  if (!forceHard && !pausedChanged && !contentChanged && drift < HARD_SEEK && player.getState().paused === c.paused) {
-    if (softRate != null) player.setRate(softRate, { origin: 'sync' });
-    return;
-  }
-
-  player.applyClockSnapshot({
-    content: c.content,
-    paused: c.paused || roomBarrier,
-    currentTime: target,
-    softRate: forceHard || drift >= HARD_SEEK ? undefined : softRate,
-  });
-}
-
-function startDriftLoop(): void {
-  stopDriftLoop();
-  // Drift-коррекция только в документе с <video>. На Electron main — только server clock/snapshot.
-  driftTimer = setInterval(() => {
-    if (!clock || !roomId || roomBarrier) return;
-    if (Date.now() < localControlUntil) return;
-    if (!getFluoPlayer().hasVideo()) return;
-    applyClockToPlayer(clock, false);
-  }, 1000);
-}
-
-function stopDriftLoop(): void {
-  if (driftTimer) {
-    clearInterval(driftTimer);
-    driftTimer = null;
+  if (player.hasVideo()) {
+    player.applyClockSnapshot({ content: clock?.content, paused: playback.paused, currentTime: playback.currentTime });
+  } else {
+    window.electron?.sendLobbySyncStateToPlayer?.({ ...playback, position: playback.currentTime });
   }
 }
 
-function wirePlayerEcho(): void {
-  unsubPlayer?.();
-  // В Electron WS на main, а video в player — echo с main даст дубли с IPC pushCommand.
-  // Echo только если в этом документе есть video ядра.
-  const player = getFluoPlayer();
-  const hasVideo = () => {
-    try {
-      return !!document.querySelector('video');
-    } catch {
-      return false;
-    }
-  };
-  if (!hasVideo()) {
-    unsubPlayer = null;
-    return;
+export function catchUpFluoPlayback(force = true): void {
+  if (Date.now() >= localControlUntil && isFluoConnected()) applyClockToPlayer(force);
+}
+
+function onSample(sample: FluoClockSample): void {
+  const prev = serverClockOffset.offsetMs();
+  // Не удерживаем старые измерения после скачка системных часов (сон/возобновление).
+  if (Math.abs(sample.offsetMs - prev) > 2000 + sample.rttMs) serverClockOffset.reset();
+  const next = serverClockOffset.add(sample);
+  if (Math.abs(next - prev) >= 400 && !clock?.paused) applyClockToPlayer(false);
+}
+
+function version(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
+function validClock(value: unknown): value is FluoClockState {
+  if (!value || typeof value !== 'object') return false;
+  const c = value as FluoClockState;
+  return version(c.seq) && typeof c.paused === 'boolean' && Number.isFinite(c.t0)
+    && Number.isFinite(c.mediaOrigin) && c.mediaOrigin >= 0 && Number.isFinite(c.rate) && c.rate > 0
+    && (c.content === null || isUsableFluoContent(c.content));
+}
+
+function isCommand(action: unknown): action is FluoCommandAction {
+  return action === 'play' || action === 'pause' || action === 'seek' || action === 'changeEpisode';
+}
+
+/** Только сервер двигает seq. Не создаём оптимистичных ревизий, из-за которых
+ * пропускались чужие команды или через reconnect переигрывалась старая перемотка. */
+function receiveClock(msg: Packet): void {
+  const joining = msg.type === 'joined';
+  const ack = msg.type === 'command_ack';
+  const own = ack || (myPeerId && msg.fromPeerId === myPeerId);
+  if (own && version(msg.commandId) && msg.commandId < commandId && msg.mediaVersion === mediaVersion) return;
+  if (ack && msg.commandId !== commandId) return;
+  const next = validClock(msg.clock) ? msg.clock : null;
+  if (msg.clock != null && !next) return;
+  if (!joining && next && clock && next.seq < clock.seq) return;
+  if (version(msg.stateVersion)) stateVersion = msg.stateVersion;
+  const changedMedia = version(msg.mediaVersion) && mediaVersion !== msg.mediaVersion;
+  const advanced = next && (!clock || next.seq > clock.seq);
+  const missedTransition = joining && !!clock && !!advanced;
+  const previousBarrier = !!barrier;
+  const waiting = msg.type === 'barrier_start' || (msg.type !== 'barrier_end' && (msg.barrier ?? previousBarrier) === true);
+  if (changedMedia) {
+    if (lastPresence) lastPresence = { inPlayer: lastPresence.inPlayer };
+    lastSourceReport = null;
   }
-  const offs = [
-    player.on('play', ({ origin }) => {
-      if (origin !== 'user' || !roomId || roomBarrier) return;
-      pushTransport('play');
-    }),
-    player.on('pause', ({ origin }) => {
-      if (origin !== 'user' || !roomId || roomBarrier) return;
-      pushTransport('pause');
-    }),
-    player.on('seek', ({ origin }) => {
-      if (origin !== 'user' || !roomId || roomBarrier) return;
-      pushTransport('seek');
-    }),
-    player.on('content', ({ origin }) => {
-      if (origin !== 'user' || !roomId) return;
-      if (isFluoTitleChange(clock?.content, contentFromState()) && isFluoAnimeVoteEnabled(roomSettings, participants.length)) {
-        const content = contentFromState();
-        if (content && isUsableFluoContent(content)) {
-          proposeFluoAnimeChange(content);
-        }
-        return;
-      }
-      if (!canLocalFluoCommand('changeEpisode', contentFromState())) return;
-      pushTransport('changeEpisode');
-    }),
-  ];
-  unsubPlayer = () => offs.forEach((u) => u());
-}
+  if (version(msg.mediaVersion)) mediaVersion = msg.mediaVersion;
+  if (next || msg.clock === null || joining) clock = next;
+  if (waiting && (!previousBarrier || changedMedia || joining)) {
+    const initiator = msg.initiatorPeerId ?? msg.fromPeerId;
+    barrier = {
+      reason: typeof msg.reason === 'string' ? msg.reason : 'episode',
+      joinerPeerId: typeof initiator === 'string' ? initiator : null,
+    };
+  } else if (!waiting) barrier = null;
 
-function pushTransport(action: 'play' | 'pause' | 'seek' | 'changeEpisode'): void {
-  const content = contentFromState();
-  if (!canLocalFluoCommand(action, content)) return;
-  if (!content || !isUsableFluoContent(content)) return;
-  const player = getFluoPlayer();
-  pushFluoCommand(action, {
-    ...content,
-    currentTime: player.getProgress(),
-    paused: action === 'pause' ? true : action === 'play' ? false : player.getState().paused,
-  });
-}
-
-let lastSourceReport: { state: string; ms?: number } | null = null;
-
-export function reportFluoSource(report: { state: string; ms?: number }): void {
-  if (!roomId) return;
-  lastSourceReport = report;
-  sendWs({ type: 'source_status', state: report.state, ms: report.ms });
-}
-
-function sendWs(msg: Record<string, unknown>): void {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  try {
-    ws.send(JSON.stringify(msg));
-  } catch {
-    /* ignore */
-  }
-}
-
-function shouldSuppressJoinRewind(
-  action: 'play' | 'pause' | 'seek' | 'changeEpisode',
-  currentTime: number,
-  content: FluoContent,
-): boolean {
-  if (action === 'seek' || Date.now() >= joinGraceUntil || !clock?.content) return false;
-  const sameEpisode = String(clock.content.releaseId) === String(content.releaseId)
-    && String(clock.content.ep) === String(content.ep);
-  if (!sameEpisode) return false;
-  const live = computePosition(clock);
-  return live > 4 && currentTime < live - 2.5;
-}
-
-function flushOutbound(): void {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  const q = pendingOutbound.splice(0);
-  for (const cmd of q) {
-    if (cmd.type === 'chat') {
-      sendWs({ ...cmd });
-    } else if (cmd.type === 'propose') {
-      sendWs({ type: 'propose_change', payload: cmd.content });
-    } else if (cmd.type === 'vote') {
-      sendWs({ type: 'vote_change', proposalId: cmd.proposalId, accept: cmd.accept });
-    } else {
-      if (shouldSuppressJoinRewind(cmd.type, cmd.currentTime, cmd.content)) {
-        logFluoAction({
-          origin: 'local',
-          action: 'command.suppressed.join_grace',
-          detail: { action: cmd.type, t: Math.round(cmd.currentTime * 10) / 10, via: 'flush' },
-          via: 'ws',
-        });
-        continue;
-      }
-      sendWs({
-        type: 'command',
-        action: cmd.type,
-        payload: {
-          ...cmd.content,
-          currentTime: cmd.currentTime,
-          paused: cmd.paused,
-          duration: cmd.duration,
-        },
-      });
-    }
-  }
-}
-
-/** Показать активное голосование, если вошли в комнату после его старта. */
-function emitActiveProposalFromJoin(raw: unknown): void {
-  if (!raw || typeof raw !== 'object') return;
-  const ap = raw as {
-    proposalId?: unknown;
-    proposerPeerId?: unknown;
-    proposerLogin?: unknown;
-    playback?: unknown;
-    expiresAt?: unknown;
-  };
-  const proposalId = ap.proposalId != null ? String(ap.proposalId) : '';
-  if (!proposalId) return;
-  const proposerPeerId = ap.proposerPeerId != null ? String(ap.proposerPeerId) : '';
-  const expiresAt = typeof ap.expiresAt === 'number' ? ap.expiresAt : undefined;
-
-  // Инициатор снова подключился — ждёт ответов, а не голосует сам.
-  if (proposerPeerId && myPeerId && proposerPeerId === myPeerId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalSentLocal', {
-      detail: { newPlayback: ap.playback ?? null },
-    }));
-    return;
-  }
-
-  window.dispatchEvent(new CustomEvent('lobby:proposalNew', {
-    detail: {
-      proposalId,
-      proposerPeerId: proposerPeerId || null,
-      proposerLogin: typeof ap.proposerLogin === 'string' ? ap.proposerLogin : 'Участник',
-      playback: ap.playback ?? null,
-      expiresAt,
-    },
-  }));
-  logFluoAction({
-    origin: 'server',
-    action: 'ws.joined.active_proposal',
-    detail: { proposalId, expiresAt: expiresAt ?? null },
-    via: 'ws',
-  });
-}
-
-/** ts от другого участника: NaN/Infinity/1e20 ломают Date#toISOString в чате. */
-function safeChatTs(raw: unknown): number {
-  const ts = Number(raw);
-  return Number.isFinite(ts) && Math.abs(ts) <= 8.64e15 ? ts : Date.now();
-}
-
-/** Подгрузить историю чата комнаты при join. */
-function emitChatHistoryFromJoin(raw: unknown): void {
-  if (!Array.isArray(raw)) return;
-  const messages = raw
-    .map((item) => {
-      if (!item || typeof item !== 'object') return null;
-      const m = item as Record<string, unknown>;
-      const text = String(m.text ?? '').trim();
-      const gifUrl = typeof m.gifUrl === 'string' && m.gifUrl.startsWith('https://') ? m.gifUrl : undefined;
-      const id = m.id != null ? String(m.id) : '';
-      if ((!text && !gifUrl) || !id) return null;
-      const from = m.fromPeerId != null ? String(m.fromPeerId) : '';
-      return {
-        id,
-        text: (text || 'GIF').slice(0, 500),
-        gifUrl,
-        login: String(m.login ?? 'Участник'),
-        avatar: typeof m.avatar === 'string' ? m.avatar : null,
-        profileId: typeof m.profileId === 'number' ? m.profileId : null,
-        reply: m.reply,
-        color: m.color,
-        role: m.role,
-        reactions: Array.isArray(m.reactions) ? m.reactions : undefined,
-        system: m.system === true,
-        systemKind: typeof m.systemKind === 'string' ? m.systemKind : undefined,
-        ts: safeChatTs(m.ts),
-        peerId: from || null,
-        self: !!(myPeerId && from && from === myPeerId),
-      };
-    })
-    .filter((m): m is NonNullable<typeof m> => !!m)
-    .sort((a, b) => a.ts - b.ts);
-
-  window.dispatchEvent(new CustomEvent('lobby:chatHistory', { detail: { messages } }));
-  logFluoAction({
-    origin: 'server',
-    action: 'ws.joined.chat_history',
-    detail: { count: messages.length },
-    via: 'ws',
-  });
-}
-
-function handleMessage(raw: string): void {
-  let msg: Record<string, unknown>;
-  try {
-    msg = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    return;
-  }
-  const type = String(msg.type ?? '');
-
-  if (type === 'pong' && typeof msg.t0 === 'number' && typeof msg.clientTs === 'number') {
-    const t3 = Date.now();
-    const t0 = Number(msg.clientTs);
-    const t1 = Number(msg.t0);
-    const t2 = typeof msg.t2 === 'number' ? Number(msg.t2) : t1;
-    const sample = fluoClockSample(t0, t1, t2, t3);
-    if (!sample) return;
-    const prevOffset = serverClockOffset.offsetMs();
-    const offset = serverClockOffset.add(sample);
-    // Оценка заметно сдвинулась (первый замер при сбитых часах) — догоняем позицию,
-    // которую до этого посчитали по локальным часам.
-    if (
-      Math.abs(offset - prevOffset) >= HARD_SEEK * 1000
-      && roomId
-      && clock?.content
-      && !clock.paused
-      && !roomBarrier
-      && Date.now() >= localControlUntil
-    ) {
-      logFluoAction({
-        origin: 'system',
-        action: 'clock.offset',
-        detail: { offsetMs: Math.round(offset), rttMs: Math.round(sample.rttMs) },
-        via: 'ws',
-      });
-      applyClockToPlayer(clock, true);
-    }
-    return;
-  }
-
-  if (type === 'error') {
-    logFluoAction({ origin: 'server', action: 'ws.error', detail: { message: msg.message } });
-    leaveFluoLocal(true);
-    return;
-  }
-
-  if (type === 'joined') {
-    reconnectAttempts = 0;
-    const wasWaiting = roomBarrier;
-    roomBarrier = msg.barrier === true;
-    if (wasWaiting && !roomBarrier) {
-      window.dispatchEvent(new CustomEvent('lobby:syncResume'));
-      window.dispatchEvent(new CustomEvent('lobby:playerWaitingOverlay', { detail: null }));
-    }
-    if (Array.isArray(msg.participants)) {
-      participants = msg.participants as FluoParticipant[];
-    }
-    hostPeerId = msg.hostPeerId != null ? String(msg.hostPeerId) : null;
-    applyRoomSettings(msg.settings);
+  const rejected = ack && msg.ok === false;
+  const transition = joining || changedMedia || advanced || previousBarrier !== waiting || rejected;
+  if (transition || ack) localControlUntil = 0;
+  if (joining) {
+    restoring = false;
+    commandId = 0;
+    if (typeof msg.serverTime === 'number') serverClockOffset.reset(msg.serverTime - Date.now());
+    if (typeof msg.code === 'string') roomCode = msg.code;
+    if (Array.isArray(msg.participants)) participants = msg.participants as FluoParticipant[];
+    hostPeerId = typeof msg.hostPeerId === 'string' ? msg.hostPeerId : null;
     roomName = typeof msg.name === 'string' ? msg.name : '';
     visibility = msg.visibility === 'private' || msg.visibility === 'closed' ? msg.visibility : 'public';
-    joinGraceUntil = Date.now() + 8000;
-    emitParticipants();
-    emitSession();
-    const c = msg.clock as FluoClockState | null | undefined;
-    if (c && c.content) {
-      // Серверный clock с настоящим t0 — живая позиция для догона.
-      clock = c;
-      lastAppliedSeq = c.seq ?? 0;
-      applyClockToPlayer(c, true);
-      logFluoAction({
-        origin: 'server',
-        action: 'ws.joined.catchup',
-        detail: {
-          liveT: Math.round(computePosition(c) * 10) / 10,
-          mediaOrigin: c.mediaOrigin,
-          paused: c.paused,
-          seq: c.seq,
-        },
-        via: 'ws',
-      });
-    }
-    // Голосование, начатое до входа — показать UI
-    emitActiveProposalFromJoin(msg.activeProposal);
-    // Чат комнаты до входа
-    emitChatHistoryFromJoin(msg.chatHistory);
-    window.dispatchEvent(new CustomEvent('lobby:wsJoined'));
-    window.dispatchEvent(new CustomEvent('fluo:joined', { detail: { clock: c ?? null } }));
-    logFluoAction({ origin: 'server', action: 'ws.joined', detail: { participants: participants.length } });
-    flushOutbound();
-    startDriftLoop();
-    const joinedSocket = activeWs;
-    // Повторный catch-up: окно плеера могло открыться чуть позже joined.
-    window.setTimeout(() => {
-      if (joinedSocket === activeWs && clock?.content && !roomBarrier && Date.now() >= localControlUntil) applyClockToPlayer(clock, true);
-    }, 600);
-    window.setTimeout(() => {
-      if (joinedSocket === activeWs && clock?.content && !roomBarrier && Date.now() >= localControlUntil) applyClockToPlayer(clock, true);
-    }, 1600);
-    return;
-  }
-
-  if (type === 'snapshot' || type === 'clock') {
-    const c = msg.clock as FluoClockState | undefined;
-    if (!c) return;
-    // snapshot — мягко; clock (команда) — жёстко
-    applyClockToPlayer(c, type === 'clock');
-    // В Electron часы и видео живут в разных окнах. Передаём позицию без открытия плеера.
-    if (type === 'snapshot' && c === clock && c.content && !roomBarrier && Date.now() >= localControlUntil) {
-      window.electron?.sendLobbySyncStateToPlayer?.({
-        position: computePosition(c), paused: c.paused, releaseId: c.content.releaseId, ep: c.content.ep, roomCode,
-      });
-    }
-    return;
-  }
-
-  if (type === 'barrier_start') {
-    roomBarrier = true;
-    localControlUntil = 0; // чужая смена серии должна пройти сразу
-    const reason = String(msg.reason ?? 'episode');
-    const c = msg.clock as FluoClockState | null | undefined;
-    if (c?.content) {
-      clock = c;
-      lastAppliedSeq = Math.max(lastAppliedSeq, c.seq ?? 0);
-      lastEmittedPaused = true;
-    }
-    const playback = c?.content
-      ? {
-          ...c.content,
-          paused: true,
-          currentTime: reason === 'episode' ? 0 : computePosition(c),
-        }
-      : clockToPlayback();
-
-    // Сразу меняем контент у всех (IPC remotePlayback), не ждём barrier_end.
-    if (c?.content) {
-      applyClockToPlayer(
-        {
-          ...c,
-          paused: true,
-          mediaOrigin: reason === 'episode' ? 0 : c.mediaOrigin,
-        },
-        true,
-      );
-    } else {
-      getFluoPlayer().pause({ origin: 'sync' });
-    }
-
-    logFluoAction({
-      origin: 'server',
-      action: 'barrier.start',
-      detail: {
-        reason,
-        ep: playback && 'ep' in playback ? playback.ep : null,
-        initiator: msg.initiatorPeerId != null ? String(msg.initiatorPeerId) : null,
-      },
-      via: 'ws',
-    });
-
-    const barrierDetail = {
-      reason: reason === 'join' || reason === 'episode' || reason === 'buffer' ? reason : 'episode',
-      playback,
-      joinerPeerId: msg.initiatorPeerId != null ? String(msg.initiatorPeerId) : null,
-    };
-    window.dispatchEvent(new CustomEvent('lobby:syncPause', { detail: barrierDetail }));
-    window.dispatchEvent(new CustomEvent('lobby:barrierSync', { detail: barrierDetail }));
-    return;
-  }
-
-  if (type === 'barrier_end') {
-    roomBarrier = false;
-    const c = msg.clock as FluoClockState | undefined;
-    if (c) {
-      clock = c;
-      lastAppliedSeq = c.seq ?? 0;
-      applyClockToPlayer(c, true);
-    }
-    logFluoAction({ origin: 'server', action: 'barrier.end', via: 'ws' });
-    window.dispatchEvent(new CustomEvent('lobby:syncResume'));
-    window.dispatchEvent(new CustomEvent('lobby:playerWaitingOverlay', { detail: null }));
-    return;
-  }
-
-  if (type === 'latency' && Array.isArray(msg.participants)) {
-    const reports = new Map((msg.participants as FluoParticipant[]).map(p => [p.peerId, p]));
-    participants = participants.map(p => {
-      const report = reports.get(p.peerId);
-      return { ...p, rttMs: report?.rttMs, sourceState: report?.sourceState, sourceLoadMs: report?.sourceLoadMs };
-    });
-    emitParticipants(true);
-    return;
-  }
-
-  if (type === 'participant_joined' || type === 'participant_left') {
-    if (Array.isArray(msg.participants)) {
-      participants = msg.participants as FluoParticipant[];
-    }
-    if (msg.hostPeerId !== undefined) {
-      hostPeerId = msg.hostPeerId != null ? String(msg.hostPeerId) : null;
-    }
-    emitParticipants();
-    emitSession();
-    if (type === 'participant_left' && msg.kickedPeerId) {
-      window.dispatchEvent(new CustomEvent('lobby:participantKicked', {
-        detail: {
-          peerId: String(msg.kickedPeerId),
-          login: msg.kickedLogin != null ? String(msg.kickedLogin) : null,
-        },
-      }));
-    }
-    return;
-  }
-
-  if (type === 'host_changed') {
-    if (msg.hostPeerId !== undefined) {
-      hostPeerId = msg.hostPeerId != null ? String(msg.hostPeerId) : null;
-    }
-    if (Array.isArray(msg.participants)) {
-      participants = msg.participants as FluoParticipant[];
-    }
-    emitParticipants();
-    emitSession();
-    window.dispatchEvent(new CustomEvent('lobby:hostChanged', {
-      detail: { hostPeerId },
-    }));
-    return;
-  }
-
-  if (type === 'kicked') {
-    logFluoAction({ origin: 'server', action: 'ws.kicked', via: 'ws' });
-    window.dispatchEvent(new CustomEvent('lobby:kicked', {
-      detail: { reason: String(msg.reason ?? 'host') },
-    }));
-    leaveFluoLocal(true);
-    return;
-  }
-
-  if (type === 'chat' && (typeof msg.text === 'string' || typeof msg.gifUrl === 'string')) {
-    const from = String(msg.fromPeerId ?? '');
-    const gifUrl = typeof msg.gifUrl === 'string' && msg.gifUrl.startsWith('https://') ? msg.gifUrl : undefined;
-    window.dispatchEvent(new CustomEvent('lobby:chat', {
-      detail: {
-        id: String(msg.id ?? `${from}-${Date.now()}`),
-        text: String(msg.text ?? (gifUrl ? 'GIF' : '')).slice(0, 500),
-        gifUrl,
-        login: String(msg.login ?? 'Участник'),
-        avatar: typeof msg.avatar === 'string' ? msg.avatar : null,
-        profileId: typeof msg.profileId === 'number' ? msg.profileId : null,
-        reply: msg.reply,
-        color: msg.color,
-        role: msg.role,
-        reactions: Array.isArray(msg.reactions) ? msg.reactions : undefined,
-        system: msg.system === true,
-        systemKind: typeof msg.systemKind === 'string' ? msg.systemKind : undefined,
-        ts: safeChatTs(msg.ts),
-        peerId: from || null,
-        self: !!myPeerId && from === myPeerId,
-      },
-    }));
-    return;
-  }
-
-  if (type === 'chat_deleted' && typeof msg.messageId === 'string') {
-    window.dispatchEvent(new CustomEvent('lobby:chatDeleted', { detail: { messageId: msg.messageId } }));
-    return;
-  }
-
-  if (type === 'chat_reaction' && typeof msg.messageId === 'string') {
-    window.dispatchEvent(new CustomEvent('lobby:chatReaction', {
-      detail: { messageId: msg.messageId, reactions: Array.isArray(msg.reactions) ? msg.reactions : [] },
-    }));
-    return;
-  }
-
-  if (type === 'chat_error') {
-    window.dispatchEvent(new CustomEvent('lobby:chatError', {
-      detail: { code: msg.code, message: String(msg.message ?? 'Не удалось отправить сообщение'), until: msg.until },
-    }));
-    return;
-  }
-
-  if (type === 'room_settings' && msg.settings && typeof msg.settings === 'object') {
     applyRoomSettings(msg.settings);
-    emitSession();
-    return;
+    armFluoJoinGrace();
+    history.reset(msg.chatHistory, myPeerId);
+    emitParticipants();
+    emitSession(true);
+    emit('lobby:chatHistory', { messages: getFluoChatHistory() });
+    if (msg.activeProposal && typeof msg.activeProposal === 'object') {
+      const p = msg.activeProposal as Packet;
+      if (p.proposerPeerId === myPeerId) emit('lobby:proposalSentLocal', { newPlayback: p.playback ?? null });
+      else emitProposal(p);
+    }
   }
-
-  if (type === 'moderator_changed' || type === 'chat_muted') {
+  if (!joining) {
     if (Array.isArray(msg.participants)) {
       participants = msg.participants as FluoParticipant[];
+      emitParticipants(true);
     }
-    emitParticipants();
-    emitSession();
-    return;
+    const oldHost = hostPeerId;
+    const previousSettings = roomSettings;
+    if (msg.hostPeerId === null || typeof msg.hostPeerId === 'string') hostPeerId = msg.hostPeerId;
+    if (msg.settings) applyRoomSettings(msg.settings);
+    if (oldHost !== hostPeerId || previousSettings.controlMode !== roomSettings.controlMode
+        || previousSettings.animeSelectMode !== roomSettings.animeSelectMode || previousSettings.chatEnabled !== roomSettings.chatEnabled) {
+      emitParticipants();
+      emitSession();
+    }
   }
-
-  if (type === 'peer_buffering' && typeof msg.peerId === 'string') {
-    window.dispatchEvent(new CustomEvent('lobby:peerBuffering', {
-      detail: { peerId: msg.peerId, buffering: msg.buffering === true },
-    }));
-    return;
+  if (previousBarrier && !waiting) {
+    emit('lobby:syncResume');
+    emit('lobby:playerWaitingOverlay', null);
   }
-
-  if (type === 'proposal_new' && msg.proposalId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalNew', {
-      detail: {
-        proposalId: msg.proposalId,
-        proposerPeerId: msg.proposerPeerId ?? null,
-        proposerLogin: msg.proposerLogin ?? 'Участник',
-        playback: msg.playback ?? null,
-        expiresAt: typeof msg.expiresAt === 'number' ? msg.expiresAt : undefined,
-      },
-    }));
-    return;
-  }
-  if (type === 'proposal_created' && msg.proposalId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalCreated', { detail: { proposalId: msg.proposalId } }));
-    return;
-  }
-  if (type === 'proposal_accepted' && msg.proposalId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalAccepted', {
-      detail: { proposalId: msg.proposalId, playback: msg.playback ?? null },
-    }));
-    return;
-  }
-  if (type === 'proposal_rejected' && msg.proposalId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalRejected', {
-      detail: { proposalId: msg.proposalId, reason: msg.reason ?? 'unknown' },
-    }));
-    return;
-  }
-  if (type === 'proposal_vote_update' && msg.proposalId) {
-    window.dispatchEvent(new CustomEvent('lobby:proposalVoteUpdate', {
-      detail: {
-        proposalId: msg.proposalId,
-        acceptedCount: msg.acceptedCount ?? 0,
-        totalVoters: msg.totalVoters ?? 0,
-      },
-    }));
-  }
+  if (transition) {
+    const action = isCommand(msg.action) ? msg.action : !joining && changedMedia ? 'changeEpisode' : null;
+    const from = typeof msg.fromPeerId === 'string' ? msg.fromPeerId : null;
+    // While playing, our own seek must not jump again by one RTT. On pause another
+    // peer may have moved the playhead during debounce, so use the accepted frame.
+    const echo = action === 'seek' && from !== null && from === myPeerId;
+    const exact = rejected || missedTransition || (echo && next?.paused === true);
+    applyClockToPlayer(true, echo || rejected ? null : action, from, exact);
+    logFluoAction({ origin: 'server', action: `clock.${action ?? msg.type}`, via: 'ws',
+      detail: { seq: clock?.seq, paused: clock?.paused, stateVersion, mediaVersion } });
+    if (waiting) {
+      const detail = getFluoBarrierPayload();
+      emit('lobby:syncPause', detail);
+      emit('lobby:barrierSync', detail);
+    }
+  } else if (msg.type === 'snapshot') applyClockToPlayer(false);
+  if (rejected) emit('fluo:commandRejected', { commandId: msg.commandId, reason: msg.reason });
+  if (!joining) return;
+  if (lastSourceReport) reportFluoSource(lastSourceReport);
+  if (lastPresence) sendFluoPresence(lastPresence);
+  const queue = pendingChat.splice(0);
+  if (roomSettings.chatEnabled) for (const chat of queue) socket?.send(chat);
+  emit('lobby:wsJoined');
+  emit('fluo:joined', { clock: getFluoClock(), roomId, stateVersion, mediaVersion, barrier: !!barrier });
 }
 
-function clockToPlayback(): Record<string, unknown> | null {
-  if (!clock?.content) return null;
-  return {
-    ...clock.content,
-    paused: clock.paused,
-    currentTime: computePosition(clock),
-  };
+function emitProposal(msg: Packet) {
+  if (!msg.proposalId) return;
+  emit('lobby:proposalNew', {
+    proposalId: msg.proposalId, proposerPeerId: msg.proposerPeerId ?? null,
+    proposerLogin: msg.proposerLogin ?? 'Участник', playback: msg.playback ?? null,
+    expiresAt: typeof msg.expiresAt === 'number' ? msg.expiresAt : undefined,
+  });
 }
 
-function scheduleReconnect(): void {
-  if (intentionalClose || !roomId) return;
-  reconnectAttempts++;
-  if (reconnectAttempts > MAX_RECONNECT) {
-    logFluoAction({ origin: 'system', action: 'ws.giveup' });
+function handleMessage(msg: Packet): void {
+  const type = msg.type;
+  if (type === 'kicked') {
+    emit('lobby:kicked', { reason: String(msg.reason ?? 'host') });
     leaveFluoLocal(true);
     return;
   }
-  if (reconnectTimer) clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    if (roomId) connectWs(roomId);
-  }, RECONNECT_MS);
-}
-
-function connectWs(rId: string): void {
-  if (activeWs) {
-    try { activeWs.close(); } catch { /* ignore */ }
-    activeWs = null;
-    ws = null;
+  if (msg.stateVersion != null && (!version(msg.stateVersion) || msg.stateVersion < (stateVersion ?? 0))) return;
+  if (msg.mediaVersion != null && (!version(msg.mediaVersion) || msg.mediaVersion < (mediaVersion ?? 0))) return;
+  switch (type) {
+    case 'joined': case 'command_ack': case 'snapshot': case 'clock': case 'barrier_start': case 'barrier_end':
+      receiveClock(msg);
+      return;
   }
-  intentionalClose = false;
-  let socket: WebSocket;
-  try {
-    socket = new WebSocket(getFluoWsBase());
-  } catch {
-    scheduleReconnect();
-    return;
-  }
-  ws = socket;
-  activeWs = socket;
-
-  let lastMessageAt = Date.now();
-  socket.onopen = () => {
-    lastMessageAt = Date.now();
-    if (socket !== activeWs) return;
-    sendWs({
-      type: 'join',
-      roomId: rId,
-      peerId: myPeerId ?? undefined,
-      peerSecret: getFluoPeerSecret(rId, myPeerId)?.secret,
-    });
-    if (lastSourceReport) reportFluoSource(lastSourceReport);
-    // ping loop
-    const ping = () => {
-      if (socket !== activeWs || socket.readyState !== WebSocket.OPEN) return;
-      if (Date.now() - lastMessageAt > 20000) {
-        socket.close();
-        return;
-      }
-      sendWs({ type: 'ping', clientTs: Date.now() });
-    };
-    ping();
-    const iv = setInterval(ping, 5000);
-    socket.addEventListener('close', () => clearInterval(iv), { once: true });
-    logFluoAction({ origin: 'system', action: 'ws.open', detail: { roomId: rId } });
-  };
-
-  socket.onmessage = (e) => {
-    if (socket !== activeWs) return;
-    lastMessageAt = Date.now();
-    handleMessage(String(e.data));
-  };
-  socket.onclose = () => {
-    if (socket !== activeWs) return;
-    activeWs = null;
-    ws = null;
-    if (!intentionalClose) {
-      participants = participants.map(p => ({ ...p, rttMs: undefined, sourceState: undefined,
-        sourceLoadMs: undefined, reconnecting: true }));
+  if (version(msg.stateVersion)) stateVersion = msg.stateVersion;
+  switch (type) {
+    case 'latency': {
+      if (!Array.isArray(msg.participants)) return;
+      const reports = new Map((msg.participants as FluoParticipant[]).filter(p => p?.peerId).map(p => [p.peerId, p]));
+      participants = participants.map(p => {
+        const report = reports.get(p.peerId);
+        if (!report) return p;
+        const { rttMs, sourceState, sourceLoadMs, reconnecting, online, inPlayer, ready, buffering, typing, currentTime, lagSeconds } = report;
+        return { ...p, rttMs, sourceState, sourceLoadMs, reconnecting, online, inPlayer, ready, buffering, typing, currentTime, lagSeconds };
+      });
       emitParticipants(true);
-      scheduleReconnect();
+      return;
     }
-  };
+    case 'participant_joined': case 'participant_left': case 'host_changed': case 'moderator_changed': case 'chat_muted':
+      if (Array.isArray(msg.participants)) participants = msg.participants as FluoParticipant[];
+      if (msg.hostPeerId !== undefined) hostPeerId = msg.hostPeerId == null ? null : String(msg.hostPeerId);
+      emitParticipants();
+      emitSession();
+      if (type === 'host_changed') emit('lobby:hostChanged', { hostPeerId });
+      if (type === 'participant_left' && msg.kickedPeerId) {
+        emit('lobby:participantKicked', { peerId: String(msg.kickedPeerId), login: msg.kickedLogin ?? null });
+      }
+      return;
+    case 'chat': {
+      const message = history.append(msg, myPeerId);
+      if (message) emit('lobby:chat', message);
+      return;
+    }
+    case 'chat_deleted':
+      if (typeof msg.messageId !== 'string') return;
+      history.delete(msg.messageId);
+      emit('lobby:chatDeleted', { messageId: msg.messageId });
+      return;
+    case 'chat_reaction': {
+      if (typeof msg.messageId !== 'string') return;
+      const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
+      history.react(msg.messageId, reactions);
+      emit('lobby:chatReaction', { messageId: msg.messageId, reactions });
+      return;
+    }
+    case 'chat_error':
+      emit('lobby:chatError', { code: msg.code, message: String(msg.message ?? 'Не удалось отправить сообщение'), until: msg.until });
+      return;
+    case 'room_settings':
+      applyRoomSettings(msg.settings);
+      emitSession();
+      return;
+    case 'peer_buffering':
+      emit('lobby:peerBuffering', { peerId: msg.peerId, buffering: msg.buffering === true });
+      return;
+    case 'proposal_new': emitProposal(msg); return;
+    case 'proposal_created': emit('lobby:proposalCreated', { proposalId: msg.proposalId }); return;
+    case 'proposal_accepted': emit('lobby:proposalAccepted', { proposalId: msg.proposalId, playback: msg.playback ?? null }); return;
+    case 'proposal_rejected': emit('lobby:proposalRejected', { proposalId: msg.proposalId, reason: msg.reason ?? 'unknown' }); return;
+    case 'proposal_vote_update':
+      emit('lobby:proposalVoteUpdate', {
+        proposalId: msg.proposalId, acceptedCount: msg.acceptedCount ?? 0, totalVoters: msg.totalVoters ?? 0,
+      });
+  }
 }
 
 export async function createFluoRoom(
   profile: FluoProfilePayload,
   seed?: Partial<FluoContent> & { currentTime?: number; paused?: boolean } | null,
   options: FluoCreateRoomOptions = {},
-): Promise<{ roomId: string; code: string; myPeerId?: string; settings?: FluoRoomSettings }> {
-  const created = await createFluoRoomWithOptions(profile, options, seed);
-  if (created.settings) applyRoomSettings(created.settings);
-  else if (options.settings) applyRoomSettings(normalizeCreateSettings(options.settings));
-  return created;
+) {
+  return createFluoRoomWithOptions(profile, options, seed);
 }
 
-function normalizeCreateSettings(partial: Partial<FluoRoomSettings>): FluoRoomSettings {
-  const voteLegacy = (partial as { episodeVoteEnabled?: boolean }).episodeVoteEnabled === true
-    || (partial.controlMode as string) === 'vote';
-  const anime = fluoAnimeSelectModeOf(partial);
-  return {
-    controlMode: partial.controlMode === 'host' ? 'host' : 'everyone',
-    animeSelectMode: partial.animeSelectMode ? anime : (voteLegacy ? 'vote' : anime),
-    chatEnabled: partial.chatEnabled !== false,
-  };
+export async function joinFluoRoom(code: string, profile: FluoProfilePayload, password?: string | null): Promise<FluoRoomPublic> {
+  return joinFluoRoomWithPassword(code, profile, password);
 }
 
-export async function joinFluoRoom(
-  code: string,
-  profile: FluoProfilePayload,
-  password?: string | null,
-): Promise<FluoRoomPublic> {
-  const room = await joinFluoRoomWithPassword(code, profile, password);
-  if (room.settings) applyRoomSettings(room.settings);
-  return room;
-}
-
-export async function leaveFluoRoomHttp(
-  roomIdValue: string,
-  deviceId: string | null,
-  peerIdValue?: string | null,
-): Promise<boolean> {
-  if (!roomIdValue) return false;
-  // Newer anixback needs peerId + its secret; older one picks the leaver by deviceId / peerId.
-  // Everything we have is sent, so leave works against either server during the rollout.
-  const own = getFluoPeerSecret(roomIdValue, peerIdValue) ?? getFluoPeerSecret(roomIdValue);
+export async function leaveFluoRoomHttp(id: string, deviceId: string | null, peerIdValue?: string | null): Promise<boolean> {
+  if (!id) return false;
+  const own = getFluoPeerSecret(id, peerIdValue);
   const peerId = own?.peerId ?? peerIdValue ?? null;
   if (!deviceId && !peerId) return false;
+  // Очищаем до первого await: F5 во время HTTP leave не должен занять место снова.
+  if (id === roomId && (!peerId || peerId === myPeerId)) rememberSession(null);
+  if (own) forgetFluoPeerSecret(id);
   try {
-    const res = await fetchFluo(`/room/${encodeURIComponent(roomIdValue)}/leave`, {
-      method: 'POST',
-      body: JSON.stringify({
-        ...(deviceId ? { deviceId } : {}),
-        ...(peerId ? { peerId } : {}),
-        ...(own ? { peerSecret: own.secret } : {}),
-      }),
+    const res = await fetch(`${getFluoHttpBase()}/room/${encodeURIComponent(id)}/leave`, {
+      method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(6000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: deviceId || undefined, peerId: peerId || undefined, peerSecret: own?.secret }),
     });
-    forgetFluoPeerSecret(roomIdValue);
     if (!res.ok) return false;
     const data = (await res.json().catch(() => null)) as { left?: boolean } | null;
     return data?.left !== false;
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
-export function setFluoRoom(
-  id: string | null,
-  options?: {
-    myPeerId?: string;
-    participants?: FluoParticipant[];
-    roomCode?: string;
-    clock?: FluoClockState | null;
-    hostPeerId?: string | null;
-    isCreator?: boolean;
-    settings?: FluoRoomSettings | null;
-  },
-): void {
-  leaveFluoLocal(false);
-  reconnectAttempts = 0;
+export function setFluoRoom(id: string | null, options?: {
+  myPeerId?: string;
+  participants?: FluoParticipant[];
+  roomCode?: string;
+  clock?: FluoClockState | null;
+  hostPeerId?: string | null;
+  isCreator?: boolean;
+  settings?: FluoRoomSettings | null;
+  stateVersion?: number;
+  mediaVersion?: number;
+  serverTime?: number;
+  barrier?: boolean;
+  restoring?: boolean;
+}): void {
+  // При явном переходе REST вход в новую комнату уже успешен. Забираем секрет старой
+  // синхронно до detach; ответ на leave не должен блокировать вход или очистить новое место.
+  if (roomId && id && roomId !== id && getFluoPeerSecret(roomId, myPeerId)) {
+    void leaveFluoRoomHttp(roomId, null, myPeerId);
+  }
+  leaveFluoLocal(!id || (!!roomId && roomId !== id), id);
+  if (!id) return;
+  restoring = options?.restoring === true;
+  const identity = getFluoPeerSecret(id, options?.myPeerId);
   roomId = id;
   roomCode = options?.roomCode ?? null;
-  myPeerId = options?.myPeerId ?? null;
-  hostPeerId = options?.hostPeerId ?? null;
-  participants = options?.participants ? options.participants.slice() : [];
+  myPeerId = options?.myPeerId ?? identity?.peerId ?? null;
+  hostPeerId = options?.hostPeerId ?? (options?.isCreator ? myPeerId : null);
+  participants = options?.participants?.slice() ?? [];
   clock = options?.clock ?? null;
-  if (options?.settings) applyRoomSettings(options.settings);
-  roomBarrier = false;
-  pendingOutbound = [];
-  lastAppliedSeq = clock?.seq ?? 0;
-  lastEmittedPaused = clock?.paused ?? null;
-  localControlUntil = 0;
-  lastPartySignature = '';
-  if (roomId) {
-    wirePlayerEcho();
-    connectWs(roomId);
-    // Не apply сразу: плеер ещё может быть закрыт. Catch-up после open / ws.joined.
+  stateVersion = options?.stateVersion;
+  mediaVersion = options?.mediaVersion;
+  barrier = options?.barrier ? { reason: 'episode', joinerPeerId: null } : null;
+  if (typeof options?.serverTime === 'number') serverClockOffset.reset(options.serverTime - Date.now());
+  applyRoomSettings(options?.settings);
+  if (myPeerId) rememberSession({ roomId, roomCode, peerId: myPeerId });
+  socket = openFluoSocket({ roomId, peerId: myPeerId ?? undefined, peerSecret: identity?.secret }, {
+    onSample,
+    onMessage: handleMessage,
+    onDisconnected: () => {
+      localControlUntil = 0;
+      resetRate();
+      participants = participants.map(p => ({ ...p, rttMs: undefined, sourceState: undefined,
+        sourceLoadMs: undefined, reconnecting: true, online: false, typing: false }));
+      emitParticipants(true);
+    },
+    onTerminal: code => {
+      logFluoAction({ origin: 'server', action: 'ws.closed', detail: { code } });
+      leaveFluoLocal(true);
+    },
+  });
+  if (!restoring) {
     emitParticipants();
     emitSession();
-    logFluoAction({
-      origin: 'local',
-      action: 'room.join',
-      detail: {
-        roomId,
-        roomCode,
-        liveT: clock ? Math.round(computePosition(clock) * 10) / 10 : null,
-        paused: clock?.paused ?? null,
-      },
-    });
+    logFluoAction({ origin: 'local', action: 'room.join' });
   }
 }
 
-/** Принудительно догнать плеер до живой позиции часов (после открытия окна / join). */
-export function catchUpFluoPlayback(force = true): void {
-  if (!clock?.content) return;
-  applyClockToPlayer(clock, force);
+/** Вызвать после настройки endpoint и регистрации App listeners, только в окне владельца WS. */
+export function restoreFluoSession(): boolean {
+  if (roomId) return false;
+  const saved = readSession();
+  if (!saved) return false;
+  setFluoRoom(saved.roomId, { myPeerId: saved.peerId, roomCode: saved.roomCode ?? undefined, restoring: true });
+  return true;
 }
 
-/** Продлить grace-окно защиты от случайного отката часов комнаты к t≈0 при повторном открытии плеера. */
-export function armFluoJoinGrace(ms = 8000): void {
-  joinGraceUntil = Math.max(joinGraceUntil, Date.now() + Math.max(0, ms));
+function resetRate() {
+  const player = getFluoPlayer();
+  if (player.hasVideo() && player.getState().playbackRate !== 1) player.setRate(1, { origin: 'sync' });
 }
 
-function leaveFluoLocal(emitLeft: boolean): void {
-  intentionalClose = true;
-  stopDriftLoop();
-  unsubPlayer?.();
-  unsubPlayer = null;
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
+function leaveFluoLocal(emitLeft: boolean, nextRoomId: string | null = null): void {
+  socket?.close();
+  socket = null;
+  const previous = roomId;
+  if (previous) {
+    resetRate();
+    if (previous !== nextRoomId) forgetFluoPeerSecret(previous);
   }
-  if (softRateTimer) {
-    clearTimeout(softRateTimer);
-    softRateTimer = null;
-    getFluoPlayer().setRate(1, { origin: 'sync' });
-  }
-  if (activeWs) {
-    try { activeWs.close(); } catch { /* ignore */ }
-    activeWs = null;
-  }
-  ws = null;
-  const leftId = roomId;
-  lastSourceReport = null;
-  roomId = null;
-  roomCode = null;
-  roomName = '';
+  rememberSession(null);
+  history.reset();
+  serverClockOffset.reset();
+  restoring = false;
+  roomId = roomCode = myPeerId = hostPeerId = null;
+  roomName = lastPartySignature = '';
   visibility = 'public';
-  myPeerId = null;
-  hostPeerId = null;
   participants = [];
   clock = null;
-  roomSettings = { controlMode: 'everyone', animeSelectMode: 'everyone', chatEnabled: true };
-  roomBarrier = false;
-  pendingOutbound = [];
-  lastAppliedSeq = 0;
-  lastEmittedPaused = null;
-  localControlUntil = 0;
-  joinGraceUntil = 0;
-  lastPartySignature = '';
-  if (emitLeft && leftId) {
-    window.dispatchEvent(new CustomEvent('lobby:left'));
-    window.dispatchEvent(new CustomEvent('fluo:left'));
+  roomSettings = { ...defaults };
+  stateVersion = mediaVersion = undefined;
+  barrier = null;
+  pendingChat = [];
+  lastPresence = lastSourceReport = null;
+  localControlUntil = joinGraceUntil = commandId = 0;
+  if (emitLeft) {
+    if (previous) {
+      emit('lobby:left');
+      emit('fluo:left');
+    }
     emitSession();
   }
 }
@@ -1089,224 +531,139 @@ export function leaveFluo(): void {
   logFluoAction({ origin: 'local', action: 'room.leave' });
 }
 
-export function getFluoRoomId(): string | null {
-  return roomId;
-}
-
-export function getFluoRoomCode(): string | null {
-  return roomCode;
-}
-
-export function getFluoParticipants(): FluoParticipant[] {
-  return participants.slice();
-}
-
-export function getFluoMyPeerId(): string | null {
-  return myPeerId;
-}
-
-export function getFluoHostPeerId(): string | null {
-  return hostPeerId;
-}
-
-export function kickFluoParticipant(targetPeerId: string): void {
-  if (!roomId || !targetPeerId) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  if (hostPeerId !== myPeerId) return;
-  sendWs({ type: 'kick', targetPeerId });
-}
-
-export function transferFluoHost(targetPeerId: string): void {
-  if (!roomId || !targetPeerId) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  if (hostPeerId !== myPeerId) return;
-  sendWs({ type: 'transfer_host', targetPeerId });
-}
-
-export function getFluoClock(): FluoClockState | null {
-  return clock ? { ...clock, content: clock.content ? { ...clock.content } : null } : null;
-}
-
-export function getLastFluoPlayback(): (FluoContent & { paused: boolean; currentTime: number }) | null {
-  if (!clock?.content) {
-    const s = getFluoPlayer().getState();
-    if (!s.content) return null;
-    return { ...s.content, paused: s.paused, currentTime: s.currentTime };
-  }
-  return {
-    ...clock.content,
-    paused: clock.paused,
-    currentTime: computePosition(clock),
-  };
-}
-
 export function sendFluoChat(payload: { text: string; login?: string; avatar?: string | null; replyTo?: string; color?: number; gifUrl?: string }): void {
   if (!roomId || !roomSettings.chatEnabled) return;
   const text = String(payload.text ?? '').trim().slice(0, 500);
   const gifUrl = typeof payload.gifUrl === 'string' && payload.gifUrl.startsWith('https://') ? payload.gifUrl : undefined;
   if (!text && !gifUrl) return;
-  const cmd: QueuedCmd = { type: 'chat', text: text || 'GIF', replyTo: payload.replyTo, color: payload.color, gifUrl };
-  if (!ws || ws.readyState !== WebSocket.OPEN) pendingOutbound.push(cmd);
-  else sendWs({ ...cmd });
+  const cmd = { type: 'chat', text: text || 'GIF', replyTo: payload.replyTo, color: payload.color, gifUrl };
+  if (isFluoConnected()) socket?.send(cmd);
+  else if (pendingChat.length < 20) pendingChat.push(cmd);
+  else emit('lobby:chatError', { message: 'Нет связи с комнатой. Повторите отправку после подключения.' });
+}
+
+export function sendFluoTyping(typing: boolean): void {
+  if (roomSettings.chatEnabled) socket?.send({ type: 'typing', typing: !!typing });
+}
+
+export function sendFluoPresence(payload: FluoPresence): void {
+  if (!roomId || (payload.mediaVersion !== undefined && payload.mediaVersion !== mediaVersion)) return;
+  const { inPlayer, currentTime, buffering, ready } = payload;
+  if (!inPlayer) lastSourceReport = null;
+  const status = inPlayer ? {
+    currentTime: Number.isFinite(currentTime) ? currentTime : lastPresence?.currentTime,
+    ready: typeof ready === 'boolean' ? ready : lastPresence?.ready,
+    buffering: typeof buffering === 'boolean' ? buffering : lastPresence?.buffering,
+  } : {};
+  lastPresence = { inPlayer: !!inPlayer, ...status, mediaVersion };
+  socket?.send({ type: 'presence', ...lastPresence });
+}
+
+export function reportFluoSource(report: SourceReport): void {
+  if (!roomId || (report.mediaVersion !== undefined && report.mediaVersion !== mediaVersion)) return;
+  lastSourceReport = { state: report.state, ms: report.ms, mediaVersion };
+  socket?.send({ type: 'source_status', ...lastSourceReport });
 }
 
 export function deleteFluoChatMessage(messageId: string): void {
-  if (!roomId || !messageId || !ws || ws.readyState !== WebSocket.OPEN) return;
-  sendWs({ type: 'chat_delete', messageId });
+  if (messageId) socket?.send({ type: 'chat_delete', messageId });
 }
 
 export function reactFluoChatMessage(messageId: string, emoji: string): void {
-  if (!roomId || !messageId || !emoji || !ws || ws.readyState !== WebSocket.OPEN) return;
-  sendWs({ type: 'chat_react', messageId, emoji });
+  if (messageId && emoji) socket?.send({ type: 'chat_react', messageId, emoji });
 }
 
 export function setFluoModerator(targetPeerId: string, enabled: boolean): void {
-  if (!roomId || !targetPeerId || !ws || ws.readyState !== WebSocket.OPEN) return;
-  if (hostPeerId !== myPeerId) return;
-  sendWs({ type: 'set_moderator', targetPeerId, enabled });
+  if (targetPeerId && iAmHost()) socket?.send({ type: 'set_moderator', targetPeerId, enabled });
 }
 
 export function muteFluoParticipant(targetPeerId: string, durationMs: number): void {
-  if (!roomId || !targetPeerId || !ws || ws.readyState !== WebSocket.OPEN) return;
-  sendWs({ type: 'mute_chat', targetPeerId, durationMs });
+  if (targetPeerId) socket?.send({ type: 'mute_chat', targetPeerId, durationMs });
 }
 
 export function updateFluoRoomSettings(settings: Partial<FluoRoomSettings>): void {
-  if (!roomId || !ws || ws.readyState !== WebSocket.OPEN) return;
-  if (hostPeerId !== myPeerId) return;
-  sendWs({ type: 'update_settings', settings });
+  if (iAmHost()) socket?.send({ type: 'update_settings', settings });
+}
+
+export function kickFluoParticipant(targetPeerId: string): void {
+  if (targetPeerId && iAmHost()) socket?.send({ type: 'kick', targetPeerId });
+}
+
+export function transferFluoHost(targetPeerId: string): void {
+  if (targetPeerId && iAmHost()) socket?.send({ type: 'transfer_host', targetPeerId });
 }
 
 export function proposeFluoAnimeChange(content: Partial<FluoContent>): void {
-  if (!roomId) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    pendingOutbound.push({ type: 'propose', content });
-    return;
-  }
-  sendWs({ type: 'propose_change', payload: content });
+  socket?.send({ type: 'propose_change', payload: fluoContent(content), mediaVersion });
 }
 
 export function voteFluoProposal(proposalId: string, accept: boolean): void {
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    pendingOutbound.push({ type: 'vote', proposalId, accept });
-    return;
-  }
-  sendWs({ type: 'vote_change', proposalId, accept });
+  socket?.send({ type: 'vote_change', proposalId, accept });
 }
 
-/** Сообщить серверу, что локальный плеер готов после barrier (смена серии). */
-export function sendFluoSyncReady(currentTime?: number): void {
-  sendWs({
-    type: 'sync_ready',
-    seq: clock?.seq,
-    ...(typeof currentTime === 'number' && Number.isFinite(currentTime) ? { currentTime } : {}),
-  });
+export function sendFluoSyncReady(currentTime?: number, loadedVersion = mediaVersion): void {
+  if (loadedVersion !== mediaVersion) return;
+  socket?.send({ type: 'sync_ready', seq: clock?.seq, mediaVersion,
+    currentTime: Number.isFinite(currentTime) ? currentTime : undefined });
 }
 
-export function notifyFluoLocalBuffering(buffering: boolean): void {
-  sendWs({ type: 'buffering', buffering: !!buffering });
-  // локально не стопаем комнату — только сигнал для UI
-  window.dispatchEvent(new CustomEvent('fluo:localBuffering', { detail: { buffering } }));
+export function notifyFluoLocalBuffering(buffering: boolean, loadedVersion = mediaVersion): void {
+  if (loadedVersion !== mediaVersion) return;
+  socket?.send({ type: 'buffering', buffering: !!buffering, mediaVersion });
+  emit('fluo:localBuffering', { buffering });
 }
 
-export function isFluoBarrier(): boolean {
-  return roomBarrier;
+export function armFluoJoinGrace(ms = 8000): void {
+  joinGraceUntil = Math.max(joinGraceUntil, Date.now() + Math.max(0, ms));
+}
+
+export function markFluoLocalControl(ms = 2200): void {
+  localControlUntil = Date.now() + ms;
 }
 
 export function pushFluoCommand(
-  action: 'play' | 'pause' | 'seek' | 'changeEpisode',
-  playback: FluoContent & { paused?: boolean; currentTime?: number; duration?: number },
+  action: FluoCommandAction,
+  playback: FluoContent & Partial<FluoPlayback>,
 ): void {
-  if (!roomId) return;
-
-  if (action === 'changeEpisode' && isFluoTitleChange(clock?.content, playback) && isFluoAnimeVoteEnabled(roomSettings, participants.length)) {
-    proposeFluoAnimeChange({
-      releaseId: String(playback.releaseId ?? ''),
-      sourceId: String(playback.sourceId ?? ''),
-      ep: String(playback.ep ?? ''),
-      dubberId: playback.dubberId != null ? String(playback.dubberId) : undefined,
-      title: String(playback.title ?? ''),
-      sourceName: String(playback.sourceName ?? ''),
-      dubberName: playback.dubberName,
-      posterUrl: playback.posterUrl,
-    });
+  if (!roomId || !isCommand(action)) return;
+  if (!isFluoConnected()) {
+    emit('fluo:commandRejected', { reason: 'disconnected' });
     return;
   }
-
-  if (!canLocalFluoCommand(action, playback)) return;
-
+  if ((playback.roomId && playback.roomId !== roomId)
+      || (playback.mediaVersion !== undefined && playback.mediaVersion !== mediaVersion)) {
+    emit('fluo:commandRejected', { reason: 'stale_media' });
+    return;
+  }
+  const content = fluoContent(playback);
+  if (!isUsableFluoContent(content)) return;
+  if (action === 'changeEpisode' && isFluoTitleChange(clock?.content, playback)
+      && isFluoAnimeVoteEnabled(roomSettings, participants.length)) {
+    proposeFluoAnimeChange(content);
+    return;
+  }
+  if (!canLocalFluoCommand(action, content)) {
+    emit('fluo:commandRejected', { reason: 'forbidden' });
+    return;
+  }
+  if (action !== 'changeEpisode' && clock?.content
+      && (clock.content.releaseId !== content.releaseId || clock.content.ep !== content.ep)) return;
+  const currentTime = playback.currentTime ?? getFluoPlayer().getProgress();
+  if (!Number.isFinite(currentTime) || currentTime < 0) return;
+  // Автозапуск старого видео при join — не команда зрителя. Явный seek на 0 допустим.
+  if ((action === 'play' || action === 'pause') && Date.now() < joinGraceUntil && clock?.content
+      && currentTime < 1 && computeFluoPosition(clock) > 4) return;
+  const paused = action === 'pause' ? true : action === 'play' ? false : playback.paused ?? clock?.paused ?? true;
+  const duration = Number.isFinite(playback.duration) ? playback.duration : undefined;
   markFluoLocalControl();
-  // Не трогаем local video здесь: в Electron уже применил окно плеера, main только шлёт WS.
-  const cmd: QueuedCmd = {
-    type: action,
-    content: {
-      releaseId: String(playback.releaseId ?? ''),
-      sourceId: String(playback.sourceId ?? ''),
-      ep: String(playback.ep ?? ''),
-      dubberId: playback.dubberId != null ? String(playback.dubberId) : undefined,
-      title: String(playback.title ?? ''),
-      sourceName: String(playback.sourceName ?? ''),
-      dubberName: playback.dubberName,
-      posterUrl: playback.posterUrl,
-    },
-    currentTime: typeof playback.currentTime === 'number' ? playback.currentTime : getFluoPlayer().getProgress(),
-    paused: action === 'pause' ? true : action === 'play' ? false : !!playback.paused,
-    duration: typeof playback.duration === 'number' ? playback.duration : undefined,
-  };
-  if (!isUsableFluoContent(cmd.content)) return;
-
-  if (shouldSuppressJoinRewind(action, cmd.currentTime, cmd.content)) {
-    logFluoAction({
-      origin: 'local',
-      action: 'command.suppressed.join_grace',
-      detail: { action, t: Math.round(cmd.currentTime * 10) / 10, liveT: Math.round(computePosition(clock!) * 10) / 10 },
-      via: 'ws',
-    });
-    return;
-  }
-
-  // Оптимистично обновляем локальные часы, чтобы snapshot не откатил.
-  if (clock || cmd.content) {
-    clock = {
-      content: cmd.content,
-      paused: cmd.paused,
-      mediaOrigin: cmd.currentTime,
-      t0: fluoServerNow(),
-      rate: 1,
-      seq: (clock?.seq ?? lastAppliedSeq) + 1,
-    };
-    lastAppliedSeq = clock.seq;
-    lastEmittedPaused = cmd.paused;
-  }
-  logFluoAction({
-    origin: 'local',
-    action: `command.${action}`,
-    detail: { t: Math.round(cmd.currentTime * 10) / 10, paused: cmd.paused },
-    via: 'ws',
-  });
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    pendingOutbound.push(cmd);
-    return;
-  }
-  sendWs({
-    type: 'command',
-    action,
-    payload: {
-      ...cmd.content,
-      currentTime: cmd.currentTime,
-      paused: cmd.paused,
-      duration: cmd.duration,
-    },
-  });
+  commandId++;
+  logFluoAction({ origin: 'local', action: `command.${action}`, detail: { t: currentTime, paused, commandId }, via: 'ws' });
+  socket?.send({ type: 'command', action, mediaVersion, commandId, payload: { ...content, currentTime, paused, duration } });
 }
 
 export function sendFluoPreviewFrame(dataUrl: string, duration?: number): void {
-  if (!roomId) return;
   const raw = String(dataUrl ?? '').trim();
   if (!raw.startsWith('data:image/jpeg') || raw.length < 80 || raw.length > 160_000) return;
-  sendWs({
-    type: 'preview',
-    dataUrl: raw,
-    ...(typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
-  });
+  socket?.send({ type: 'preview', dataUrl: raw, mediaVersion,
+    duration: typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : undefined });
 }

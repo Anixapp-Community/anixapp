@@ -4,9 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const { directMediaUrl, downloadHeaders, fetchDirectDownload } = require('./direct-media.mjs');
 const { session } = require('electron');
 const { formatDownloadError, extractRawMessage } = require('./download-errors');
 const { parallelRangeDownload } = require('./parallel-range-download');
+const { mediaFormat, qualityHeight } = require('./download-adaptive');
+const { pipeline } = require('node:stream/promises');
 const persist = require('./download-queue-persist');
 const { toKodikHlsUrl } = require('./media-proxy');
 const throttle = require('./download-throttle');
@@ -112,7 +115,7 @@ function setStreamingHold(active) {
     for (const id of ids) {
       if (!pauseJob(id)) continue;
       const job = queue.find((j) => j.id === id);
-      if (job && job.status === 'paused') {
+      if (job && (job.status === 'paused' || job.pauseRequested)) {
         job.pausedByStreaming = true;
         streamingPausedIds.add(id);
         emit(job);
@@ -125,8 +128,14 @@ function setStreamingHold(active) {
     streamingPausedIds.clear();
     for (const id of ids) {
       const job = queue.find((j) => j.id === id);
-      if (!job || job.status !== 'paused' || !job.pausedByStreaming) continue;
+      if (!job?.pausedByStreaming) continue;
       job.pausedByStreaming = false;
+      if (job.pauseRequested && job.abort?.signal.aborted) {
+        job.requeueAfterStop = true;
+        job.pauseRequested = false;
+        continue;
+      }
+      if (job.status !== 'paused') continue;
       job.status = 'queued';
       job.resumed = true;
       job.pauseRequested = false;
@@ -142,14 +151,17 @@ function setStreamingHold(active) {
 }
 
 function persistQueueNow() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
   const active = queue.filter((j) =>
     j.status === 'queued'
     || j.status === 'starting'
     || j.status === 'downloading'
     || j.status === 'paused',
   );
-  persist.saveQueueState(active);
+  const saved = persist.saveQueueState([...active, ...failedJobs.values()]);
   for (const j of active) persist.writeSidecar(j);
+  return saved;
 }
 
 function schedulePersist() {
@@ -160,24 +172,23 @@ function schedulePersist() {
   }, 400);
 }
 
-function cleanupJobFiles(filePath, { keepParts = false, removeOutput = true } = {}) {
-  if (!filePath) return;
-  if (removeOutput) {
-    try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
-  }
-  try {
-    const part = `${filePath}.ts.part`;
-    if (fs.existsSync(part)) fs.unlinkSync(part);
-  } catch (_) {}
-  try {
-    const part = `${filePath}.part`;
-    if (fs.existsSync(part)) fs.unlinkSync(part);
-  } catch (_) {}
+function cleanupJobFiles(filePath, { keepParts = false, removeOutput = true, sidecarRemoved = false } = {}) {
+  if (!filePath) return false;
+  let clean = true;
+  const remove = (file, recursive = false) => {
+    try { fs.rmSync(file, { recursive, force: true }); }
+    catch { clean = false; }
+  };
+  if (removeOutput) remove(filePath);
+  remove(`${filePath}.ts.part`);
+  remove(`${filePath}.part`);
   if (!keepParts) {
-    try { fs.rmSync(`${filePath}.hls-parts`, { recursive: true, force: true }); } catch (_) {}
-    try { fs.rmSync(`${filePath}.range-parts`, { recursive: true, force: true }); } catch (_) {}
-    persist.removeSidecar(filePath);
+    remove(`${filePath}.hls-parts`, true);
+    remove(`${filePath}.range-parts`, true);
+    if (!sidecarRemoved && !persist.removeSidecar(filePath)) clean = false;
+    if (clean && !fs.existsSync(filePath)) remove(`${filePath}.anixskip`);
   }
+  return clean;
 }
 
 function emit(job, extra = {}) {
@@ -185,6 +196,8 @@ function emit(job, extra = {}) {
     id: job.id,
     filename: job.filename,
     status: job.status,
+    qualityKey: job.qualityKey,
+    format: job.format,
     received: job.received ?? 0,
     total: job.total ?? 0,
     error: job.error,
@@ -216,8 +229,25 @@ function emit(job, extra = {}) {
   }
 }
 
-function isHlsUrl(url) {
-  return /\.m3u8(\?|$)/i.test(url) || url.includes(':hls:manifest') || url.includes(':hls:hls');
+// API resolvers may not support AbortSignal. Never leave a queue slot occupied
+// after cancellation, or let a late response mutate the next attempt's job.
+async function boundedRefresh(refresh, job) {
+  const signal = job.abort.signal;
+  if (signal.aborted) throw new Error('cancelled');
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+  let rejectRefresh;
+  const timeout = new Promise((_, reject) => { rejectRefresh = reject; });
+  const abort = () => rejectRefresh(new Error(signal.aborted ? 'cancelled' : 'ETIMEDOUT'));
+  deadline.addEventListener('abort', abort, { once: true });
+  try {
+    const result = await Promise.race([refresh({ ...job, signal: deadline }), timeout]);
+    const url = directMediaUrl(result?.url);
+    if (!url || signal.aborted) return null;
+    job.format = mediaFormat(url, result.format);
+    if (Number.isFinite(result.sourceId)) job.sourceId = result.sourceId;
+    if (typeof result.sourceName === 'string') job.sourceName = result.sourceName;
+    return { ...result, url, headers: downloadHeaders(result.headers ?? job.headers) };
+  } finally { deadline.removeEventListener('abort', abort); }
 }
 
 function isSslCertError(err) {
@@ -263,26 +293,6 @@ function canRefreshUrl(job) {
 /** Зависшее соединение с CDN (сегмент HLS, solodcdn) иначе держит загрузку вечно. */
 const NODE_FETCH_IDLE_TIMEOUT_MS = 30_000;
 
-function waitForDrain(ws, signal = null) {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      ws.removeListener('drain', onDrain);
-      ws.removeListener('error', onError);
-      ws.removeListener('close', onClose);
-      signal?.removeEventListener?.('abort', onAbort);
-    };
-    const onDrain = () => { cleanup(); resolve(); };
-    const onError = (err) => { cleanup(); reject(err); };
-    const onClose = () => { cleanup(); resolve(); };
-    const onAbort = () => { cleanup(); reject(new Error('cancelled')); };
-    if (signal?.aborted) { onAbort(); return; }
-    ws.once('drain', onDrain);
-    ws.once('error', onError);
-    ws.once('close', onClose);
-    signal?.addEventListener?.('abort', onAbort, { once: true });
-  });
-}
-
 function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
   return new Promise((resolve, reject) => {
     try { new URL(url); } catch (e) { reject(e); return; }
@@ -321,7 +331,7 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
     const doRequest = (targetUrl, redirectsLeft) => {
       if (settled) return;
       let p;
-      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
+      try { targetUrl = directMediaUrl(targetUrl); p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
       const rlib = p.protocol === 'https:' ? https : http;
       const agent = p.protocol === 'https:'
         ? (insecure ? httpsInsecureAgent : httpsAgent)
@@ -338,9 +348,7 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) { finishReject(new Error(`Too many redirects @ ${targetUrl}`)); return; }
-          const next = res.headers.location.startsWith('http')
-            ? res.headers.location
-            : new URL(res.headers.location, targetUrl).href;
+          const next = URL.canParse(res.headers.location, targetUrl) ? new URL(res.headers.location, targetUrl).href : '';
           doRequest(next, redirectsLeft - 1);
           return;
         }
@@ -349,17 +357,22 @@ function nodeFetchBuffer(url, headers = {}, signal = null, opts = {}) {
           finishReject(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
           return;
         }
-        let chunks = [];
-        res.on('data', (c) => { if (!settled) chunks.push(c); });
+        const chunks = [];
+        let bytes = 0;
+        res.on('data', chunk => {
+          if (settled) return;
+          bytes += chunk.length;
+          if (opts.maxBytes && bytes > opts.maxBytes) {
+            res.destroy();
+            finishReject(new Error('Превышен размер плейлиста.'));
+          } else chunks.push(chunk);
+        });
         res.on('end', () => {
+          if (settled) return;
           const out = Buffer.concat(chunks);
-          chunks = null;
-          finishResolve(out);
+          finishResolve(opts.manifest ? { text: out.toString('utf8'), url: targetUrl } : out);
         });
-        res.on('error', (err) => {
-          chunks = null;
-          finishReject(err);
-        });
+        res.on('error', finishReject);
       });
       currentReq = req;
       req.on('error', finishReject);
@@ -418,7 +431,7 @@ function nodeFetchToFile(url, outputPath, headers = {}, signal = null, opts = {}
     const doRequest = (targetUrl, redirectsLeft) => {
       if (settled) return;
       let p;
-      try { p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
+      try { targetUrl = directMediaUrl(targetUrl); p = new URL(targetUrl); } catch (e) { finishReject(e); return; }
       const rlib = p.protocol === 'https:' ? https : http;
       const agent = p.protocol === 'https:'
         ? (insecure ? httpsInsecureAgent : httpsAgent)
@@ -435,15 +448,18 @@ function nodeFetchToFile(url, outputPath, headers = {}, signal = null, opts = {}
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) { finishReject(new Error(`Too many redirects @ ${targetUrl}`)); return; }
-          const next = res.headers.location.startsWith('http')
-            ? res.headers.location
-            : new URL(res.headers.location, targetUrl).href;
+          const next = URL.canParse(res.headers.location, targetUrl) ? new URL(res.headers.location, targetUrl).href : '';
           doRequest(next, redirectsLeft - 1);
           return;
         }
         if (res.statusCode && res.statusCode >= 400) {
           res.resume();
           finishReject(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
+          return;
+        }
+        if (res.statusCode !== 200 || /text\/html|application\/json/i.test(res.headers['content-type'] || '')) {
+          res.destroy();
+          finishReject(new Error('embed-url-not-video'));
           return;
         }
         ws = fs.createWriteStream(outputPath);
@@ -462,6 +478,7 @@ function nodeFetchToFile(url, outputPath, headers = {}, signal = null, opts = {}
         res.on('data', (chunk) => {
           if (settled || !ws) return;
           bytes += chunk.length;
+          opts.onBytes?.(bytes, Number(res.headers['content-length']) || 0);
           if (!ws.write(chunk)) {
             pauseRes();
             ws.once('drain', resumeRes);
@@ -481,7 +498,10 @@ function nodeFetchToFile(url, outputPath, headers = {}, signal = null, opts = {}
         });
         res.on('end', () => {
           if (settled || !ws) return;
-          ws.end(() => finishResolve({ bytes }));
+          ws.end(error => {
+            if (error || !bytes) finishReject(error || new Error('Empty body'));
+            else finishResolve({ bytes });
+          });
         });
       });
       currentReq = req;
@@ -540,7 +560,7 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
     const doRequest = (targetUrl, redirectsLeft) => {
       if (settled) return;
       let p;
-      try { p = new URL(targetUrl); } catch (e) { fail(e); return; }
+      try { targetUrl = directMediaUrl(targetUrl); p = new URL(targetUrl); } catch (e) { fail(e); return; }
       const rlib = p.protocol === 'https:' ? https : http;
       const agent = p.protocol === 'https:'
         ? (insecure ? httpsInsecureAgent : httpsAgent)
@@ -561,15 +581,18 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
             fail(new Error(`Too many redirects @ ${targetUrl}`));
             return;
           }
-          const next = res.headers.location.startsWith('http')
-            ? res.headers.location
-            : new URL(res.headers.location, targetUrl).href;
+          const next = URL.canParse(res.headers.location, targetUrl) ? new URL(res.headers.location, targetUrl).href : '';
           doRequest(next, redirectsLeft - 1);
           return;
         }
         if (res.statusCode && res.statusCode >= 400) {
           res.resume();
           fail(new Error(`HTTP ${res.statusCode} @ ${targetUrl}`));
+          return;
+        }
+        if (res.statusCode !== 200 || /text\/html|application\/json/i.test(res.headers['content-type'] || '')) {
+          res.destroy();
+          fail(new Error('embed-url-not-video'));
           return;
         }
         const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
@@ -605,8 +628,12 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
         });
         res.on('end', () => {
           if (settled || !ws) return;
-          ws.end(() => {
-            if (onProgress) onProgress(received || 1, total || received || 1);
+          ws.end(error => {
+            if (error || !received || (total && total !== received)) {
+              fail(error || new Error('Неполное видео.'));
+              return;
+            }
+            onProgress?.(received, total || received);
             succeed();
           });
         });
@@ -626,55 +653,46 @@ function nodeFetchStreamToFile(url, outputPath, headers = {}, onProgress = null,
 
 async function sessionFetchStreamToFile(url, outputPath, headers = {}, onProgress = null, signal = null) {
   if (typeof session?.defaultSession?.fetch === 'function') {
-    const res = await session.defaultSession.fetch(url, { headers, redirect: 'follow', signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
-    const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
-    let received = 0;
-    let lastEmit = 0;
-    const body = res.body;
-    if (!body) throw new Error(`Empty body @ ${url}`);
-    const reader = body.getReader();
-    const ws = fs.createWriteStream(outputPath);
+    const deadline = new AbortController();
+    const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    const timer = setTimeout(() => deadline.abort(), NODE_FETCH_IDLE_TIMEOUT_MS);
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        received += value.length;
-        if (!ws.write(Buffer.from(value))) {
-          await waitForDrain(ws, signal);
-        }
-        await throttle.take(value.length, signal);
-        const now = Date.now();
-        if (onProgress && now - lastEmit >= 300) {
-          lastEmit = now;
-          onProgress(received, total);
-        }
+      const res = await fetchDirectDownload(session.defaultSession, url, headers, combined);
+      if (res.status !== 200 || !res.body || /text\/html|application\/json/i.test(res.headers.get('content-type') || '')) {
+        await res.body?.cancel();
+        throw new Error(res.status === 200 ? 'embed-url-not-video' : `HTTP ${res.status}`);
       }
-      await new Promise((resolve, reject) => {
-        ws.end(() => resolve());
-        ws.on('error', reject);
-      });
-      if (onProgress) onProgress(received || 1, total || received || 1);
+      const total = Number(res.headers.get('content-length')) || 0;
+      let received = 0;
+      let lastEmit = 0;
+      await pipeline(res.body, async function* (source) {
+        for await (const chunk of source) {
+          timer.refresh();
+          received += chunk.length;
+          await throttle.take(chunk.length, combined);
+          if (Date.now() - lastEmit >= 300) {
+            lastEmit = Date.now();
+            onProgress?.(received, total);
+          }
+          yield chunk;
+        }
+      }, fs.createWriteStream(outputPath), { signal: combined });
+      if (!received || (total && total !== received)) throw new Error('Неполное видео.');
+      onProgress?.(received, total || received);
       return;
-    } catch (e) {
-      try { await reader.cancel(); } catch (_) {}
-      try { ws.destroy(); } catch (_) {}
-      throw e;
-    }
+    } catch (error) {
+      if (deadline.signal.aborted) throw new Error('ETIMEDOUT');
+      throw error;
+    } finally { clearTimeout(timer); }
   }
   return nodeFetchStreamToFile(url, outputPath, headers, onProgress, signal);
 }
 
 function enqueue(jobInput, deps) {
-  const {
-    downloadHlsToFile,
-    formatDownloadError: fmt = formatDownloadError,
-    isEmbedPageUrl,
-  } = deps;
-
-  const url = typeof jobInput?.url === 'string' ? jobInput.url : '';
-  if (!/^https?:\/\//i.test(url)) return null;
-  if (isEmbedPageUrl(url)) {
+  const { formatDownloadError: fmt = formatDownloadError, isEmbedPageUrl } = deps;
+  const url = directMediaUrl(jobInput?.url);
+  if (!url) return null;
+  if (isEmbedPageUrl?.(url)) {
     const errJob = {
       id: `dl-${Date.now()}-skip`,
       url,
@@ -703,7 +721,9 @@ function enqueue(jobInput, deps) {
     url,
     filePath: jobInput.filePath,
     filename: jobInput.filename,
-    headers: jobInput.headers && typeof jobInput.headers === 'object' ? jobInput.headers : {},
+    headers: downloadHeaders(jobInput.headers),
+    qualityKey: String(qualityHeight(jobInput.qualityKey) || 'auto'),
+    format: mediaFormat(url, jobInput.format),
     folder: jobInput.folder,
     releaseId: jobInput.releaseId,
     sourceId: jobInput.sourceId,
@@ -722,8 +742,8 @@ function enqueue(jobInput, deps) {
   if (streamingHold) streamingPausedIds.add(job.id);
   persist.writeSidecar(job);
   emit(job);
-  if (!streamingHold) void pump(deps);
-  else persistQueueNow();
+  pump(deps);
+  if (streamingHold) persistQueueNow();
   return job;
 }
 
@@ -734,9 +754,11 @@ function enqueue(jobInput, deps) {
  * @returns {number} сколько задач вернули в очередь
  */
 function restorePersistedJobs(deps, downloadRoot = '') {
-  const items = persist.mergePersistedJobs(downloadRoot);
+  const items = persist.mergePersistedJobs(downloadRoot, deps.getLibraryRoots?.());
   let n = 0;
-  const existingPaths = new Set(queue.map((j) => path.resolve(j.filePath || '')));
+  const existing = [...queue, ...failedJobs.values()];
+  const existingPaths = new Set(existing.map((j) => path.resolve(j.filePath || '')));
+  const usedIds = new Set(existing.map(j => j.id));
 
   for (const item of items) {
     const resolved = path.resolve(item.filePath);
@@ -746,7 +768,7 @@ function restorePersistedJobs(deps, downloadRoot = '') {
       continue;
     }
 
-    let url = typeof item.url === 'string' ? item.url : '';
+    let url = directMediaUrl(item.url);
     if (!/^https?:\/\//i.test(url)) {
       if (
         item.releaseId == null
@@ -762,11 +784,14 @@ function restorePersistedJobs(deps, downloadRoot = '') {
     const prog = persist.estimateProgressFromParts(item.filePath);
     const wasPaused = item.status === 'paused';
     const job = /** @type {DownloadJob} */ ({
-      id: item.id || `dl-resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: typeof item.id === 'string' && item.id && !usedIds.has(item.id)
+        ? item.id : `dl-resume-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      qualityKey: item.qualityKey ? String(qualityHeight(item.qualityKey) || 'auto') : undefined,
+      format: mediaFormat(url, item.format),
       url,
       filePath: item.filePath,
       filename: item.filename || path.basename(item.filePath),
-      headers: item.headers && typeof item.headers === 'object' ? item.headers : {},
+      headers: downloadHeaders(item.headers),
       folder: item.folder || '',
       releaseId: item.releaseId,
       sourceId: item.sourceId,
@@ -781,11 +806,12 @@ function restorePersistedJobs(deps, downloadRoot = '') {
       needsUrlRefresh: !!item.needsUrlRefresh || url.includes('placeholder.invalid'),
       resumed: true,
     });
-    // Упавшая задача поднята из sidecar заново — убрать её из «Повторить», чтобы не задвоить
-    for (const [fid, fj] of failedJobs) {
-      if (path.resolve(fj.filePath) === resolved) failedJobs.delete(fid);
-    }
-    queue.push(job);
+    if (item.status === 'error') {
+      job.status = 'error';
+      job.error = typeof item.error === 'string' ? item.error : 'Загрузка прервана. Нажмите «Повторить».';
+      failedJobs.set(job.id, job);
+    } else queue.push(job);
+    usedIds.add(job.id);
     existingPaths.add(resolved);
     emit(job);
     n += 1;
@@ -805,10 +831,11 @@ async function runJob(job, deps) {
   const {
     downloadHlsToFile,
     formatDownloadError: fmt = formatDownloadError,
-    refreshDownloadUrl = null,
+    refreshDownloadUrl: refresh = null,
     resolveHlsConcurrency = null,
     isEmbedPageUrl = null,
   } = deps;
+  const refreshDownloadUrl = refresh && (job => boundedRefresh(refresh, job));
   const maxSslRetries = 2;
   job.sslRetries = job.sslRetries || 0;
 
@@ -824,12 +851,8 @@ async function runJob(job, deps) {
   // Просроченная ссылка / HTML-эмбед / восстановление без URL / ссылка из прошлой сессии или долгой паузы
   const urlIsStale = canRefreshUrl(job)
     && (!job.urlResolvedAt || Date.now() - job.urlResolvedAt > URL_MAX_AGE_MS);
-  if (
-    job.needsUrlRefresh
-    || urlIsStale
-    || /placeholder\.invalid/i.test(job.url)
-    || (typeof isEmbedPageUrl === 'function' && isEmbedPageUrl(job.url))
-  ) {
+  const needsRefresh = job.needsUrlRefresh || urlIsStale || /placeholder\.invalid/i.test(job.url) || isEmbedPageUrl?.(job.url);
+  async function refreshBeforeStart() {
     if (typeof refreshDownloadUrl === 'function') {
       try {
         const fresh = await refreshDownloadUrl(job);
@@ -869,12 +892,12 @@ async function runJob(job, deps) {
       return;
     }
     try {
-      await sessionFetchStreamToFile(url, outputPath, headers, progressCb, signal);
+      await nodeFetchStreamToFile(url, outputPath, headers, progressCb, signal);
     } catch (netErr) {
       const raw = extractRawMessage(netErr);
       if (raw === 'cancelled' || signal?.aborted) throw new Error('cancelled');
       if (isSslCertError(netErr) || /BLOCKED_BY_CLIENT|ERR_FAILED|ENOTFOUND|ECONN/i.test(raw)) {
-        await nodeFetchStreamToFile(url, outputPath, headers, progressCb, signal);
+        await sessionFetchStreamToFile(url, outputPath, headers, progressCb, signal);
       } else {
         throw netErr;
       }
@@ -882,9 +905,11 @@ async function runJob(job, deps) {
   };
 
   const runOnce = async (insecureTls = false) => {
-    const isHls = isHlsUrl(job.url);
-    if (isHls) {
-      await downloadHlsToFile(job.url, job.filePath, job.headers, onProgress, job.abort.signal, { insecureTls });
+    if (job.abort.signal.aborted) throw new Error('cancelled');
+    const format = mediaFormat(job.url, job.format);
+    if (format !== 'direct') {
+      await downloadHlsToFile(job.url, job.filePath, job.headers, onProgress, job.abort.signal,
+        { insecureTls, qualityKey: job.qualityKey, format });
     } else {
       // Progressive MP4: N точек на таймлайне → параллельные Range → склейка
       const points = typeof resolveHlsConcurrency === 'function'
@@ -899,16 +924,20 @@ async function runJob(job, deps) {
         signal: job.abort.signal,
         insecureTls,
         agents,
-        fallbackSingle: (u, o, h, p, s) => fallbackSingle(u, o, h, p, s, insecureTls),
+        fallbackSingle: async (u, o, h, p, s) => {
+          const stage = `${o}.part`;
+          try {
+            await fallbackSingle(u, stage, h, p, s, insecureTls);
+            if (s.aborted) throw new Error('cancelled');
+            await fs.promises.rename(stage, o);
+          } catch (error) {
+            await fs.promises.unlink(stage).catch(() => {});
+            throw error;
+          }
+        },
       });
     }
   };
-
-  // Kodik: прогрессивный «720.mp4» на CDN бывает сломан (500 на всех pN — они редиректят
-  // на один и тот же edge, а HEAD/Range иногда висят), а HLS той же серии рабочий —
-  // плеер играет именно его. Поэтому HLS первым, mp4 — запасной; затем свежая ссылка с API.
-  const kodikHls = toKodikHlsUrl(job.url);
-  if (kodikHls !== job.url) job.url = kodikHls;
 
   const retryOnServerError = async (firstErr) => {
     let lastErr = firstErr;
@@ -932,30 +961,34 @@ async function runJob(job, deps) {
     const alternateKodikUrl = (url) => {
       const hls = toKodikHlsUrl(url);
       if (hls !== url) return hls;
-      const progressive = String(url).replace(/:hls:manifest\.m3u8$/i, '');
+      const progressive = String(url).replace(/:hls:(manifest|hls)\.m3u8(?=[?#]|$)/i, '');
       return progressive !== url && isKodikProgressiveUrl(progressive) ? progressive : null;
     };
 
-    const alt = alternateKodikUrl(job.url);
-    if (alt && await tryUrl(alt, 'format-fallback')) return;
-
+    // A new signed progressive URL does not depend on FFmpeg. Only fall back
+    // to the matching HLS rendition after the refreshed direct attempt failed.
+    let target = job.url;
     if (typeof refreshDownloadUrl === 'function') {
-      let fresh = null;
-      try { fresh = await refreshDownloadUrl(job); } catch (_) { /* keep lastErr */ }
+      let fresh;
+      try { fresh = await refreshDownloadUrl(job); } catch { /* retain CDN error */ }
       if (fresh?.url) {
-        if (fresh.headers && typeof fresh.headers === 'object') job.headers = fresh.headers;
+        job.headers = fresh.headers;
         job.urlResolvedAt = Date.now();
-        const freshHls = toKodikHlsUrl(fresh.url);
-        for (const url of [...new Set([freshHls, fresh.url])]) {
-          if (url === job.url || url === alt) continue;
-          if (await tryUrl(url, 'url-refresh')) return;
-        }
+        target = fresh.url;
+        if (mediaFormat(job.url) === 'direct' && mediaFormat(target) !== 'direct' && !(await deps.resolveFfmpegPath?.())) throw lastErr;
+        if (await tryUrl(target, 'url-refresh')) return;
+        job.url = target;
       }
     }
+    if (job.abort.signal.aborted) throw new Error('cancelled');
+    const alt = alternateKodikUrl(target);
+    if (alt && (mediaFormat(alt) === 'direct' || await deps.resolveFfmpegPath?.()) && await tryUrl(alt, 'format-fallback')) return;
     throw lastErr;
   };
 
   try {
+    if (needsRefresh) await refreshBeforeStart();
+    // Try the selected direct MP4 before the optional Kodik HLS fallback.
     try {
       await runOnce(false);
     } catch (err) {
@@ -1000,6 +1033,7 @@ async function runJob(job, deps) {
       }
     }
 
+    if (job.abort.signal.aborted) throw new Error('cancelled');
     let fileSize = 0;
     try { fileSize = fs.statSync(job.filePath).size; } catch {}
     if (fileSize < 1024) {
@@ -1009,7 +1043,7 @@ async function runJob(job, deps) {
     job.received = fileSize || job.received || 1;
     job.total = fileSize || job.total || job.received;
     job.resumed = false;
-    persist.removeSidecar(job.filePath);
+    cleanupJobFiles(job.filePath, { removeOutput: false });
     emit(job);
   } catch (err) {
     const msg = extractRawMessage(err);
@@ -1044,6 +1078,7 @@ async function runJob(job, deps) {
       emit(job);
       cleanupJobFiles(job.filePath, { keepParts: false, removeOutput: true });
     } else {
+      cleanupJobFiles(job.filePath, { keepParts: true, removeOutput: false });
       job.status = 'error';
       job.error = fmt(err, { url: job.url, filename: job.filename, skipReformat: true });
       emit(job);
@@ -1054,12 +1089,9 @@ async function runJob(job, deps) {
   }
 }
 
-/** Задача, которая держит место в очереди (качается, ждёт или на ручной паузе). */
+/** Pausing a single item releases its slot; only a global hold blocks the queue. */
 function occupiesSlot(job) {
-  return job.status === 'queued'
-    || job.status === 'starting'
-    || job.status === 'downloading'
-    || (job.status === 'paused' && !job.pausedByStreaming);
+  return job.status === 'queued' || job.status === 'starting' || job.status === 'downloading';
 }
 
 function resolveParallelLimit(deps) {
@@ -1070,14 +1102,12 @@ function resolveParallelLimit(deps) {
 }
 
 function pump(deps) {
-  if (streamingHold) return;
   if (deps) lastPumpDeps = deps;
+  if (streamingHold) return;
   const useDeps = deps || lastPumpDeps;
   if (!useDeps) return;
   // Как Kodik-Download-Watch: по умолчанию 1 файл с полной параллельностью сегментов.
   const limit = resolveParallelLimit(useDeps);
-  // Как в Steam: слоты занимают первые N задач по порядку, включая поставленные на паузу —
-  // пауза у верхней задачи держит очередь, пока её не продолжат или не перетащат другую наверх.
   const slots = queue.filter(occupiesSlot).slice(0, limit);
   for (const job of slots) {
     if (activeCount >= limit) break;
@@ -1101,6 +1131,11 @@ function pump(deps) {
         }
         if (job.status === 'cancelled' || job.status === 'paused') return;
         await runJob(job, useDeps);
+      } catch (error) {
+        job.abort = undefined;
+        job.status = 'error';
+        job.error = formatDownloadError(error, { filename: job.filename });
+        emit(job);
       } finally {
         activeCount = Math.max(0, activeCount - 1);
         if (job.status === 'queued' || job.status === 'paused') {
@@ -1110,6 +1145,7 @@ function pump(deps) {
           if (idx !== -1) queue.splice(idx, 1);
           if (job.status === 'error' && job.filePath) failedJobs.set(job.id, job);
         }
+        persistQueueNow();
         pump(useDeps);
       }
     })();
@@ -1163,8 +1199,34 @@ function enforceQueuePriority(deps) {
   pump(useDeps);
 }
 
-function cancelJob(id) {
+// A renderer can be looking at an old failed row after a retry has started.
+// Dismiss only an actual failure and never report success before disk cleanup.
+function removeFailedJob(id) {
+  const failed = failedJobs.get(id);
+  if (!failed) return false;
   failedJobs.delete(id);
+  if (!persistQueueNow()) {
+    failedJobs.set(id, failed);
+    return false;
+  }
+  const removed = persist.removeSidecar(failed.filePath);
+  if (!removed || !cleanupJobFiles(failed.filePath, { removeOutput: false, sidecarRemoved: true })) {
+    // The restart scan accepts either source. Restore both when any part of
+    // the cleanup failed, preserving the error row and its retry metadata.
+    failedJobs.set(id, failed);
+    if (removed) persist.writeSidecar(failed);
+    persistQueueNow();
+    return false;
+  }
+  failed.status = 'cancelled';
+  failed.error = undefined;
+  emit(failed);
+  return true;
+}
+
+function cancelJob(id) {
+  streamingPausedIds.delete(id);
+  if (failedJobs.has(id)) return removeFailedJob(id);
   const job = queue.find((j) => j.id === id);
   if (!job) return false;
   if (job.status === 'paused') {
@@ -1189,7 +1251,12 @@ function cancelJob(id) {
   }
   if (job.status === 'downloading' && job.abort) {
     job.pauseRequested = false;
+    job.requeueAfterStop = false;
+    job.pausedByStreaming = false;
+    job.status = 'cancelled';
     job.abort.abort();
+    persist.removeSidecar(job.filePath);
+    persistQueueNow();
     return true;
   }
   return false;
@@ -1325,7 +1392,7 @@ function cancelAll() {
 }
 
 function getQueueSnapshot() {
-  return queue.map((j) => ({ ...j, abort: undefined }));
+  return [...queue, ...failedJobs.values()].filter(j => j.status !== 'cancelled').map((j) => ({ ...j, abort: undefined }));
 }
 
 /** Пути файлов, которые сейчас качаются (не показывать в библиотеке). */
@@ -1426,6 +1493,7 @@ module.exports = {
   setStreamingHold,
   isStreamingHold,
   enqueue,
+  removeFailedJob,
   cancelJob,
   pauseJob,
   pauseAll,

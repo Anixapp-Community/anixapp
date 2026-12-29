@@ -883,9 +883,7 @@ async function getDirectVideoLink(embedUrl) {
     if (matchesSourceHost(host, 'sovetromantica')) {
       return await getSovetRomanticaDirectLink(url);
     }
-  } catch (e) {
-    console.error('getDirectVideoLink error:', e?.message || e);
-  }
+  } catch { /* do not log signed media URLs or provider errors */ }
 
   return empty();
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { iconSearch, iconX, iconStar, iconClock, iconArrowLeft, iconFlame } from '../../../../components/icons';
-  import { uiv2CustomScroll } from '../../../../actions/uiv2CustomScroll';
+  import { FLUO_EMOTE_CATEGORIES, FLUO_EMOTES } from './chat-prefs';
   import type { Favorite7tvItem, FavoriteGifItem, FluoChatPrefs } from './chat-prefs';
   import {
     getGiphyApiKey,
@@ -13,6 +13,7 @@
 
   type Props = {
     prefs: FluoChatPrefs;
+    onemoji: (emoji: string) => void;
     onpick7tv?: (emote: SevenTvEmote) => void;
     onpickGif?: (gif: FavoriteGifItem) => void;
     ontoggleFavorite7tv: (emote: Favorite7tvItem) => void;
@@ -20,9 +21,10 @@
     onclose: () => void;
   };
 
-  let { prefs, onpick7tv, onpickGif, ontoggleFavorite7tv, ontoggleFavoriteGif, onclose }: Props = $props();
+  let { prefs, onemoji, onpick7tv, onpickGif, ontoggleFavorite7tv, ontoggleFavoriteGif, onclose }: Props = $props();
 
-  let tab = $state<'7tv' | 'gif'>('7tv');
+  const tabs = ['emoji', '7tv', 'gif'] as const;
+  let tab = $state<typeof tabs[number]>('emoji');
   let query = $state('');
   let gifView = $state<'home' | 'favorites' | 'trending' | 'search'>('home');
   let hoverEmote = $state<{ code: string; img: string; isFav: boolean } | null>(null);
@@ -112,7 +114,7 @@
   }
 </script>
 
-<div class="fc-popover fc-emotes" role="dialog" aria-label="7TV и GIF">
+<div class="fc-popover fc-emotes" role="dialog" aria-label="Эмодзи, 7TV и GIF">
   <div class="fc-emotes__top">
     {#if tab === 'gif' && gifView !== 'home' && !query}
       <button type="button" class="fc-icon-btn fc-emotes__back" aria-label="Назад к категориям GIF" onclick={() => { gifView = 'home'; }}>
@@ -124,7 +126,7 @@
       <input
         type="text"
         class="fc-search__input"
-        placeholder={tab === 'gif' ? 'Поиск в GIPHY...' : 'Поиск смайликов 7TV...'}
+        aria-label="Поиск эмодзи или GIF" placeholder={tab === 'gif' ? 'Поиск в GIPHY…' : tab === '7tv' ? 'Поиск 7TV…' : 'Поиск эмодзи…'}
         bind:value={query}
       />
       {#if query}
@@ -138,32 +140,37 @@
     </button>
   </div>
 
-  <div class="fc-segmented" role="tablist">
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === '7tv'}
-      class="fc-segmented__btn"
-      class:fc-segmented__btn--active={tab === '7tv'}
-      onclick={() => { tab = '7tv'; }}
-    >
-      7TV
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'gif'}
-      class="fc-segmented__btn"
-      class:fc-segmented__btn--active={tab === 'gif'}
-      onclick={() => { tab = 'gif'; }}
-    >
-      GIF
-    </button>
+  <div class="fc-segmented" role="group" aria-label="Набор эмодзи">
+    {#each tabs as option (option)}
+      <button type="button" class="fc-segmented__btn" class:fc-segmented__btn--active={tab === option}
+        aria-pressed={tab === option} onclick={() => { tab = option; query = ''; hoverEmote = null; }}>
+        {option === 'emoji' ? 'Эмодзи' : option.toUpperCase()}
+      </button>
+    {/each}
   </div>
 
-  {#if tab === '7tv'}
-    <div class="fc-emotes__scroll uiv2-scroll-area uiv2-scroll-area--y" use:uiv2CustomScroll={{ axis: 'y' }}>
-      <div class="uiv2-scroll-area__viewport fc-emotes__viewport" data-uiv2-scroll>
+  {#if tab === 'emoji'}
+    <div class="fc-emotes__scroll fc-emotes__viewport">
+      {#each FLUO_EMOTE_CATEGORIES as category (category.id)}
+        {@const options = FLUO_EMOTES.filter(e => e.category === category.id && `${e.char} ${e.code} ${e.keywords}`.toLowerCase().includes(normalizedQuery))}
+        {#if options.length}
+          <section class="fc-emotes__section">
+            <h4 class="fc-emotes__label">{category.label}</h4>
+            <div class="fc-emotes__grid">
+              {#each options as item (item.code)}
+                <button type="button" class="fc-emotes__item" title={item.keywords} onclick={() => onemoji(item.char)}>{item.char}</button>
+              {/each}
+            </div>
+          </section>
+        {/if}
+      {/each}
+      {#if normalizedQuery && !FLUO_EMOTES.some(e => `${e.char} ${e.code} ${e.keywords}`.toLowerCase().includes(normalizedQuery))}
+        <p class="fc-emotes__empty">Эмодзи не найдены</p>
+      {/if}
+    </div>
+  {:else if tab === '7tv'}
+    <div class="fc-emotes__scroll">
+      <div class="fc-emotes__viewport">
         {#if !normalizedQuery && prefs.favorite7tv.length > 0 && !sevenTvLoading}
           <section class="fc-emotes__section">
             <h4 class="fc-emotes__label">{@html iconStar(11, true)} Избранное 7TV</h4>
@@ -268,16 +275,13 @@
           <p class="fc-emotes__empty">Список 7TV пуст</p>
         {/if}
       </div>
-      <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-        <div class="uiv2-scroll-area__v-thumb"></div>
-      </div>
     </div>
 
   {:else}
-    <div class="fc-emotes__scroll uiv2-scroll-area uiv2-scroll-area--y" use:uiv2CustomScroll={{ axis: 'y' }}>
-      <div class="uiv2-scroll-area__viewport fc-emotes__viewport" data-uiv2-scroll>
+    <div class="fc-emotes__scroll">
+      <div class="fc-emotes__viewport">
         {#if !giphyAvailable}
-          <p class="fc-emotes__empty">Укажите <code>VITE_GIPHY_API_KEY</code> в <code>.env</code> для поиска GIF.</p>
+          <p class="fc-emotes__empty">Поиск GIF сейчас недоступен.</p>
         {:else if gifView === 'home' && !normalizedQuery}
           <div class="fc-gif-cats">
             <button
@@ -364,18 +368,17 @@
           <p class="fc-emotes__empty">GIF не найдены</p>
         {/if}
       </div>
-      <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-        <div class="uiv2-scroll-area__v-thumb"></div>
-      </div>
     </div>
   {/if}
 
-  <div class="fc-emotes__footer">
-    {#if hoverEmote}
-      <img class="fc-emotes__preview-img" src={hoverEmote.img} alt={hoverEmote.code} />
-      <span class="fc-emotes__preview-code">{hoverEmote.code}</span>
-    {:else}
-      <span class="fc-emotes__hint">ПКМ или ★ — сохранить в избранное аккаунта</span>
-    {/if}
-  </div>
+  {#if tab === '7tv'}
+    <div class="fc-emotes__footer">
+      {#if hoverEmote}
+        <img class="fc-emotes__preview-img" src={hoverEmote.img} alt={hoverEmote.code} />
+        <span class="fc-emotes__preview-code">{hoverEmote.code}</span>
+      {:else}
+        <span class="fc-emotes__hint">ПКМ или ★ — сохранить в избранное аккаунта</span>
+      {/if}
+    </div>
+  {/if}
 </div>

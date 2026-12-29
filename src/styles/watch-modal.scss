@@ -1532,6 +1532,26 @@
     padding-right: 5.75rem;
   }
 
+  /* Скачивание — рядом с отметкой, поверх обложки, без сдвига таймкода или названия. */
+  .watch-modal__episode-card > .watch-modal__episode-mini,
+  .watch-modal__episode-actions {
+    position: absolute;
+    z-index: 2;
+    top: 0.7rem;
+    right: 3rem;
+  }
+
+  .watch-modal__episode-mini {
+    width: 1.9rem;
+    height: 1.9rem;
+    background: color-mix(in srgb, $color-bg 80%, transparent);
+
+    &:focus-visible {
+      outline: 2px solid $color-text;
+      outline-offset: 2px;
+    }
+  }
+
   /* Галочка «просмотрено»: на просмотренных — всегда, на остальных — на ховере. */
   .watch-modal__episode-watch {
     position: absolute;

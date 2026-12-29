@@ -19,47 +19,16 @@ function applyGpuFlags() {
   // Звуки уведомлений в скрытом окне без жеста пользователя.
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-  if (process.platform !== 'win32') {
-    app.commandLine.appendSwitch('disable-gpu-vsync');
-  }
-
-  const wayland = isLinuxWayland();
-
-  // DMA-BUF zero-copy overlays fail on Intel Arc + Ozone/Wayland:
-  // video plays (audio OK) but the frame stays white.
-  if (!wayland) {
-    app.commandLine.appendSwitch('enable-zero-copy');
-  }
-
+  // Keep the compositor's VSync, driver blocklist and supported graphics API.
+  // In particular, forcing Vulkan display on Linux/X11 can stall video and UI together.
   if (process.platform === 'win32') {
     app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-    app.commandLine.appendSwitch('enable-unsafe-webgpu');
-    app.commandLine.appendSwitch('ignore-gpu-blocklist');
-    app.commandLine.appendSwitch('enable-features', 'WebGPUService');
   }
-
-  if (process.platform === 'darwin') {
-    app.commandLine.appendSwitch('enable-unsafe-webgpu');
-    app.commandLine.appendSwitch('ignore-gpu-blocklist');
-    app.commandLine.appendSwitch('enable-features', 'WebGPUService');
-  }
-
   if (process.platform === 'linux') {
-    // Native Wayland — X11/XWayland mis-scales on HiDPI (Matebook / fractional scale).
     app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
-    app.commandLine.appendSwitch('enable-unsafe-webgpu');
-    app.commandLine.appendSwitch('ignore-gpu-blocklist');
-
-    if (wayland) {
-      // Chromium: '--ozone-platform=wayland' is not compatible with Vulkan.
-      // Vulkan display → CompoundImageBacking / Skia → white video surface.
-      app.commandLine.appendSwitch(
-        'disable-features',
-        'Vulkan,UseVulkanForDisplay,DefaultANGLEVulkan,VulkanFromANGLE',
-      );
-      app.commandLine.appendSwitch('enable-features', 'WebGPUService');
-    } else {
-      app.commandLine.appendSwitch('enable-features', 'Vulkan,UseVulkanForDisplay,WebGPUService');
+    if (isLinuxWayland()) {
+      // The Vulkan display path produces white video on some native Wayland configurations.
+      app.commandLine.appendSwitch('disable-features', 'Vulkan,UseVulkanForDisplay,DefaultANGLEVulkan,VulkanFromANGLE');
     }
   }
 }

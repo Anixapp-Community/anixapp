@@ -494,7 +494,8 @@ class PlayerActivity : ComponentActivity() {
             val eps = o.optJSONArray("episodes")
             val list = (0 until (eps?.length() ?: 0)).map { i ->
                 val e = eps!!.getJSONObject(i)
-                EpisodeSpec(e.optString("id", i.toString()), e.optString("name"), e.optString("embedUrl"), e.optString("thumb").ifBlank { null })
+                EpisodeSpec(e.optString("id", i.toString()), e.optString("name"), e.optString("embedUrl"),
+                    e.optString("thumb").ifBlank { null }, e.optString("downloadId").ifBlank { null })
             }
             return LaunchSpec(
                 title = o.optString("title"),

@@ -227,6 +227,15 @@ function createAnixBridgeCore(options = {}) {
     anixart = null;
   }
 
+  const { createDubberCatalog } = require('./lib/dubber-catalog.mjs');
+  const backendDubbers = createDubberCatalog(async (id, wait) => {
+    const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
+    const res = await fetch(`${base}/api/releases/${id}/dubbers${wait ? '?wait=1' : ''}`, {
+      headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok ? res.json() : null;
+  });
+
   async function getDirectVideoLinkHandler(embedUrl) {
     const url = String(embedUrl || '').trim();
     if (!url) {
@@ -236,9 +245,7 @@ function createAnixBridgeCore(options = {}) {
       const remote = await resolveViaAnixback(url);
       if (remote?.directUrl) return remote;
       if (remote?.error === 'libria-release-missing') return remote;
-    } catch (e) {
-      console.warn('[stream] anixback resolve failed, local fallback:', e?.message || e);
-    }
+    } catch { /* local resolver below */ }
     return getDirectVideoLink(url);
   }
 
@@ -680,51 +687,12 @@ function createAnixBridgeCore(options = {}) {
     'anix:getDubbers': h(async (c, releaseId, officialOnly) => {
       const id = toPositiveInt(releaseId);
       if (id == null) return { types: [] };
-      const cache = (c._backendSourcesCache ??= new Map());
-      const inflightMap = (c._backendSourcesInflight ??= new Map());
-      if (officialOnly === 'preview') {
-        const hit = cache.get(id);
-        if (hit && Date.now() - hit.at < 120_000) return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
-        return { code: 0, types: [] };
-      }
+      if (officialOnly === 'preview') return backendDubbers.peek(id) ?? { code: 0, types: [] };
       if (officialOnly !== true) {
-        const hit = cache.get(id);
-        if (hit && Date.now() - hit.at < 120_000) return { code: 0, types: hit.types, sources_map: hit.sourcesMap };
-        let pending = inflightMap.get(id);
-        if (!pending) {
-          pending = (async () => {
-            try {
-              const base = (process.env.ANIXBACK_URL || 'https://api.anixapp.com').replace(/\/+$/, '');
-              const res = await fetch(`${base}/api/releases/${id}/dubbers`, {
-                headers: { Accept: 'application/json' },
-                signal: AbortSignal.timeout(15_000),
-              });
-              if (res.ok) {
-                const data = await res.json();
-                if (data?.code === 0 && Array.isArray(data.types) && data.types.length > 0) {
-                  const sourcesMap = data.sources_map && typeof data.sources_map === 'object' ? data.sources_map : {};
-                  cache.set(id, {
-                    at: Date.now(),
-                    types: data.types,
-                    sourcesMap,
-                  });
-                  if (cache.size > 64) cache.delete(cache.keys().next().value);
-                  return { code: 0, types: data.types, sources_map: sourcesMap };
-                }
-              }
-            } catch {
-              /* fall back to local customSources */
-            }
-            return null;
-          })().finally(() => {
-            inflightMap.delete(id);
-          });
-          inflightMap.set(id, pending);
-        }
-        const remote = await pending;
+        const remote = await backendDubbers.get(id, officialOnly === 'wait');
         if (remote) return remote;
       }
-      return (await getCustomSources()).getDubbers(c.getClient().endpoints.release, id, (officialOnly === 'preview' ? 'preview' : officialOnly === true));
+      return (await getCustomSources()).getDubbers(c.getClient().endpoints.release, id, officialOnly === true);
     }),
     'anix:typeAll': h((c) => c.getClient().endpoints.type.types()),
     'anix:typePin': h((c, releaseId, typeId) => {
@@ -744,8 +712,7 @@ function createAnixBridgeCore(options = {}) {
       const dubId = toPositiveInt(dubberId);
       if (id == null || dubId == null) return { sources: [] };
       if (officialOnly !== true) {
-        const hit = c._backendSourcesCache?.get(id);
-        const preloaded = hit && Date.now() - hit.at < 120_000 ? hit.sourcesMap[String(dubId)] : undefined;
+        const preloaded = backendDubbers.peek(id)?.sources_map[String(dubId)];
         if (Array.isArray(preloaded) && preloaded.length > 0) {
           return { code: 0, sources: preloaded };
         }

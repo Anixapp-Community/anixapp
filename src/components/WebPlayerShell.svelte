@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Watch from '../views/Watch.svelte';
+  import { getCurrentRoomId } from '../services/lobby-state';
   import { navigate } from '../stores/navigation';
 
   type AnixPlayerNative = {
@@ -13,7 +14,7 @@
       .Capacitor?.Plugins?.AnixPlayer;
   }
 
-  /** Телефон (Android): страница просмотра — всегда альбомная (запрет вертикали) и без системных панелей. */
+  /** В комнате разрешаем системный поворот: в портрете чат остаётся под видео. */
   function setOrientation(mode: 'landscape' | 'portrait') {
     const plugin = getAnixPlayerPlugin();
     if (plugin?.setOrientation) {
@@ -31,8 +32,20 @@
   }
 
   onMount(() => {
-    setOrientation('landscape');
+    let previous: boolean | undefined;
+    function syncOrientation() {
+      const collaborative = !!getCurrentRoomId();
+      if (previous === collaborative) return;
+      previous = collaborative;
+      // The native bridge restores FULL_USER for any non-landscape mode.
+      setOrientation(collaborative ? 'portrait' : 'landscape');
+    }
+    syncOrientation();
+    window.addEventListener('fluo:session', syncOrientation);
+    window.addEventListener('fluo:left', syncOrientation);
     return () => {
+      window.removeEventListener('fluo:session', syncOrientation);
+      window.removeEventListener('fluo:left', syncOrientation);
       void getAnixPlayerPlugin()?.setPipEligible?.({ eligible: false })?.catch?.(() => {});
       setOrientation('portrait');
     };

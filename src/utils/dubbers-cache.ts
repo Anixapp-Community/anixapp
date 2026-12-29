@@ -11,14 +11,17 @@ const byRelease = new Map<number, DubbersCacheEntry>();
 
 // The player can render this snapshot while checking the release update id.
 export function peekCachedDubbers(releaseId: number): DubbersCacheEntry | undefined {
-  return byRelease.get(releaseId);
+  const hit = byRelease.get(releaseId);
+  if (!hit || Date.now() - hit.fetchedAt < 120_000) return hit;
+  byRelease.delete(releaseId);
+  return undefined;
 }
 
 export function getCachedDubbers(
   releaseId: number,
   updateId: number | null,
 ): DubberItem[] | null {
-  const hit = byRelease.get(releaseId);
+  const hit = peekCachedDubbers(releaseId);
   if (!hit || hit.dubbers.length === 0) return null;
   if ((hit.updateId ?? null) !== (updateId ?? null)) return null;
   return hit.dubbers;
@@ -29,11 +32,13 @@ export function setCachedDubbers(
   updateId: number | null,
   dubbers: DubberItem[],
 ): void {
+  if (!dubbers.length) return;
   byRelease.set(releaseId, {
     updateId: updateId ?? null,
     dubbers: [...dubbers],
     fetchedAt: Date.now(),
   });
+  if (byRelease.size > 64) byRelease.delete(byRelease.keys().next().value!);
 }
 
 export function patchCachedDubbers(

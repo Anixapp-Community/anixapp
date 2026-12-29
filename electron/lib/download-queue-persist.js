@@ -8,6 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const { createHash, randomUUID } = require('node:crypto');
+const { downloadHeaders } = require('./direct-media.mjs');
+const { isPathInside } = require('./safe-path');
 const { getFolderMeta, parseEpisodeFromFilename } = require('./download-meta');
 
 const QUEUE_VERSION = 1;
@@ -23,15 +26,17 @@ function sidecarPath(filePath) {
 function jobToPersistable(job) {
   if (!job || !job.url || !job.filePath) return null;
   // Пауза пользователя сохраняем; пауза из‑за стрима — как queued (плеер после рестарта закрыт)
-  const status = job.status === 'paused' && !job.pausedByStreaming
-    ? 'paused'
-    : 'queued';
+  const paused = (job.status === 'paused' || job.pauseRequested) && !job.pausedByStreaming;
+  const status = job.status === 'error' ? 'error' : paused ? 'paused' : 'queued';
   return {
     id: job.id,
     url: job.url,
     filePath: job.filePath,
     filename: job.filename,
-    headers: job.headers && typeof job.headers === 'object' ? job.headers : {},
+    headers: downloadHeaders(job.headers),
+    qualityKey: job.qualityKey,
+    format: job.format,
+    error: status === 'error' ? job.error : undefined,
     folder: job.folder || '',
     releaseId: job.releaseId,
     sourceId: job.sourceId,
@@ -47,19 +52,32 @@ function jobToPersistable(job) {
   };
 }
 
+function atomicJson(target, data) {
+  const staging = `${target}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(staging, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(staging, target);
+    return true;
+  } catch {
+    try { fs.unlinkSync(staging); } catch { /* No staging file. */ }
+    return false;
+  }
+}
+
 function writeSidecar(job) {
   const data = jobToPersistable(job);
-  if (!data) return;
-  try {
-    fs.writeFileSync(sidecarPath(job.filePath), JSON.stringify(data), 'utf8');
-  } catch (_) { /* ignore */ }
+  return !!data && atomicJson(sidecarPath(job.filePath), data);
 }
 
 function removeSidecar(filePath) {
   try {
     const p = sidecarPath(filePath);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-  } catch (_) { /* ignore */ }
+    fs.unlinkSync(p);
+    return !fs.lstatSync(p, { throwIfNoEntry: false });
+  } catch (error) {
+    // existsSync also returns false on EACCES; only ENOENT confirms absence.
+    return error?.code === 'ENOENT';
+  }
 }
 
 function readSidecar(filePath) {
@@ -68,7 +86,7 @@ function readSidecar(filePath) {
     if (!fs.existsSync(p)) return null;
     const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
     // url может быть пустым у orphan — всё равно восстанавливаем по filePath
-    if (!raw?.filePath) return null;
+    if (typeof raw?.filePath !== 'string' || path.resolve(raw.filePath) !== path.resolve(filePath)) return null;
     return raw;
   } catch {
     return null;
@@ -76,23 +94,8 @@ function readSidecar(filePath) {
 }
 
 function saveQueueState(jobs) {
-  const list = (Array.isArray(jobs) ? jobs : [])
-    .map(jobToPersistable)
-    .filter(Boolean)
-    .filter((j) => {
-      const st = String(j.status || '');
-      // status may be stripped — caller passes only active-ish jobs
-      return true;
-    });
-  try {
-    fs.writeFileSync(
-      getQueueStatePath(),
-      JSON.stringify({ version: QUEUE_VERSION, jobs: list, savedAt: Date.now() }, null, 2),
-      'utf8',
-    );
-  } catch (e) {
-    console.warn('saveQueueState:', e?.message || e);
-  }
+  const list = (Array.isArray(jobs) ? jobs : []).map(jobToPersistable).filter(Boolean);
+  return atomicJson(getQueueStatePath(), { version: QUEUE_VERSION, jobs: list, savedAt: Date.now() });
 }
 
 function loadQueueState() {
@@ -163,7 +166,7 @@ function scanOrphanDownloads(rootDir) {
             const ep = parseEpisodeFromFilename(path.basename(base));
             const parts = relFolder && relFolder !== '.' ? relFolder.split('/') : [];
             found.push({
-              id: `orphan-${Buffer.from(base).toString('base64url').slice(0, 24)}`,
+              id: `orphan-${createHash('sha256').update(base).digest('hex').slice(0, 24)}`,
               url: '',
               filePath: base,
               filename: path.basename(base),
@@ -196,19 +199,30 @@ function scanOrphanDownloads(rootDir) {
   return found;
 }
 
-function mergePersistedJobs(rootDir) {
+function safeDownloadPath(root, filePath) {
+  if (!root || !filePath || !isPathInside(root, filePath) || !/\.(?:mp4|webm|mov|mkv|avi|m4v)$/i.test(filePath)) return false;
+  try {
+    if (!isPathInside(fs.realpathSync(root), fs.realpathSync(path.dirname(filePath)))) return false;
+    for (const suffix of ['', '.part', '.hls-parts', '.range-parts', '.anixdl', '.anixskip']) {
+      if (fs.lstatSync(`${filePath}${suffix}`, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
+function mergePersistedJobs(rootDir, roots = [rootDir]) {
   const fromState = loadQueueState();
   const fromDisk = scanOrphanDownloads(rootDir);
   const byPath = new Map();
   for (const j of [...fromState, ...fromDisk]) {
-    if (!j?.filePath) continue;
+    if (!j?.filePath || !roots.some(root => safeDownloadPath(root, j.filePath))) continue;
     if (isCompleteVideo(j.filePath)) {
       removeSidecar(j.filePath);
       continue;
     }
     const key = path.resolve(j.filePath);
     const prev = byPath.get(key);
-    if (!prev || (j.url && !prev.url)) byPath.set(key, j);
+    if (!prev || (j.url && (!prev.url || Number(j.savedAt || 0) > Number(prev.savedAt || 0)))) byPath.set(key, j);
   }
   return [...byPath.values()];
 }
@@ -241,7 +255,7 @@ function estimateProgressFromParts(filePath) {
         segmentsTotal = Number(meta.segments) || 0;
       } catch (_) { /* ignore */ }
       for (const name of fs.readdirSync(hlsDir)) {
-        if (!/\.ts$/i.test(name)) continue;
+        if (!/^(?:\d+\.ts|a-[a-f0-9]{24}\.\w+)$/i.test(name)) continue;
         try {
           const sz = fs.statSync(path.join(hlsDir, name)).size;
           if (sz > 256) {

@@ -42,7 +42,6 @@ export default defineConfig(({ command, mode }) => {
       ...(tvMode ? {
         'svelte/transition': resolve(rootDir, 'src/platform/tv-motion.ts'),
         'svelte/animate': resolve(rootDir, 'src/platform/tv-motion.ts'),
-        '../../../utils/anime4kUpscale': resolve(rootDir, 'src/platform/tv-upscale.ts'),
         '../../utils/anime4kUpscale': resolve(rootDir, 'src/platform/tv-upscale.ts'),
       } : {}),
       ...(tvMode || webBase

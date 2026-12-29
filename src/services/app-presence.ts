@@ -32,7 +32,10 @@ function randomId(): string {
   }
 }
 
+// Blocked storage must not create another guest for every heartbeat.
+let volatileId: string | null = null;
 function installId(): string {
+  if (volatileId) return volatileId;
   try {
     const saved = localStorage.getItem(INSTALL_ID_KEY);
     if (saved && /^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved;
@@ -40,7 +43,7 @@ function installId(): string {
     localStorage.setItem(INSTALL_ID_KEY, fresh);
     return fresh;
   } catch {
-    return randomId();
+    return volatileId ??= randomId();
   }
 }
 
@@ -123,7 +126,7 @@ export function startAppPresence(): void {
 
   const onProfile = () => {
     const id = currentUserId();
-    if (!id || id === lastUserId) return;
+    if (id === lastUserId) return;
     lastUserId = id;
     // Profile appeared after a guest launch (or account switch) → verify right away.
     if (launched) void ping('heartbeat');
@@ -134,6 +137,9 @@ export function startAppPresence(): void {
 
   setTimeout(sendLaunchOnce, GUEST_LAUNCH_DELAY_MS);
   restartHeartbeat();
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && launched) void ping('heartbeat');
+  });
   window.addEventListener('pagehide', () => {
     if (launched) void ping('quit');
   });

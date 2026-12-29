@@ -4,12 +4,11 @@
  */
 
 import Hls from 'hls.js';
-import {
-  DoG, BilateralMean, CNNM, CNNSoftM, CNNSoftVL, CNNVL, CNNUL, GANUUL,
-  CNNx2M, CNNx2VL, DenoiseCNNx2VL, CNNx2UL, GANx3L, GANx4UUL,
-  ModeA, ModeB, ModeC, ModeAA, ModeBB, ModeCA,
-  render as anime4kRender,
-} from 'anime4k-webgpu';
+import { UpscaleController } from './views/Watch/core/upscale';
+import { VIDEO_MODELS } from './views/Watch/core/anime4k-presets';
+import { buildHlsConfig } from './views/Watch/core/hls-config';
+import { upscaleStatus } from './upscale/status.svelte';
+import type { Model } from './upscale/types';
 import { initTheme } from './services/themes';
 import { initTooltipSystem } from './utils/body-tooltip';
 import './styles/titlebar.scss';
@@ -31,42 +30,10 @@ const PRESETS: Preset[] = [
   { label: 'Семья шпиона 2 Опенинг', kodikPageUrl: 'https://kodikplayer.com/seria/1222385/a2bd04af3761c536aa7fca1beeed5c21/720p', start: 6, end: 96 },
 ];
 
-// ── Режимы Anime4K ────────────────────────────────────────────────────────────
-const MODES: { id: number; label: string; desc: string; group: string }[] = [
-  { id: -1, label: 'Оригинал', desc: 'Без фильтра', group: '' },
-  { id: 14, label: 'ModeA', desc: 'Быстрый пресет', group: 'Preset' },
-  { id: 15, label: 'ModeB', desc: 'Сбалансированный', group: 'Preset' },
-  { id: 16, label: 'ModeC', desc: 'Качественный', group: 'Preset' },
-  { id: 17, label: 'ModeA+A', desc: 'Расширенный A', group: 'Preset' },
-  { id: 18, label: 'ModeB+B', desc: 'Улучшенный B', group: 'Preset' },
-  { id: 19, label: 'ModeC+A', desc: 'Комбинированный', group: 'Preset' },
-  { id: 0, label: 'DoG', desc: 'Deblur', group: 'Deblur' },
-  { id: 1, label: 'BilateralMean', desc: 'Denoise', group: 'Denoise' },
-  { id: 2, label: 'CNNM', desc: 'Restore', group: 'Restore' },
-  { id: 3, label: 'CNNSoftM', desc: 'Restore', group: 'Restore' },
-  { id: 4, label: 'CNNSoftVLM', desc: 'Restore', group: 'Restore' },
-  { id: 5, label: 'CNNVL', desc: 'Restore', group: 'Restore' },
-  { id: 6, label: 'CNNUL', desc: 'Restore', group: 'Restore' },
-  { id: 7, label: 'GANUUL', desc: 'Restore', group: 'Restore' },
-  { id: 8, label: 'CNNx2M', desc: 'Upscale ×2', group: 'Upscale' },
-  { id: 9, label: 'CNNx2VL', desc: 'Upscale ×2', group: 'Upscale' },
-  { id: 10, label: 'DenoiseCNNx2VL', desc: 'Upscale ×2', group: 'Upscale' },
-  { id: 11, label: 'CNNx2UL', desc: 'Upscale ×2', group: 'Upscale' },
-  { id: 12, label: 'GANx3L', desc: 'Upscale ×3', group: 'Upscale' },
-  { id: 13, label: 'GANx4UUL', desc: 'Upscale ×4', group: 'Upscale' },
-];
-
-const MODE_MAP: Record<number, new (opts: object) => unknown> = {
-  0: DoG, 1: BilateralMean, 2: CNNM, 3: CNNSoftM, 4: CNNSoftVL,
-  5: CNNVL, 6: CNNUL, 7: GANUUL,
-  8: CNNx2M, 9: CNNx2VL, 10: DenoiseCNNx2VL, 11: CNNx2UL,
-  12: GANx3L, 13: GANx4UUL,
-  14: ModeA, 15: ModeB, 16: ModeC, 17: ModeAA, 18: ModeBB, 19: ModeCA,
-};
-
-// ── State ─────────────────────────────────────────────────────────────────────
-let currentModeId = 15;
-let upscaleStopFn: (() => void) | null = null;
+// Compare the very same models, limits and calibration as the watch window.
+const upscale = new UpscaleController();
+let model: Model = 'auto';
+let generation = 0;
 let videoReady = false;
 let splitPercent = 50;
 let isDragging = false;
@@ -93,9 +60,6 @@ function parseTimecode(s: string): number {
 
 initTheme();
 initTooltipSystem();
-
-// ── Groups for modes ───────────────────────────────────────────────────────────
-const MODE_GROUPS = ['', 'Preset', 'Deblur', 'Denoise', 'Restore', 'Upscale'];
 
 // ── DOM ───────────────────────────────────────────────────────────────────────
 const root = document.getElementById('app')!;
@@ -127,7 +91,7 @@ root.innerHTML = `
     <main class="ut-main">
       <div class="ut-video-wrap" id="video-wrap">
         <video id="video" crossorigin="anonymous" playsinline muted></video>
-        <canvas id="canvas" hidden></canvas>
+        <div id="canvas" hidden></div>
         <div class="ut-split" id="split" hidden>
           <div class="ut-split__line" id="split-line-el"></div>
           <div class="ut-split__handle" id="split-handle">
@@ -209,9 +173,6 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
 .ut-list-item:hover { background: var(--color-surface-hover); color: var(--color-text); }
 .ut-list-item--active { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--color-accent); font-weight: 600; }
 
-.ut-mode-groups { display: flex; flex-direction: column; gap: 2px; }
-.ut-mode-group { margin-bottom: 6px; }
-.ut-mode-group__head { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); padding: 4px 0; }
 .ut-mode-item {
   display: block; width: 100%; text-align: left; padding: 8px 12px;
   border: none; background: none; border-radius: 6px; color: var(--color-text-muted);
@@ -219,15 +180,14 @@ body { background: var(--color-bg); color: var(--color-text); font-family: var(-
 }
 .ut-mode-item:hover { background: var(--color-surface-hover); color: var(--color-text); }
 .ut-mode-item--active { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--color-accent); font-weight: 600; }
-.ut-mode-item--upscale { border-left: 3px solid rgba(239,68,68,0.5); }
 
 .ut-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 .ut-video-wrap { flex: 1; position: relative; background: #000; min-height: 0; user-select: none; }
-#video, #canvas {
+#video, #canvas, #canvas > canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: contain; display: block;
 }
-#canvas { will-change: transform; transform: translateZ(0); backface-visibility: hidden; image-rendering: smooth; }
+#canvas[hidden], .ut-split[hidden] { display: none; }
 #video { background: #000; }
 
 .ut-split { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -267,7 +227,7 @@ document.head.appendChild(style);
 
 // ── Refs ──────────────────────────────────────────────────────────────────────
 const videoEl = document.getElementById('video') as HTMLVideoElement;
-const canvasEl = document.getElementById('canvas') as HTMLCanvasElement;
+const canvasEl = document.getElementById('canvas')!;
 const overlayEl = document.getElementById('overlay') as HTMLElement;
 const overlayTxt = document.getElementById('overlay-text') as HTMLElement;
 const statusEl = document.getElementById('status') as HTMLElement;
@@ -306,70 +266,20 @@ document.getElementById('tog-right')?.addEventListener('click', () => {
   updateTogLabels();
 });
 
-// ── Mode groups UI ─────────────────────────────────────────────────────────────
-function buildModeGroups() {
-  modeGroups.innerHTML = '';
-  MODE_GROUPS.forEach(group => {
-    const items = MODES.filter(m => m.group === group);
-    if (items.length === 0) return;
-    const div = document.createElement('div');
-    div.className = 'ut-mode-group';
-    div.innerHTML = `<div class="ut-mode-group__head">${group || 'Без фильтра'}</div>`;
-    items.forEach(m => {
-      const btn = document.createElement('button');
-      btn.className = 'ut-mode-item' + (m.id === currentModeId ? ' ut-mode-item--active' : '') + (m.group === 'Upscale' ? ' ut-mode-item--upscale' : '');
-      btn.textContent = m.label;
-      btn.dataset.id = String(m.id);
-      btn.addEventListener('click', () => selectMode(m.id));
-      div.appendChild(btn);
-    });
-    modeGroups.appendChild(div);
+for (const option of VIDEO_MODELS) {
+  const button = document.createElement('button');
+  button.className = 'ut-mode-item';
+  button.classList.toggle('ut-mode-item--active', option.id === model);
+  button.textContent = option.label;
+  button.title = option.hint;
+  button.addEventListener('click', () => {
+    model = option.id;
+    modeGroups.querySelector('.ut-mode-item--active')?.classList.remove('ut-mode-item--active');
+    button.classList.add('ut-mode-item--active');
+    applyUpscale();
   });
+  modeGroups.appendChild(button);
 }
-
-function selectMode(id: number) {
-  currentModeId = id;
-  modeGroups.querySelectorAll('.ut-mode-item').forEach(btn => {
-    const bid = Number((btn as HTMLElement).dataset.id);
-    btn.classList.toggle('ut-mode-item--active', bid === id);
-  });
-  if (videoReady) {
-    void applyUpscale().then(() => {
-      requestAnimationFrame(() => requestAnimationFrame(() => playOneFrame()));
-    });
-  }
-}
-
-function playOneFrame() {
-  if (!videoReady || !videoEl) return;
-  const t = videoEl.currentTime;
-  const frameStep = 1 / 30;
-  let next = t + frameStep;
-  if (next >= loopEnd - 0.01) {
-    next = Math.max(loopStart, t - frameStep);
-  } else {
-    next = Math.min(next, loopEnd - 0.01);
-  }
-  if (Math.abs(next - t) < 0.001) {
-    next = t + 0.034;
-    if (next >= loopEnd - 0.01) next = Math.max(loopStart, t - 0.034);
-  }
-  videoEl.currentTime = next;
-  const wasPaused = videoEl.paused;
-  if (!wasPaused) return;
-  const stop = () => { videoEl.pause(); };
-  videoEl.play().then(() => {
-    if ('requestVideoFrameCallback' in videoEl) {
-      (videoEl as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number })
-        .requestVideoFrameCallback(stop);
-    } else {
-      videoEl.addEventListener('timeupdate', stop, { once: true });
-      setTimeout(stop, 120);
-    }
-  }).catch(() => {});
-}
-
-buildModeGroups();
 
 // ── Preset list (full height) ──────────────────────────────────────────────────
 function buildPresetList() {
@@ -405,6 +315,7 @@ async function resolvePresetUrl(preset: Preset): Promise<string> {
 }
 
 async function loadPreset(idx: number) {
+  const request = ++generation;
   currentPresetIdx = idx;
   const preset = PRESETS[idx];
   loopStart = preset.start;
@@ -420,23 +331,23 @@ async function loadPreset(idx: number) {
   overlayTxt.textContent = preset.kodikPageUrl ? 'Получение ссылки…' : 'Загрузка…';
   statusEl.textContent = '';
 
-  if (upscaleStopFn) { try { upscaleStopFn(); } catch (_) {} upscaleStopFn = null; }
-  canvasEl.hidden = true;
-  splitEl.hidden = true;
+  upscale.detach();
   if (hlsInstance) { try { hlsInstance.destroy(); } catch (_) {} hlsInstance = null; }
 
   try {
     const playUrl = await resolvePresetUrl(preset);
+    if (request !== generation) return;
     overlayTxt.textContent = `Переход к ${formatTime(preset.start)}…`;
     initHls(playUrl, preset.start);
   } catch (err) {
-    overlayTxt.textContent = String(err?.message || err || 'Ошибка');
+    if (request !== generation) return;
+    overlayTxt.textContent = err instanceof Error ? err.message : 'Ошибка';
     statusEl.textContent = 'Ошибка';
   }
 }
 
 function initHls(url: string, targetTime: number) {
-  const hls = new Hls();
+  const hls = new Hls(buildHlsConfig());
   hlsInstance = hls;
   hls.loadSource(url);
   hls.attachMedia(videoEl);
@@ -455,10 +366,7 @@ function initHls(url: string, targetTime: number) {
   });
 }
 
-void loadPreset(0);
-
 videoEl.addEventListener('seeked', () => {
-  if (videoReady) return;
   videoReady = true;
   overlayEl.classList.add('hidden');
   playPauseBtn.disabled = false;
@@ -527,18 +435,14 @@ seekBtn.addEventListener('click', () => {
   playPauseBtn.disabled = true;
   overlayEl.classList.remove('hidden');
   overlayTxt.textContent = `Переход к ${tcInput.value}…`;
-  if (upscaleStopFn) { try { upscaleStopFn(); } catch (_) {} upscaleStopFn = null; }
-  canvasEl.hidden = true;
-  splitEl.hidden = true;
+  upscale.detach();
+  // Seeking preserves play/pause. The seeked handler draws the new frame.
   videoEl.currentTime = t;
-  videoEl.play().catch(() => {});
 });
 
 // ── Split ──────────────────────────────────────────────────────────────────────
 function applySplitPercent() {
   const p = splitPercent;
-  const wrapW = videoWrap.clientWidth;
-  const splitPx = (p / 100) * wrapW;
   splitLineEl.style.left = p + '%';
   splitHandle.style.left = p + '%';
   canvasEl.style.clipPath = `inset(0 0 0 ${p}%)`;
@@ -562,99 +466,47 @@ function showSplit(modeLabel: string) {
   splitEl.hidden = false;
   applySplitPercent();
 }
-function hideSplit() { splitEl.hidden = true; }
+upscale.onVisible = visible => {
+  canvasEl.hidden = !visible;
+  splitEl.hidden = !visible;
+  if (!visible) return;
+  const label = VIDEO_MODELS.find(m => m.id === upscaleStatus.active)?.label ?? '';
+  statusEl.textContent = `${label} · ${upscaleStatus.backend} · ${upscaleStatus.resolution}`;
+  showSplit(label);
+};
+upscale.onNotice = text => { statusEl.textContent = text; };
 
-// ── Upscale (разрешение под 2K/4K, devicePixelRatio для чёткого отображения) ────
-function even(v: number): number {
-  return Math.floor(v / 2) * 2;
+function applyUpscale() {
+  if (!videoReady) return;
+  if (model === 'off') statusEl.textContent = 'Оригинал';
+  else if (!upscale.active) statusEl.textContent = 'Подготовка…';
+  upscale.update({ video: videoEl, host: canvasEl, model, aspect: 'contain', limit: null }, 150);
 }
-
-function getTargetDimensions(): { width: number; height: number } {
-  const vw = videoEl.videoWidth || 1280;
-  const vh = videoEl.videoHeight || 720;
-  const wrapW = videoWrap.clientWidth || vw;
-  const wrapH = videoWrap.clientHeight || vh;
-  const videoAspect = vw / vh;
-  const wrapAspect = wrapW / wrapH;
-  let displayW: number, displayH: number;
-  if (wrapAspect > videoAspect) {
-    displayH = wrapH;
-    displayW = wrapH * videoAspect;
-  } else {
-    displayW = wrapW;
-    displayH = wrapW / videoAspect;
-  }
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const maxW = 3840;
-  const maxH = 2160;
-  let outW: number, outH: number;
-  if (currentModeId >= 8 && currentModeId <= 13) {
-    const scale = currentModeId === 12 ? 3 : currentModeId === 13 ? 4 : 2;
-    outW = Math.min(even(vw * scale), maxW);
-    outH = Math.min(even(vh * scale), maxH);
-    const displayPx = displayW * dpr;
-    if (displayPx > outW) {
-      outW = Math.min(even(displayW * dpr), maxW);
-      outH = Math.min(even(displayH * dpr), maxH);
-    }
-  } else {
-    outW = Math.min(even(displayW * dpr), maxW);
-    outH = Math.min(even(displayH * dpr), maxH);
-  }
-  outW = Math.max(outW, vw);
-  outH = Math.max(outH, vh);
-  return { width: outW, height: outH };
+for (const event of ['waiting', 'seeking', 'emptied', 'ended', 'error']) {
+  videoEl.addEventListener(event, () => upscale.stop());
 }
-
-async function applyUpscale() {
-  if (upscaleStopFn) { try { upscaleStopFn(); } catch (_) {} upscaleStopFn = null; }
-
-  const m = MODES.find(x => x.id === currentModeId)!;
-  if (currentModeId === -1 || typeof navigator.gpu === 'undefined') {
-    canvasEl.hidden = true;
-    splitEl.hidden = true;
-    statusEl.textContent = currentModeId === -1 ? 'Оригинал' : 'WebGPU недоступен';
-    return;
-  }
-
-  statusEl.textContent = 'Инициализация…';
-  const vw = videoEl.videoWidth || 1280;
-  const vh = videoEl.videoHeight || 720;
-  const target = getTargetDimensions();
-  canvasEl.width = target.width;
-  canvasEl.height = target.height;
-  canvasEl.hidden = false;
-  const ModeClass = MODE_MAP[currentModeId] ?? ModeB;
-
-  try {
-    const stop = await anime4kRender({
-      video: videoEl,
-      canvas: canvasEl,
-      pipelineBuilder: (device: GPUDevice, inputTexture: GPUTexture) => {
-        const native = { width: vw, height: vh };
-        const t = { width: canvasEl.width, height: canvasEl.height };
-        return [new ModeClass({ device, inputTexture, nativeDimensions: native, targetDimensions: t }) as any];
-      },
-    });
-    upscaleStopFn = stop as () => void;
-    statusEl.textContent = '✓ ' + m.label;
-    showSplit(m.label);
-  } catch (err) {
-    console.error('[Anime4K]', err);
-    canvasEl.hidden = true;
-    splitEl.hidden = true;
-    statusEl.textContent = 'Ошибка GPU';
-  }
-}
-
+videoEl.addEventListener('pause', applyUpscale);
+videoEl.addEventListener('canplay', () => { if (videoEl.paused) applyUpscale(); });
+videoEl.addEventListener('playing', applyUpscale);
+videoEl.addEventListener('resize', applyUpscale);
+document.addEventListener('visibilitychange', applyUpscale);
 let resizeTid = 0;
-new ResizeObserver(() => {
-  if (!videoReady || currentModeId === -1 || !upscaleStopFn) return;
+const observer = new ResizeObserver(() => {
   clearTimeout(resizeTid);
-  resizeTid = window.setTimeout(() => void applyUpscale(), 150);
-}).observe(videoWrap);
+  resizeTid = window.setTimeout(applyUpscale, 150);
+});
+observer.observe(videoWrap);
+window.addEventListener('pagehide', () => {
+  generation++;
+  videoReady = false;
+  clearTimeout(resizeTid);
+  cancelAnimationFrame(timelineRaf);
+  observer.disconnect();
+  upscale.detach();
+  hlsInstance?.destroy();
+}, { once: true });
+void loadPreset(0);
 
 document.getElementById('btn-tool-min')?.addEventListener('click', () => (window as any).electron?.minimizeToolWindow?.());
 document.getElementById('btn-tool-max')?.addEventListener('click', () => (window as any).electron?.toggleMaximizeToolWindow?.());
 document.getElementById('btn-tool-close')?.addEventListener('click', () => (window as any).electron?.closeToolWindow?.());
-function setStatus(t: string) { statusEl.textContent = t; }

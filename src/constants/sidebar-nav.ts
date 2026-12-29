@@ -1,3 +1,4 @@
+import { canDownloadTitles } from '../platform/downloads';
 import * as Icons from '../components/icons';
 
 export type SidebarNavId =
@@ -29,7 +30,7 @@ export const SIDEBAR_NAV_ITEMS: readonly SidebarNavItemDef[] = [
   { id: 'popular', href: '/overview/popular', label: 'Популярное', icon: Icons.iconFlame(18) },
   { id: 'collections', href: '/collections', label: 'Коллекции', icon: Icons.iconLayoutGrid(18) },
   { id: 'bookmarks', href: '/bookmarks', label: 'Закладки', icon: Icons.iconBookmark(18) },
-  { id: 'downloads', href: '/downloads', label: 'Загрузки', icon: Icons.iconDownload(18) },
+  ...(canDownloadTitles() ? [{ id: 'downloads' as const, href: '/downloads', label: 'Загрузки', icon: Icons.iconDownload(18) }] : []),
 ];
 
 export const SIDEBAR_NAV_IDS: readonly SidebarNavId[] = SIDEBAR_NAV_ITEMS.map((item) => item.id);

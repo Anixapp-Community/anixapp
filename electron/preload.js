@@ -199,6 +199,12 @@ ipcRenderer.on('discord:joinLobby', (_, payload) => {
   window.dispatchEvent(new CustomEvent('discord:joinLobby', { detail: payload }));
 });
 
+// A late-mounted player also needs the last state, not just future events.
+ipcRenderer.on('player:visibility', (_, visible) => {
+  document.documentElement?.toggleAttribute('data-anix-player-hidden', !visible);
+  window.dispatchEvent(new Event('anix:playerVisibility'));
+});
+
 // Upscale settings sync from main window → player window
 ipcRenderer.on('upscale:settingsChanged', (_, settings) => {
   window.dispatchEvent(new CustomEvent('anix:upscaleChanged', { detail: settings }));
@@ -295,6 +301,8 @@ contextBridge.exposeInMainWorld('electron', {
   saveDownloadSettings: (payload) => ipcRenderer.invoke('downloads:saveSettings', payload),
   resetDownloadDirectory: () => ipcRenderer.invoke('downloads:resetDirectory'),
   getFfmpegStatus: () => ipcRenderer.invoke('downloads:getFfmpegStatus'),
+  chooseFfmpegPath: (reset = false) => ipcRenderer.invoke('downloads:chooseFfmpegPath', reset === true),
+  probeDownloadQualities: (payload) => ipcRenderer.invoke('episode-download:qualities', payload),
   getFfmpegInstallState: () => ipcRenderer.invoke('downloads:getFfmpegInstallState'),
   installFfmpeg: () => ipcRenderer.invoke('downloads:installFfmpeg'),
   openFfmpegPage: () => ipcRenderer.invoke('downloads:openFfmpegPage'),
@@ -391,10 +399,12 @@ contextBridge.exposeInMainWorld('electron', {
   lobbyKickFromPlayer: (peerId) => ipcRenderer.send('lobby:kickFromPlayer', { peerId }),
   lobbyTransferHostFromPlayer: (peerId) => ipcRenderer.send('lobby:transferHostFromPlayer', { peerId }),
   lobbyRequestSession: () => ipcRenderer.send('lobby:requestSession'),
+  lobbyTyping: (typing) => ipcRenderer.send('lobby:typingFromPlayer', typing === true),
+  lobbyPresence: (report) => ipcRenderer.send('lobby:presenceFromPlayer', report),
   lobbySourceStatus: (report) => ipcRenderer.send('lobby:sourceStatus', report),
   lobbyNotifyBufferingStart: () => ipcRenderer.send('lobby:bufferingStartFromPlayer'),
   lobbyRequestCatchUp: () => ipcRenderer.send('lobby:requestCatchUpFromPlayer'),
-  lobbyPlayerSynced: (currentTime) => ipcRenderer.send('lobby:playerSyncedFromPlayer', { currentTime }),
+  lobbyPlayerSynced: (currentTime, mediaVersion, roomId) => ipcRenderer.send('lobby:playerSyncedFromPlayer', { currentTime, mediaVersion, roomId }),
   sendLobbyWaitingOverlayToPlayer: (payload) => ipcRenderer.send('lobby:waitingOverlayToPlayer', payload),
   sendLobbyBarrierSyncToPlayer: (playback) => ipcRenderer.send('lobby:barrierSyncToPlayer', playback ?? null),
   sendLobbySyncResumeToPlayer: () => ipcRenderer.send('lobby:syncResumeToPlayer'),
@@ -450,6 +460,9 @@ ipcRenderer.on('downloads:ffmpeg-install-progress', (_, data) => {
   window.dispatchEvent(new CustomEvent('downloads:ffmpeg-install-progress', { detail: data }));
 });
 
+for (const channel of ['lobby:typingFromPlayer', 'lobby:presenceFromPlayer']) {
+  ipcRenderer.on(channel, (_, detail) => window.dispatchEvent(new CustomEvent(channel, { detail })));
+}
 ipcRenderer.on('lobby:sourceStatus', (_, detail) => {
   window.dispatchEvent(new CustomEvent('lobby:sourceStatus', { detail }));
 });

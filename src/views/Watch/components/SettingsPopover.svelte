@@ -11,15 +11,10 @@
     clampPlaybackRate,
     formatPlaybackRate,
   } from '../../../utils/player-hotkeys';
-  import {
-    ANIME4K_INTENSITIES,
-    ANIME4K_TARGET_RES,
-    ANIME4K_TYPES,
-    anime4kTargetResMenuLabel,
-    type Anime4kIntensity,
-    type Anime4kTargetRes,
-    type Anime4kType,
-  } from '../core/anime4k-presets';
+  import { upscaleStatus } from '../../../upscale/status.svelte';
+  import type { Model } from '../../../upscale/types';
+  import { VIDEO_MODELS, type Anime4kTargetRes } from '../core/anime4k-presets';
+  import UpscalePicker from './UpscalePicker.svelte';
   import {
     SURROUND_GROUPS,
     surroundModeDisplayLabel,
@@ -36,10 +31,7 @@
     x: number;
     y: number;
     anchor?: HTMLElement | null;
-    gpuAvailable: boolean;
-    upscaleEnabled: boolean;
-    upscaleType: Anime4kType;
-    upscaleIntensity: Anime4kIntensity;
+    upscaleType: Model;
     upscaleTargetRes: Anime4kTargetRes;
     playbackRate: number;
     aspectRatio: string;
@@ -49,7 +41,7 @@
     availableQualities: Record<string, string>;
     currentQuality: string;
     speedLocked?: boolean;
-    onchangeAnime4k: (type: Anime4kType, intensity: Anime4kIntensity) => void;
+    onchangeAnime4k: (type: Model) => void;
     onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
     onchangeRate: (r: number) => void;
     onchangeAspect: (a: string) => void;
@@ -63,7 +55,7 @@
 
   let {
     open, x, y, anchor = null,
-    gpuAvailable, upscaleType, upscaleIntensity, upscaleTargetRes,
+    upscaleType, upscaleTargetRes,
     playbackRate, aspectRatio, surroundMode, eqGains, eqLevel,
     availableQualities, currentQuality,
     speedLocked = false,
@@ -111,46 +103,14 @@
     }
 
     if (!isTvMode()) {
-      const a4kTypeLabel = ANIME4K_TYPES.find((t) => t.id === upscaleType)?.label;
-      const a4kResShort = ANIME4K_TARGET_RES.find((t) => t.id === upscaleTargetRes)?.label ?? '1080p';
+      const stopped = !upscaleStatus.active && upscaleStatus.message;
+      const current = VIDEO_MODELS.find((option) => option.id === (stopped ? 'off' : upscaleType));
       next.push({
         id: 'anime4k',
-        label: gpuAvailable && upscaleType !== 'off' && a4kTypeLabel ? `Anime4K · ${a4kTypeLabel}` : 'Anime4K',
+        label: current ? `Anime4K · ${current.label}` : 'Anime4K',
         icon: iconSparkles(18),
-        children: gpuAvailable
-          ? [
-              {
-                id: 'a4k-res',
-                label: `Разрешение · ${a4kResShort}`,
-                disabled: upscaleType === 'off',
-                children: ANIME4K_TARGET_RES.map((opt) => ({
-                  id: `a4k-res:${opt.id}`,
-                  label: anime4kTargetResMenuLabel(opt.id),
-                  type: 'radio' as const,
-                  checked: upscaleTargetRes === opt.id,
-                  disabled: upscaleType === 'off',
-                  keepOpen: true,
-                })),
-              },
-              ...ANIME4K_TYPES.map((opt, i) => ({
-                id: `a4k-type:${opt.id}`,
-                label: opt.recommended ? `${opt.label} ★` : opt.label,
-                type: 'radio' as const,
-                checked: upscaleType === opt.id,
-                keepOpen: true,
-                dividerBefore: i === 0,
-              })),
-              ...ANIME4K_INTENSITIES.map((opt, i) => ({
-                id: `a4k-intensity:${opt.id}`,
-                label: opt.label,
-                type: 'radio' as const,
-                checked: upscaleIntensity === opt.id,
-                disabled: upscaleType === 'off',
-                keepOpen: true,
-                dividerBefore: i === 0,
-              })),
-            ]
-          : [{ id: 'a4k-unavailable', label: 'Нет WebGPU — фильтр недоступен', disabled: true }],
+        customSubmenu: true,
+        submenuWide: true,
       });
     }
 
@@ -250,18 +210,6 @@
       onchangeQuality(id.slice('quality:'.length));
       return;
     }
-    if (id.startsWith('a4k-type:')) {
-      onchangeAnime4k(id.slice('a4k-type:'.length) as Anime4kType, upscaleIntensity);
-      return;
-    }
-    if (id.startsWith('a4k-intensity:')) {
-      onchangeAnime4k(upscaleType, id.slice('a4k-intensity:'.length) as Anime4kIntensity);
-      return;
-    }
-    if (id.startsWith('a4k-res:')) {
-      onchangeAnime4kTargetRes(id.slice('a4k-res:'.length) as Anime4kTargetRes);
-      return;
-    }
     if (id.startsWith('aspect:')) {
       onchangeAspect(id.slice('aspect:'.length));
       return;
@@ -289,7 +237,14 @@
   onValueChange={onMenuValueChange}
 >
   {#snippet submenuContent(item)}
-    {#if item.id === 'surround:equalizer'}
+    {#if open && item.id === 'anime4k' && !isTvMode()}
+      <UpscalePicker
+        model={upscaleType}
+        target={upscaleTargetRes}
+        onModel={onchangeAnime4k}
+        onTarget={onchangeAnime4kTargetRes}
+      />
+    {:else if item.id === 'surround:equalizer'}
       <EqualizerPanel
         gains={eqGains}
         level={eqLevel}

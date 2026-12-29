@@ -26,7 +26,7 @@ import {
   sendFluoPreviewFrame,
   catchUpFluoPlayback,
   computeFluoPosition,
-  fluoServerNow,
+  getFluoMediaVersion,
   kickFluoParticipant,
   transferFluoHost,
   getFluoRoomSettings,
@@ -34,16 +34,10 @@ import {
   canLocalFluoCommand,
   type FluoProfilePayload,
 } from '../fluo/sync';
-import type { FluoContent, FluoParticipant, FluoClockState, FluoRoomSettings } from '../fluo/types';
+import { fluoContent, type FluoCommandAction, type FluoPlayback, type FluoParticipant, type FluoClockState, type FluoRoomSettings } from '../fluo/types';
 
-export type LobbyCommandAction = 'play' | 'pause' | 'seek' | 'changeEpisode';
-
-export type LobbyPlayback = FluoContent & {
-  paused: boolean;
-  currentTime: number;
-  duration?: number;
-  seq?: number;
-};
+export type LobbyCommandAction = FluoCommandAction;
+export type LobbyPlayback = FluoPlayback;
 
 export type LobbyParticipant = FluoParticipant;
 
@@ -92,6 +86,10 @@ export function setLobbyRoom(
     playback?: LobbyPlayback | null;
     /** Настоящие серверные часы (t0 + mediaOrigin) — обязательно при join. */
     clock?: FluoClockState | null;
+    serverTime?: number;
+    mediaVersion?: number;
+    stateVersion?: number;
+    barrier?: boolean;
     roomCode?: string;
     isCreator?: boolean;
     hostPeerId?: string | null;
@@ -99,24 +97,15 @@ export function setLobbyRoom(
   },
 ): void {
   let clock: FluoClockState | null = options?.clock ?? null;
-  // Не подменять серверный clock фейковым t0=Date.now() — иначе новичок не догонит.
-  if (!clock && options?.playback && options.playback.releaseId) {
+  // Только для старых ответов без поля clock. Явный null — пустая комната.
+  if (options?.clock === undefined && options?.playback?.releaseId) {
     clock = {
-      content: {
-        releaseId: String(options.playback.releaseId),
-        sourceId: String(options.playback.sourceId ?? ''),
-        ep: String(options.playback.ep ?? ''),
-        dubberId: options.playback.dubberId != null ? String(options.playback.dubberId) : undefined,
-        dubberName: options.playback.dubberName,
-        title: String(options.playback.title ?? ''),
-        sourceName: String(options.playback.sourceName ?? ''),
-        posterUrl: options.playback.posterUrl,
-      },
+      content: fluoContent(options.playback),
       paused: options.playback.paused !== false,
       mediaOrigin: typeof options.playback.currentTime === 'number' ? options.playback.currentTime : 0,
-      t0: fluoServerNow(),
-      rate: 1,
-      seq: 1,
+      t0: options.serverTime ?? options.playback.sampledAt ?? Date.now(),
+      rate: options.playback.rate ?? 1,
+      seq: options.playback.seq ?? 0,
     };
   }
   setFluoRoom(id, {
@@ -124,6 +113,10 @@ export function setLobbyRoom(
     participants: options?.participants,
     roomCode: options?.roomCode,
     clock,
+    serverTime: options?.serverTime,
+    stateVersion: options?.stateVersion,
+    mediaVersion: options?.mediaVersion,
+    barrier: options?.barrier,
     hostPeerId: options?.hostPeerId ?? (options?.isCreator ? options?.myPeerId : null),
     isCreator: options?.isCreator,
     settings: options?.settings ?? undefined,
@@ -201,9 +194,10 @@ export function pushLobbySyncStateToPlayer(): void {
   }
 }
 
-export function notifyFluoPlayerSynced(currentTime?: number): void {
-  sendFluoSyncReady(currentTime);
-  window.dispatchEvent(new CustomEvent('lobby:playerSynced', { detail: { currentTime } }));
+export function notifyFluoPlayerSynced(currentTime?: number, mediaVersion = getFluoMediaVersion()): void {
+  if (mediaVersion !== getFluoMediaVersion()) return;
+  sendFluoSyncReady(currentTime, mediaVersion);
+  window.dispatchEvent(new CustomEvent('lobby:playerSynced', { detail: { currentTime, mediaVersion } }));
 }
 
 export function catchUpLobbyPlayback(): void {

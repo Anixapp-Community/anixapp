@@ -2,23 +2,16 @@ import { matchesSourceHost } from '../../../../electron/lib/source-domains.mjs';
 
 let embedReferer = '';
 let embedSourceUrl = '';
-let embedCookie = '';
 
 export function setEmbedMediaContext(sourceEmbedUrl: string, headers?: Record<string, string>): void {
   embedSourceUrl = sourceEmbedUrl || '';
   const fromHeaders = headers?.Referer || headers?.referer;
   embedReferer = fromHeaders || sourceEmbedUrl || '';
-  embedCookie = headers?.Cookie || headers?.cookie || '';
 }
 
 export function clearEmbedMediaContext(): void {
   embedReferer = '';
   embedSourceUrl = '';
-  embedCookie = '';
-}
-
-export function getEmbedCookie(): string {
-  return embedCookie;
 }
 
 function hostNeedsEmbedReferer(host: string): boolean {

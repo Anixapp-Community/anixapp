@@ -19,6 +19,7 @@
   import { resolveCdnAssetUrl } from '../../utils/posterUrl';
   import { fmtTime } from '../Watch/_utils';
   import { handleUserProfileClick } from '../../stores/user-profile';
+  import { getSearchParams } from '../../router';
   import { navigate } from '../../stores/navigation';
   import { showToast } from '../../stores/toast';
   import { isMobileMode } from '../../platform/mobile';
@@ -394,6 +395,12 @@
   });
 
   onMount(() => {
+    const invite = getSearchParams().get('join')?.trim() ?? '';
+    if (/^[A-Za-z0-9_-]{3,16}$/.test(invite)) {
+      // A link preselects the room, but only a user action shares the profile.
+      joinCode = invite.toUpperCase();
+      openJoinModal();
+    }
     void refreshRooms();
     unsubCatalog = subscribeFluoCatalog((next) => applyRooms(next, 'ws'));
     // Backup, если WS каталога недоступен

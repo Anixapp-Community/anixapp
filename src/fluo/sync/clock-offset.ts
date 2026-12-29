@@ -26,8 +26,11 @@ export function fluoClockSample(
   clientRecvMs: number,
 ): FluoClockSample | null {
   if (![clientSendMs, serverRecvMs, serverSendMs, clientRecvMs].every(Number.isFinite)) return null;
-  const serverHoldMs = Math.max(0, serverSendMs - serverRecvMs);
-  const rttMs = Math.max(0, clientRecvMs - clientSendMs - serverHoldMs);
+  const serverHoldMs = serverSendMs - serverRecvMs;
+  const elapsedMs = clientRecvMs - clientSendMs;
+  // Изменение системного времени во время замера не должно давать «идеальный» RTT = 0.
+  if (serverHoldMs < 0 || elapsedMs < 0 || elapsedMs > 15_000 || serverHoldMs > elapsedMs + 1) return null;
+  const rttMs = Math.max(0, elapsedMs - serverHoldMs);
   const offsetMs = ((serverRecvMs - clientSendMs) + (serverSendMs - clientRecvMs)) / 2;
   return { offsetMs, rttMs };
 }
@@ -37,6 +40,11 @@ export function createFluoClockOffset(windowSize = DEFAULT_WINDOW) {
   const samples: FluoClockSample[] = [];
   let offsetMs = 0;
   return {
+    /** Начальная оценка из серверного снимка до первого полного измерения. */
+    reset(initialOffsetMs = 0): void {
+      samples.length = 0;
+      offsetMs = Number.isFinite(initialOffsetMs) ? initialOffsetMs : 0;
+    },
     add(sample: FluoClockSample): number {
       samples.push(sample);
       if (samples.length > windowSize) samples.shift();

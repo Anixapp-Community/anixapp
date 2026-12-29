@@ -4,8 +4,10 @@
  */
 
 import type { PlayerCore } from '../../views/Watch/core/PlayerCore';
+import { fluoCorrection } from '../sync/correction';
 import {
   emptyFluoState,
+  fluoContent,
   type FluoCommandOptions,
   type FluoContent,
   type FluoEpisodeItem,
@@ -31,6 +33,7 @@ export class FluoPlayer {
   private listeners = new Map<FluoEventName, Set<Listener<FluoEventName>>>();
   private lastCommandOrigin: FluoOrigin = 'system';
   private applyingSync = false;
+  private syncGuardTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
 
   private loadHandler: FluoLoadHandler | null = null;
@@ -294,15 +297,7 @@ export class FluoPlayer {
     const origin = opts?.origin ?? 'user';
     this.lastCommandOrigin = origin;
     this.state.loadState = 'loading';
-    this.state.content = {
-      releaseId: String(params.releaseId ?? ''),
-      sourceId: String(params.sourceId ?? ''),
-      ep: String(params.ep ?? ''),
-      dubberId: params.dubberId != null ? String(params.dubberId) : undefined,
-      dubberName: params.dubberName,
-      title: String(params.title ?? ''),
-      sourceName: String(params.sourceName ?? ''),
-    };
+    this.state.content = fluoContent(params);
     if (typeof params.seek === 'number') this.state.currentTime = params.seek;
     if (typeof params.paused === 'boolean') this.state.paused = params.paused;
     this.emit('content', { content: this.state.content, origin });
@@ -328,45 +323,28 @@ export class FluoPlayer {
     void this.load({ ...this.state.content, ep: String(prev.position), seek: 0, paused: false }, opts);
   }
 
-  /** Применить snapshot часов (sync) без эха в комнату. */
+  /** Коррекция Web. Загрузкой и заменой медиа управляет Watch, не таймер синхронизации. */
   applyClockSnapshot(snap: {
     content?: FluoContent | null;
     paused: boolean;
     currentTime: number;
-    softRate?: number;
+    forceSeek?: boolean;
   }): void {
-    this.lastCommandOrigin = 'sync';
-    if (snap.content) {
-      const same =
-        this.state.content
-        && this.state.content.releaseId === snap.content.releaseId
-        && this.state.content.sourceId === snap.content.sourceId
-        && this.state.content.ep === snap.content.ep
-        && String(this.state.content.dubberId ?? '') === String(snap.content.dubberId ?? '');
-      if (!same) {
-        void this.load({ ...snap.content, seek: snap.currentTime, paused: snap.paused }, { origin: 'sync' });
-        return;
-      }
+    const v = this.video;
+    if (!v || v.hidden || v.seeking || v.readyState < 2) return;
+    // В конце ждём явного действия ведущего. Браузер выставляет ended не всегда в том же кадре.
+    if (!snap.forceSeek && (v.ended || (v.duration > 0 && v.currentTime >= v.duration - 0.05))) return;
+    const current = this.state.content;
+    if (snap.content && (!current || current.releaseId !== snap.content.releaseId || current.ep !== snap.content.ep)) return;
+    const target = Number.isFinite(v.duration) && v.duration > 0
+      ? Math.min(snap.currentTime, v.duration) : snap.currentTime;
+    const correction = fluoCorrection(v.currentTime, target, snap.paused, snap.forceSeek);
+    if (Math.abs(v.playbackRate - correction.rate) > 0.0001) this.setRate(correction.rate, { origin: 'sync' });
+    if (correction.seek != null) this.setProgress(correction.seek, { origin: 'sync' });
+    if (v.paused !== snap.paused) {
+      if (snap.paused) this.pause({ origin: 'sync' });
+      else this.play({ origin: 'sync' });
     }
-    this.withSyncGuard('sync', () => {
-      const drift = Math.abs((this.video?.currentTime ?? this.state.currentTime) - snap.currentTime);
-      if (drift > 0.8 && this.video) {
-        this.video.currentTime = Math.max(0, snap.currentTime);
-        this.state.currentTime = snap.currentTime;
-        this.emit('seek', { currentTime: snap.currentTime, origin: 'sync' });
-      } else if (typeof snap.softRate === 'number' && this.video) {
-        this.video.playbackRate = snap.softRate;
-        this.state.playbackRate = snap.softRate;
-      }
-      if (snap.paused) {
-        this.video?.pause();
-        this.state.paused = true;
-      } else {
-        void this.video?.play().catch(() => {});
-        this.state.paused = false;
-      }
-      this.emitState();
-    });
   }
 
   on<K extends FluoEventName>(event: K, cb: Listener<K>): () => void {
@@ -383,6 +361,9 @@ export class FluoPlayer {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.syncGuardTimer) clearTimeout(this.syncGuardTimer);
+    this.syncGuardTimer = null;
+    this.applyingSync = false;
     this.unbindVideoListeners();
     this.listeners.clear();
     this.loadHandler = null;
@@ -435,7 +416,9 @@ export class FluoPlayer {
       fn();
     } finally {
       if (guard) {
-        window.setTimeout(() => {
+        if (this.syncGuardTimer) clearTimeout(this.syncGuardTimer);
+        this.syncGuardTimer = setTimeout(() => {
+          this.syncGuardTimer = null;
           this.applyingSync = false;
         }, 400);
       }

@@ -1,5 +1,12 @@
 import { get, writable } from 'svelte/store';
-import { isWatchAuthRequired } from '../services/anixapp-proxy';
+import { resetAppSession } from '../services/app-session';
+import { isWatchAuthRequired, isWebPlatform } from '../services/anixapp-proxy';
+
+// A change signal only. Never copy credentials or an account identifier between tabs.
+export const ACCOUNT_CHANGE_KEY = 'anixapp.account-change.v1';
+export function webAccountRevision(): string | null {
+  try { return localStorage.getItem(ACCOUNT_CHANGE_KEY); } catch { return null; }
+}
 
 export type AppScreen = 'offline' | 'login' | 'main';
 
@@ -95,6 +102,7 @@ export function pathRequiresAuth(path: string): boolean {
 
 /** После входа/выхода — обновить профиль в UI */
 export function notifyAuthChanged(): void {
+  resetAppSession();
   window.dispatchEvent(new CustomEvent('anix:authChanged'));
 }
 
@@ -104,6 +112,9 @@ export function notifyAuthChanged(): void {
  */
 export async function applyAccountSessionChange(): Promise<void> {
   await syncAuthStatus();
+  if (isWebPlatform()) {
+    try { localStorage.setItem(ACCOUNT_CHANGE_KEY, crypto.randomUUID()); } catch { /* private window */ }
+  }
   notifyAuthChanged();
   try {
     window.location.reload();

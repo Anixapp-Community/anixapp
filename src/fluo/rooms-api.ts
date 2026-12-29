@@ -2,7 +2,7 @@
  * Fluo rooms catalog API — list / create / join helpers.
  */
 
-import { getFluoHttpBase } from './endpoints';
+import { getFluoHttpBase, getFluoWsBase } from './endpoints';
 import type {
   FluoCreateRoomOptions,
   FluoContent,
@@ -10,7 +10,7 @@ import type {
   FluoRoomPublic,
   FluoRoomSettings,
 } from './types';
-import { isUsableFluoContent } from './types';
+import { fluoContent, isUsableFluoContent } from './types';
 
 type ProfilePayload = {
   profileId?: number;
@@ -23,7 +23,7 @@ type ProfilePayload = {
 // anixback hands it out on create/join; WS join, leave and slot reclaim (reload) need it.
 // Peer ids are public (catalog, room state), so the secret is what proves «this is me».
 
-type PeerSecretEntry = { roomId: string; code: string; peerId: string; secret: string };
+type PeerSecretEntry = { roomId: string; code: string; peerId: string; secret: string; endpoint: string };
 const PEER_SECRETS_KEY = 'anix.fluo.peerSecrets';
 let peerSecrets: PeerSecretEntry[] | null = null;
 
@@ -32,7 +32,8 @@ function loadPeerSecrets(): PeerSecretEntry[] {
   try {
     const raw = sessionStorage.getItem(PEER_SECRETS_KEY);
     const parsed = raw ? (JSON.parse(raw) as PeerSecretEntry[]) : [];
-    peerSecrets = Array.isArray(parsed) ? parsed.filter((e) => e && e.roomId && e.peerId && e.secret) : [];
+    peerSecrets = Array.isArray(parsed) ? parsed.filter((e) => e
+      && [e.roomId, e.peerId, e.secret, e.endpoint].every(v => typeof v === 'string' && v.length > 0)).slice(-20) : [];
   } catch {
     peerSecrets = [];
   }
@@ -50,19 +51,20 @@ function savePeerSecrets(): void {
 export function rememberFluoPeerSecret(roomId: string, code: string, peerId: string, secret: string): void {
   if (!roomId || !peerId || !secret) return;
   const list = loadPeerSecrets().filter((e) => e.roomId !== roomId);
-  list.push({ roomId, code: code.trim().toUpperCase(), peerId, secret });
-  peerSecrets = list;
+  list.push({ roomId, code: code.trim().toUpperCase(), peerId, secret, endpoint: getFluoWsBase() });
+  peerSecrets = list.slice(-20);
   savePeerSecrets();
 }
 
 export function getFluoPeerSecret(roomId: string, peerId?: string | null): { peerId: string; secret: string } | null {
-  const hit = loadPeerSecrets().find((e) => e.roomId === roomId && (!peerId || e.peerId === peerId));
+  const hit = loadPeerSecrets().find((e) => e.roomId === roomId && (!peerId || e.peerId === peerId)
+    && e.endpoint === getFluoWsBase());
   return hit ? { peerId: hit.peerId, secret: hit.secret } : null;
 }
 
 function peerSecretForCode(code: string): string | null {
   const c = code.trim().toUpperCase();
-  return loadPeerSecrets().find((e) => e.code === c)?.secret ?? null;
+  return loadPeerSecrets().find((e) => e.code === c && e.endpoint === getFluoWsBase())?.secret ?? null;
 }
 
 export function forgetFluoPeerSecret(roomId: string): void {
@@ -74,6 +76,7 @@ async function fetchFluo(path: string, options: RequestInit = {}): Promise<Respo
   return fetch(`${getFluoHttpBase()}${path}`, {
     ...options,
     cache: 'no-store',
+    signal: options.signal ?? AbortSignal.timeout(12_000),
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers as Record<string, string>),
@@ -88,15 +91,7 @@ export async function listFluoRooms(): Promise<FluoRoomListItem[]> {
   return Array.isArray(data.rooms) ? data.rooms : [];
 }
 
-export type FluoCreateRoomResult = {
-  roomId: string;
-  code: string;
-  myPeerId?: string;
-  peerSecret?: string;
-  name?: string;
-  visibility?: string;
-  settings?: FluoRoomSettings;
-};
+export type FluoCreateRoomResult = Pick<FluoRoomPublic, 'roomId' | 'code'> & Partial<FluoRoomPublic>;
 
 export async function createFluoRoomWithOptions(
   profile: ProfilePayload,
@@ -112,16 +107,7 @@ export async function createFluoRoomWithOptions(
   };
   if (seed && isUsableFluoContent(seed)) {
     body.clock = {
-      content: {
-        releaseId: String(seed.releaseId),
-        sourceId: String(seed.sourceId ?? ''),
-        ep: String(seed.ep),
-        dubberId: seed.dubberId != null ? String(seed.dubberId) : undefined,
-        title: String(seed.title ?? ''),
-        sourceName: String(seed.sourceName ?? ''),
-        dubberName: seed.dubberName,
-        posterUrl: seed.posterUrl,
-      },
+      content: fluoContent(seed),
       paused: seed.paused !== false,
       mediaOrigin: typeof seed.currentTime === 'number' ? seed.currentTime : 0,
     };
@@ -141,10 +127,11 @@ export async function createFluoRoomWithOptions(
     e.code = code;
     throw e;
   }
-  const created = (await res.json()) as FluoCreateRoomResult;
+  const created = (await res.json()) as FluoCreateRoomResult & { peerSecret?: string };
   if (created.myPeerId && created.peerSecret) {
     rememberFluoPeerSecret(created.roomId, created.code, created.myPeerId, created.peerSecret);
   }
+  delete created.peerSecret;
   return created;
 }
 

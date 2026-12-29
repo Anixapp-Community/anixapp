@@ -21,6 +21,7 @@
   import { loadSelfProfileGlobal } from '../utils/profile';
   import { clearReleaseDynamicTheme } from '../utils/poster-theme-sync';
   import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
+  import { canDownloadTitles } from '../platform/downloads';
   import { downloads } from '../stores/downloads';
 
   import TitleBar from '../components/TitleBar.svelte';
@@ -100,7 +101,7 @@
     : '/logo/512x512.png';
 
   onMount(() => {
-    const cleanupDl = downloads.init();
+    const cleanupDl = canDownloadTitles() ? downloads.init() : undefined;
     const cleanupIconHover = initShellIconHover();
     void (async () => {
       try {

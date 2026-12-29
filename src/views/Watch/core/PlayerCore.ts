@@ -1,9 +1,10 @@
+import { mediaTicketUrl } from '../../../services/anixapp-proxy';
 import { notifyHistoryChanged } from '../../../utils/favorites-events';
 import { isLocalMediaUrl } from '../../../utils/local-media-url';
-import { isHlsUrl } from '../_utils';
+import { canRetryViaProxy, isHlsUrl } from '../_utils';
 import { bufferAheadAtPlayhead, detachHls, startHlsFromTime, swapMediaSource, type StreamQuality } from './hls-engine';
 import { prefetchEpisodeUrl, resolveEpisodeUrlCached, invalidateEpisodeUrlCache, type ResolvedEpisodeMedia } from './url-cache';
-import { UpscaleController, isGpuAvailable } from './upscale';
+import { UpscaleController } from './upscale';
 import { SurroundController } from './surround-audio';
 
 export type PlayerCorePlayOpts = {
@@ -19,8 +20,7 @@ export type PlayerCorePlayOpts = {
   volume: number;
   muted?: boolean;
   onFallback: () => void;
-  onReresolve: (savedTime: number, wasPaused: boolean) => void;
-  onWatchdogReresolve: () => Promise<{ url: string; useVideo: boolean } | null>;
+  onReresolve: (savedTime: number, wasPaused: boolean, cause?: 'refresh-ticket') => void;
   /** Soft mid-watch reconnect (HLS backoff / stall). */
   onReconnect?: (active: boolean) => void;
   onStreamQuality?: (quality: StreamQuality) => void;
@@ -38,7 +38,6 @@ const STALL_SOFT_TICKS = 2;
 
 export class PlayerCore {
   video: HTMLVideoElement | null = null;
-  canvas: HTMLCanvasElement | null = null;
   iframe: HTMLIFrameElement | null = null;
 
   origEpUrl = '';
@@ -49,7 +48,6 @@ export class PlayerCore {
   private wdGen = 0;
   private stallCheckTimer: ReturnType<typeof setInterval> | null = null;
   private progressiveWaitTimer: ReturnType<typeof setTimeout> | null = null;
-  private playGen = 0;
   private mediaAbort: AbortController | null = null;
 
   setOrigEpisodeUrl(rawUrl: string): void {
@@ -61,8 +59,9 @@ export class PlayerCore {
     invalidateEpisodeUrlCache(embedUrl);
   }
 
-  resolve(embedUrl: string, iframe: boolean, maxAttempts?: number): Promise<ResolvedEpisodeMedia> {
-    return resolveEpisodeUrlCached(embedUrl, iframe, maxAttempts);
+  resolve(embedUrl: string, iframe: boolean, maxAttempts?: number,
+    mediaHeaders?: { Referer?: string; Cookie?: string }): Promise<ResolvedEpisodeMedia> {
+    return resolveEpisodeUrlCached(embedUrl, iframe, maxAttempts, mediaHeaders);
   }
 
   prefetch(embedUrl: string, iframe: boolean): void {
@@ -73,13 +72,12 @@ export class PlayerCore {
     const video = this.video;
     const iframeEl = this.iframe;
     if (!opts.useVideo) {
+      ++this.wdGen;
+      this.mediaAbort?.abort();
       this.wdClear();
       this.clearStallWatch();
       this.stopUpscale();
-      if (video) {
-        detachHls(video);
-        video.hidden = true;
-      }
+      this.unloadVideo();
       if (iframeEl) iframeEl.hidden = false;
       opts.onReconnect?.(false);
       return;
@@ -93,7 +91,6 @@ export class PlayerCore {
     this.mediaAbort = new AbortController();
     const { signal } = this.mediaAbort;
     const myGen = ++this.wdGen;
-    this.playGen++;
     const isLocal = isLocalMediaUrl(opts.url);
     // Keep soft-reconnect UI while silently re-applying after stall/network (seek resume).
     if (opts.seekTime == null) opts.onReconnect?.(false);
@@ -145,13 +142,48 @@ export class PlayerCore {
       if (this.origEpUrl) opts.onFallback();
     };
 
-    const silentReresolve = () => {
+    // HTMLMediaElement.load() resets currentTime and paused. Keep the pre-reload
+    // intent until a new frame is decoded or the independent deadline expires.
+    let reload: { at: number; paused: boolean; cancel: () => void } | undefined;
+    const silentReresolve = (cause?: 'refresh-ticket') => {
       if (myGen !== this.wdGen) return;
-      const savedTime = !isNaN(video.currentTime) ? video.currentTime : 0;
-      const wasPaused = video.paused;
-      console.warn(`[Player] reresolve at ${savedTime.toFixed(1)}s (rs=${video.readyState}, hls=${isHls})`);
+      const savedTime = reload?.at ?? (Number.isFinite(video.currentTime) ? video.currentTime : 0);
+      const wasPaused = reload?.paused ?? video.paused;
+      reload?.cancel();
+      if (cause === 'refresh-ticket') {
+        // Keep the frame, but retire every retry path for the expired playlist.
+        this.wdClear();
+        this.clearStallWatch();
+        this.mediaAbort?.abort();
+      }
       opts.onReconnect?.(true);
-      opts.onReresolve(savedTime, wasPaused);
+      opts.onReresolve(savedTime, wasPaused, cause);
+    };
+    const kickProgressiveReload = (at: number) => {
+      if (signal.aborted || reload) return;
+      const paused = video.paused;
+      const deadline = setTimeout(silentReresolve, PROGRESSIVE_WAIT_MS);
+      const cancel = () => {
+        clearTimeout(deadline);
+        video.removeEventListener('loadeddata', restore);
+        video.removeEventListener('canplay', restore);
+        signal.removeEventListener('abort', cancel);
+        reload = undefined;
+      };
+      const restore = () => {
+        cancel();
+        if (signal.aborted) return;
+        try {
+          video.currentTime = Number.isFinite(video.duration) && video.duration > 0
+            ? Math.min(at, Math.max(0, video.duration - 0.25)) : at;
+        } catch { opts.onReresolve(at, paused); return; }
+        if (!paused) video.play().catch(() => {});
+      };
+      reload = { at, paused, cancel };
+      signal.addEventListener('abort', cancel, { once: true });
+      video.addEventListener('loadeddata', restore);
+      video.addEventListener('canplay', restore);
+      try { video.src = opts.url; video.load(); } catch { silentReresolve(); }
     };
 
     const { isHls, isDash } = swapMediaSource(video, opts.url, {
@@ -174,8 +206,8 @@ export class PlayerCore {
       },
       onFatal: (kind) => {
         if (myGen !== this.wdGen) return;
-        if (kind === 'reresolve') {
-          silentReresolve();
+        if (kind === 'reresolve' || kind === 'refresh-ticket') {
+          silentReresolve(kind === 'refresh-ticket' ? kind : undefined);
         } else if (kind === 'fallback') {
           fallback();
         }
@@ -183,6 +215,7 @@ export class PlayerCore {
       },
     });
 
+    if (signal.aborted) return;
     video.addEventListener('loadedmetadata', () => opts.syncPlaybackRate(), { once: true, signal });
     video.addEventListener('playing', () => {
       if (myGen !== this.wdGen) return;
@@ -221,7 +254,8 @@ export class PlayerCore {
         if (stallTicks <= STALL_SOFT_TICKS) {
           // Quiet soft kick — keep last frame, no UI.
           if (isHls) startHlsFromTime(video, ct);
-          else this.kickProgressiveReload(video, opts.url, ct);
+          // dash.js owns its MediaSource; assigning the MPD to src breaks that attachment.
+          else if (!isDash) kickProgressiveReload(ct);
         } else {
           stallTicks = 0;
           lastStall = -1;
@@ -256,13 +290,7 @@ export class PlayerCore {
           if (!progressiveEscalated) {
             progressiveEscalated = true;
             // Quiet soft reload — no overlay.
-            this.kickProgressiveReload(video, opts.url, ct);
-            this.progressiveWaitTimer = setTimeout(() => {
-              this.progressiveWaitTimer = null;
-              if (myGen !== this.wdGen) return;
-              if (video.paused || video.ended) return;
-              if (video.readyState < 3) silentReresolve();
-            }, PROGRESSIVE_WAIT_MS);
+            kickProgressiveReload(ct);
           } else {
             silentReresolve();
           }
@@ -282,11 +310,12 @@ export class PlayerCore {
         fallback();
         return;
       }
+      if (reload || canRetryViaProxy(opts.url)) { silentReresolve(); return; }
       hardErrors += 1;
       const ct = !isNaN(video.currentTime) ? video.currentTime : 0;
       if (hardErrors === 1 && !isHls && !isDash && !(ct === 0 && opts.seekTime)) {
         // Quiet soft reload.
-        this.kickProgressiveReload(video, opts.url, ct);
+        kickProgressiveReload(ct);
         return;
       }
       if (hardErrors <= 2) {
@@ -310,51 +339,18 @@ export class PlayerCore {
 
     if (!opts.initialPaused && !isLocal) {
       const scheduleWd = (delay: number) => {
-        this.wdTimer = setTimeout(async () => {
+        this.wdTimer = setTimeout(() => {
           this.wdTimer = null;
           if (myGen !== this.wdGen) return;
           if (!this.video || (this.video.currentTime > 0 && this.video.readyState >= 2)) return;
           if (!this.origEpUrl) return;
-          opts.onReconnect?.(true);
-          try {
-            const next = await opts.onWatchdogReresolve();
-            if (myGen !== this.wdGen) return;
-            if (next?.useVideo && next.url) {
-              this.applySource({ ...opts, url: next.url, useVideo: true });
-            } else {
-              opts.onFallback();
-            }
-          } catch {
-            if (myGen === this.wdGen) opts.onFallback();
-          }
+          // A hung first load may never produce a fatal hls.js event. Use the same episode-bound
+          // failure handler as a hard error so the UI, seek position and issued ticket stay in sync.
+          silentReresolve();
         }, delay);
       };
-      scheduleWd(WD_DELAY_MS);
+      scheduleWd(canRetryViaProxy(opts.url) || mediaTicketUrl(opts.url) ? 20_000 : WD_DELAY_MS);
     }
-  }
-
-  /** Reload progressive src and seek back — soft mid-watch recovery. */
-  private kickProgressiveReload(video: HTMLVideoElement, url: string, atTime: number): void {
-    try {
-      const t = Math.max(0, atTime);
-      const abs = url;
-      console.warn(`[Player] soft reload of source at ${t.toFixed(1)}s (rs=${video.readyState})`);
-      // Force network re-fetch without leaving the element empty for long.
-      video.src = abs;
-      const seek = () => {
-        try {
-          if (Number.isFinite(video.duration) && video.duration > 0) {
-            video.currentTime = Math.min(t, Math.max(0, video.duration - 0.25));
-          } else {
-            video.currentTime = t;
-          }
-        } catch { /* ignore */ }
-        video.play().catch(() => {});
-      };
-      video.addEventListener('loadeddata', seek, { once: true });
-      video.addEventListener('canplay', seek, { once: true });
-      video.load();
-    } catch { /* ignore */ }
   }
 
   recordHistory(releaseId: string, sourceId: string, ep: number): void {
@@ -367,43 +363,31 @@ export class PlayerCore {
     if (Number.isFinite(rId)) notifyHistoryChanged({ releaseId: rId });
   }
 
-  async startUpscale(
-    enabled: boolean,
-    mode: number,
-    aspectRatio = 'auto',
-    targetHeight: number | null = null,
-  ): Promise<boolean> {
-    return this.upscale.start({
-      enabled,
-      mode,
-      aspectRatio,
-      targetHeight,
-      video: this.video,
-      canvas: this.canvas,
-    });
-  }
-
   stopUpscale(): void {
-    this.upscale.stop(this.video, this.canvas);
+    this.upscale.stop();
   }
 
   hideMedia(): void {
+    ++this.wdGen;
     this.wdClear();
     this.clearStallWatch();
     this.mediaAbort?.abort();
     this.mediaAbort = null;
     this.stopUpscale();
-    const video = this.video;
-    if (video) {
-      detachHls(video);
-      video.hidden = true;
-      try { video.removeAttribute('src'); video.load(); } catch { /* ignore */ }
-    }
+    this.unloadVideo();
     const iframeEl = this.iframe;
     if (iframeEl) {
       iframeEl.hidden = true;
       try { iframeEl.src = ''; } catch { /* ignore */ }
     }
+  }
+
+  private unloadVideo(): void {
+    const video = this.video;
+    if (!video) return;
+    detachHls(video);
+    video.hidden = true;
+    try { video.removeAttribute('src'); video.load(); } catch { /* already detached */ }
   }
 
   destroy(): void {
@@ -433,5 +417,3 @@ export class PlayerCore {
     }
   }
 }
-
-export { isGpuAvailable };

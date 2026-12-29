@@ -60,6 +60,12 @@ export interface LobbyParticipant {
   isMod?: boolean;
   role?: LobbyRole;
   mutedUntil?: number;
+  online?: boolean;
+  inPlayer?: boolean;
+  ready?: boolean;
+  typing?: boolean;
+  currentTime?: number;
+  lagSeconds?: number;
   buffering?: boolean;
   reconnecting?: boolean;
 }
@@ -100,7 +106,7 @@ export interface LobbyChatMessage {
   reactions?: LobbyChatReaction[];
   self?: boolean;
   system?: boolean;
-  systemKind?: 'join' | 'leave' | 'host' | 'kick' | 'mute' | 'mod' | 'settings' | 'episode';
+  systemKind?: 'join' | 'leave' | 'host' | 'kick' | 'mute' | 'mod' | 'settings' | 'episode' | 'play' | 'pause' | 'seek';
   deleted?: boolean;
 }
 

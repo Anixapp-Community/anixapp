@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
+import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import com.mobileapp.anix.R
 import com.mobileapp.anix.media.MediaEngine
 
@@ -26,8 +27,8 @@ class AnixDownloadService : DownloadService(
 
     override fun getDownloadManager(): DownloadManager = MediaEngine.downloadManager
 
-    // TODO(этап 4): WorkManagerScheduler для возобновления после смерти процесса.
-    override fun getScheduler(): Scheduler? = null
+    // Restore waiting jobs after connectivity returns. Explicit user pauses remain stop reasons.
+    override fun getScheduler(): Scheduler = PlatformScheduler(this, FOREGROUND_ID)
 
     override fun getForegroundNotification(
         downloads: MutableList<Download>,

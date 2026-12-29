@@ -1,14 +1,12 @@
-/**
- * Минимальные stubs: старый lobby WS заменён на Fluo.
- * sendPlayerViewActive оставлен для Discord/viewer UI без серверного эффекта.
- */
+/** Фасад старых вызовов lobby WS. Единственным сокетом комнаты владеет Fluo. */
+import { isFluoConnected, sendFluoPresence } from '../fluo/sync';
 
-export function sendPlayerViewActive(_active: boolean): void {
-  /* Fluo: viewer_state опционален; no-op */
+export function sendPlayerViewActive(active: boolean): void {
+  sendFluoPresence({ inPlayer: active });
 }
 
 export function isConnected(): boolean {
-  return false;
+  return isFluoConnected();
 }
 
 export type LobbyCommandAction = 'play' | 'pause' | 'seek' | 'changeEpisode';

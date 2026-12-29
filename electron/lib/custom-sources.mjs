@@ -1144,6 +1144,7 @@ export function createCustomSources({
       return currentQuality
         ? {
             ...episode,
+            qualities,
             url: qualityMap[currentQuality],
             qualityMap,
             currentQuality,

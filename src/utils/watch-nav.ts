@@ -1,4 +1,6 @@
 /** Запуск плеера: отдельное окно в Electron, иначе маршрут /watch. */
+import { isWatchAuthRequired } from '../services/anixapp-proxy';
+import { requireAuth } from '../stores/auth';
 import { navigate } from '../stores/navigation';
 import { isPlayerWindowOpen } from '../stores/modals';
 import { isTvMode } from '../platform/tv';
@@ -72,6 +74,7 @@ function toPlayerPayload(params: WatchLaunchParams) {
 
 /** Открыть плеер внутри приложения (маршрут /watch), без отдельного окна. */
 export function openInAppPlayer(params: WatchLaunchParams): Promise<void> {
+  if (isWatchAuthRequired() && !requireAuth()) return Promise.resolve();
   const payload = toPlayerPayload(params);
   const alreadyWatching = isWatchRouteActive();
   const qs = new URLSearchParams({
@@ -83,8 +86,10 @@ export function openInAppPlayer(params: WatchLaunchParams): Promise<void> {
     ...(payload.dubberId ? { dubberId: payload.dubberId } : {}),
     ...(payload.dubberName ? { dubberName: payload.dubberName } : {}),
     ...(params.lobbyIdle ? { lobbyIdle: '1' } : {}),
+    ...(params.applyRoomPlayback ? { applyRoomPlayback: '1' } : {}),
+    ...(params.paused != null ? { paused: params.paused ? '1' : '0' } : {}),
     ...(params.webPlayer ? { webplayer: '1' } : {}),
-    ...(params.currentTime != null && Number.isFinite(params.currentTime) && params.currentTime > 0 && !params.applyRoomPlayback
+    ...(params.currentTime != null && Number.isFinite(params.currentTime) && params.currentTime > 0
       ? { t: String(params.currentTime) } : {}),
     ...(params.resume ? { resume: '1' } : {}),
   });
@@ -100,7 +105,7 @@ export function openInAppPlayer(params: WatchLaunchParams): Promise<void> {
  * в Electron, но плеер у неё внутри приложения, как на Android.
  */
 export function playerWindowOpener() {
-  return isMobileMode() ? undefined : window.electron?.openPlayerWindow;
+  return isTvMode() || isMobileMode() ? undefined : window.electron?.openPlayerWindow;
 }
 
 /**
@@ -108,8 +113,9 @@ export function playerWindowOpener() {
  * TV / телефон / планшет / web без openPlayerWindow → встроенный /watch.
  */
 export async function launchPlayer(params: WatchLaunchParams): Promise<void> {
-  const openWindow = isTvMode() ? undefined : playerWindowOpener();
+  const openWindow = playerWindowOpener();
   if (openWindow) {
+    if (!params.localFile && isWatchAuthRequired() && !requireAuth()) return;
     await openWindow(toPlayerPayload(params));
     isPlayerWindowOpen.set(true);
     return;

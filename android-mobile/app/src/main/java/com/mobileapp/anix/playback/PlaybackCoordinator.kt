@@ -8,6 +8,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.mobileapp.anix.media.HeaderStore
 import com.mobileapp.anix.media.MediaEngine
 import com.mobileapp.anix.net.AnixBackClient
@@ -28,6 +30,7 @@ data class EpisodeSpec(
     val name: String,
     val embedUrl: String,
     val thumb: String? = null,
+    val downloadId: String? = null,
 )
 
 data class LaunchSpec(
@@ -226,7 +229,7 @@ object PlaybackCoordinator {
         s.offlineUrls.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { url ->
             qualityMap = emptyMap()
             _ui.update { it.copy(phase = Phase.Resolving, message = "Воспроизведение из кэша", fromCache = true, offlineMode = true) }
-            play(url, resumeMs, true)
+            playOffline(url, ep.downloadId, resumeMs)
             return
         }
 
@@ -234,7 +237,7 @@ object PlaybackCoordinator {
         if (s.offlineDownloadId != null && s.offlineUrl != null && index == s.index) {
             qualityMap = emptyMap()
             _ui.update { it.copy(phase = Phase.Resolving, message = "Воспроизведение из кэша", fromCache = true, offlineMode = true) }
-            play(s.offlineUrl, resumeMs, true)
+            playOffline(s.offlineUrl, s.offlineDownloadId, resumeMs)
             return
         }
 
@@ -263,9 +266,9 @@ object PlaybackCoordinator {
         val q = AnixBackClient.pickQuality(qualityMap, preferred, s.preferMinimumQuality)
         val url = qualityMap[q] ?: r.directUrl!!
         val sortedQualities = qualityMap.keys.sortedBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }
-        val cached = runCatching {
-            MediaEngine.downloadManager.downloadIndex.getDownload(downloadId(s.episodes[index].id, q))
-                ?.state == Download.STATE_COMPLETED
+        val cacheId = downloadId(s.episodes[index].id, q)
+        val cached = _ui.value.retryAttempt == 0 && runCatching {
+            MediaEngine.downloadManager.downloadIndex.getDownload(cacheId)?.state == Download.STATE_COMPLETED
         }.getOrDefault(false)
         _ui.update {
             it.copy(
@@ -273,7 +276,27 @@ object PlaybackCoordinator {
                 fromCache = cached, message = if (cached) "Серия скачана — играем из кэша" else "",
             )
         }
-        play(url, resumeMs, true)
+        if (cached) playOffline(url, cacheId, resumeMs) else play(url, resumeMs, true)
+    }
+
+    private fun playOffline(url: String, downloadId: String?, resumeMs: Long) {
+        val player = _player.value ?: return
+        val request: DownloadRequest? = downloadId?.let { id ->
+            runCatching { MediaEngine.downloadManager.downloadIndex.getDownload(id) }
+                .getOrNull()?.takeIf { it.state == Download.STATE_COMPLETED }?.request
+        }
+        if (downloadId != null && request == null) {
+            _ui.update { it.copy(phase = Phase.Failed, message = "Серия больше не сохранена") }
+            return
+        }
+        // toMediaItem carries selected HLS/DASH StreamKeys. Never fall back to the network offline.
+        val item = request?.toMediaItem() ?: MediaItem.fromUri(url)
+        val source = DefaultMediaSourceFactory(MediaEngine.offlineFactory(request)).createMediaSource(item)
+        val start = resumeMs.coerceAtLeast(0)
+        _ui.update { it.copy(awaitingFrameAtMs = start) }
+        player.setMediaSource(source, start)
+        player.prepare()
+        player.playWhenReady = true
     }
 
     private fun play(url: String, positionMs: Long, playWhenReady: Boolean) {

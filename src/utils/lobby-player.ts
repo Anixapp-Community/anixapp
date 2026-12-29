@@ -1,10 +1,9 @@
 import {
-  armFluoJoinGrace,
+  getFluoMediaVersion,
+  isFluoRestoring,
   createFluoRoom,
   joinFluoRoom,
   leaveFluoRoomHttp,
-  catchUpFluoPlayback,
-  computeFluoPosition,
   getFluoRoomSettings,
   getFluoRoomInfo,
   FluoJoinError,
@@ -19,10 +18,13 @@ import {
   getLobbyHostPeerId,
   getLobbyMyPeerId,
   leaveLobby,
+  pushCommand,
   pushLobbySyncStateToPlayer,
   setLobbyRoom,
   type LobbyPlayback,
 } from '../services/lobby-state';
+import { get } from 'svelte/store';
+import { sameMedia } from '../views/Watch/core/room-playback';
 import { isPlayerWindowOpen } from '../stores/modals';
 import { openInAppPlayer, isEmbeddedWebPlayer, playerWindowOpener } from './watch-nav';
 import { resolveCdnAssetUrl } from './posterUrl';
@@ -32,6 +34,8 @@ export type { FluoCreateRoomOptions };
 
 export type LobbySession = {
   inLobby: boolean;
+  hasMedia: boolean;
+  mediaVersion?: number;
   roomId: string | null;
   roomCode: string | null;
   roomName: string;
@@ -91,6 +95,8 @@ export function getLobbySession(): LobbySession {
   const roomId = getCurrentRoomId();
   return {
     inLobby: !!roomId,
+    hasMedia: !!getLastPlayback(),
+    mediaVersion: getFluoMediaVersion(),
     roomId,
     roomCode: getCurrentRoomCode(),
     ...getFluoRoomInfo(),
@@ -101,9 +107,10 @@ export function getLobbySession(): LobbySession {
   };
 }
 
-export function pushLobbySessionToPlayer(): void {
-  const session = getLobbySession();
-  if (window.electron?.sendLobbySessionToPlayer) {
+export function pushLobbySessionToPlayer(joined = false): void {
+  if (isFluoRestoring()) return;
+  const session = { ...getLobbySession(), joined };
+  if (playerWindowOpener() && window.electron?.sendLobbySessionToPlayer) {
     window.electron.sendLobbySessionToPlayer(session);
     pushLobbySyncStateToPlayer();
     return;
@@ -112,11 +119,7 @@ export function pushLobbySessionToPlayer(): void {
 }
 
 export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean }): Promise<void> {
-  const applyRoom = opts?.applyRoomPlayback === true;
-  if (applyRoom) {
-    // Защита от случайного отката живых часов комнаты к 0:00, пока открывается окно плеера.
-    armFluoJoinGrace(8000);
-  }
+  const applyRoom = opts?.applyRoomPlayback !== false;
   const pb = getLastPlayback();
   const payload = pb?.releaseId
     ? {
@@ -126,6 +129,8 @@ export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean
         title: pb.title || 'Совместный просмотр',
         sourceName: pb.sourceName || '',
         dubberName: pb.dubberName,
+        provider: pb.provider, sourceKey: pb.sourceKey, episodeNumber: pb.episodeNumber,
+        roomId: pb.roomId, mediaVersion: pb.mediaVersion, stateVersion: pb.stateVersion, seq: pb.seq,
         ...(pb.dubberId ? { dubberId: String(pb.dubberId) } : {}),
         currentTime: typeof pb.currentTime === 'number' ? pb.currentTime : 0,
         paused: pb.paused !== false,
@@ -140,33 +145,56 @@ export async function openLobbyPlayerWindow(opts?: { applyRoomPlayback?: boolean
         lobbyIdle: true,
       };
 
-  const scheduleCatchUp = () => {
-    if (!applyRoom) return;
-    window.setTimeout(() => catchUpFluoPlayback(true), 400);
-    window.setTimeout(() => catchUpFluoPlayback(true), 1200);
-    window.setTimeout(() => catchUpFluoPlayback(true), 2500);
-    window.setTimeout(() => catchUpFluoPlayback(true), 5000);
-  };
-
   const openWindow = playerWindowOpener();
   if (openWindow) {
     await openWindow(payload);
     isPlayerWindowOpen.set(true);
     pushLobbySessionToPlayer();
-    window.setTimeout(() => pushLobbySessionToPlayer(), 400);
-    scheduleCatchUp();
     return;
   }
-
   if (isEmbeddedWebPlayer()) {
-    window.dispatchEvent(new CustomEvent('lobby:session', { detail: getLobbySession() }));
-    scheduleCatchUp();
+    window.dispatchEvent(new CustomEvent('lobby:requestSession'));
     return;
   }
-
+  // The new view requests a single, current snapshot after mounting its listeners.
   await openInAppPlayer(payload);
-  window.dispatchEvent(new CustomEvent('lobby:session', { detail: getLobbySession() }));
-  scheduleCatchUp();
+}
+
+/** The selection modal may live in a different renderer, or the viewer may have
+ * closed Watch. Open only the server-accepted selection, never an old local URL. */
+let cancelSelection: (() => void) | undefined;
+export async function selectLobbyMedia(selection: LobbyPlayback): Promise<void> {
+  cancelSelection?.();
+  const roomId = getCurrentRoomId();
+  if (!roomId) return;
+  const last = getLastPlayback();
+  if (!last || !sameMedia(last, selection)) {
+    const accepted = await new Promise<boolean>((resolve, reject) => {
+      const finish = (ok: boolean, message?: string) => {
+        window.clearTimeout(timer);
+        window.removeEventListener('lobby:remotePlayback', onPlayback);
+        window.removeEventListener('fluo:commandRejected', onError);
+        window.removeEventListener('lobby:left', cancel);
+        cancelSelection = undefined;
+        if (message) reject(new Error(message));
+        else resolve(ok);
+      };
+      const cancel = () => finish(false);
+      const onError = () => finish(false, 'Не удалось переключить серию. Проверьте подключение и права управления.');
+      const onPlayback = (event: Event) => {
+        const next = (event as CustomEvent).detail?.playback;
+        if (next?.roomId === roomId && sameMedia(selection, next)) finish(true);
+      };
+      const timer = window.setTimeout(onError, 10000);
+      cancelSelection = cancel;
+      window.addEventListener('lobby:remotePlayback', onPlayback);
+      window.addEventListener('fluo:commandRejected', onError);
+      window.addEventListener('lobby:left', cancel);
+      pushCommand('changeEpisode', { ...selection, roomId, mediaVersion: getFluoMediaVersion() });
+    });
+    if (!accepted || roomId !== getCurrentRoomId()) return;
+  }
+  if (!get(isPlayerWindowOpen) && !isEmbeddedWebPlayer()) await openLobbyPlayerWindow({ applyRoomPlayback: true });
 }
 
 export async function createLobbyRoomAndOpenPlayer(
@@ -184,12 +212,15 @@ export async function createLobbyRoomAndOpenPlayer(
         sourceName: String(seed!.sourceName ?? ''),
         dubberName: seed!.dubberName,
         posterUrl: seed!.posterUrl,
+        provider: seed!.provider,
+        sourceKey: seed!.sourceKey,
+        episodeNumber: seed!.episodeNumber,
         paused: seed!.paused !== false,
         currentTime: typeof seed!.currentTime === 'number' ? seed!.currentTime : 0,
         duration: typeof seed!.duration === 'number' ? seed!.duration : undefined,
       }
     : undefined;
-  const { roomId, code, myPeerId, settings } = await createFluoRoom(
+  const { roomId, code, myPeerId, settings, clock, serverTime, mediaVersion, stateVersion, barrier } = await createFluoRoom(
     { ...getLobbyProfile(), deviceId },
     playback,
     options,
@@ -198,7 +229,7 @@ export async function createLobbyRoomAndOpenPlayer(
     myPeerId,
     participants: [],
     roomCode: code,
-    playback: playback as LobbyPlayback | undefined,
+    clock, serverTime, stateVersion, mediaVersion, barrier,
     isCreator: true,
     hostPeerId: myPeerId,
     settings: settings ?? undefined,
@@ -213,21 +244,14 @@ export async function joinLobbyRoomAndOpenPlayer(
 ): Promise<void> {
   const deviceId = await getLobbyDeviceId();
   const room = await joinFluoRoom(code, { ...getLobbyProfile(), deviceId }, password);
-  const serverClock = room.clock ?? null;
-  // Живая позиция: mediaOrigin + (now - t0), а не сырой mediaOrigin.
-  const liveT = serverClock ? computeFluoPosition(serverClock) : 0;
-  const pb = serverClock?.content
-    ? {
-        ...serverClock.content,
-        paused: serverClock.paused,
-        currentTime: liveT,
-      }
-    : null;
   setLobbyRoom(room.roomId, {
     myPeerId: room.myPeerId,
     participants: room.participants ?? [],
-    playback: pb,
-    clock: serverClock,
+    clock: room.clock,
+    serverTime: room.serverTime,
+    stateVersion: room.stateVersion,
+    mediaVersion: room.mediaVersion,
+    barrier: room.barrier,
     roomCode: room.code,
     hostPeerId: room.hostPeerId,
     settings: room.settings ?? undefined,
@@ -238,12 +262,12 @@ export async function joinLobbyRoomAndOpenPlayer(
 export async function leaveLobbyRoomFromUi(): Promise<void> {
   const id = getCurrentRoomId();
   const peerId = getLobbyMyPeerId();
-  const deviceId = await getLobbyDeviceId();
-  if (id) {
-    await leaveFluoRoomHttp(id, deviceId, peerId).catch(() => false);
-  }
+  if (!id) return;
+  // Detach synchronously; a slow REST response must never end a new session.
+  const request = leaveFluoRoomHttp(id, null, peerId).catch(() => false);
   leaveLobby();
   pushLobbySessionToPlayer();
+  await request;
 }
 
 export type { FluoContent, LobbyPlayback };

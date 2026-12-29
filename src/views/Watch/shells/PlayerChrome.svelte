@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { EpisodeItem, DubberItem, DownloadedEpisodeItem, NextEpAltDub, PopoverType, SourceItem } from '../_types';
-  import type { Anime4kIntensity, Anime4kTargetRes, Anime4kType } from '../core/anime4k-presets';
+  import type { Model } from '../../../upscale/types';
+  import type { Anime4kTargetRes } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
   import type { SkipMarkKind, TimelineSausage } from '../_skipMarks';
   import ControlsBar from '../components/ControlsBar.svelte';
@@ -55,10 +56,7 @@
     currentSourceId: string;
     popoverType: PopoverType;
     popoverLoading: boolean;
-    gpuAvailable: boolean;
-    upscaleEnabled: boolean;
-    upscaleType: Anime4kType;
-    upscaleIntensity: Anime4kIntensity;
+    upscaleType: Model;
     upscaleTargetRes: Anime4kTargetRes;
     playbackRate: number;
     aspectRatio: string;
@@ -80,7 +78,7 @@
     /** Mute — тот же on* паттерн, что ontogglePlay (spread через SoloShell). */
     ontoggleMute: () => void;
     onvolumechange: (e: Event) => void;
-    onchangeAnime4k: (type: Anime4kType, intensity: Anime4kIntensity) => void;
+    onchangeAnime4k: (type: Model) => void;
     onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
     onskipMark: () => void;
     onwatchSkip: () => void;
@@ -108,6 +106,7 @@
     onseekRewind: () => void;
     inLobby?: boolean;
     sidebarOpen?: boolean;
+    chatUnread?: number;
     onopenLobby?: () => void;
     onback?: () => void;
     lobby?: Snippet;
@@ -155,6 +154,7 @@
     lastEpisodeTypeUpdateId={props.lastEpisodeTypeUpdateId}
     inLobby={props.inLobby === true}
     sidebarOpen={props.sidebarOpen === true}
+    chatUnread={props.chatUnread}
     onopenSeries={props.onopenSeries}
     onopenDubbing={props.onopenDubbing}
     onopenSource={props.onopenSource}
@@ -198,10 +198,7 @@
       pipActive={props.pipActive === true}
       popoverType={props.popoverType}
       useVideo={props.useVideo}
-      gpuAvailable={props.gpuAvailable}
-      upscaleEnabled={props.upscaleEnabled}
       upscaleType={props.upscaleType}
-      upscaleIntensity={props.upscaleIntensity}
       upscaleTargetRes={props.upscaleTargetRes}
       playbackRate={props.playbackRate}
       aspectRatio={props.aspectRatio}

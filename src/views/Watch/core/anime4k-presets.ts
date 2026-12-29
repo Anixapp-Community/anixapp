@@ -1,10 +1,12 @@
 /**
- * Anime4K пресеты как в AnixPlayer (тип × нагрузка S/M/L).
+ * Изображения и чтение старых настроек: пресеты AnixPlayer (тип × нагрузка S/M/L).
+ * Для видео см. VIDEO_MODELS и videoPreset ниже.
  *
  * APK: Mode A/B/C/A+/B+/C+ × Quality FAST(S)/BALANCED(M)/HIGH(L).
  * PC: те же цепочки на anime4k-webgpu (M/VL/UL — ближайшие к S/M/L).
  */
 
+import type { Model } from '../../../upscale/types';
 import {
   encodeAnixPlayerMode,
   decodeAnixPlayerMode,
@@ -166,3 +168,63 @@ export function clampAnime4kPresetForMobile(preset: Anime4kPreset): Anime4kPrese
 }
 
 export { isAnixPlayerMode, decodeAnixPlayerMode };
+
+// Видео хранит одну модель. Старые типы, матрица и значения по умолчанию выше
+// остаются для изображений; код 0 занят старым фильтром DoG, а не «Выкл».
+export const VIDEO_MODELS: readonly { id: Model; mode: number; label: string; hint: string }[] = [
+  { id: 'off', mode: -1, label: 'Выкл', hint: 'Исходное видео' },
+  { id: 'auto', mode: 200, label: 'Авто', hint: 'Подбор по скорости GPU' },
+  { id: 'lite', mode: 201, label: 'Лёгкий', hint: 'DoG · Чёткость без увеличения' },
+  { id: 's', mode: 202, label: 'Быстрый', hint: 'CNN-S · Меньше нагрузка' },
+  { id: 'm', mode: 203, label: 'Сбалансированный', hint: 'CNN-M · Детальнее линии' },
+  { id: 'high', mode: 204, label: 'Высокий', hint: 'Для мощных ПК' },
+];
+
+const LEGACY_QUALITY: Record<Anime4kIntensity, Model> = { easy: 's', optimal: 'm', max: 'high' };
+
+export function videoMode(model: Model): number {
+  return VIDEO_MODELS.find((option) => option.id === model)?.mode ?? 200;
+}
+
+function legacyVideoModel(mode: number): Model | undefined {
+  if (!Number.isInteger(mode)) return;
+  const preset = decodeAnixPlayerMode(mode);
+  if (preset) return LEGACY_QUALITY[preset.intensity];
+  // До матрицы: одиночные фильтры (0–13), Mode A/B/C (14–16) и двойные (17–19).
+  if (mode === 0 || mode === 1) return 'lite';
+  if (mode === 2 || mode === 3 || mode === 8 || (mode >= 14 && mode <= 16)) return 'm';
+  if (mode >= 4 && mode <= 19) return 'high';
+}
+
+export function modelForMode(mode: number): Model {
+  return VIDEO_MODELS.find((option) => option.mode === mode)?.id ?? legacyVideoModel(mode) ?? 'auto';
+}
+
+export function videoPreset(raw: {
+  upscaleEnabled?: boolean;
+  upscaleType?: unknown;
+  upscaleMode?: number;
+  upscaleIntensity?: unknown;
+}): Model {
+  if (raw.upscaleEnabled === false) return 'off';
+  const model = VIDEO_MODELS.find((option) => option.id === raw.upscaleType);
+  if (model) return model.id;
+  // В новом формате 'optimal' передаётся только для обратной совместимости.
+  const mode = VIDEO_MODELS.find((option) => option.mode === raw.upscaleMode);
+  if (mode) return mode.id;
+  const legacy = raw.upscaleMode !== undefined ? legacyVideoModel(raw.upscaleMode) : undefined;
+  if (isAnime4kIntensity(raw.upscaleIntensity) && (isAnime4kType(raw.upscaleType) || legacy || raw.upscaleEnabled)) {
+    return LEGACY_QUALITY[raw.upscaleIntensity];
+  }
+  if (legacy) return legacy;
+  if (isAnime4kType(raw.upscaleType)) return raw.upscaleType.endsWith('Plus') ? 'high' : 'm';
+  // Не запускаем GPU на первом старте без явного выбора пользователя.
+  return raw.upscaleEnabled === true ? 'auto' : 'off';
+}
+
+/** Новое видео по умолчанию подстраивается под окно; не меняем 1080p в лайтбоксе. */
+export function normalizeVideoTargetRes(value: unknown): Anime4kTargetRes {
+  const id = typeof value === 'number' ? String(value) : value;
+  if (id === '4320') return '2160';
+  return isAnime4kTargetRes(id) ? id : 'auto';
+}

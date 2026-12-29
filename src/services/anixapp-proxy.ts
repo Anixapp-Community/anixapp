@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
-import { getAnixbackOrigin } from './anixback-endpoint';
-import { isMobileMode } from '../platform/mobile';
+import { getAnixbackDirectOrigin, getAnixbackOrigin } from './anixback-endpoint';
+import { AppSessionRejected, authedFetch, sessionGeneration } from './app-session';
+import { directMediaUrl } from '../../electron/lib/direct-media.mjs';
 
 export type AnixAppProxyPlatform = 'web' | 'desktop' | 'mobile';
 
@@ -12,6 +13,7 @@ export interface AnixAppProxySettings {
 
 export interface AnixAppProxyRemoteStatus {
   ok: boolean;
+  authenticated?: boolean;
   enabled: boolean;
   blocked?: boolean;
   allowSources: boolean;
@@ -22,9 +24,9 @@ export interface AnixAppProxyRemoteStatus {
   poolSize: number;
   healthyNodes: number;
   assignedNode: {
-    label: string;
+    backend?: 'relay' | 'vless';
+    nodeRef?: string;
     country: string | null;
-    exitIp: string | null;
     latencyMs: number | null;
   } | null;
 }
@@ -35,10 +37,10 @@ const PREV_API_URL_KEY = 'anixapp.proxy.prevApiBaseUrl.v1';
 
 export function detectProxyPlatform(): AnixAppProxyPlatform {
   if (typeof window === 'undefined') return 'web';
-  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() || isMobileMode()) {
+  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
     return 'mobile';
   }
-  if ((window as { electron?: unknown }).electron || /Electron\//i.test(navigator.userAgent || '')) {
+  if ((window as { electron?: unknown }).electron) {
     return 'desktop';
   }
   return 'web';
@@ -48,52 +50,21 @@ export function isWebPlatform(): boolean {
   return detectProxyPlatform() === 'web';
 }
 
+let volatileDeviceId: string | undefined;
 export function getAnixAppProxyClientId(): string {
   if (typeof window === 'undefined') return 'web-ssr';
-  try {
-    const plat = detectProxyPlatform();
-    const prefix = plat === 'desktop' ? 'pc' : plat === 'mobile' ? 'mob' : 'web';
-    const existing = localStorage.getItem(CLIENT_ID_KEY)?.trim();
-    if (existing && existing.startsWith(`${prefix}-`)) return existing;
-    const rand =
-      existing && existing.includes('-')
-        ? existing.split('-').slice(1).join('-')
-        : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-          : Math.random().toString(36).slice(2, 14);
-    const id = `${prefix}-${rand}`;
-    localStorage.setItem(CLIENT_ID_KEY, id);
-    return id;
-  } catch {
-    return 'web-anon';
+  const plat = detectProxyPlatform();
+  const prefix = plat === 'desktop' ? 'pc' : plat === 'mobile' ? 'mob' : 'web';
+  let existing: string | undefined;
+  try { existing = localStorage.getItem(CLIENT_ID_KEY)?.trim(); } catch { /* private window */ }
+  const stored = existing?.match(/^(?:web|pc|mob)-([\w.-]{5,60})$/)?.[1];
+  volatileDeviceId = stored ?? volatileDeviceId ?? (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 12) : Math.random().toString(36).slice(2, 14));
+  const id = `${prefix}-${volatileDeviceId}`;
+  if (id !== existing) {
+    try { localStorage.setItem(CLIENT_ID_KEY, id); } catch { /* retain this window's identity */ }
   }
-}
-
-function readUserMeta(): { userId: number | null; login: string | null } {
-  if (typeof window === 'undefined') return { userId: null, login: null };
-  try {
-    const nativeRaw = localStorage.getItem('anixapp.native.config');
-    if (nativeRaw) {
-      const cfg = JSON.parse(nativeRaw) as { profileId?: number; profileLogin?: string };
-      if (cfg.profileId || cfg.profileLogin) {
-        return {
-          userId: typeof cfg.profileId === 'number' && cfg.profileId > 0 ? cfg.profileId : null,
-          login: typeof cfg.profileLogin === 'string' && cfg.profileLogin.trim() ? cfg.profileLogin.trim() : null,
-        };
-      }
-    }
-    const authRaw = localStorage.getItem('anixapp.profile') || localStorage.getItem('anix_profile');
-    if (authRaw) {
-      const p = JSON.parse(authRaw) as { id?: number; login?: string };
-      return {
-        userId: typeof p.id === 'number' && p.id > 0 ? p.id : null,
-        login: typeof p.login === 'string' && p.login.trim() ? p.login.trim() : null,
-      };
-    }
-  } catch {
-    /* ignore */
-  }
-  return { userId: null, login: null };
+  return id;
 }
 
 export function getAnixAppProxyHeaders(): Record<string, string> {
@@ -101,9 +72,6 @@ export function getAnixAppProxyHeaders(): Record<string, string> {
     'X-AnixApp-Client-Id': getAnixAppProxyClientId(),
     'X-AnixApp-Platform': detectProxyPlatform(),
   };
-  const { userId, login } = readUserMeta();
-  if (userId) headers['X-AnixApp-User-Id'] = String(userId);
-  if (login) headers['X-AnixApp-User-Login'] = login;
   return headers;
 }
 
@@ -146,15 +114,13 @@ export function getAnixAppProxySettings(): AnixAppProxySettings {
 
 export function isAnixAppProxySourcesEnabled(): boolean {
   const s = getAnixAppProxySettings();
-  if (!s.enabled || !s.proxySources) return false;
-  // Прокси для видео/источников доступен только авторизованным пользователям
-  const { userId } = readUserMeta();
-  return userId != null && userId > 0;
+  // Authorization is enforced by the player gate and the server-side app session, not a local uid.
+  return isWebPlatform() || (s.enabled && s.proxySources);
 }
 
 /**
  * Требуется ли авторизация для просмотра аниме / открытия плеера:
- * - В веб-версии — всегда (видео идёт через AnixApp Proxy).
+ * - В веб-версии — всегда (в том числе для прямых CDN).
  * - На ПК и Android — только если в настройках включён AnixApp Proxy для источников;
  *   если прокси выключен, просмотр идёт напрямую через интернет пользователя и доступен без входа.
  */
@@ -175,24 +141,67 @@ export function buildAnixAppProxyImageUrl(targetUrl: string): string {
     cid: getAnixAppProxyClientId(),
     plat: detectProxyPlatform(),
   });
-  const { userId, login } = readUserMeta();
-  if (userId) q.set('uid', String(userId));
-  if (login) q.set('ulogin', login);
   return `${getAnixbackOrigin()}/api/anixapp-proxy/image?${q.toString()}`;
 }
 
-export function buildAnixAppProxyMediaUrl(targetUrl: string, referer?: string, cookie?: string): string {
-  const q = new URLSearchParams({
-    u: targetUrl,
-    cid: getAnixAppProxyClientId(),
-    plat: detectProxyPlatform(),
+function isMediaTicketPath(value: string) {
+  return /^\/api\/anixapp-proxy\/media\?t=[\w-]+(?:&fmt=m3u8)?$/.test(value);
+}
+
+export function mediaTicketUrl(value: string): string | null {
+  const origin = getAnixbackDirectOrigin();
+  const path = value.startsWith(origin) ? value.slice(origin.length) : value;
+  return isMediaTicketPath(path) ? `${origin}${path}` : null;
+}
+
+function discardResponse(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
+}
+
+export async function authedSourceFetch(
+  path: '/stream/resolve' | '/anixapp-proxy/fetch' | '/anixapp-proxy/media-ticket',
+  init: RequestInit & { signal: AbortSignal },
+): Promise<Response> {
+  if (!isAnixAppProxySourcesEnabled()) throw new Error('media_proxy_disabled');
+  const response = await authedFetch(path, { ...init, credentials: 'omit', redirect: 'error' });
+  if (path !== '/anixapp-proxy/fetch' && (response.status === 401 || response.status === 403)) {
+    discardResponse(response);
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response;
+}
+
+export function isPlaybackAccessError(error: unknown): boolean {
+  return error instanceof Error && /^(?:HTTP (?:401|403)\b|session_|no_bridge|watch_auth_required|invalid_media_ticket|media_proxy_disabled)/.test(error.message);
+}
+
+/** Native video and hls.js can follow a scoped URL. No app token, cookie or target in src. */
+export async function buildAnixAppProxyMediaUrl(
+  targetUrl: string, referer?: string, cookie?: string, fmt?: 'm3u8' | 'mpd',
+): Promise<string> {
+  const u = directMediaUrl(targetUrl);
+  if (!u || !isAnixAppProxySourcesEnabled()) throw new Error('media_proxy_disabled');
+  // The backend rewrites HLS children only. Discovering an MPD must not issue a ticket.
+  if (fmt === 'mpd' || /\.mpd(?:[?#]|$)/i.test(u)) return u;
+  // Manifest children are root-relative; the Vite API prefix must not become the media origin.
+  const base = getAnixbackDirectOrigin();
+  const version = sessionGeneration();
+  const res = await authedSourceFetch('/anixapp-proxy/media-ticket', {
+    method: 'POST',
+    headers: { ...getAnixAppProxyHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ u, ref: referer ? directMediaUrl(referer) || undefined : undefined, ck: cookie || undefined, fmt }),
+    signal: AbortSignal.timeout(8_000),
+    redirect: 'error',
   });
-  const { userId, login } = readUserMeta();
-  if (userId) q.set('uid', String(userId));
-  if (login) q.set('ulogin', login);
-  if (referer) q.set('ref', referer);
-  if (cookie) q.set('ck', cookie);
-  return `${getAnixbackOrigin()}/api/anixapp-proxy/media?${q.toString()}`;
+  if (!res.ok) {
+    discardResponse(res);
+    throw new Error('media_ticket_failed');
+  }
+  const data = await res.json() as { ok?: boolean; url?: string };
+  if (version !== sessionGeneration()) throw new Error('session_changed');
+  if (!data.ok || !data.url || !isMediaTicketPath(data.url) || !isAnixAppProxySourcesEnabled()
+    || base !== getAnixbackDirectOrigin()) throw new Error('invalid_media_ticket');
+  return `${base}${data.url}`;
 }
 
 /** Сбрасывает старый сохранённый baseUrl прокси API Anixart обратно на прямой хост (безопасность). */
@@ -334,31 +343,76 @@ export function shouldProxyImageHost(rawUrl: string): boolean {
 
 export async function fetchAnixAppProxyStatus(): Promise<AnixAppProxyRemoteStatus | null> {
   try {
-    const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/status`, {
+    const version = sessionGeneration();
+    const res = await authedFetch('/anixapp-proxy/status', {
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
       method: 'GET',
       headers: getAnixAppProxyHeaders(),
       signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) return null;
-    return (await res.json()) as AnixAppProxyRemoteStatus;
-  } catch {
+    if (!res.ok) {
+      discardResponse(res);
+      if (res.status === 401) throw new AppSessionRejected();
+      return null;
+    }
+    const data = await res.json() as AnixAppProxyRemoteStatus;
+    return version === sessionGeneration() ? data : null;
+  } catch (error) {
+    if (error instanceof AppSessionRejected) throw error;
     return null;
   }
 }
 
-export async function rotateAnixAppProxyNode(reason = 'auto-failover', url = ''): Promise<boolean> {
+type AnixAppProxyNode = NonNullable<AnixAppProxyRemoteStatus['assignedNode']>;
+
+function isAssignedNode(node: unknown): node is AnixAppProxyNode {
+  if (!node || typeof node !== 'object') return false;
+  const { country, latencyMs } = node as Partial<AnixAppProxyNode>;
+  return (country === null || typeof country === 'string') && (latencyMs === null || Number.isFinite(latencyMs));
+}
+
+export function hasAnixAppProxyRoute(
+  status: AnixAppProxyRemoteStatus | null,
+): status is AnixAppProxyRemoteStatus & { assignedNode: AnixAppProxyNode } {
+  return status?.ok === true && status.enabled === true && status.allowSources !== false
+    && !status.blocked && status.authenticated !== false && status.poolReady === true && isAssignedNode(status.assignedNode);
+}
+
+interface AnixAppProxyRotation {
+  ok: true;
+  result?: 'changed' | 'renewed' | 'assigned';
+  assignedNode: AnixAppProxyNode;
+}
+
+export async function requestAnixAppProxyRotation(reason: string): Promise<AnixAppProxyRotation | null> {
   try {
-    const res = await fetch(`${getAnixbackOrigin()}/api/anixapp-proxy/rotate`, {
+    const version = sessionGeneration();
+    const res = await authedFetch('/anixapp-proxy/rotate', {
+      credentials: 'omit',
+      redirect: 'error',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...getAnixAppProxyHeaders(),
       },
-      body: JSON.stringify({ reason, url }),
+      body: JSON.stringify({ reason }),
       signal: AbortSignal.timeout(6_000),
     });
-    return res.ok;
+    if (!res.ok) {
+      discardResponse(res);
+      return null;
+    }
+    const data = await res.json();
+    if (version !== sessionGeneration() || data?.ok !== true || !isAssignedNode(data.assignedNode)) return null;
+    if (data.result !== undefined && !['changed', 'renewed', 'assigned'].includes(data.result)) return null;
+    return data;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function rotateAnixAppProxyNode(reason = 'auto-failover'): Promise<boolean> {
+  return (await requestAnixAppProxyRotation(reason)) !== null;
 }
