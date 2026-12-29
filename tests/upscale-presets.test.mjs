@@ -92,12 +92,11 @@ test('Web and Android WebView: local settings merge, persist the video choice an
   assert.equal(videoPreset(await loadAppSettings()), 'off');
 });
 
-test('enhancement keeps a manual limit, never opts an old, automatic or disabled player out of protection', () => {
+test('enhancement keeps a manual limit and unlock flag on active modes, clearing unlock only when off', () => {
   const prefs = { model: 'high', target: '1440', unlocked: true };
   assert.deepEqual(readEnhancement(enhancementSettings(prefs)), prefs);
-  for (const model of ['auto', 'off']) {
-    assert.deepEqual(readEnhancement(enhancementSettings({ ...prefs, model })), { ...prefs, model, unlocked: false });
-  }
+  assert.deepEqual(readEnhancement(enhancementSettings({ ...prefs, model: 'auto' })), { ...prefs, model: 'auto', unlocked: true });
+  assert.deepEqual(readEnhancement(enhancementSettings({ ...prefs, model: 'off' })), { ...prefs, model: 'off', unlocked: false });
   for (const upscaleUnlocked of [undefined, 'true', 1, false]) {
     assert.equal(readEnhancement({ upscaleMode: 204, upscaleUnlocked }).unlocked, false);
   }

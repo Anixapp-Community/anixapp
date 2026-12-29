@@ -1,15 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    UiButton, UiCard, UiIcon, UiIconButton, UiIslandBar, UiIslandTabs,
+    UiButton, UiCallout, UiCard, UiIcon, UiIconButton, UiIslandBar, UiIslandTabs,
     UiSegmentedControl, UiSurface, UiTooltip,
   } from '../../components/uikit-v3';
   import { getCssZoom, isTvMode, uiScrollBehavior } from '../../platform/tv';
   import { isMobileMode } from '../../platform/mobile';
   import { BUILT_IN_THEMES } from '../../services/themes';
-  import { motionRestricted, uiAppearance, ukv3Inspector } from '../../stores/ui-appearance';
+  import { ukv3Inspector } from '../../stores/ui-appearance';
   import AppearanceControls from '../Settings/AppearanceControls.svelte';
-  import artwork from '../../assets/media/notifbanner.png';
   import IconGallery from './IconGallery.svelte';
   import LibraryDemo from './LibraryDemo.svelte';
   import FormDemo from './FormDemo.svelte';
@@ -24,6 +23,7 @@
     { id: 'forms', label: 'Формы' },
     { id: 'player', label: 'Плеер' },
     { id: 'tv', label: 'ТВ-фокус' },
+    { id: 'manifest', label: 'Манифест' },
   ];
   const devices = [
     { value: 'desktop', label: 'ПК' },
@@ -126,23 +126,19 @@
   style:color-scheme={theme && themeId}
 >
   <header id="kit-top" class="hero">
-    <div class="cover">
-      <img src={artwork} alt="" />
-      <div class="caption">
-        <h1>AnixApp UIKit <span>v3</span></h1>
-        <p>Liquid Material 3 Expressive · Squircle · Borderless</p>
-        <div class="preview-tools">
-          <UiSegmentedControl options={devices} value={profile} onChange={(value) => profile = value} ariaLabel="Профиль предпросмотра" />
-          <UiButton label="Инспектор UKV3" title="Ctrl + Shift + ;" variant={$ukv3Inspector ? 'primary' : 'chrome'}
-            ariaPressed={$ukv3Inspector} onclick={() => $ukv3Inspector = !$ukv3Inspector}>
-            {#snippet icon()}<UiIcon name="scan" size={17} />{/snippet}
-          </UiButton>
+    <UiSurface class="kit-header" padded>
+      <div class="kit-header__top">
+        <div class="kit-header__title">
+          <h1>AnixApp UIKit <span>v3</span></h1>
+          <p>Сквиркл · Без обводок · Управляемые токены</p>
         </div>
+        <UiButton label="Инспектор UKV3" title="Ctrl + Shift + ;" variant={$ukv3Inspector ? 'primary' : 'chrome'}
+          ariaPressed={$ukv3Inspector} onclick={() => $ukv3Inspector = !$ukv3Inspector}>
+          {#snippet icon()}<UiIcon name="scan" size={17} />{/snippet}
+        </UiButton>
       </div>
-    </div>
-    <UiSurface class="kit-customize" padded>
-      <h2>Внешний вид</h2>
-      <div class="tone">
+      <div class="kit-header__tools">
+        <UiSegmentedControl options={devices} value={profile} onChange={(value) => profile = value} ariaLabel="Профиль предпросмотра" />
         <UiSegmentedControl options={themes} value={themeId} onChange={(value) => themeId = value} ariaLabel="Тема предпросмотра" />
         <UiIslandBar ariaLabel="Акцентный цвет" compact>
           {#each accents as item (item.label)}
@@ -156,6 +152,9 @@
           {/each}
         </UiIslandBar>
       </div>
+    </UiSurface>
+    <UiSurface class="kit-customize" padded>
+      <h2>Оформление и отклик</h2>
       <AppearanceControls compact />
     </UiSurface>
   </header>
@@ -202,7 +201,7 @@
 
   <section id="kit-icons" data-kit-section>
     <h2>Пул иконок</h2>
-    <IconGallery dynamic={$uiAppearance.motion && !$motionRestricted && profile !== 'tv'} />
+    <IconGallery />
   </section>
 
   <LibraryDemo {devices} {profile} bind:playing bind:volume bind:autoNext onPlay={() => goTo('player')} />
@@ -239,6 +238,35 @@
           {/each}
         </div>
       </UiCard>
+    </div>
+  </section>
+
+  <section id="kit-manifest" data-kit-section>
+    <h2>Манифест и правила дизайна</h2>
+    <div class="manifest-grid">
+      <UiCard label="Геометрия и скругление">
+        <p>Квадратно-скруглённые формы и концентрические углы: внутренний радиус всегда меньше внешнего (<code>inner = outer − padding</code>). Масштаб <code>0%–200%</code> ограничен верхними лимитами, чтобы меню не ломались и вкладки не превращались в капсулы. Круги — только для аватарок и точек статуса.</p>
+      </UiCard>
+      <UiCard label="Поверхности без рамок">
+        <p>Никакого Liquid Glass, бликов и <code>border</code>. Иерархия строится через тона <code>--ui-surface-1/2/3</code>, отступы и тонкие разделители внутри островков. <code>backdrop-filter: var(--ui-backdrop)</code> разрешён только на плавающих слоях (островки, меню, шторки, модалки) — никогда на кнопках и карточках лент.</p>
+      </UiCard>
+      <UiCard label="Цвет и контраст">
+        <p>Используйте только токены <code>--ui-*</code>, чтобы светлая, тёмная и пользовательские темы работали автоматически. На цветных кнопках текст и иконки берут <code>--ui-on-accent</code> (белый на насыщенных акцентах, тёмный на светлых при яркости <code>Y &gt; 0.42</code>). Лайк всегда зелёный, дизлайк — красный.</p>
+      </UiCard>
+      <UiCard label="Отклик и движение">
+        <p>Спокойный hover — меняем только тон фона и текста, без скейла и подъёма. Тактильность даёт нажатие: лёгкое отдаление <code>scale(0.96)</code>, изменение скругления и мягкий баунс при отпускании. Все анимации уважают <code>data-ui-motion='0'</code> и полностью отключаются в ТВ-профиле.</p>
+      </UiCard>
+      <UiCard label="Единые иконки и скролл">
+        <p>Только статичный пул <code>UiIcon</code> / <code>renderIcon()</code> — никаких анимаций наведения, дубликатов <code>shell-*</code> и ручных inline <code>&lt;svg&gt;</code> для UI-иконок. Для прокручиваемых списков, меню и модалок используйте <code>UiScrollArea</code> с кастомным jog-wheel и умным внешним выносом на свободную сторону.</p>
+      </UiCard>
+      <UiCard label="Контролы, островки и проверка">
+        <p>Единые <code>UiInput</code>, <code>UiSelect</code>, <code>UiSettingsToggle</code>, <code>UiSettingsSlider</code> и фирменные островки <code>UiIslandBar</code> + <code>UiIslandTabs</code>. Адаптивность обязательна для ПК, Веб, Мобилки и ТВ. Покрытие проверяйте инспектором <strong>UKV3</strong> (<code>Ctrl + Shift + ;</code> на любой раскладке).</p>
+      </UiCard>
+    </div>
+    <div class="manifest-note">
+      <UiCallout tone="accent">
+        <strong>Золотое правило:</strong> эталон — само приложение (Главная, Релиз, Закладки, Профиль, Настройки). Новый компонент добавляется в <code>src/components/uikit-v3/</code> только если готового нет в каталоге, с <code>data-ukv3</code> на реальном корне и проверкой в светлой, тёмной и пользовательской темах.
+      </UiCallout>
     </div>
   </section>
 </div>
@@ -281,48 +309,53 @@
   h1, h3, p { margin: 0; }
   .hero {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(27rem, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kit-gap);
     margin-bottom: var(--kit-gap);
   }
-  .cover {
-    position: relative;
-    isolation: isolate;
+  .hero :global(.kit-header) {
+    display: grid;
+    gap: 0.9rem;
+    padding: clamp(0.9rem, 1.8cqi, 1.35rem);
+  }
+  .kit-header__top {
     display: flex;
-    align-items: flex-end;
-    min-height: 23rem;
-    border-radius: var(--ui-radius-xl);
-    background: var(--ui-surface-1);
-    overflow: hidden;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
-  .cover img, .cover::after {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: -1;
+  .kit-header__title {
+    min-width: 0;
   }
-  .cover img { object-fit: cover; object-position: 50% 11%; }
-  .cover::after {
-    content: '';
-    background:
-      linear-gradient(0deg, var(--ui-tone-1), color-mix(in srgb, var(--ui-tone-1) 92%, transparent) 30%, transparent 69%),
-      linear-gradient(58deg, var(--ui-tint), transparent 68%);
-  }
-  .caption { padding: clamp(1rem, 2.4cqi, 2rem); width: 100%; }
   h1 {
-    font-size: clamp(2rem, 5.2cqi, 4.65rem);
-    letter-spacing: -0.054em;
-    line-height: 1.04;
+    font-size: clamp(1.5rem, 3cqi, 2rem);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     font-weight: 700;
   }
   h1 span { color: var(--ui-accent); }
-  .caption p { margin-block: 0.58rem 1.15rem; color: var(--kit-copy); font-weight: 500; }
-  .preview-tools, .tone { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-  .hero :global(.kit-customize) { min-width: 0; padding: clamp(0.8rem, 1.7cqi, 1.5rem); }
-  .tone { justify-content: space-between; margin-bottom: 0.85rem; }
-  .tone :global(.kit-color) { padding: 0; background: none; }
+  .kit-header__title p {
+    margin-top: 0.25rem;
+    color: var(--kit-copy);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .kit-header__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .hero :global(.kit-customize) {
+    min-width: 0;
+    padding: clamp(0.9rem, 1.8cqi, 1.35rem);
+  }
+  .hero :global(.kit-customize h2) {
+    margin-bottom: 0.65rem;
+    font-size: 1rem;
+  }
+  .kit-header__tools :global(.kit-color) { padding: 0; background: none; }
   .swatch {
     width: 1.55rem;
     height: 1.55rem;
@@ -373,36 +406,39 @@
   .tv-intro p { margin-top: 0.3rem; }
   .episode-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; }
   .episode-grid :global(button) { width: 100%; }
-
-  @container showcase (min-width: 70rem) {
-    .ui-showcase[data-ui-profile='tv'] .hero { grid-template-columns: minmax(0, 1fr) max(40rem, 48%); }
-    .ui-showcase[data-ui-profile='tv'] .caption { padding: 1rem; }
+  .manifest-grid {
+    --ui-card-bg: var(--ui-surface-1);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--kit-gap);
   }
+  .manifest-grid p {
+    color: var(--kit-copy);
+    font-size: 0.9em;
+    line-height: 1.5;
+  }
+  .manifest-grid code, .manifest-note code {
+    padding: 0.08rem 0.32rem;
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-2);
+    color: var(--ui-text);
+    font-family: var(--ui-mono);
+    font-size: 0.85em;
+  }
+  .manifest-note {
+    margin-top: var(--kit-gap);
+  }
+
   @container showcase (max-width: 55rem) {
-    .hero, .foundations { grid-template-columns: minmax(0, 1fr); }
-    .cover { min-height: clamp(17rem, 55cqi, 24rem); }
-    .cover img { object-position: 50% 21%; }
-    h1 { font-size: clamp(2rem, 8cqi, 3rem); }
+    .foundations { grid-template-columns: minmax(0, 1fr); }
     .episode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .manifest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container showcase (max-width: 30rem) {
-    .caption { padding: 0.85rem; }
-    .caption p { font-size: 0.88rem; }
-    .cover { min-height: 21rem; }
-    .cover img { object-position: 50% 8%; }
-    .cover::after { background: linear-gradient(0deg, var(--ui-tone-1) 0%, color-mix(in srgb, var(--ui-tone-1) 90%, transparent) 49%, transparent 76%); }
     .episode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .manifest-grid { grid-template-columns: minmax(0, 1fr); }
     .sample, .radius { font-size: 0.72rem; }
     .swatches { gap: 0.25rem; }
     .typography { flex-wrap: wrap; }
-  }
-  @media (max-height: 480px) and (orientation: landscape) {
-    .hero { grid-template-columns: minmax(0, 1fr); }
-    .cover { min-height: clamp(11.25rem, 48dvh, 15rem); }
-    .cover img { left: auto; width: 66%; object-position: center 26%; }
-    .cover::after { background: linear-gradient(90deg, var(--ui-tone-1) 34%, transparent 65%); }
-    .caption { padding: 1rem; }
-    h1 { font-size: 2.45rem; }
-    .caption p { font-size: 0.88rem; margin-block: 0.4rem 0.85rem; }
   }
 </style>

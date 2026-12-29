@@ -30,8 +30,8 @@
   padding: 0.32rem 0.56rem;
   border-radius: var(--ui-radius-sm);
   background: rgba(12, 14, 18, 0.72);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   color: rgba(255, 255, 255, 0.92);
   font-size: 0.72rem;
   font-weight: 600;
@@ -171,8 +171,8 @@
   .collections-spotlight-skel__head,
   .collections-spotlight-skel__row {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 }
 
@@ -243,7 +243,7 @@
   border: none;
   color: var(--ui-text);
   box-shadow: 0 8px 22px color-mix(in srgb, #000 14%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
 
   &:hover {
     background: var(--ui-surface-raised);
@@ -398,8 +398,8 @@ html:not(.mobile-mode):not(.tv-mode) {
     border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, $color-bg 82%, transparent);
     box-shadow: 0 8px 22px color-mix(in srgb, #000 22%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
 
     &:hover {
       background: color-mix(in srgb, $color-text 8%, color-mix(in srgb, $color-bg 84%, transparent));
@@ -453,8 +453,8 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   .layout--custom-bg-active .collections-hub__sort {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
 
     &:hover {
       background: color-mix(in srgb, $color-text 6%, color-mix(in srgb, $color-bg 82%, transparent));

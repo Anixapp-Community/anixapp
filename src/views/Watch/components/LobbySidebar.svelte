@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import type { LobbyChatMessage, LobbyParticipant, LobbyRole } from '../_types';
   import type { ChatMode } from '../_chatMode';
   import {
@@ -152,6 +152,23 @@
   });
 
   const meParticipant = $derived(participants.find((p) => myPeerId && p.peerId === myPeerId) ?? null);
+  let selfAvatar = $state<string | null>(null);
+  onMount(() => {
+    void (async () => {
+      try {
+        const res = await window.anixApi?.profile?.self?.();
+        const p = (res as { profile?: Record<string, unknown> } | null)?.profile ?? (res as Record<string, unknown> | null);
+        if (typeof p?.avatar === 'string' && p.avatar) selfAvatar = p.avatar;
+      } catch {
+        // Ignore when offline or guest.
+      }
+    })();
+  });
+  const effectiveMyAvatar = $derived(meParticipant?.avatar || selfAvatar || null);
+  const enrichedParticipants = $derived.by(() => {
+    if (!effectiveMyAvatar || !myPeerId) return participants;
+    return participants.map((p) => (p.peerId === myPeerId && !p.avatar ? { ...p, avatar: effectiveMyAvatar } : p));
+  });
   const myLogin = $derived(meParticipant?.login ?? null);
   const myProfileId = $derived(meParticipant && typeof meParticipant.id === 'number' ? meParticipant.id : null);
   const myRole = $derived<LobbyRole>(iAmHost ? 'host' : (myPeerId ? (roleByPeerId.get(myPeerId) ?? 'member') : 'member'));
@@ -203,14 +220,20 @@
 
   const visibleMessages = $derived.by(() => {
     if (mode === 'hidden') return [];
-    return messages.filter((m) => {
-      if (m.deleted || (m.peerId && hiddenIds.has(m.peerId))) return false;
-      if (isBlocked(m.login, m.profileId)) return false;
-      if (m.system) return panelOpen && prefs.showSystemMessages;
-      if (prefs.hideLinks && !m.self && hasExternalLink(m.text)) return false;
-      if (prefs.hideCaps && !m.self && isCapsHeavy(m.text)) return false;
-      return true;
-    });
+    return messages
+      .filter((m) => {
+        if (m.deleted || (m.peerId && hiddenIds.has(m.peerId))) return false;
+        if (isBlocked(m.login, m.profileId)) return false;
+        if (m.system) return panelOpen && prefs.showSystemMessages;
+        if (prefs.hideLinks && !m.self && hasExternalLink(m.text)) return false;
+        if (prefs.hideCaps && !m.self && isCapsHeavy(m.text)) return false;
+        return true;
+      })
+      .map((m) => {
+        const isMine = !!(m.self || (myPeerId && m.peerId === myPeerId));
+        if (isMine && !m.avatar && effectiveMyAvatar) return { ...m, avatar: effectiveMyAvatar };
+        return m;
+      });
   });
 
   const readState = new ChatReadState();
@@ -598,7 +621,7 @@
 
 {#if mode === 'overlay'}
   <FluoChatOverlay
-    messages={visibleMessages.slice(-5)} {prefs} {canWrite} {chatError}
+    messages={visibleMessages.slice(-5)} {prefs} {roleByPeerId} {myPeerId} {canWrite} {chatError}
     value={draft} oninput={updateDraft} onsubmit={submitMessage} onblur={typing.stop}
   />
 {:else if panelOpen}
@@ -710,7 +733,7 @@
 
   {#if participantsOpen}
     <FluoChatParticipants
-      {participants} {myPeerId} {roleByPeerId} {mutedPeerIds} {now} {controlMode} {animeSelectMode}
+      participants={enrichedParticipants} {myPeerId} {roleByPeerId} {mutedPeerIds} {now} {controlMode} {animeSelectMode}
       onback={() => { participantsOpen = false; }}
       oncopyInvite={roomCode ? copyInvite : undefined}
       onsettings={iAmHost && onupdateSettings ? () => openSettings('room') : undefined}
@@ -723,7 +746,7 @@
       {prefs}
       bind:initialPage={settingsPage}
       myLogin={myLogin ?? 'Вы'}
-      myAvatar={meParticipant?.avatar ?? null}
+      myAvatar={effectiveMyAvatar}
       myRole={myRole}
       {myProfileId}
       {iAmHost}

@@ -38,8 +38,8 @@ export function iconParts(name: IconName, active = false) {
   if (id.startsWith('shell-')) {
     classes += ` si si--${id.slice(6)}`;
     if (selected || filled) classes += ' si--filled';
-    if (selected && id === 'shell-pin') classes += ' si--pin-active';
   }
+  if (selected && id === 'pin') classes += ' si--pin-active';
   if (id === 'verified-seal') classes += ' anix-verified-svg';
   return {
     id, classes,

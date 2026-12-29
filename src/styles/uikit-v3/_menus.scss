@@ -17,11 +17,11 @@
   pointer-events: auto;
   overflow: visible;
   border-radius: var(--ui-radius-lg);
-  padding: 0.25rem 0;
+  padding: 0.3rem 0;
   background: var(--ui-popup-bg);
   border: 0;
   box-shadow: var(--ui-popup-shadow);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   color: var(--ui-popup-fg);
 
   &--has-header {
@@ -163,7 +163,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--ui-radius-sm);
+  border-radius: max(0px, calc(var(--ui-radius-lg) - 5px));
   background: transparent;
   color: color-mix(in srgb, var(--ui-popup-fg) 55%, transparent);
   cursor: pointer;
@@ -313,7 +313,7 @@
   height: 1.4rem;
   padding: 0;
   border: 0;
-  border-radius: var(--ui-radius-sm);
+  border-radius: max(0px, calc(var(--ui-radius-lg) - 5px));
   background: transparent;
   color: var(--ui-fg-muted);
   cursor: pointer;
@@ -466,7 +466,7 @@
   min-height: 2.05rem;
   padding: 0.34rem 0.55rem 0.34rem 0.5rem;
   border: 0;
-  border-radius: var(--ui-radius-sm);
+  border-radius: max(0px, calc(var(--ui-radius-lg) - 5px));
   background: transparent;
   color: var(--ui-popup-fg-muted);
   font: inherit;
@@ -958,7 +958,7 @@
   flex-shrink: 0;
   margin-right: 0.1rem;
   border: 0;
-  border-radius: var(--ui-radius-sm);
+  border-radius: max(0px, calc(var(--ui-radius-lg) - 5px));
   background: transparent;
   color: color-mix(in srgb, var(--ui-popup-fg) 42%, transparent);
   cursor: pointer;

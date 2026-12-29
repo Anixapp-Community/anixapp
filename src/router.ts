@@ -1,5 +1,6 @@
 /** Путь: в prod (file://) pathname — полный путь к файлу, поэтому опираемся на hash. Всегда с ведущим /. */
 export function getPath(): string {
+  if (typeof window === 'undefined') return '/';
   const hash = window.location.hash || '';
   if (hash.startsWith('#/')) {
     const pathPart = hash.slice(2).split('?')[0]?.trim() || '';

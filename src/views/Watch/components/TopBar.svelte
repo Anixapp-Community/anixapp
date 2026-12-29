@@ -5,6 +5,7 @@
   import type { ChatMode } from '../_chatMode';
   import { chatOptions } from './ChatModeMenu.svelte';
   import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
   import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
   import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
   import { fade } from 'svelte/transition';
@@ -64,6 +65,7 @@
     ontogglePinDub, onclosePopover,
   }: Props = $props();
 
+  let topBarEl = $state<HTMLDivElement | null>(null);
   let seriesAnchor = $state<HTMLDivElement | null>(null);
   let dubbingAnchor = $state<HTMLDivElement | null>(null);
   let sourceAnchor = $state<HTMLDivElement | null>(null);
@@ -86,12 +88,67 @@
     dragHovered = !overInteractive;
   }
 
+  $effect(() => {
+    if (!isElectronWindow || winFullscreen) dragHovered = false;
+  });
+
   onMount(() => {
     if (!isElectronWindow) return;
     const onPin = ((e: CustomEvent<boolean>) => { winPinned = e.detail === true; }) as EventListener;
+    // В Electron на Windows -webkit-app-region: drag перехватывает pointermove (HTCAPTION),
+    // поэтому отслеживаем вход в drag-зону через mouseleave документа и траекторию курсора.
+    let lastClientY = 9999;
+
+    const isInsideBarX = (x: number): boolean => {
+      if (!topBarEl) return false;
+      const rect = topBarEl.getBoundingClientRect();
+      return x >= rect.left + 1 && x <= rect.right - 1;
+    };
+
+    const isInsideDragZone = (x: number, y: number): boolean => {
+      if (!topBarEl) return false;
+      const rect = topBarEl.getBoundingClientRect();
+      return isInsideBarX(x) && y > rect.top + 2 && y <= rect.bottom + 14;
+    };
+
+    const onDocMouseLeave = (event: MouseEvent) => {
+      if (!topBarEl || winFullscreen) {
+        dragHovered = false;
+        return;
+      }
+      const rect = topBarEl.getBoundingClientRect();
+      const enteringFromBelow =
+        isInsideBarX(event.clientX)
+        && event.clientY > rect.top + 2
+        && (event.clientY <= rect.bottom + 16 || lastClientY <= rect.bottom + 44);
+      dragHovered = enteringFromBelow;
+    };
+
+    const onWindowMouseMove = (event: MouseEvent) => {
+      lastClientY = event.clientY;
+      if (!topBarEl || winFullscreen) {
+        if (dragHovered) dragHovered = false;
+        return;
+      }
+      const rect = topBarEl.getBoundingClientRect();
+      if (event.clientY > rect.bottom + 4 || event.clientX < rect.left || event.clientX > rect.right) {
+        if (dragHovered) dragHovered = false;
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const overInteractive = !!target?.closest(
+        'button, .watch-page__selects, .watch-page__top-actions, .watch-page__control-lock'
+      );
+      dragHovered = !overInteractive && isInsideDragZone(event.clientX, event.clientY);
+    };
+
     window.addEventListener('player-always-on-top', onPin);
+    document.addEventListener('mouseleave', onDocMouseLeave);
+    window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
     return () => {
       window.removeEventListener('player-always-on-top', onPin);
+      document.removeEventListener('mouseleave', onDocMouseLeave);
+      window.removeEventListener('mousemove', onWindowMouseMove);
     };
   });
 
@@ -170,7 +227,9 @@
 </script>
 
 <div
+  bind:this={topBarEl}
   class="watch-page__top-bar"
+  class:watch-page__top-bar--draggable={isElectronWindow && !winFullscreen}
   class:watch-page__top-bar--drag-hover={dragHovered}
   role="banner"
   onpointermove={onTopBarMove}
@@ -286,15 +345,7 @@
           class={winPinned ? 'watch-page__pin-btn watch-page__pin-btn--on' : 'watch-page__pin-btn'}
           onclick={toggleWinPin}
         >
-          {#if winPinned}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>
-            </svg>
-          {:else}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
-            </svg>
-          {/if}
+          <UiIcon name="pin" active={winPinned} size={16} />
         </UiIconButton>
       </UiTooltip>
 

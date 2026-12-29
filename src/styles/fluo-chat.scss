@@ -382,6 +382,9 @@
   overscroll-behavior: contain;
   user-select: text;
   -webkit-user-select: text;
+  outline: none;
+  &:focus,
+  &:focus-visible { outline: none !important; }
   &::placeholder { color: var(--watch-muted); opacity: 1; }
 }
 .fc-composer__input { max-height: clamp(var(--fc-target), 24cqh, 120px); overflow-wrap: anywhere; }
@@ -823,14 +826,22 @@
     .fc-7tv-emote, .fc-msg__gif { display: inline-block; height: 1.4em; vertical-align: -0.3em; margin: 0; }
     .fc-msg__gif { width: 2.4em; border-radius: var(--ui-radius-xs); object-fit: cover; }
   }
-  &__line, &__error {
+  &__line {
+    --fc-avatar: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    .fc-avatar { flex: none; vertical-align: middle; }
+  }
+  &__colon { margin-left: -3px; opacity: 0.72; }
+  &__error {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
     overflow: hidden;
+    color: var(--watch-danger);
   }
-  &__message:last-child &__line { -webkit-line-clamp: 2; }
-  &__error { color: var(--watch-danger); }
   &__name {
     display: inline-block;
     max-width: min(10em, 52%);

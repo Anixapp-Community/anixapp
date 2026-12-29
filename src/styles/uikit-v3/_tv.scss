@@ -1,8 +1,8 @@
 :is(html.tv-app, html.tv-mode, [data-ui-profile='tv']) {
   --ui-target: 52px;
-  --ui-liquid-level: 0;
   --ui-blur: 0px;
   --ui-backdrop: none;
+  --ui-overlay-backdrop: none;
   --ui-duration: 0ms;
   --ui-shadow: none;
   --ui-panel-shadow: none;

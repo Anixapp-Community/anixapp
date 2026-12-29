@@ -81,7 +81,7 @@ test('Fluo: overlay uses the last five visible posts, not the last five events',
   const ids = html => Array.from(html.matchAll(/data-message="(\d+)"/g), match => +match[1]);
   const html = render(chat.Sidebar, { ...overlay, messages });
   assert.deepEqual(ids(html), [1, 2, 3, 4, 12]);
-  assert.doesNotMatch(html, /<aside|fc-msg__actions|fc-avatar|<textarea|fc-sys/);
+  assert.doesNotMatch(html, /<aside|fc-msg__actions|<textarea|fc-sys/);
   assert.deepEqual(ids(render(chat.Sidebar, { ...room, messages })), [0, 1, 2, 3, 4, 5, 12]);
 });
 

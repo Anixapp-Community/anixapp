@@ -4,24 +4,34 @@ import { showInspector } from '../utils/ukv3-inspector';
 export type UiAppearance = {
   motion: boolean;
   opacity: number;
-  liquid: 0 | 1 | 2 | 3;
+  blur: number;
   radius: number;
 };
 
 const storageKey = 'anixapp.ui.appearance';
 export const defaultAppearance = (lightweight: boolean): UiAppearance => ({
-  motion: !lightweight, opacity: 100, liquid: lightweight ? 0 : 1, radius: 1,
+  motion: !lightweight, opacity: 100, blur: lightweight ? 0 : 8, radius: 1,
 });
+
+function clampRadius(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2) return fallback;
+  return Math.round(value * 100) / 100;
+}
 
 export function readAppearance(raw: string | null, defaults: UiAppearance): UiAppearance {
   if (!raw) return defaults;
   try {
-    const { motion, opacity, liquid, radius } = JSON.parse(raw);
+    const { motion, opacity, blur, liquid, radius } = JSON.parse(raw);
+    const nextBlur = Number.isInteger(blur) && blur >= 0 && blur <= 24
+      ? blur
+      : [0, 1, 2, 3].includes(liquid)
+        ? liquid * 8
+        : defaults.blur;
     return {
       motion: typeof motion === 'boolean' ? motion : defaults.motion,
       opacity: Number.isInteger(opacity) && opacity >= 60 && opacity <= 100 ? opacity : defaults.opacity,
-      liquid: [0, 1, 2, 3].includes(liquid) ? liquid : defaults.liquid,
-      radius: [0.75, 1, 1.25].includes(radius) ? radius : defaults.radius,
+      blur: nextBlur,
+      radius: clampRadius(radius, defaults.radius),
     };
   } catch {
     return defaults;
@@ -32,7 +42,7 @@ export function effectiveAppearance(value: UiAppearance, profile: { tv: boolean;
   return {
     ...value,
     motion: value.motion && !profile.tv && !profile.reduced && !profile.weak,
-    liquid: profile.tv ? 0 : value.liquid,
+    blur: profile.tv ? 0 : value.blur,
   };
 }
 
@@ -65,10 +75,10 @@ export function installUiAppearance(tv: boolean) {
     const effective = effectiveAppearance(value, { tv, weak, reduced: reduced.matches });
     motionRestricted.set(tv || weak || reduced.matches);
     root.dataset.uiMotion = effective.motion ? '1' : '0';
-    root.dataset.uiLiquid = String(effective.liquid);
+    root.dataset.uiBlur = effective.blur > 0 ? '1' : '0';
     root.dataset.uiOpaque = effective.opacity === 100 ? '1' : '0';
     root.style.setProperty('--ui-radius-scale', String(effective.radius));
-    root.style.setProperty('--ui-liquid-level', String(effective.liquid));
+    root.style.setProperty('--ui-blur', `${effective.blur}px`);
     root.style.setProperty('--ui-surface-opacity', `${effective.opacity}%`);
   }
 

@@ -19,11 +19,6 @@
     }
   }
 
-  &:hover .ui-anime-card__poster,
-  &--menu-open .ui-anime-card__poster {
-    transform: translateY(-1px);
-  }
-
   &:hover .ui-anime-card__poster-veil,
   &--menu-open .ui-anime-card__poster-veil {
     opacity: 1;
@@ -62,14 +57,6 @@ html:not(.mobile-mode):not(.tv-mode) {
     &:hover,
     &.ui-anime-card--menu-open {
       background: var(--ui-hover-bg);
-
-      .ui-anime-card__poster {
-        transform: none;
-
-        img {
-          transform: scale(1.035);
-        }
-      }
     }
 
     .ui-anime-card__poster {
@@ -175,8 +162,6 @@ html:not(.mobile-mode):not(.tv-mode) {
   .layout--custom-bg-active .ui-anime-card--vertical {
     --poster-bg: color-mix(in srgb, var(--ui-canvas) calc(0.82 * var(--ui-surface-opacity)), transparent);
     background: var(--poster-bg);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
 
     &:hover,
     &.ui-anime-card--menu-open {
@@ -342,7 +327,6 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &--on {
     color: #fbbf24;
-    transform: scale(1.14);
   }
 
   svg {
@@ -385,10 +369,6 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &--on {
     color: #fbbf24;
-  }
-
-  &:hover {
-    transform: scale(1.15);
   }
 
   svg {
@@ -530,10 +510,6 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &--on {
     color: #fbbf24;
-  }
-
-  &:hover {
-    transform: scale(1.16);
   }
 
   svg {
@@ -742,14 +718,6 @@ html:not(.mobile-mode):not(.tv-mode) {
   border-radius: var(--ui-radius-md);
   align-self: flex-start;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-
-  img {
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .ui-anime-card--horizontal[role='button']:hover & img {
-    transform: scale(1.03);
-  }
 }
 
 .ui-anime-card__poster-fallback {
@@ -777,8 +745,8 @@ html:not(.mobile-mode):not(.tv-mode) {
   text-transform: lowercase;
   pointer-events: none;
   border: 0;
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
 
   &--watching {
@@ -842,7 +810,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   letter-spacing: -0.02em;
   color: rgba(255, 255, 255, 0.94);
   background: rgba(12, 12, 16, 0.74);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   pointer-events: none;
 
   &--1 {
@@ -879,7 +847,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   color: var(--ui-on-image-fg);
   background: var(--ui-media-control-bg);
   border: none;
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   pointer-events: none;
 
   &--below-rank {
@@ -953,8 +921,8 @@ html:not(.mobile-mode):not(.tv-mode) {
   background: var(--ui-media-control-bg) !important;
   border: none !important;
   box-shadow: var(--ui-media-control-shadow) !important;
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   color: var(--ui-media-control-fg) !important;
 
   svg {
@@ -1207,7 +1175,6 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &--on {
     color: #fbbf24;
-    transform: scale(1.06);
   }
 
   &:focus-visible {

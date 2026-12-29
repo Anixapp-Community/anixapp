@@ -52,10 +52,10 @@
       <span>Выбор аниме <strong>{animeSelectMode === 'host' ? 'Ведущий' : animeSelectMode === 'vote' ? 'Голосование' : 'Все'}</strong></span>
     </div>
     {#if participants.length > 5 || filter}
-      <div class="fc-search">
+      <div class="fc-search" data-ukv3="UiInput">
         <span class="fc-search__icon" aria-hidden="true">{@html iconSearch(15)}</span>
         <input type="text" class="fc-search__input" placeholder="Поиск участников" aria-label="Поиск участников" bind:value={filter} />
-        {#if filter}<button type="button" class="fc-search__clear" aria-label="Очистить поиск" onclick={() => { filter = ''; }}>{@html iconX(15)}</button>{/if}
+        {#if filter}<button type="button" class="fc-search__clear" data-ukv3="UiIconButton" aria-label="Очистить поиск" onclick={() => { filter = ''; }}>{@html iconX(15)}</button>{/if}
       </div>
     {/if}
     {#each groups as group (group.role)}

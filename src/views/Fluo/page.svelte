@@ -1140,8 +1140,8 @@
 
   :global(.layout--custom-bg-active) .fluo-skel {
     background: var(--ui-surface-1);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-skel:global([data-seg-tl]) { border-top-left-radius: var(--ui-radius-xl); }
@@ -1262,8 +1262,8 @@
 
   :global(.layout--custom-bg-active) .fluo-room {
     background: var(--ui-surface-1);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-room:hover,
@@ -1324,8 +1324,8 @@
     gap: 0.35rem;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-media-control-bg);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     color: var(--ui-on-image-fg);
     font-size: 0.7rem;
     font-weight: 600;
@@ -1573,8 +1573,8 @@
     place-items: center;
     padding: 1rem;
     background: var(--ui-overlay);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-modal {
@@ -1584,8 +1584,8 @@
     border-radius: var(--ui-radius-xl);
     border: 0;
     background: var(--ui-panel-bg);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: var(--ui-panel-shadow);
   }
 

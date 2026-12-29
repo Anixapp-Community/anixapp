@@ -49,7 +49,6 @@
   import MediaLightbox from '../components/media/MediaLightbox.svelte';
   import AniAiSpaceBg from '../views/AniAI/AniAiSpaceBg.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
-  import { initShellIconHover } from '../utils/shell-icon-hover';
   import {
     profilePanelOpen,
     profilePanelUserId,
@@ -103,7 +102,6 @@
 
   onMount(() => {
     const cleanupDl = canDownloadTitles() ? downloads.init() : undefined;
-    const cleanupIconHover = initShellIconHover();
     void (async () => {
       try {
         const versions = await window.electron?.getVersions?.();
@@ -115,7 +113,6 @@
     })();
     return () => {
       cleanupDl?.();
-      cleanupIconHover();
     };
   });
 

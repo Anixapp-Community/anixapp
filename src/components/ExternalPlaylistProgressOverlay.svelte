@@ -66,7 +66,7 @@
     position: absolute;
     inset: 0;
     background: color-mix(in srgb, #000 72%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
   }
   .epp__panel {
     position: relative;

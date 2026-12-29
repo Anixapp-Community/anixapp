@@ -2,6 +2,7 @@
   import { showDialog, swipeHeader, type DialogProps } from './dialog';
   import UiIconButton from './UiIconButton.svelte';
   import UiIcon from './UiIcon.svelte';
+  import UiScrollArea from './UiScrollArea.svelte';
 
   let {
     open, title, children, actions, onClose, class: className = '',
@@ -47,7 +48,7 @@
         <UiIcon name="x" size={20} />
       </UiIconButton>
     </header>
-    <div class="modal-body">{@render children()}</div>
+    <UiScrollArea class="modal-scroll" viewportClass="modal-body">{@render children()}</UiScrollArea>
     {#if actions}<footer>{@render actions()}</footer>{/if}
   {/if}
 </dialog>
@@ -76,7 +77,7 @@
     background: var(--ui-surface-1);
     color: var(--ui-text);
     box-shadow: var(--ui-panel-shadow);
-    overflow: auto;
+    overflow: visible;
     overscroll-behavior: contain;
     -webkit-app-region: no-drag;
   }
@@ -87,12 +88,9 @@
   }
 
   // Размытие у фона: сам dialog не должен смещать fixed-меню в портале.
-  :global(:root[data-ui-liquid]:not([data-ui-liquid='0'])) dialog::backdrop {
-    -webkit-backdrop-filter: blur(var(--ui-blur));
-    backdrop-filter: blur(var(--ui-blur));
-  }
-
   dialog::backdrop {
+    -webkit-backdrop-filter: var(--ui-overlay-backdrop);
+    backdrop-filter: var(--ui-overlay-backdrop);
     background: var(--ui-overlay);
     overflow: hidden;
     overscroll-behavior: contain;
@@ -136,11 +134,13 @@
   dialog[data-ukv3='UiSheet'],
   :global(:is(.mobile-mode, [data-ui-profile='mobile'])) dialog:is([data-ukv3='UiModal'], [data-ukv3='UiChoiceSheet']) {
     @include bottom-sheet;
+    overflow: hidden;
   }
 
   @media (max-width: 640px), (pointer: coarse) and (max-height: 540px) {
     :global(html:not(.tv-mode, .tv-app)) dialog:is([data-ukv3='UiModal'], [data-ukv3='UiChoiceSheet']) {
       @include bottom-sheet;
+      overflow: hidden;
     }
   }
 
@@ -178,6 +178,7 @@
 
   header {
     position: relative;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
     touch-action: var(--header-pan);
     user-select: none;
   }
@@ -190,10 +191,19 @@
     overflow-wrap: anywhere;
   }
 
-  .modal-body {
+  :global(.modal-scroll) {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-radius: 0 0 var(--ui-radius-xl) var(--ui-radius-xl);
+  }
+
+  dialog:has(footer) :global(.modal-scroll) {
+    border-radius: 0;
+  }
+
+  :global(.modal-scroll .modal-body) {
     min-height: min(4rem, 35vh);
     padding: 0.25rem 1rem 1rem;
-    overflow: auto;
     overflow-wrap: anywhere;
     scroll-padding: 0.5rem;
   }
@@ -201,6 +211,7 @@
   footer {
     justify-content: flex-end;
     flex-wrap: wrap;
+    border-radius: 0 0 var(--ui-radius-xl) var(--ui-radius-xl);
     background: var(--ui-surface-2);
   }
 </style>

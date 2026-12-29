@@ -51,14 +51,6 @@
     background: color-mix(in srgb, var(--ui-text) 12%, var(--ui-canvas));
     transform: scaleX(0.93);
   }
-
-  .ui-collection[role='button']:hover &--back {
-    transform: translate(-0.35rem, -0.2rem) rotate(-3deg) scaleX(0.86);
-  }
-
-  .ui-collection[role='button']:hover &--mid {
-    transform: translate(0.3rem, -0.05rem) rotate(2deg) scaleX(0.93);
-  }
 }
 
 .ui-collection__card {
@@ -69,11 +61,6 @@
   flex-direction: column;
   flex: 1;
   overflow: hidden;
-  transition: transform var(--ui-duration) var(--ui-ease);
-
-  .ui-collection[role='button']:hover & {
-    transform: translateY(-3px);
-  }
 }
 
 .ui-collection__media {
@@ -89,11 +76,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-
-  .ui-collection[role='button']:hover & {
-    transform: scale(1.045);
-  }
 }
 
 .ui-collection__media-fallback {
@@ -161,8 +143,8 @@
   background: var(--ui-media-control-bg);
   border: none;
   box-shadow: var(--ui-media-control-shadow);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 
   svg {
     display: block;
@@ -206,8 +188,8 @@
   box-shadow: var(--ui-media-control-shadow) !important;
   background: var(--ui-media-control-bg) !important;
   color: var(--ui-media-control-fg) !important;
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 
   svg {
     stroke: currentColor;
@@ -346,8 +328,8 @@
   background: var(--ui-media-control-bg);
   border: none;
   box-shadow: var(--ui-media-control-shadow);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
@@ -524,11 +506,6 @@ html:not(.mobile-mode):not(.tv-mode) {
     &[role='button']:hover,
     &.ui-collection--menu-open {
       background: var(--ui-hover-bg);
-
-      .ui-collection__img {
-        transform: scale(1.035);
-      }
-
     }
 
     .ui-collection__deck {
@@ -677,8 +654,6 @@ html:not(.mobile-mode):not(.tv-mode) {
   .layout--custom-bg-active .ui-collection--poster {
     --poster-bg: color-mix(in srgb, var(--ui-canvas) calc(0.82 * var(--ui-surface-opacity)), transparent);
     background: var(--poster-bg);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
 
     &[role='button']:hover,
     &.ui-collection--menu-open {

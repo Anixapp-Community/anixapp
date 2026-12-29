@@ -76,9 +76,9 @@
   const CHIP_ICONS: Record<SectionId, IconName> = {
     0: 'chart-column',
     1: 'star',
-    2: 'shell-collections',
-    3: 'shell-comments',
-    4: 'shell-play',
+    2: 'layout-grid',
+    3: 'message-circle',
+    4: 'play',
     5: 'award',
   };
 

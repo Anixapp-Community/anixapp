@@ -1,7 +1,7 @@
 import type { Backend, Dimensions, Graph, Model, Renderer, Size, Tier } from './types';
 
 // Change together with the shaders, graph semantics or cost measurement method.
-export const SHADER_VERSION = 'v11.3-7684e95.1';
+export const SHADER_VERSION = 'v11.3-7684e95.2';
 export const tiers: Tier[] = ['high', 'm', 's', 'lite'];
 export type Status = 'unknown' | 'excellent' | 'medium' | 'heavy' | 'unavailable';
 export type Rating = { status: Status; ms?: number; deferred?: boolean };
@@ -35,16 +35,37 @@ export function hardware(): Hardware {
   };
 }
 
+const TARGET_HEIGHT_BUCKETS = [720, 1080, 1440, 2160];
+
 export function targetFor(input: Size, area: Size, dpr: number, limit: number | null): Size {
   const { width, height } = input;
   // The 2× limit applies to the source, not to CSS pixels on a HiDPI phone.
   const zoom = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const fit = Math.min(area.width / width, area.height / height) * zoom;
-  const ratio = Math.min(fit, 2, 3840 / Math.max(width, height), limit ? limit / height : 2);
+  const maxRatio = Math.min(2, 3840 / Math.max(width, height), limit ? limit / height : 2);
+  const rawRatio = Math.min(fit, maxRatio);
   // Even when targeting 1440p a CNN would create a 2× intermediate. Never allocate 8K.
-  if (!(ratio > 1.2) || Math.max(width, height) * 2 > 3840 || width * height > 1920 * 1080) return input;
-  const target = { width: Math.round(width * ratio), height: Math.round(height * ratio) };
+  if (!(rawRatio > 1.2) || Math.max(width, height) * 2 > 3840 || width * height > 1920 * 1080) return input;
+  const maxHeight = height * maxRatio;
+  const desiredHeight = height * rawRatio;
+  const bucketHeight = TARGET_HEIGHT_BUCKETS.find(h => h >= desiredHeight - 1) ?? maxHeight;
+  const finalHeight = Math.min(bucketHeight, maxHeight);
+  const finalRatio = finalHeight / height;
+  if (!(finalRatio > 1.2)) return input;
+  const target = { width: Math.round(width * finalRatio), height: Math.round(height * finalRatio) };
   return target.width > width * 1.2 && target.height > height * 1.2 ? target : input;
+}
+
+export function stepDownTarget(dims: Dimensions): Dimensions | null {
+  const { input, target } = dims;
+  if (target.height <= input.height) return null;
+  for (const height of [1440, 1080]) {
+    if (target.height > height && height > input.height * 1.2) {
+      const ratio = height / input.height;
+      return { input, target: { width: Math.round(input.width * ratio), height: Math.round(input.height * ratio) } };
+    }
+  }
+  return { input, target: { width: input.width, height: input.height } };
 }
 
 export function pair({ input, target }: Dimensions): string {
@@ -93,7 +114,7 @@ export function fitsMemory(graph: Graph, hw: Hardware): boolean {
   // Reserve the upload, a decoder copy and two presentation buffers in addition to the live pool.
   const bytes = graph.slots.reduce((sum, slot) => sum + slot.width * slot.height * (slot.format === 'rgba16f' ? 8 : 4),
     graph.input.width * graph.input.height * 8 + graph.target.width * graph.target.height * 8);
-  const mib = hw.memory && hw.memory <= 2 ? 48 : hw.mobile ? 96 : hw.memory && hw.memory <= 4 ? 160 : 256;
+  const mib = hw.memory && hw.memory <= 2 ? 48 : hw.mobile ? 96 : hw.memory && hw.memory <= 4 ? 256 : 384;
   return bytes <= mib * 1024 * 1024;
 }
 
@@ -105,7 +126,7 @@ export function demote(profile: Profile, current: Tier): Tier | null {
 }
 
 export function manualOverride(mode: Model, unlocked?: boolean) {
-  return unlocked === true && mode !== 'auto' && mode !== 'off';
+  return unlocked === true && mode !== 'off';
 }
 
 /** A recovery trial is one step, not a full benchmark during playback. */

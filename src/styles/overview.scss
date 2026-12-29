@@ -399,7 +399,7 @@ img.poster-image--loaded {
   color: $color-text;
   background: color-mix(in srgb, $color-surface-hover 72%, rgba(0, 0, 0, 0.45));
   border: none;
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
 
   &:hover:not(:disabled) {
     background: color-mix(in srgb, $color-border 58%, rgba(0, 0, 0, 0.4));
@@ -1319,8 +1319,8 @@ img.poster-image--loaded {
   .overview-spotlight__rail-head,
   .overview-spotlight__qitem {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .overview-spotlight__qitem:hover,
@@ -1333,8 +1333,8 @@ img.poster-image--loaded {
   .overview-discuss-cards > .ui-anime-card--horizontal,
   .overview-comments-week__thread.ui-comments > .ui-comment {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .overview-discuss-cards > .ui-anime-card--horizontal:hover,

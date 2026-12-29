@@ -1,21 +1,14 @@
 <script lang="ts">
   import {
-    UiBadge, UiEmptyState, UiIcon, UiIconButton, UiSearchField, UiSegmentedControl, UiScrollArea,
+    UiBadge, UiEmptyState, UiIcon, UiIconButton, UiSearchField, UiScrollArea,
     iconNames, type IconName,
   } from '../../components/uikit-v3';
   import { showToast } from '../../stores/toast';
   import { copyTextToClipboard } from '../../utils/release-menu';
 
-  let { dynamic }: { dynamic: boolean } = $props();
   let query = $state('');
-  let mode = $state('dynamic');
   const needle = $derived(query.trim().toLowerCase());
   const matches = $derived(iconNames.filter((name) => name.includes(needle)));
-  const animated = $derived(dynamic && mode === 'dynamic');
-  const modes = $derived([
-    { value: 'static', label: 'Статичные' },
-    { value: 'dynamic', label: 'Динамичные', disabled: !dynamic },
-  ]);
 
   async function copy(name: IconName) {
     const ok = await copyTextToClipboard(name);
@@ -29,16 +22,14 @@
     {#snippet icon()}<UiIcon name="search" size={18} />{/snippet}
   </UiSearchField>
   <UiBadge label="{matches.length} / {iconNames.length}" />
-  <UiSegmentedControl options={modes} value={animated ? 'dynamic' : 'static'}
-    onChange={(value) => mode = value} ariaLabel="Режим иконок" />
 </div>
 {#if matches.length}
-  <p>Нажмите, чтобы скопировать имя.{!dynamic ? ' Для этого профиля динамика отключена.' : ''}</p>
+  <p>Нажмите, чтобы скопировать имя.</p>
   <UiScrollArea class="kit-library" viewportClass="kit-icon-viewport" padding="0.25rem">
     <div class="icons">
       {#each matches as name (name)}
         <UiIconButton label={name} title="Скопировать {name}" class="kit-icon" onclick={() => copy(name)}>
-          <UiIcon {name} {animated} size={24} />
+          <UiIcon {name} size={24} />
           <span>{name}</span>
         </UiIconButton>
       {/each}

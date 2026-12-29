@@ -127,37 +127,51 @@ export const iconVolumeX = (size = 20) => renderIcon('volume-x', size);
 export const iconVote = (size = 16) => renderIcon('vote', size);
 export const iconX = (size = 18) => renderIcon('x', size);
 
-export const shellIconBack = (size = 19) => renderIcon('shell-back', size);
-export const shellIconBell = (size = 20, filled = false) => renderIcon('shell-bell', size, filled);
-export const shellIconCalendar = (size = 20) => renderIcon('shell-calendar', size);
-export const shellIconChangelog = (size = 19) => renderIcon('shell-changelog', size);
+export const shellIconBack = (size = 19) => renderIcon('chevron-left', size);
+export const shellIconBell = (size = 20, filled = false) => renderIcon(filled ? 'bell-filled' : 'bell', size);
+export const shellIconCalendar = (size = 20) => renderIcon('calendar', size);
+export const shellIconChangelog = (size = 19) => renderIcon('clock', size);
 export const shellIconCollectionAdd = (size = 17) => renderIcon('shell-collection-add', size);
-export const shellIconComments = (size = 17) => renderIcon('shell-comments', size);
+export const shellIconComments = (size = 17) => renderIcon('message-circle', size);
 export const shellIconDiamond = (size = 22) => renderIcon('shell-diamond', size);
 export const shellIconDiscord = (size = 22) => renderIcon('shell-discord', size);
-export const shellIconDownload = (size = 20) => renderIcon('shell-downloads', size);
-export const shellIconEdit = (size = 19) => renderIcon('shell-edit', size);
-export const shellIconForward = (size = 19) => renderIcon('shell-forward', size);
-export const shellIconLobby = (size = 22) => renderIcon('shell-lobby', size);
-export const shellIconMore = (size = 22) => renderIcon('shell-more', size);
-export const shellIconPin = (pinned = false, size = 16) => renderIcon('shell-pin', size, pinned);
-export const shellIconPlay = (size = 22) => renderIcon('shell-play', size);
-export const shellIconPlus = (size = 19) => renderIcon('shell-plus', size);
-export const shellIconRefresh = (size = 19) => renderIcon('shell-refresh', size);
-export const shellIconRules = (size = 16) => renderIcon('shell-rules', size);
-export const shellIconSearch = (size = 17) => renderIcon('shell-search', size);
-export const shellIconSettings = (size = 20) => renderIcon('shell-settings', size);
-export const shellIconShield = (size = 19) => renderIcon('shell-shield', size);
-export const shellIconShuffle = (size = 18) => renderIcon('shell-shuffle', size);
-export const shellIconSliders = (size = 18) => renderIcon('shell-sliders', size);
-export const shellIconSpoiler = (size = 16) => renderIcon('shell-spoiler', size);
-export const shellIconSpoilerOff = (size = 16) => renderIcon('shell-spoiler-off', size);
+export const shellIconDownload = (size = 20) => renderIcon('download', size);
+export const shellIconEdit = (size = 19) => renderIcon('pencil', size);
+export const shellIconForward = (size = 19) => renderIcon('chevron-right', size);
+export const shellIconLobby = (size = 22) => renderIcon('users', size);
+export const shellIconMore = (size = 22) => renderIcon('more-horizontal', size);
+export const shellIconPin = (pinned = false, size = 16) => renderIcon('pin', size, pinned);
+export const shellIconPlay = (size = 22) => renderIcon('play', size);
+export const shellIconPlus = (size = 19) => renderIcon('plus', size);
+export const shellIconRefresh = (size = 19) => renderIcon('refresh-cw', size);
+export const shellIconRules = (size = 16) => renderIcon('clipboard-list', size);
+export const shellIconSearch = (size = 17) => renderIcon('search', size);
+export const shellIconSettings = (size = 20) => renderIcon('settings', size);
+export const shellIconShield = (size = 19) => renderIcon('shield-check', size);
+export const shellIconShuffle = (size = 18) => renderIcon('shuffle', size);
+export const shellIconSliders = (size = 18) => renderIcon('sliders-horizontal', size);
+export const shellIconSpoiler = (size = 16) => renderIcon('eye', size);
+export const shellIconSpoilerOff = (size = 16) => renderIcon('eye-off', size);
 export const shellIconSwitch = (size = 19) => renderIcon('shell-switch', size);
 export const shellIconTelegram = (size = 22) => renderIcon('shell-telegram', size);
-export const shellIconTv = (size = 20) => renderIcon('shell-tv', size);
-export const shellIconUser = (size = 19) => renderIcon('shell-user', size);
+export const shellIconTv = (size = 20) => renderIcon('tv', size);
+export const shellIconUser = (size = 19) => renderIcon('user', size);
+
+const SHELL_NAV_ICON_MAP = {
+  home: 'shell-home',
+  overview: 'compass',
+  aniai: 'sparkles',
+  fluo: 'shell-fluo',
+  feed: 'shell-feed',
+  popular: 'flame',
+  collections: 'layout-grid',
+  bookmarks: 'bookmark',
+  downloads: 'download',
+} as const;
 
 export function shellNavIcon(id: string, active = false, size = 22): string {
+  const mapped = SHELL_NAV_ICON_MAP[id as keyof typeof SHELL_NAV_ICON_MAP];
+  if (mapped) return renderIcon(mapped, size, active);
   const name = `shell-${id}`;
   return renderIcon(isIconName(name) ? name : 'shell-home', size, active);
 }

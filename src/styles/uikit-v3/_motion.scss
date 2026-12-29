@@ -1,22 +1,26 @@
-// Keep press feedback independent of transforms that position overlays or swipe tracks.
+// Calm hover (color/background only); tactile press recesses and morphs radius, then bounces back on release.
 $press: ':is(.ui-press, .ui-btn, .ui-icon-btn, .ui-island-tabs__item, .ui-tabs__tab, .ui-breadcrumbs__crumb, .ui-popup-menu__item, .ui-select__option, .ui-toggle__ui, .settings-menu__row, .ui-anime-card__poster, .ui-collection__media)';
+$press-small: ':is(.ui-icon-btn, .ui-island-tabs__item, .ui-tabs__tab, .ui-breadcrumbs__crumb, .ui-popup-menu__item, .ui-select__option, .ui-toggle__ui)';
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ui-motion='1'] #{$press} {
-    transition: transform var(--ui-duration) var(--ui-spring),
-      border-radius var(--ui-duration) var(--ui-ease),
-      opacity var(--ui-duration) var(--ui-ease), background-color var(--ui-duration) var(--ui-ease);
+    transition:
+      transform 240ms var(--ui-spring),
+      border-radius 220ms var(--ui-ease),
+      opacity 140ms ease,
+      color 140ms ease,
+      background-color 140ms ease;
 
     &:active:not(:disabled, [aria-disabled='true']) {
-      transform: scale(.975);
-      border-radius: var(--ui-radius-sm);
-      transition-duration: 85ms;
+      transform: scale(0.96);
+      border-radius: var(--ui-press-radius, calc(var(--ui-radius-md) * 1.35));
+      transition-duration: 90ms;
+      transition-timing-function: var(--ui-ease);
     }
   }
-  @media (hover: hover) and (pointer: fine) {
-    :root[data-ui-motion='1'] :is(.ui-press, .ui-btn, .ui-icon-btn):hover:not(:active, :disabled) {
-      transform: translateY(-1px);
-    }
+
+  :root[data-ui-motion='1'] #{$press-small}:active:not(:disabled, [aria-disabled='true']) {
+    border-radius: var(--ui-press-radius, calc(var(--ui-radius-sm) * 1.4));
   }
 }
 

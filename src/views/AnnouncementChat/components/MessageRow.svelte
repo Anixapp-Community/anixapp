@@ -563,7 +563,7 @@
     letter-spacing: 0.06em;
     color: #fff;
     background: rgba(0,0,0,0.55);
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
     padding: 0.1rem 0.35rem;
     border-radius: var(--ui-radius-xs);
     pointer-events: none;

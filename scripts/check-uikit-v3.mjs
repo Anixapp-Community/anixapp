@@ -127,7 +127,7 @@ try {
     return {
       motion: root.dataset.uiMotion,
       opacity: css.getPropertyValue('--ui-surface-opacity').trim(),
-      liquid: css.getPropertyValue('--ui-liquid-level').trim(),
+      blur: css.getPropertyValue('--ui-blur').trim(),
       radius: css.getPropertyValue('--ui-radius-scale').trim(),
     };
   });
@@ -368,18 +368,30 @@ try {
   const defaults = await appearance();
   assert.equal(defaults.motion, '1');
   await settings('appearance');
-  await click('.settings-panel__page [role="switch"]', 'Динамика и тактильные эффекты');
+  await click('.settings-panel__page [role="switch"]', 'Тактильный отклик и анимации');
   assert.equal((await appearance()).motion, '0');
   const opacity = '.settings-panel__page input[type="range"][aria-label="Прозрачность поверхностей"]';
   await click(opacity);
   const percent = await evaluate(selector => document.querySelector(selector).value, opacity);
-  await click('.settings-panel__page [data-ukv3="UiSegmentedControl"] button', 'Выраженный');
-  await click('.settings-panel__page [data-ukv3="UiSegmentedControl"] button', 'Мягкий');
+  const blurSlider = '.settings-panel__page input[type="range"][aria-label="Размытие поверхностей"]';
+  await evaluate(sel => {
+    const el = document.querySelector(sel);
+    el.value = '16';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, blurSlider);
+  const radiusSlider = '.settings-panel__page input[type="range"][aria-label="Скругление углов"]';
+  await evaluate(sel => {
+    const el = document.querySelector(sel);
+    el.value = '150';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, radiusSlider);
   const changed = await appearance();
   assert.notEqual(changed.opacity, defaults.opacity);
   assert.equal(changed.opacity, `${percent}%`);
-  assert.ok(Number(changed.radius) > 1);
-  assert.equal(changed.liquid, '3');
+  assert.equal(changed.radius, '1.5');
+  assert.equal(changed.blur, '16px');
   await screenshot('appearance');
   await open('/uikit-v3', 1024, 768);
   await landing();
@@ -408,9 +420,6 @@ try {
   const iconAnimation = () => evaluate(selector => getComputedStyle(document.querySelector(`${selector} svg`)).animationName, gear);
   await click(gear);
   assert.equal(await evaluate(() => window.copiedIcon), 'settings');
-  assert.notEqual(await iconAnimation(), 'none');
-  await click('#kit-icons [aria-label="Режим иконок"] button', 'Статичные');
-  await click(gear);
   assert.equal(await iconAnimation(), 'none');
   await checkDialog('desktop');
 
@@ -426,7 +435,7 @@ try {
   await open('/uikit-v3?tv=1', 1280, 720);
   await landing();
   await checkLayout('tv');
-  assert.equal((await appearance()).liquid, '0');
+  assert.equal((await appearance()).blur, '0px');
   assert.equal(await evaluate(() => [...document.querySelectorAll('.ui-showcase [data-ukv3]')]
     .some(el => getComputedStyle(el).backdropFilter !== 'none')), false, 'No TV backdrop filters');
   await evaluate(() => document.querySelector('[aria-label="Разделы UIKit v3"] [role="tab"]').focus());

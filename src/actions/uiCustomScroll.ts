@@ -21,7 +21,7 @@ const DEFAULT_VIEWPORT = '.ui-scroll-area__viewport, [data-ui-scroll]';
 const SCROLLBAR_PROXIMITY = 56;
 const THUMB_MIN = 20;
 const SCROLLBAR_SHOW_DURATION = 1500;
-const JOG_MIN_VIEWPORT_HEIGHT = 200;
+const JOG_MIN_VIEWPORT_HEIGHT = 150;
 const JOG_TICK_COUNT = 9;
 const JOG_TICK_PITCH_PX = 56;
 const JOG_DEADZONE_PX = 4;
@@ -188,15 +188,34 @@ export function uiCustomScroll(
 
     const popup = root.closest<HTMLElement>('.ui-popup-menu__panel, [data-ui-popup-outside-host]');
     if (popup) {
-      if (vTrack.parentElement !== popup) {
-        popup.appendChild(vTrack);
-      }
-      jogDrawerHost = popup;
       const rect = popup.getBoundingClientRect();
-      const spaceRight = window.innerWidth - rect.right;
-      const hasRightSubmenu = popup.classList.contains('ui-popup-menu__panel--bridge-right');
-      const flipLeft = (spaceRight < 48 || hasRightSubmenu) && rect.left >= 48;
-      jogOutsideSide = flipLeft ? 'left' : 'right';
+      const stripW = 46;
+      const edgePad = 8;
+      const container = popup.closest('.ui-popup-menu');
+      const siblings = container
+        ? Array.from(container.querySelectorAll<HTMLElement>('.ui-popup-menu__panel')).filter((el) => {
+            if (el === popup) return false;
+            const sr = el.getBoundingClientRect();
+            return sr.width > 0 && sr.height > 0;
+          })
+        : [];
+      const overlapsSibling = (x1: number, x2: number) =>
+        siblings.some((sib) => {
+          const sr = sib.getBoundingClientRect();
+          const overlapX = x1 < sr.right + 8 && x2 > sr.left - 8;
+          const overlapY = rect.top < sr.bottom && rect.bottom > sr.top;
+          return overlapX && overlapY;
+        });
+
+      const canRight =
+        !popup.classList.contains('ui-popup-menu__panel--bridge-right')
+        && window.innerWidth - rect.right - edgePad >= stripW
+        && !overlapsSibling(rect.right, rect.right + stripW);
+      const canLeft =
+        !popup.classList.contains('ui-popup-menu__panel--bridge-left')
+        && rect.left - edgePad >= stripW
+        && !overlapsSibling(rect.left - stripW, rect.left);
+
       vTrack.classList.remove(
         'ui-scroll-area__v-track--rail-outside',
         'ui-scroll-area__v-track--rail-tight',
@@ -205,11 +224,63 @@ export function uiCustomScroll(
         'ui-scroll-area__v-track--popup-outside',
         'ui-scroll-area__v-track--popup-outside-left',
       );
-      vTrack.classList.add(
-        flipLeft
-          ? 'ui-scroll-area__v-track--popup-outside-left'
-          : 'ui-scroll-area__v-track--popup-outside',
+
+      if (canRight || canLeft) {
+        const flipLeft = !canRight && canLeft;
+        if (vTrack.parentElement !== popup) {
+          popup.appendChild(vTrack);
+        }
+        jogDrawerHost = popup;
+        jogOutsideSide = flipLeft ? 'left' : 'right';
+        vTrack.classList.add(
+          flipLeft
+            ? 'ui-scroll-area__v-track--popup-outside-left'
+            : 'ui-scroll-area__v-track--popup-outside',
+        );
+      } else {
+        // Both sides blocked by sibling submenu or viewport edge — keep neatly inside.
+        if (vTrack.parentElement !== root && root.isConnected) {
+          root.appendChild(vTrack);
+        }
+        jogDrawerHost = null;
+        jogOutsideSide = null;
+      }
+      return;
+    }
+
+    const modal = root.closest<HTMLElement>('dialog[data-ukv3]');
+    if (modal && !modal.dataset.side) {
+      const rect = modal.getBoundingClientRect();
+      const stripW = 48;
+      const canRight = window.innerWidth - rect.right >= stripW;
+      const canLeft = rect.left >= stripW;
+      vTrack.classList.remove(
+        'ui-scroll-area__v-track--rail-outside',
+        'ui-scroll-area__v-track--rail-tight',
+        'ui-scroll-area__v-track--drawer-outside',
+        'ui-scroll-area__v-track--drawer-outside-left',
+        'ui-scroll-area__v-track--popup-outside',
+        'ui-scroll-area__v-track--popup-outside-left',
       );
+      if (canRight || canLeft) {
+        const flipLeft = !canRight && canLeft;
+        if (vTrack.parentElement !== modal) {
+          modal.appendChild(vTrack);
+        }
+        jogDrawerHost = modal;
+        jogOutsideSide = flipLeft ? 'left' : 'right';
+        vTrack.classList.add(
+          flipLeft
+            ? 'ui-scroll-area__v-track--popup-outside-left'
+            : 'ui-scroll-area__v-track--popup-outside',
+        );
+      } else {
+        if (vTrack.parentElement !== root && root.isConnected) {
+          root.appendChild(vTrack);
+        }
+        jogDrawerHost = null;
+        jogOutsideSide = null;
+      }
       return;
     }
 

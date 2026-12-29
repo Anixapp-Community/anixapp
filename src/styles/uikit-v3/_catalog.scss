@@ -334,7 +334,7 @@ button.ui-air-cal__day {
     border-radius: var(--ui-radius-sm);
     background: rgba(22, 22, 26, 0.82);
     border: none;
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
     color: var(--ui-chrome-fg-hover);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
@@ -663,8 +663,8 @@ button.ui-air-cal__day {
 
 .layout--custom-bg-active .ui-franchise {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 
   &:hover:not(:disabled) {
     background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));

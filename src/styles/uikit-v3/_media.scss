@@ -53,8 +53,8 @@
     padding: 0.72rem 1rem;
     border-radius: var(--ui-radius-lg);
     background: color-mix(in srgb, $color-surface 88%, #0a0a0c);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
     color: var(--color-text, rgba(255, 255, 255, 0.92));
     font-size: 0.86rem;
@@ -148,8 +148,8 @@
     padding: 6px 8px;
     border-radius: var(--ui-radius-lg);
     background: color-mix(in srgb, $color-surface 82%, #0a0a0c);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
     overflow-x: auto;
     scrollbar-width: none;

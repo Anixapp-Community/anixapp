@@ -156,9 +156,12 @@
 
 .watch-page__upscale-canvas {
   // The host survives backend switches; each renderer gets a fresh canvas.
+  // Match .watch-page__video container-query sizing so resize stays 1:1 with zero JS lag.
   position: absolute;
   top: 50%;
   left: 50%;
+  width: min(100cqw, calc(100cqh * var(--video-ar, 1.777778)));
+  height: min(100cqh, calc(100cqw / var(--video-ar, 1.777778)));
   transform: translate(-50%, -50%);
   visibility: hidden;
   z-index: 2;
@@ -208,7 +211,6 @@
   position: absolute;
   inset: 0;
   pointer-events: auto;
-  -webkit-app-region: no-drag;
 }
 
 .watch-page__tap-layer { z-index: 0; cursor: pointer; }

@@ -893,7 +893,7 @@
     padding: 10px 15px;
     border-radius: var(--ui-radius-lg);
     background: rgba(26, 28, 36, 0.84);
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
     color: #f4f5f7;
     font-size: 0.92rem;
     line-height: 1.52;
@@ -1081,8 +1081,8 @@
     padding: 12px 12px 10px 16px;
     border-radius: var(--ui-radius-lg);
     background: rgba(15, 17, 22, 0.78);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
     transition: background 0.16s ease;
 
@@ -1264,8 +1264,8 @@
     flex-direction: column;
     border-radius: var(--ui-radius-xl) 0 0 var(--ui-radius-xl);
     background: rgba(11, 12, 16, 0.88);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: -20px 0 48px rgba(0, 0, 0, 0.68);
     color: #e6e8ee;
   }

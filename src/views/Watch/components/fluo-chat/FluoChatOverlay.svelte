@@ -1,15 +1,20 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
   import { iconArrowUp, iconPencil, iconX } from '../../../../components/uikit-v3/icons';
-  import type { LobbyChatMessage } from '../../_types';
+  import type { LobbyChatMessage, LobbyRole } from '../../_types';
   import { chatBack, fitChatViewport } from './chat-actions';
   import { composerEnter } from './chat-model';
   import { resolveNameColor, type FluoChatPrefs } from './chat-prefs';
+  import FluoAvatar from './FluoAvatar.svelte';
+  import FluoBadge from './FluoBadge.svelte';
   import FluoChatText from './FluoChatText.svelte';
+  import FluoRole from './FluoRole.svelte';
 
   type Props = {
     messages: LobbyChatMessage[];
     prefs: FluoChatPrefs;
+    roleByPeerId?: Map<string, LobbyRole>;
+    myPeerId?: string | null;
     canWrite: boolean;
     chatError: string | null;
     value: string;
@@ -17,7 +22,7 @@
     onsubmit: () => boolean;
     onblur: () => void;
   };
-  let { messages, prefs, canWrite, chatError, value, oninput, onsubmit, onblur }: Props = $props();
+  let { messages, prefs, roleByPeerId, myPeerId = null, canWrite, chatError, value, oninput, onsubmit, onblur }: Props = $props();
   let editing = $state(false);
   let input = $state<HTMLTextAreaElement>();
   let trigger = $state<HTMLButtonElement>();
@@ -78,9 +83,21 @@
     {#if messages.length}
       <div class="fc-overlay__messages" role="log" aria-label="Последние сообщения комнаты" aria-live="polite">
         {#each messages as msg (msg.id)}
+          {@const role = (msg.peerId && roleByPeerId?.get(msg.peerId)) || msg.role || 'member'}
+          {@const isMine = !!(msg.self || (myPeerId && msg.peerId === myPeerId))}
           <div class="fc-overlay__message" data-message={msg.id}>
             <div class="fc-overlay__line">
-              <bdi class="fc-overlay__name" style:--fc-name={prefs.highContrastNames ? resolveNameColor(msg.login, msg.color) : undefined}>{msg.login}:</bdi> <FluoChatText {msg} {prefs} overlay />
+              {#if prefs.showAvatars}
+                <FluoAvatar login={msg.login} avatar={msg.avatar} color={msg.color} />
+              {/if}
+              <bdi class="fc-overlay__name" style:--fc-name={prefs.highContrastNames ? resolveNameColor(msg.login, msg.color) : undefined}>{msg.login}</bdi>
+              {#if prefs.showBadges && isMine && prefs.selectedBadgeUrl}
+                <FluoBadge url={prefs.selectedBadgeUrl} name={prefs.selectedBadgeName} />
+              {/if}
+              {#if prefs.showBadges && (role === 'host' || role === 'mod')}
+                <FluoRole {role} />
+              {/if}
+              <span class="fc-overlay__colon">:</span> <FluoChatText {msg} {prefs} overlay />
             </div>
           </div>
         {/each}
@@ -90,19 +107,19 @@
     {#if canWrite}
       {#if editing}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <form class="fc-overlay__composer" aria-label="Быстрое сообщение" use:fitChatViewport use:dismissOutside
+        <form class="fc-overlay__composer" data-ukv3="UiInput" aria-label="Быстрое сообщение" use:fitChatViewport use:dismissOutside
           onkeydown={handleKey} onsubmit={(e) => { e.preventDefault(); send(); }}>
           <textarea rows="1" bind:this={input} {value} maxlength="500" enterkeyhint="send"
             placeholder="Сообщение…" aria-label="Сообщение" {onblur}
             oninput={(e) => oninput(e.currentTarget.value, e.currentTarget.selectionStart)}></textarea>
-          <button type="submit" class="fc-overlay__send" aria-label="Отправить сообщение" disabled={!value.trim() || value.length > 500}
+          <button type="submit" class="fc-overlay__send" data-ukv3="UiIconButton" aria-label="Отправить сообщение" disabled={!value.trim() || value.length > 500}
             onmousedown={(e) => e.preventDefault()}>
             {@html iconArrowUp(20)}
           </button>
-          <button type="button" aria-label="Закрыть ввод" onclick={() => { editing = false; }}>{@html iconX(18)}</button>
+          <button type="button" data-ukv3="UiIconButton" aria-label="Закрыть ввод" onclick={() => { editing = false; }}>{@html iconX(18)}</button>
         </form>
       {:else}
-        <button type="button" class="fc-overlay__write" bind:this={trigger} aria-label="Написать в чат" onclick={open}>
+        <button type="button" class="fc-overlay__write" data-ukv3="UiIconButton" bind:this={trigger} aria-label="Написать в чат" onclick={open}>
           {@html iconPencil(19)}
         </button>
       {/if}

@@ -25,7 +25,7 @@
   inset: 0;
   border: 0;
   background: var(--ui-overlay);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   cursor: pointer;
 }
 
@@ -1073,7 +1073,7 @@
   justify-content: center;
   padding: 1.25rem;
   background: color-mix(in srgb, var(--ui-surface-1) 88%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
 }
 
 .watch-modal__confirm-inner {

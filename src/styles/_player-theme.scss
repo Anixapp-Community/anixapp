@@ -28,12 +28,6 @@ body:has(.watch-page) .ui-tooltip {
   --watch-shadow: var(--ui-shadow);
   --watch-overlay: color-mix(in srgb, var(--ui-ink) 56%, transparent);
 
-  @supports (color: contrast-color(red)) {
-    --watch-on-accent: contrast-color(var(--watch-accent));
-    // Белый символ на фирменном красном, тёмный — на светлых пользовательских акцентах.
-    --watch-icon-on-accent: contrast-color(color-mix(in srgb, var(--watch-accent) 82%, black));
-  }
-
   // Внутренний контур не обрезается в прокручиваемых списках. У пульта
   // своя сплошная подсветка в tv-and-input; не удваиваем её на кнопках.
   :where(button, a, [role='button'], [role='slider'], [role='option'], input[type='range']):focus-visible {

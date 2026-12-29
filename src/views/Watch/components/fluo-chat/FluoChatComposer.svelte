@@ -63,9 +63,9 @@
   {#if typing && !disabled}
     <div class="fc-typing" role="status"><span aria-hidden="true"><i></i><i></i><i></i></span>{typing}</div>
   {/if}
-  <div class="fc-composer__field" class:fc-composer__field--disabled={disabled}>
+  <div class="fc-composer__field" data-ukv3="UiInput" class:fc-composer__field--disabled={disabled}>
     {#if disabled}{@html iconLock(17)}{/if}
-    <button type="button" class="fc-icon-btn" class:fc-icon-btn--active={emotesOpen}
+    <button type="button" class="fc-icon-btn" data-ukv3="UiIconButton" class:fc-icon-btn--active={emotesOpen}
       aria-label="Эмодзи, 7TV и GIF" aria-haspopup="dialog" aria-expanded={emotesOpen}
       onclick={ontoggleEmotes} {disabled}>{@html iconSmile(22)}</button>
     <textarea
@@ -79,7 +79,7 @@
     {#if remaining <= 80}
       <span class="fc-composer__counter" class:fc-composer__counter--warn={remaining <= 20} aria-label={`Осталось символов: ${remaining}`}>{remaining}</span>
     {/if}
-    <button type="button" class="fc-send-btn" disabled={disabled || !value.trim() || remaining < 0}
+    <button type="button" class="fc-send-btn" data-ukv3="UiIconButton" disabled={disabled || !value.trim() || remaining < 0}
       aria-label="Отправить сообщение" onmousedown={(e) => e.preventDefault()}
       onclick={onsubmit}>{@html iconArrowUp(20)}</button>
   </div>

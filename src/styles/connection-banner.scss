@@ -24,7 +24,7 @@
   background: color-mix(in srgb, var(--color-surface, #1c1c1e) 94%, #000);
   border: none;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
 }
 
 .conn-banner__chip {

@@ -92,7 +92,7 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   box-shadow: var(--ui-chrome-shadow);
   color: var(--ui-chrome-fg);
   cursor: pointer;
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   transition:
     background 0.2s ease,
     opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -161,7 +161,7 @@ $pp-btn-bg-hover: var(--pp-btn-bg-hover);
   border-radius: var(--ui-radius-lg);
   border: 0;
   background: var(--ui-chrome-bg);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   box-shadow: var(--ui-chrome-shadow);
   display: flex;
   align-items: center;
@@ -1379,7 +1379,7 @@ html:not(.mobile-mode):not(.tv-mode) .profile-panel:has(.profile-panel__chrome--
   border-radius: var(--ui-radius-xs);
   border: 0;
   background: var(--ui-chrome-bg);
-  backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
   box-shadow: var(--ui-chrome-shadow);
   display: flex;
   align-items: center;

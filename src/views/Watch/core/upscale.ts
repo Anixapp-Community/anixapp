@@ -1,4 +1,4 @@
-import { demote, hardware, manualOverride, newProfile, nextTrial, pair, targetFor, type Profile, type Trial } from '../../../upscale/policy';
+import { demote, hardware, isSoftware, manualOverride, newProfile, nextTrial, pair, stepDownTarget, targetFor, type Profile, type Trial } from '../../../upscale/policy';
 import { restore, save } from '../../../upscale/profile';
 import { cancelInspection, inspecting, loadEngine, setDimensions, showProfile, upscaleStatus } from '../../../upscale/status.svelte';
 import { playerHidden, renderFrames } from '../../../upscale/frames';
@@ -20,12 +20,11 @@ const disabled = 'Улучшение отключено: устройство н
 
 function layout({ host, video, limit, aspect, model }: Playback): Dimensions {
   const input = { width: video.videoWidth, height: video.videoHeight };
+  // CSS container queries own display sizing; clear any stale inline dimensions.
+  host.style.width = '';
+  host.style.height = '';
   const parent = host.parentElement;
   const area = parent?.getBoundingClientRect() ?? video.getBoundingClientRect();
-  // CSS zoom affects the rendered area, but not the units of the host's inline dimensions.
-  const fit = Math.min((parent?.clientWidth || area.width) / input.width, (parent?.clientHeight || area.height) / input.height);
-  host.style.width = aspect === 'auto' ? `${Math.round(input.width * fit)}px` : '';
-  host.style.height = aspect === 'auto' ? `${Math.round(input.height * fit)}px` : '';
   const box = aspect === 'auto' ? area : host.getBoundingClientRect();
   const target = targetFor(input, box, window.devicePixelRatio, model === 'auto' ? null : limit);
   return { input, target };
@@ -60,6 +59,7 @@ export class UpscaleController {
   private failedKey = '';
   private trialKey = '';
   private tried = new Set<Tier>();
+  private triedTargets = new Set<string>();
   onVisible?: (visible: boolean) => void;
   onNotice?: (message: string) => void;
   frames = 0;
@@ -113,6 +113,7 @@ export class UpscaleController {
     if (this.trialKey !== key) {
       this.trialKey = key;
       this.tried.clear();
+      this.triedTargets.clear();
     }
     if (this.checking || this.remoteChecking) return;
     setDimensions(dims);
@@ -196,7 +197,19 @@ export class UpscaleController {
       const lower = demote(profile, tier);
       save(profile);
       showProfile(profile);
-      if (!lower || model !== 'auto') { fail(disabled); return; }
+      if (model !== 'auto') { fail(disabled); return; }
+      // Before falling all the way down to Lite or turning off, try a smaller target resolution.
+      if (!lower || lower === 'lite') {
+        const smaller = stepDownTarget(profile.dims);
+        if (smaller && !this.triedTargets.has(pair(smaller))) {
+          this.triedTargets.add(pair(profile.dims));
+          this.triedTargets.add(pair(smaller));
+          this.onNotice?.(`Апскейл снижен до ${smaller.target.height}p для плавности`);
+          this.schedule(opts, smaller, 350, losses, profile.backend);
+          return;
+        }
+      }
+      if (!lower) { fail(disabled); return; }
       this.schedule(opts, profile.dims, 350, losses, profile.backend, lower);
     };
     let bufferChecks = 0;
@@ -215,6 +228,20 @@ export class UpscaleController {
       if (signal.aborted) return;
       if (!current()) { this.stop(); return; }
       upscaleStatus.busy = false;
+      const shouldStepDown = model === 'auto' && dims.target.height > dims.input.height && (
+        !lease?.tier
+        || (lease.tier === 'lite' && !isSoftware(lease.renderer) && lease.renderer.float16 && lease.profile.ratings.m.ms !== undefined)
+      );
+      if (shouldStepDown) {
+        const smaller = stepDownTarget(dims);
+        if (smaller && !this.triedTargets.has(pair(smaller))) {
+          this.triedTargets.add(pair(dims));
+          this.triedTargets.add(pair(smaller));
+          lease?.release();
+          this.schedule(opts, smaller, 100, losses, prefer);
+          return;
+        }
+      }
       if (!lease?.tier) { fail(model === 'auto' ? disabled : 'Режим недоступен. Выберите «Авто».'); return; }
       this.lease = lease;
       const { renderer, canvas, tier } = lease;

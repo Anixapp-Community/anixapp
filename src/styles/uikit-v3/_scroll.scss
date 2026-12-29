@@ -406,8 +406,8 @@ body.ui-scroll-dragging * {
   border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
   border: none;
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   cursor: grab;
   pointer-events: none;
@@ -506,8 +506,8 @@ body.ui-scroll-dragging * {
   background: color-mix(in srgb, var(--color-surface, #141418) 84%, transparent);
   border: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: hidden;
   cursor: grab;
   pointer-events: none;

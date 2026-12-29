@@ -15,13 +15,11 @@
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  backdrop-filter: blur(var(--ui-blur));
   white-space: nowrap;
   transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    opacity 0.2s ease,
-    transform 0.18s ease;
+    background-color 0.16s ease,
+    color 0.16s ease,
+    opacity 0.16s ease;
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
@@ -196,9 +194,8 @@
   box-shadow: var(--ui-chrome-shadow);
   color: var(--ui-chrome-fg);
   cursor: pointer;
-  backdrop-filter: blur(var(--ui-blur));
   transition:
-    background 0.2s ease, opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 0.16s ease, opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
   &:hover:not(:disabled) {
     background: var(--ui-chrome-bg-hover);

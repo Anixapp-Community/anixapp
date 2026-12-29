@@ -66,7 +66,8 @@ async function configure(lease: Lease, req: Request, signal: AbortSignal) {
   const prepare = async (tier: Tier) => {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     const graph = buildGraph(tier, req.dims);
-    if (!fitsMemory(graph, hardware())) return false;
+    const hw = hardware();
+    if (!(req.unlocked === true && !hw.mobile) && !fitsMemory(graph, hw)) return false;
     prepared = null;
     try {
       await bounded(renderer.prepare(graph, signal), signal, 8000);
@@ -83,8 +84,19 @@ async function configure(lease: Lease, req: Request, signal: AbortSignal) {
     prepared = tier;
     return true;
   };
-  if (req.unlocked === true && req.mode !== 'auto' && req.mode !== 'off') {
-    // Never let an unmeasured, explicitly forced graph pollute Auto's profile.
+  if (req.unlocked === true && req.mode !== 'off') {
+    // Never let an unmeasured, explicitly forced graph pollute Auto's protected profile.
+    if (req.mode === 'auto') {
+      for (const tier of tiers) {
+        if (profile.ratings[tier].status === 'unavailable') continue;
+        if (await prepare(tier)) {
+          lease.tier = tier;
+          return;
+        }
+      }
+      if (prepareFailure) throw prepareFailure;
+      return;
+    }
     if (profile.ratings[req.mode].status !== 'unavailable' && await prepare(req.mode)) lease.tier = req.mode;
     return;
   }

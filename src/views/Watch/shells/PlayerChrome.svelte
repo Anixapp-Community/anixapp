@@ -130,6 +130,14 @@
 </script>
 
 <div class="watch-page__gui-overlay" data-ukv3="PlayerChrome">
+  <div
+    class="watch-page__tap-layer"
+    role="presentation"
+    inert={props.popoverType != null}
+    onclick={onTapClick}
+    ondblclick={(e) => e.preventDefault()}
+  ></div>
+
   <TopBar
     winFullscreen={props.isFullscreen}
     playbackLocked={props.playbackLocked}
@@ -165,14 +173,6 @@
     ontogglePinDub={props.ontogglePinDub}
     onclosePopover={props.onclosePopover}
   />
-
-  <div
-    class="watch-page__tap-layer"
-    role="presentation"
-    inert={props.popoverType != null}
-    onclick={onTapClick}
-    ondblclick={(e) => e.preventDefault()}
-  ></div>
 
   {@render lobby?.()}
 

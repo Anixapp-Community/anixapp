@@ -263,7 +263,7 @@ export const glyphs = {
   'pause': { body: paths(Pause), filled: true },
   'pencil': { body: paths(Pencil) },
   'picture-in-picture': { body: paths(PictureInPicture2) },
-  'pin': { body: paths(Pin) },
+  'pin': { body: paths(Pin), selected: { filled: true } },
   'play': { body: paths(Play), filled: true },
   'plus': { body: paths(Plus) },
   'qr-code': { body: paths(QrCode) },

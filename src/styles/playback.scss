@@ -1,6 +1,10 @@
 // PlayerChrome fills only the video pane. The container measures the space left
 // after safe insets, even when chat or an on-screen keyboard changes its height.
 .watch-page__gui-overlay {
+  --player-group-radius: var(--ui-radius-lg);
+  --player-btn-radius: max(0px, calc(var(--player-group-radius) - var(--player-pad)));
+  --player-center-group-radius: var(--ui-radius-xl);
+  --player-center-btn-radius: max(0px, calc(var(--player-center-group-radius) - var(--player-pad)));
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -26,7 +30,7 @@
   display: flex;
   align-items: center;
   padding: var(--player-pad);
-  border-radius: var(--ui-radius-md);
+  border-radius: var(--player-group-radius);
   background: var(--watch-float);
   box-shadow: var(--watch-shadow);
   pointer-events: auto;
@@ -46,7 +50,8 @@
 
   button {
     height: var(--player-control);
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--player-btn-radius);
+    --ui-press-radius: calc(var(--player-btn-radius) * 1.2);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     touch-action: manipulation;
@@ -74,6 +79,10 @@
     --ui-chrome-bg: var(--watch-accent);
     --ui-chrome-bg-hover: color-mix(in srgb, var(--watch-accent) 88%, white);
     --ui-chrome-fg: var(--watch-icon-on-accent);
+
+    &:hover:not(:disabled) {
+      color: var(--watch-icon-on-accent);
+    }
   }
 }
 
@@ -90,9 +99,16 @@
   padding: var(--player-edge) var(--player-gutter) 0;
 }
 
+.watch-page__top-bar--draggable {
+  pointer-events: auto;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
 .watch-page__drag-surface {
   position: absolute;
   inset: 0;
+  z-index: 0;
   pointer-events: auto;
   -webkit-app-region: drag;
 }
@@ -113,7 +129,7 @@
 }
 
 .watch-page__top-main { display: contents; }
-.watch-page__top-actions { grid-area: 1 / 2; position: relative; }
+.watch-page__top-actions { grid-area: 1 / 2; position: relative; z-index: 2; -webkit-app-region: no-drag; }
 .watch-page__titlebar-controls, .watch-page__lobby-icon { display: flex; align-items: center; }
 .watch-page__titlebar-controls { flex: none; -webkit-app-region: no-drag; }
 .watch-page__window-more { display: none; }
@@ -127,7 +143,7 @@
   min-width: 0;
 }
 
-.watch-page__title-row { grid-area: 1 / 1; container: player-title / inline-size; }
+.watch-page__title-row { grid-area: 1 / 1; position: relative; z-index: 1; container: player-title / inline-size; }
 .watch-page__title {
   margin: 0;
   color: var(--watch-ink);
@@ -147,12 +163,13 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--player-group-radius);
   background: var(--watch-float);
   color: var(--watch-ink);
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.2;
+  -webkit-app-region: no-drag;
   svg { color: var(--watch-active); }
 }
 
@@ -167,6 +184,7 @@
   --ui-chrome-bg-hover: var(--watch-raised);
   --ui-chrome-shadow: var(--watch-shadow);
   pointer-events: auto;
+  -webkit-app-region: no-drag;
 }
 
 .watch-page__popover-anchor {
@@ -192,9 +210,11 @@
 
 .watch-page__selects {
   position: relative;
+  z-index: 2;
   grid-area: 2 / 1 / auto / -1;
   justify-self: start;
   max-width: 100%;
+  -webkit-app-region: no-drag;
 
   .watch-page__popover-anchor { max-width: min(27cqw, 280px); }
   .ui-btn {
@@ -221,13 +241,15 @@
   place-self: center;
   z-index: 1;
   gap: var(--adjacent-gap);
+  border-radius: var(--player-center-group-radius);
   pointer-events: none;
 
   button { pointer-events: auto; }
   .watch-page__center-play-btn {
     width: var(--player-center);
     height: var(--player-center);
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--player-center-btn-radius);
+    --ui-press-radius: calc(var(--player-center-btn-radius) * 1.2);
     svg { width: 48%; height: 48%; }
   }
 
@@ -239,7 +261,12 @@
 .watch-page__adjacent {
   display: flex;
   &:empty { display: none; }
-  .ui-icon-btn { width: var(--adjacent-size); height: var(--adjacent-size); }
+  .ui-icon-btn {
+    width: var(--adjacent-size);
+    height: var(--adjacent-size);
+    border-radius: var(--player-center-btn-radius);
+    --ui-press-radius: calc(var(--player-center-btn-radius) * 1.2);
+  }
 }
 
 // On desktop the action stays under the mouse when playback resumes. On phones
@@ -248,7 +275,12 @@
   .watch-page__center-play--hidden { display: none; }
   .watch-page__btns-left .watch-page__play-btn--paused {
     --ui-chrome-bg: var(--watch-tint);
+    --ui-chrome-bg-hover: var(--watch-accent);
     --ui-chrome-fg: var(--watch-active);
+
+    &:hover:not(:disabled) {
+      color: var(--watch-icon-on-accent);
+    }
   }
 }
 
@@ -330,17 +362,25 @@
   pointer-events: auto;
 }
 
+.watch-page__wave-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
 .watch-page__sausages {
   display: flex;
+  align-items: center;
   gap: 4px;
   width: 100%;
-  height: 6px;
-  transition: transform 140ms ease;
+  height: 14px;
   pointer-events: none;
 }
 
 .watch-page__sausage {
   position: relative;
+  height: 100%;
   min-width: 3px;
   border-radius: 999px;
   overflow: hidden;
@@ -385,10 +425,6 @@
 
 .watch-page__playhead { left: 0; width: 6px; height: 20px; }
 .watch-page__seek-line { width: 2px; height: 18px; }
-.watch-page__progress-wrap:focus-visible .watch-page__sausages { transform: scaleY(1.5); }
-@media (hover: hover) and (pointer: fine) {
-  .watch-page__progress-wrap:hover .watch-page__sausages { transform: scaleY(1.5); }
-}
 
 .watch-page__seek-preview {
   position: absolute;
@@ -399,7 +435,7 @@
   color: var(--watch-ink);
   background: var(--watch-panel);
   box-shadow: var(--watch-shadow);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   pointer-events: none;
   font-size: 0.85rem;
@@ -556,7 +592,7 @@
     left: 0;
     padding-inline: 12px;
     background: var(--watch-panel);
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--player-group-radius);
     box-shadow: var(--watch-shadow);
     opacity: 0;
     pointer-events: none;
@@ -622,7 +658,7 @@
     right: 0;
     top: calc(100% + 4px);
     background: var(--watch-panel);
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--player-group-radius);
     box-shadow: var(--watch-shadow);
   }
   .watch-page__window-more[aria-expanded='false'] + .watch-page__window-buttons { display: none; }

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
   import { iconCopy, iconMinus, iconMoreHorizontal, iconX } from '../../../components/uikit-v3/icons';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
   import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
   import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
 
@@ -55,9 +56,7 @@
         {#if maximized}
           {@html iconCopy(16)}
         {:else}
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="4" y="4" width="16" height="16" rx="3" />
-          </svg>
+          <UiIcon name="square" size={16} />
         {/if}
       </UiIconButton>
     </UiTooltip>

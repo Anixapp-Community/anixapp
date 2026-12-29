@@ -558,8 +558,8 @@ html.has-controller-bar {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   animation: tv-peek-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -603,8 +603,8 @@ html.has-controller-bar {
   &--expanded {
     clip-path: inset(0 0 0 0);
     background: color-mix(in srgb, $color-bg 92%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 }
 

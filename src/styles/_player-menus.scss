@@ -23,6 +23,7 @@
   --menu-control: 40px;
   --menu-label: 0.9rem;
   --menu-caption: 0.78rem;
+  --menu-item-radius: max(0px, calc(var(--watch-radius) - 6px));
 
   .ui-popup-menu__panel,
   .ui-menu-sheet__panel {
@@ -67,16 +68,15 @@
 
   &[data-media-menu='settings'] {
     .ui-popup-menu__panel--wide { width: 20rem; }
-    // Уровни настроек могут занимать всю ширину. Скроллим внутри, без внешнего колеса.
-    .ui-popup-menu__list,
-    .ui-popup-menu__panel > :is(.quality-picker, .eq-panel) {
+    .ui-popup-menu__panel > .eq-panel {
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      scrollbar-width: thin;
-      scrollbar-color: var(--watch-muted) transparent;
-      &::-webkit-scrollbar { display: block; width: 5px; }
-      &::-webkit-scrollbar-thumb { background: var(--watch-muted); border-radius: 999px; }
+    }
+    .ui-popup-menu__panel > .quality-picker {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
     }
   }
   &[data-media-menu='sources'] .ui-popup-menu__panel { width: 19rem; }
@@ -140,7 +140,7 @@
     width: var(--menu-control);
     height: var(--menu-control);
     padding: 0;
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--menu-item-radius);
     color: var(--watch-muted);
     &:active { background: var(--watch-hover); }
   }
@@ -162,7 +162,7 @@
   .ui-popup-menu__sub-search-row { padding: 0 0 6px; }
   .ui-popup-menu__sub-search,
   .ui-popup-menu__search-input {
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--menu-item-radius);
     height: var(--menu-control);
     background: var(--watch-raised);
     pointer-events: auto;
@@ -194,7 +194,7 @@
     min-height: calc(var(--menu-control) + 4px);
     padding: 7px 10px;
     gap: 10px;
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--menu-item-radius);
     font-size: var(--menu-label);
     font-weight: 550;
     color: var(--watch-ink);
@@ -324,7 +324,7 @@
     .stream {
       justify-content: space-between;
       padding-inline: 12px;
-      border-radius: var(--ui-radius-md);
+      border-radius: var(--menu-item-radius);
       font-variant-numeric: tabular-nums;
     }
     .streams + .enhancement { margin-top: 6px; }

@@ -807,10 +807,8 @@
 
 <div class="ui-settings ui-settings--appearance">
   <section class="ui-settings__block">
-    <h3 class="ui-settings__title">Материал и движение</h3>
-    <div class="ui-settings__group ui-settings__group--pad">
-      <AppearanceControls />
-    </div>
+    <h3 class="ui-settings__title">Оформление и отклик</h3>
+    <AppearanceControls />
   </section>
   <section class="ui-settings__block">
     <div class="tg-themes-head">
@@ -1758,8 +1756,8 @@
     border: none;
     border-radius: var(--ui-radius-sm);
     background: rgba(16, 16, 20, 0.72);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     color: #fff;
     font: inherit;
     font-size: 0.76rem;
@@ -2026,7 +2024,7 @@
     height: 14px;
     border-radius: var(--ui-radius-xs);
     background: rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
 
     &--in {
       width: 60%;

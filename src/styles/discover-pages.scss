@@ -419,8 +419,8 @@
 
 .layout--custom-bg-active .popular-active-filters__chip {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 
   &:hover {
     background: color-mix(in srgb, $color-text 7%, color-mix(in srgb, $color-bg 82%, transparent));
@@ -461,8 +461,8 @@
 
 .layout--custom-bg-active .search-state-card {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .search-state-card__icon {
@@ -572,8 +572,8 @@
   border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, var(--color-bg) 88%, transparent);
   box-shadow: var(--ui-popup-shadow, 0 14px 36px rgba(0, 0, 0, 0.36));
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   overflow: visible;
   transform-origin: top center;
   transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1);

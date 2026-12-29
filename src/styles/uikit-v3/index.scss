@@ -4,18 +4,6 @@
 @use 'tv';
 @use 'inspector';
 
-// Only controls and surfaces: do not reshape an avatar, switch thumb or progress arc.
-@supports (corner-shape: squircle) {
-  :where(.ui-btn, .ui-icon-btn, .ui-card, .ui-island-bar, .ui-island-tabs, .ui-island-tabs__indicator,
-    .ui-tabs__nav, .ui-tabs__indicator, .ui-select__field, .ui-select__panel, .ui-input-field,
-    .ui-popup-menu, .ui-popup-menu__item, .ui-menu-sheet__panel, .ui-choice-sheet__panel,
-    [data-ukv3='UiSurface'], [data-ukv3='UiBadge'], [data-ukv3='UiChip'], [data-ukv3='UiCallout'],
-    [data-ukv3='UiSegmentedControl'], [data-ukv3='UiSegmentedControl'] .tile, dialog[data-ukv3]) {
-    /* stylelint-disable-next-line property-no-unknown -- CSS Borders 4, guarded by @supports */
-    corner-shape: squircle;
-  }
-}
-
 html :focus-visible {
   outline: 2px solid var(--ui-accent) !important;
   outline-offset: 2px;

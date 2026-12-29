@@ -188,8 +188,8 @@
   .fluo-create-modal-overlay:not(.player) {
     padding: 1rem;
     background: var(--ui-overlay);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .fluo-create-modal-overlay:not(.player) .fluo-create-modal {
@@ -199,8 +199,8 @@
     border-radius: var(--ui-radius-xl);
     border: 0;
     background: var(--ui-panel-bg);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
     box-shadow: var(--ui-panel-shadow);
   }
 

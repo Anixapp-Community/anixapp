@@ -1972,8 +1972,8 @@
   padding: 0.2rem 0.44rem;
   border-radius: var(--ui-radius-sm);
   background: rgba(12, 14, 18, 0.78);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   color: #fff;
   font-size: 0.68rem;
   font-weight: 600;
@@ -2105,8 +2105,8 @@
   border-radius: var(--ui-radius-xl);
   border: 0;
   background: color-mix(in srgb, var(--ui-panel-bg, #181a20) 94%, transparent);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   overflow: hidden;
 }
@@ -2314,8 +2314,8 @@
   .dl-v2-seg-item,
   .dl-v2-lib-hint-bar {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .dl-v2-group:hover,

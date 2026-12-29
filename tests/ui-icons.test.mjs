@@ -41,7 +41,7 @@ test('state changes select the same glyph in static and dynamic controls', () =>
   }
 });
 
-test('UiIcon renders only the selected glyph when animation is disabled locally', async () => {
+test('UiIcon always renders a single static glyph regardless of animated prop', async () => {
   const filename = resolve('src/components/uikit-v3/UiIcon.svelte');
   const { js } = compile(await readFile(filename, 'utf8'), { filename, generate: 'server' });
   const { render, default: UiIcon } = await load({
@@ -49,14 +49,13 @@ test('UiIcon renders only the selected glyph when animation is disabled locally'
     stdin: { contents: `${js.code}\nexport {render} from 'svelte/server';`, resolveDir: dirname(filename) },
   });
   const draw = (animated) => render(UiIcon, { props: { name: 'play', active: true, animated } }).body;
-  const still = draw(false);
-  assert.match(still, /data-ukv3="UiIcon" data-icon="pause"/);
-  assert.match(still, /data-icon-static="true"/);
-  assert.match(still, /<rect /);
-  assert.doesNotMatch(still, /<path /);
-  const animated = draw(true);
-  assert.match(animated, /<g [^>]+opacity="0">.*?<path /);
-  assert.match(animated, /<g [^>]+opacity="1">.*?<rect /);
+  for (const flag of [false, true]) {
+    const out = draw(flag);
+    assert.match(out, /data-ukv3="UiIcon" data-icon="pause"/);
+    assert.match(out, /<rect /);
+    assert.doesNotMatch(out, /<path /);
+    assert.doesNotMatch(out, /ui-icon__from|ui-icon__to/);
+  }
 });
 
 test('existing inline menu and navigation factories share the catalog and retain defaults', () => {
@@ -64,7 +63,8 @@ test('existing inline menu and navigation factories share the catalog and retain
   assert.equal(icons.iconStar(), icons.renderIcon('star', 18, true));
   assert.equal(icons.iconCheck(), icons.renderIcon('check', 18));
   assert.equal(icons.shellNavIcon('feed', true), icons.renderIcon('shell-feed', 22, true));
-  assert.equal(icons.shellIconPin(true), icons.renderIcon('shell-pin', 16, true));
+  assert.equal(icons.shellNavIcon('overview', true), icons.renderIcon('compass', 22, true));
+  assert.equal(icons.shellIconPin(true), icons.renderIcon('pin', 16, true));
   assert.match(icons.shellIconStatus('on_hold', 17, '#ff3428'), /color="#ff3428"/);
   assert.match(icons.shellIconStatus('unknown'), /data-icon="shell-status-none"/);
 });

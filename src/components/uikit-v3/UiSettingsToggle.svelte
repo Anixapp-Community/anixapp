@@ -78,7 +78,7 @@
     font-weight: 600;
     line-height: 1;
     text-align: center;
-    transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 220ms var(--ui-spring), border-radius 200ms var(--ui-ease);
   }
 
   .settings-toggle:hover:not(.settings-toggle--disabled) .settings-toggle__status {
@@ -87,7 +87,9 @@
   }
 
   :global(:root[data-ui-motion='1']) .settings-toggle:active:not(.settings-toggle--disabled) .settings-toggle__status {
-    transform: scale(0.96);
+    transform: scale(0.95);
+    border-radius: calc(var(--ui-radius-sm) * 1.35);
+    transition-duration: 90ms;
   }
 
   .settings-toggle[aria-checked='true'] .settings-toggle__status {

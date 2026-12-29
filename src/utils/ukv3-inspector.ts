@@ -17,7 +17,24 @@ export function showInspector() {
     const host = document.activeElement?.closest('dialog[open]') ?? dialogs[dialogs.length - 1] ?? document.fullscreenElement ?? document.body;
     if (layer.parentElement !== host) host.append(layer);
     const zoom = parseFloat(root.style.zoom) || 1;
-    const positions = Array.from(labels, ([node, label]) => ({ label, rect: host.contains(node) ? node.getBoundingClientRect() : null }));
+    const positions = Array.from(labels, ([node, label]) => {
+      if (!host.contains(node)) return { label, rect: null };
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return { label, rect: null };
+      const cs = getComputedStyle(node);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) < 0.05) {
+        return { label, rect: null };
+      }
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      if (cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight) {
+        const topEl = document.elementFromPoint(cx, cy);
+        if (topEl && !node.contains(topEl) && !topEl.contains(node)) {
+          return { label, rect: null };
+        }
+      }
+      return { label, rect };
+    });
     for (const { label, rect } of positions) {
       label.hidden = !rect;
       if (!rect) continue;

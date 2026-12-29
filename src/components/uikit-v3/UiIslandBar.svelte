@@ -54,15 +54,12 @@
     color: var(--ui-text);
     background: var(--ui-surface-1);
     box-shadow: var(--ui-shadow);
+    -webkit-backdrop-filter: var(--ui-backdrop);
+    backdrop-filter: var(--ui-backdrop);
     -webkit-app-region: no-drag;
   }
 
   .ui-island-bar::-webkit-scrollbar { display: none; }
-
-  :global(:root[data-ui-liquid]:not([data-ui-liquid='0'])) .ui-island-bar {
-    -webkit-backdrop-filter: blur(var(--ui-blur));
-    backdrop-filter: blur(var(--ui-blur));
-  }
 
   .ui-island-bar--compact {
     gap: 0.25rem;

@@ -186,7 +186,7 @@
     padding: 2px 6px;
     border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.58);
-    backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
     color: rgba(255, 255, 255, 0.94);
     font-size: 0.68rem;
     font-weight: 600;

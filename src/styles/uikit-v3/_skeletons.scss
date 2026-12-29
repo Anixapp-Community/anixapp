@@ -71,8 +71,8 @@
 
   html:not(.mobile-mode):not(.tv-mode) .layout--custom-bg-active &--vertical {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   &--horizontal {

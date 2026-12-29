@@ -1,21 +1,13 @@
 <script lang="ts">
   import UiButton from '../../components/uikit-v3/UiButton.svelte';
-  import UiSegmentedControl from '../../components/uikit-v3/UiSegmentedControl.svelte';
+  import UiSettingsSlider from '../../components/uikit-v3/UiSettingsSlider.svelte';
   import UiSettingsToggle from '../../components/uikit-v3/UiSettingsToggle.svelte';
-  import UiSlider from '../../components/uikit-v3/UiSlider.svelte';
   import { motionRestricted, resetAppearance, uiAppearance, type UiAppearance } from '../../stores/ui-appearance';
   import { isTvMode } from '../../platform/tv';
 
   let { compact = false }: { compact?: boolean } = $props();
   const tv = isTvMode();
-  const liquids = ['Выкл', 'Лёгкий', 'Средний', 'Выраженный'].map((label, index) => ({
-    value: String(index), label, disabled: tv && index > 0,
-  }));
-  const radii = [
-    { value: '0.75', label: 'Строгий' },
-    { value: '1', label: 'Стандарт' },
-    { value: '1.25', label: 'Мягкий' },
-  ];
+  const radiusPercent = $derived(Math.round($uiAppearance.radius * 100));
   function change(partial: Partial<UiAppearance>) {
     uiAppearance.update(current => ({ ...current, ...partial }));
   }
@@ -23,35 +15,61 @@
 
 <div class="material-controls" class:compact data-ukv3="AppearanceControls">
   <UiSettingsToggle
-    label="Динамика и тактильные эффекты"
-    description={$motionRestricted ? 'Движение отключено системой или профилем устройства' : undefined}
+    label="Тактильный отклик и анимации"
+    description={$motionRestricted ? 'Движение отключено системой или профилем устройства' : 'Отдаление и скругление при нажатии с мягким возвратом'}
     disabled={$motionRestricted}
     checked={$uiAppearance.motion && !$motionRestricted}
     onChange={motion => change({ motion })}
   />
-  <UiSlider label="Прозрачность поверхностей" min={60} max={100} suffix="%" value={$uiAppearance.opacity} onChange={opacity => change({ opacity })} />
-  <div class="material-option">
-    <span>Уровень Liquid-эффекта</span>
-    <UiSegmentedControl ariaLabel="Уровень Liquid-эффекта" options={liquids} value={String(tv ? 0 : $uiAppearance.liquid)}
-      onChange={value => change({ liquid: Number(value) as UiAppearance['liquid'] })} />
+  <UiSettingsSlider
+    label="Прозрачность поверхностей"
+    min={60}
+    max={100}
+    defaultValue={100}
+    value={$uiAppearance.opacity}
+    valueText="{$uiAppearance.opacity}%"
+    defaultText="100%"
+    onChange={opacity => change({ opacity })}
+  />
+  <UiSettingsSlider
+    label="Размытие поверхностей"
+    min={0}
+    max={24}
+    defaultValue={tv ? 0 : 8}
+    disabled={tv}
+    value={tv ? 0 : $uiAppearance.blur}
+    valueText="{tv ? 0 : $uiAppearance.blur} px"
+    defaultText="{tv ? 0 : 8} px"
+    onChange={blur => change({ blur })}
+  />
+  <UiSettingsSlider
+    label="Скругление углов"
+    min={0}
+    max={200}
+    defaultValue={100}
+    value={radiusPercent}
+    valueText="{radiusPercent}%"
+    defaultText="100%"
+    onChange={value => change({ radius: Math.round(value) / 100 })}
+  />
+  <div class="material-controls__actions">
+    <UiButton label="Сбросить к стандарту" size="sm" variant="chrome" onclick={resetAppearance} />
   </div>
-  <div class="material-option">
-    <span>Скругление углов</span>
-    <UiSegmentedControl ariaLabel="Скругление углов" options={radii} value={String($uiAppearance.radius)}
-      onChange={value => change({ radius: Number(value) })} />
-  </div>
-  <UiButton label="Сбросить к стандарту" size="sm" variant="ghost" onclick={resetAppearance} />
 </div>
 
 <style>
-  .material-controls, .material-option {
+  .material-controls {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
+    gap: 0.45rem;
     min-width: 0;
   }
-  .material-controls.compact { gap: .65rem; }
-  .material-option { font-size: .88rem; gap: .4rem; }
-  .material-controls :global([data-ukv3='UiSettingsToggle']) { padding: 0; }
-  .material-controls :global([data-ukv3='UiButton']) { justify-self: start; }
+  .material-controls.compact {
+    gap: 0.4rem;
+  }
+  .material-controls__actions {
+    display: flex;
+    align-items: center;
+    padding-top: 0.2rem;
+  }
 </style>

@@ -278,8 +278,7 @@
   }
 
   function popupScroll(node: HTMLElement) {
-    // В настройках плеера внешнее колесо перекрывало соседнее подменю.
-    if (mediaMenu !== 'settings') return uiCustomScroll(node, { axis: 'y', viewportSelector: '.ui-popup-menu__list' });
+    return uiCustomScroll(node, { axis: 'y', viewportSelector: '.ui-popup-menu__list' });
   }
   let sheetEl = $state<HTMLDivElement | null>(null);
   let sheetBodyHeight = $state<number | null>(null);

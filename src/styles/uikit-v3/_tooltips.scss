@@ -48,8 +48,8 @@
   border-radius: var(--ui-radius-md);
   border: 0;
   background: var(--ui-popup-bg);
-  backdrop-filter: blur(var(--ui-blur));
-  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   box-shadow: var(--ui-popup-shadow);
   color: var(--ui-tooltip-fg);
   pointer-events: none;

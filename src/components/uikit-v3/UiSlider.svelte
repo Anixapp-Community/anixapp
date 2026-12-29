@@ -76,7 +76,6 @@
     border: none;
     border-radius: var(--ui-radius-xs);
     background-color: var(--ui-accent);
-    box-shadow: var(--ui-shadow);
   }
 
   input::-webkit-slider-runnable-track { @include track; }

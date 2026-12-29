@@ -1530,8 +1530,8 @@ html:not(.mobile-mode):not(.tv-mode) {
       background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent) !important;
       border: 0 !important;
       box-shadow: none !important;
-      backdrop-filter: blur(var(--ui-blur));
-      -webkit-backdrop-filter: blur(var(--ui-blur));
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       color: var(--ui-fg-muted, #{$color-text-muted}) !important;
 
       &:hover:not(:disabled),
@@ -1927,8 +1927,8 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   .layout--custom-bg-active .ui-feed-post:not(.ui-feed-post--reading) {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(var(--ui-blur));
-    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: var(--ui-backdrop);
+    -webkit-backdrop-filter: var(--ui-backdrop);
   }
 
   .ui-feed-post--reading {
@@ -2297,8 +2297,8 @@ html:not(.mobile-mode):not(.tv-mode) {
       padding: 0;
       margin-left: auto;
       background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
-      backdrop-filter: blur(var(--ui-blur));
-      -webkit-backdrop-filter: blur(var(--ui-blur));
+      backdrop-filter: var(--ui-backdrop);
+      -webkit-backdrop-filter: var(--ui-backdrop);
       opacity: 0;
       transform: scale(0.84);
       pointer-events: none;
