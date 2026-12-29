@@ -1,7 +1,7 @@
 <script lang="ts">
   import { uiScrollBehavior } from '../../platform/tv';
   import { isMobileMode } from '../../platform/mobile';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import {
     closeFeedMediaLightbox,
@@ -24,11 +24,7 @@
     iconSparkles,
     iconX,
   } from '../icons';
-  import {
-    startAnime4kImageUpscale,
-    snapshotCanvasImage,
-    type Anime4kSession,
-  } from '../../utils/anime4kUpscale';
+  import type { Anime4kSession } from '../../utils/anime4kUpscale';
   import { isGpuAvailable, probeWebGpuAvailable } from '../../utils/webgpu-availability.svelte';
   import {
     ANIME4K_INTENSITIES,
@@ -786,6 +782,8 @@
       upscaleCanvasEl.hidden = false;
       upscaleCanvasEl.removeAttribute('hidden');
 
+      const { startAnime4kImageUpscale } = await import('../../utils/anime4kUpscale');
+      if (token !== upscaleToken) return;
       const proxied = toCdnProxyUrl(item.url) || item.url;
       const rawHttps = unwrapCdnUrl(item.url) || item.url;
       const result = await startAnime4kImageUpscale({
@@ -918,6 +916,7 @@
     if (!item || downloadBusy || !upscaleActive || !upscaleCanvasEl) return;
     downloadBusy = true;
     try {
+      const { snapshotCanvasImage } = await import('../../utils/anime4kUpscale');
       const blob = await snapshotCanvasImage(upscaleCanvasEl, 'image/png');
       if (!blob) {
         showToast('Не удалось сохранить улучшенное изображение', 'err');
@@ -1157,8 +1156,11 @@
     if (mobile) forceDarkSystemBars(!!lightbox);
   });
 
+  $effect(() => {
+    if (canUpscale) untrack(() => { void probeWebGpuAvailable(); });
+  });
+
   onMount(() => {
-    void probeWebGpuAvailable();
     void loadUpscaleDefaults();
     return () => {
       window.clearTimeout(tapTimer);
@@ -1240,6 +1242,7 @@
 
     {#if canUpscale}
       <UiV2PopupMenu
+        x={0} y={0}
         open={upscalePanelOpen}
         anchor={upscaleAnchorEl}
         dropdown
@@ -1254,6 +1257,7 @@
 
     {#if !mobile}
       <UiV2PopupMenu
+        x={0} y={0}
         open={downloadMenuOpen}
         anchor={downloadAnchorEl}
         dropdown

@@ -1,5 +1,6 @@
 import { isCapacitorNative } from '../../../native/anix-api-native';
 import { isTvMode } from '../../../platform/tv';
+import { bufferLimits } from './buffer-limits';
 import Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { refererForMediaUrl } from './hls-media-context';
@@ -39,6 +40,7 @@ class CapacitorSafeLoader extends BaseLoader {
 
 export function buildHlsConfig(): Partial<HlsConfig> {
   const tv = isTvMode();
+  const limits = bufferLimits(tv, isCapacitorNative());
   return {
     ...(tv || isCapacitorNative()
       ? { loader: CapacitorSafeLoader as unknown as HlsConfig['loader'] }
@@ -49,10 +51,10 @@ export function buildHlsConfig(): Partial<HlsConfig> {
     enableWorker: true,
     lowLatencyMode: false,
     startFragPrefetch: true,
-    maxBufferLength: tv ? 12 : 60,
-    maxMaxBufferLength: tv ? 20 : 120,
-    maxBufferSize: (tv ? 10 : 100) * 1000 * 1000,
-    backBufferLength: tv ? 3 : 30,
+    maxBufferLength: limits.ahead,
+    maxMaxBufferLength: limits.max,
+    maxBufferSize: limits.megabytes * 1000 * 1000,
+    backBufferLength: limits.keep,
     maxBufferHole: 0.2,
     nudgeMaxRetry: 3,
     highBufferWatchdogPeriod: 3,

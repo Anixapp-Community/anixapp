@@ -1,6 +1,7 @@
 import { fmtTime } from './_utils';
 import type { PlayerLoadState } from './_types';
-import type { Anime4kIntensity, Anime4kTargetRes, Anime4kType } from './core/anime4k-presets';
+import type { Model } from '../../upscale/types';
+import type { Anime4kTargetRes } from './core/anime4k-presets';
 import type { SurroundMode } from './core/surround-audio';
 import { defaultEqGains, type EqGains } from './core/surround-eq';
 
@@ -17,11 +18,9 @@ export class PlayerState {
   volume         = $state(100);
   useVideo       = $state(false);
   playUrl        = $state('');
-  upscaleEnabled = $state(false);
-  upscaleMode    = $state(15);
-  upscaleType    = $state<Anime4kType>('off');
-  upscaleIntensity = $state<Anime4kIntensity>('optimal');
-  upscaleTargetRes = $state<Anime4kTargetRes>('1080');
+  upscaleType    = $state<Model>('off');
+  upscaleEnabled = $derived(this.upscaleType !== 'off');
+  upscaleTargetRes = $state<Anime4kTargetRes>('auto');
   /** Canvas Anime4K показан (Svelte не должен заново ставить hidden). */
   upscaleCanvasOn = $state(false);
   /** Оверлей отладки (настройки → воспроизведение) */
@@ -45,9 +44,10 @@ export class PlayerState {
   /** Currently selected quality label (e.g. "720") */
   currentQuality     = $state('');
 
-  currentTimeDisplay = $derived(fmtTime(this.currentTime));
+  private elapsedSecond = $derived(Math.floor(this.currentTime));
+  currentTimeDisplay = $derived(fmtTime(this.elapsedSecond));
   totalTimeDisplay   = $derived(fmtTime(this.duration));
-  timeDisplay        = $derived(`${fmtTime(this.currentTime)} / ${fmtTime(this.duration)}`);
+  timeDisplay        = $derived(`${this.currentTimeDisplay} / ${this.totalTimeDisplay}`);
   progressPct        = $derived(this.duration > 0 ? (this.currentTime / this.duration) * 100 : 0);
   bufferedPct        = $derived(this.duration > 0 ? (this.bufferedEnd  / this.duration) * 100 : 0);
   bufferedRangePcts  = $derived.by(() => {

@@ -2,7 +2,8 @@
   import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
   import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
   import SettingsPopover from './SettingsPopover.svelte';
-  import type { Anime4kIntensity, Anime4kTargetRes, Anime4kType } from '../core/anime4k-presets';
+  import type { Model } from '../../../upscale/types';
+  import type { Anime4kTargetRes } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
   import {
     iconPlay,
@@ -32,10 +33,7 @@
     popoverType: 'series' | 'dubbing' | 'source' | 'settings' | null;
     playbackLocked?: boolean;
     useVideo: boolean;
-    gpuAvailable: boolean;
-    upscaleEnabled: boolean;
-    upscaleType: Anime4kType;
-    upscaleIntensity: Anime4kIntensity;
+    upscaleType: Model;
     upscaleTargetRes: Anime4kTargetRes;
     playbackRate: number;
     aspectRatio: string;
@@ -52,7 +50,7 @@
     ontogglePlay: () => void;
     ontoggleMute: () => void;
     onvolumechange: (e: Event) => void;
-    onchangeAnime4k: (type: Anime4kType, intensity: Anime4kIntensity) => void;
+    onchangeAnime4k: (type: Model) => void;
     onchangeAnime4kTargetRes: (res: Anime4kTargetRes) => void;
     onopenSettings: () => void;
     onclosePopover: () => void;
@@ -72,7 +70,7 @@
 
   let {
     playbackLocked = false, paused, muted, volume, isFullscreen, pipActive = false, popoverType, useVideo,
-    gpuAvailable, upscaleEnabled, upscaleType, upscaleIntensity, upscaleTargetRes,
+    upscaleType, upscaleTargetRes,
     playbackRate, aspectRatio, surroundMode, eqGains, eqLevel, availableQualities, currentQuality,
     speedLocked = false, currentTime, totalTime, seekSeconds, rewindSeconds,
     ontogglePlay, ontoggleMute, onvolumechange, onchangeAnime4k, onchangeAnime4kTargetRes,
@@ -298,10 +296,7 @@
   x={settingsX}
   y={settingsY}
   anchor={settingsAnchor}
-  {gpuAvailable}
-  {upscaleEnabled}
   {upscaleType}
-  {upscaleIntensity}
   {upscaleTargetRes}
   {playbackRate}
   {aspectRatio}

@@ -199,6 +199,12 @@ ipcRenderer.on('discord:joinLobby', (_, payload) => {
   window.dispatchEvent(new CustomEvent('discord:joinLobby', { detail: payload }));
 });
 
+// A late-mounted player also needs the last state, not just future events.
+ipcRenderer.on('player:visibility', (_, visible) => {
+  document.documentElement?.toggleAttribute('data-anix-player-hidden', !visible);
+  window.dispatchEvent(new Event('anix:playerVisibility'));
+});
+
 // Upscale settings sync from main window → player window
 ipcRenderer.on('upscale:settingsChanged', (_, settings) => {
   window.dispatchEvent(new CustomEvent('anix:upscaleChanged', { detail: settings }));

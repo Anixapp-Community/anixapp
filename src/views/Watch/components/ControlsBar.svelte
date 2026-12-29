@@ -63,7 +63,6 @@
   let previewSeekTimer = 0;
   let hlsStarted = false;
   let targetSec = -1;
-  let lastSample = -1;
   // Bound decoded thumbnails to about 8 MiB, independent of episode length.
   const frames = new Map<number, HTMLCanvasElement>();
 
@@ -100,7 +99,7 @@
     previewSeekTimer = 0;
     frames.clear();
     hlsStarted = false;
-    lastSample = targetSec = -1;
+    targetSec = -1;
     previewSeeking = false;
     previewPendingSec = null;
     previewHasFrame = false;
@@ -210,13 +209,15 @@
   }
 
   function requestPreviewAt(sec: number) {
-    if (!previewUrl || duration <= 0) return;
-    ensurePreviewMedia(previewUrl);
+    if (!previewUrl || duration <= 0 || isDashUrl(previewUrl)) return;
+    const current = previewVideoElement?.();
+    if (current && !current.seeking && Math.abs(current.currentTime - sec) < 0.3) rememberFrame(current);
     targetSec = sec;
     if (showNearest(sec) < 0.3) {
       previewPendingSec = null;
       return;
     }
+    ensurePreviewMedia(previewUrl);
     previewPendingSec = sec;
     if (previewSeeking || previewSeekTimer) return;
     previewSeekTimer = requestAnimationFrame(() => {
@@ -225,6 +226,8 @@
     });
   }
 
+  // Allocate the preview decoder only on real pointer interaction. Starting a
+  // second media pipeline during the main video's first frames can starve it.
   $effect(() => {
     const url = previewUrl;
     tearDownPreview();
@@ -232,22 +235,7 @@
     previewLoadedUrl = url;
     if (untrack(() => hovering && duration > 0)) {
       untrack(() => requestPreviewAt(hoverSec));
-      return;
     }
-    // Warm metadata, not a second playback stream. Respect metered connections.
-    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    const timer = setTimeout(() => ensurePreviewMedia(url), 350);
-    return () => clearTimeout(timer);
-  });
-
-  $effect(() => {
-    if (!previewUrl) return;
-    const time = progressPct * duration / 100;
-    if (!duration || Math.abs(lastSample - time) < 3) return;
-    const video = untrack(() => previewVideoElement?.());
-    if (!video || Math.abs(video.currentTime - time) > 1 || video.readyState < 2) return;
-    lastSample = time;
-    rememberFrame(video);
   });
 
   onDestroy(() => {
@@ -403,28 +391,30 @@
           class:watch-page__sausage--ending={s.kind === 'ending'}
           style={`flex-grow:${Math.max(s.widthPct, 0.35)}`}
         >
-          {#each bufferBands as br (`${s.id}-${br.startPct}-${br.endPct}`)}
+          {#each bufferBands as br}
             {@const slice = sausageRangeFill(s, br.startPct, br.endPct)}
             {#if slice}
               <div
                 class="watch-page__sausage-buf"
                 class:watch-page__sausage-buf--skip={s.kind !== 'content'}
-                style={`left:${slice.leftPct}%;width:${slice.widthPct}%`}
+                style:transform={`translateX(${slice.leftPct}%) scaleX(${slice.widthPct / 100})`}
               ></div>
             {/if}
           {/each}
-          {#if played > 0.2}
-            <div
-              class="watch-page__sausage-play"
-              class:watch-page__sausage-play--skip={s.kind !== 'content'}
-              style={`width:${played}%`}
-            ></div>
-          {/if}
+          <div
+            class="watch-page__sausage-play"
+            class:watch-page__sausage-play--skip={s.kind !== 'content'}
+            style:transform={`scaleX(${played / 100})`}
+          ></div>
         </div>
       {/each}
     </div>
     {#if duration > 0}
-      <span class="watch-page__playhead" aria-hidden="true" style:left={`${Math.max(0, Math.min(100, progressPct))}%`}></span>
+      <span
+        class="watch-page__playhead-track"
+        aria-hidden="true"
+        style:transform={`translateX(${Math.max(0, Math.min(100, progressPct))}%)`}
+      ><span class="watch-page__playhead"></span></span>
     {/if}
     {#if hovering && duration > 0}
       <div

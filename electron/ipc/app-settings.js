@@ -52,11 +52,11 @@ ipcMain.handle('app:getSettings', () => {
     return {
       minimizeToTray: config.getMinimizeToTray(),
       adaptiveAcceleration: config.getAdaptiveAcceleration(),
-      upscaleEnabled: data.upscaleEnabled === true,
-      upscaleMode: typeof data.upscaleMode === 'number' ? data.upscaleMode : 15,
+      upscaleEnabled: typeof data.upscaleEnabled === 'boolean' ? data.upscaleEnabled : undefined,
+      upscaleMode: typeof data.upscaleMode === 'number' ? data.upscaleMode : undefined,
       upscaleType: typeof data.upscaleType === 'string' ? data.upscaleType : undefined,
       upscaleIntensity: typeof data.upscaleIntensity === 'string' ? data.upscaleIntensity : undefined,
-      upscaleTargetRes: typeof data.upscaleTargetRes === 'string' ? data.upscaleTargetRes : undefined,
+      upscaleTargetRes: typeof data.upscaleTargetRes === 'string' || Number.isFinite(data.upscaleTargetRes) ? String(data.upscaleTargetRes) : undefined,
       audioSurround: typeof data.audioSurround === 'string' ? data.audioSurround : 'off',
       audioEqGains: data.audioEqGains && typeof data.audioEqGains === 'object' && !Array.isArray(data.audioEqGains)
         ? { ...data.audioEqGains }
@@ -72,8 +72,8 @@ ipcMain.handle('app:getSettings', () => {
     return {
       minimizeToTray: config.getMinimizeToTray(),
       adaptiveAcceleration: config.getAdaptiveAcceleration(),
-      upscaleEnabled: false,
-      upscaleMode: 15,
+      upscaleEnabled: undefined,
+      upscaleMode: undefined,
       upscaleType: undefined,
       upscaleIntensity: undefined,
       upscaleTargetRes: undefined,

@@ -36,20 +36,13 @@
     type PlayerHotkeyBindField,
     type PlayerHotkeysSettings,
   } from '../../../utils/player-hotkeys';
+  import type { Model } from '../../../upscale/types';
+  import UpscalePicker from '../../Watch/components/UpscalePicker.svelte';
   import {
-    ANIME4K_INTENSITIES,
-    ANIME4K_TARGET_RES,
-    ANIME4K_TYPES,
-    MOBILE_ANIME4K_INTENSITIES,
-    MOBILE_ANIME4K_TARGET_RES,
-    MOBILE_ANIME4K_TYPES,
-    clampAnime4kPresetForMobile,
-    mapAnime4kPreset,
-    normalizeAnime4kPreset,
-    normalizeAnime4kTargetRes,
-    type Anime4kIntensity,
+    normalizeVideoTargetRes,
+    videoMode,
+    videoPreset,
     type Anime4kTargetRes,
-    type Anime4kType,
   } from '../../Watch/core/anime4k-presets';
   import {
     SURROUND_GROUPS,
@@ -58,7 +51,6 @@
     surroundModeMeta,
     type SurroundMode,
   } from '../../Watch/core/surround-audio';
-  import { initWebGpuAvailability, getWebGpuUnavailableReason } from '../../../utils/webgpu-availability.svelte';
   import { isMac } from '../../../utils/platform';
   import { hasAppSettingsStore, loadAppSettings, saveAppSettings } from '../../../utils/app-settings';
   import { isMobileMode } from '../../../platform/mobile';
@@ -81,11 +73,8 @@
     { field: 'alwaysOnTopCode', title: 'Поверх всех окон', desc: 'Закрепить окно плеера поверх остальных. По умолчанию — P.' },
   ];
 
-  let gpuAvailable = $state(false);
-  let gpuReason = $state<string | null>(null);
-  let upscaleType = $state<Anime4kType>('off');
-  let upscaleIntensity = $state<Anime4kIntensity>('optimal');
-  let upscaleTargetRes = $state<Anime4kTargetRes>('1080');
+  let upscaleType = $state<Model>('off');
+  let upscaleTargetRes = $state<Anime4kTargetRes>('auto');
   let audioSurround = $state<SurroundMode>('off');
   let playerDebugOverlay = $state(false);
   let adaptiveQualityByWindow = $state(false);
@@ -156,22 +145,11 @@
     showToast('Выбор сброшен — окно выбора плеера появится при следующем запуске');
   }
 
-  // Телефон и планшет: только лёгкие режимы, без «Максимум», разрешение обработки всегда 1080p
-  const touchUi = isMobileMode();
-  const typeOptions = touchUi ? MOBILE_ANIME4K_TYPES : ANIME4K_TYPES;
-  const intensityOptions = touchUi ? MOBILE_ANIME4K_INTENSITIES : ANIME4K_INTENSITIES;
-  const mappedUpscale = $derived(mapAnime4kPreset({ type: upscaleType, intensity: upscaleIntensity }));
-
   async function loadPlayback() {
     if (!hasAppSettingsStore()) return;
-    gpuAvailable = await initWebGpuAvailability();
-    gpuReason = gpuAvailable ? null : getWebGpuUnavailableReason();
     const settings = await loadAppSettings();
-    const raw = normalizeAnime4kPreset(settings);
-    const preset = touchUi ? clampAnime4kPresetForMobile(raw) : raw;
-    upscaleType = preset.type;
-    upscaleIntensity = preset.intensity;
-    upscaleTargetRes = touchUi ? MOBILE_ANIME4K_TARGET_RES : normalizeAnime4kTargetRes(settings.upscaleTargetRes);
+    upscaleType = videoPreset(settings);
+    upscaleTargetRes = normalizeVideoTargetRes(settings.upscaleTargetRes);
     audioSurround = normalizeSurroundMode(settings.audioSurround);
     playerDebugOverlay = settings.playerDebugOverlay === true;
     adaptiveQualityByWindow = settings.adaptiveQualityByWindow === true;
@@ -180,30 +158,16 @@
   }
 
   function saveUpscale() {
-    const mapped = mapAnime4kPreset({ type: upscaleType, intensity: upscaleIntensity });
-    saveAppSettings({
-      upscaleEnabled: mapped.enabled,
-      upscaleMode: mapped.mode,
+    const detail = {
+      upscaleEnabled: upscaleType !== 'off',
+      upscaleMode: videoMode(upscaleType),
       upscaleType,
-      upscaleIntensity,
+      upscaleIntensity: 'optimal',
       upscaleTargetRes,
-    });
-    window.electron?.sendUpscaleSettings?.({
-      upscaleEnabled: mapped.enabled,
-      upscaleMode: mapped.mode,
-      upscaleType,
-      upscaleIntensity,
-      upscaleTargetRes,
-    });
-    window.dispatchEvent(new CustomEvent('anix:upscaleChanged', {
-      detail: {
-        upscaleEnabled: mapped.enabled,
-        upscaleMode: mapped.mode,
-        upscaleType,
-        upscaleIntensity,
-        upscaleTargetRes,
-      },
-    }));
+    };
+    void saveAppSettings(detail);
+    window.electron?.sendUpscaleSettings?.(detail);
+    window.dispatchEvent(new CustomEvent('anix:upscaleChanged', { detail }));
   }
 
   function saveSurround() {
@@ -336,58 +300,18 @@
     {/if}
 
     {#if !isTvMode()}
-      <!-- Anime4K — главное отличие плеера, поэтому первым -->
       <section class="uiv2-settings__block">
         <h3 class="uiv2-settings__title">Anime4K</h3>
         <p class="uiv2-settings__desc">
-          Улучшает картинку в реальном времени через WebGPU: повышает резкость и убирает шум. Новых деталей не добавляет — проявляет имеющиеся.
+          Делает линии чётче и уменьшает шум во встроенном плеере. В режиме «Авто» модель подбирается под видео и возможности устройства.
         </p>
-        {#if !gpuAvailable}
-          <div class="uiv2-settings__notice uiv2-settings__notice--warn">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-              <circle cx="10" cy="10" r="8" />
-              <line x1="10" y1="6" x2="10" y2="10.5" />
-              <circle cx="10" cy="13.5" r=".7" fill="currentColor" stroke="none" />
-            </svg>
-            <span>
-              На этом устройстве WebGPU недоступен — Anime4K не включится.
-              {#if gpuReason}<br />{gpuReason}{/if}
-            </span>
-          </div>
-        {/if}
         <div class="uiv2-settings__group">
-          <UiV2Select
-            appearance="row"
-            label="Режим Anime4K"
-            description={mappedUpscale.enabled ? ANIME4K_TYPES.find((mode) => mode.id === upscaleType)?.hint : undefined}
-            value={upscaleType}
-            options={typeOptions.map((opt) => ({
-              value: opt.id,
-              label: opt.label,
-              hint: opt.recommended ? 'Рекомендуется' : undefined,
-            }))}
-            disabled={!gpuAvailable}
-            onChange={(value) => { upscaleType = value as Anime4kType; saveUpscale(); }}
+          <UpscalePicker
+            model={upscaleType}
+            target={upscaleTargetRes}
+            onModel={(value) => { upscaleType = value; saveUpscale(); }}
+            onTarget={(value) => { upscaleTargetRes = value; saveUpscale(); }}
           />
-          <UiV2Select
-            appearance="row"
-            label="Нагрузка на GPU"
-            value={upscaleIntensity}
-            options={intensityOptions.map(({ id, label }) => ({ value: id, label }))}
-            disabled={!gpuAvailable || upscaleType === 'off'}
-            onChange={(value) => { upscaleIntensity = value as Anime4kIntensity; saveUpscale(); }}
-          />
-          {#if !touchUi}
-            <UiV2Select
-              appearance="row"
-              label="Разрешение обработки"
-              value={upscaleTargetRes}
-              options={ANIME4K_TARGET_RES.map(({ id, label }) => ({ value: id, label: id === 'auto' ? 'Авто · под окно' : label }))}
-              description={upscaleTargetRes === 'auto' && upscaleType !== 'off' ? 'Подстраивается под размер окна.' : undefined}
-              disabled={!gpuAvailable || upscaleType === 'off'}
-              onChange={(value) => { upscaleTargetRes = value as Anime4kTargetRes; saveUpscale(); }}
-            />
-          {/if}
         </div>
       </section>
     {/if}
@@ -502,7 +426,7 @@
       <div class="uiv2-settings__group">
         <UiV2SettingsToggle
           label="HUD на экране плеера"
-          description={isTvMode() ? "Разрешение, битрейт HLS, кадры и буфер." : "Разрешение потока и окна, битрейт HLS, кадры, состояние Anime4K / WebGPU и размер canvas."}
+          description={isTvMode() ? "Разрешение, битрейт HLS, кадры и буфер." : "Разрешение потока и окна, битрейт HLS, кадры, состояние Anime4K и размер canvas."}
           checked={playerDebugOverlay}
           onChange={(checked) => {
             playerDebugOverlay = checked;
@@ -512,13 +436,13 @@
       </div>
     </section>
 
-    {#if !touchOnly}
+    {#if !touchOnly && !isTvMode() && window.electron?.openUpscaleTool}
     <section class="uiv2-settings__block">
       <h3 class="uiv2-settings__title">Инструменты разработки</h3>
       <div class="uiv2-settings__group">
         <UiV2SettingsRow
           title="Предпросмотр моделей"
-          desc="Инструмент для сравнения фильтров (Deblur, Denoise, Restore, Upscale) на тестовых кадрах со слайдером «до/после» в реальном времени."
+          desc="Сравните исходное видео и обработку Anime4K на одном экране. Перетаскивайте разделитель во время воспроизведения."
         >
           <UiV2Button
             label="Открыть"
@@ -532,6 +456,3 @@
     {/if}
   {/if}
 </div>
-
-<style lang="scss">
-</style>

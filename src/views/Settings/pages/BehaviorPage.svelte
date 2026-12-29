@@ -8,7 +8,7 @@
     setNativeAcceleration,
   } from '../../../native/anix-acceleration';
   import { isCapacitorNative } from '../../../native/anix-api-native';
-  import { isGpuAvailable } from '../../../utils/webgpu-availability.svelte';
+  import { upscaleStatus } from '../../../upscale/status.svelte';
   import { isDebugMetricsEnabled, setDebugMetricsEnabled } from '../../../services/debug-metrics';
   import {
     refreshDeviceDiagnostics,
@@ -129,11 +129,9 @@
           {/if}
           <UiV2SettingsRow
             title="Видеокарта для Anime4K"
-            desc={isGpuAvailable()
-              ? 'WebGPU доступен — Anime4K можно включить в «Воспроизведении».'
-              : 'WebGPU недоступен — Anime4K на этом устройстве не включится. Подробности ниже.'}
+            desc="Проверить скорость моделей WebGPU и WebGL2 можно в разделе «Воспроизведение»."
           >
-            <span class="uiv2-settings__pill">{isGpuAvailable() ? 'Доступно' : 'Нет WebGPU'}</span>
+            <span class="uiv2-settings__pill">{upscaleStatus.backend || 'Автовыбор'}</span>
           </UiV2SettingsRow>
         </div>
       </section>

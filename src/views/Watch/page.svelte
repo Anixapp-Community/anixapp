@@ -43,18 +43,18 @@
   import { LobbyState }  from './_useLobby.svelte';
   import { EpisodeCdnRoute } from './core/cdn-route';
   import { PlayerCore } from './core/PlayerCore';
-  import { initWebGpuAvailability, isGpuAvailable } from '../../utils/webgpu-availability.svelte';
+  import { listenForRechecks, upscaleStatus } from '../../upscale/status.svelte';
+  import { playerHidden } from '../../upscale/frames';
+  import type { Model } from '../../upscale/types';
   import { episodeMarks } from '../../../electron/lib/episode-marks.mjs';
   import { qualityChoices, currentRendition } from './core/quality';
   import { nativeHlsChoices, preferNativeHls, type StreamQuality } from './core/hls-engine';
   import {
     anime4kTargetHeight,
-    mapAnime4kPreset,
-    normalizeAnime4kPreset,
-    normalizeAnime4kTargetRes,
-    type Anime4kIntensity,
+    videoPreset,
+    videoMode,
+    normalizeVideoTargetRes,
     type Anime4kTargetRes,
-    type Anime4kType,
   } from './core/anime4k-presets';
   import {
     normalizeSurroundMode,
@@ -950,7 +950,7 @@
     else window.dispatchEvent(new CustomEvent('lobby:sourceStatus', { detail: { state, ms } }));
   });
   // svelte-ignore non_reactive_update
-  let canvasEl: HTMLCanvasElement;
+  let upscaleHost: HTMLDivElement;
   // svelte-ignore non_reactive_update
   let iframeEl: HTMLIFrameElement;
 
@@ -1068,9 +1068,6 @@
 
   function bindCoreEls() {
     core.video = videoEl ?? null;
-    core.canvas = tvMode ? null : canvasEl
-      ?? (playerWrapEl?.querySelector('.watch-page__upscale-canvas') as HTMLCanvasElement | null)
-      ?? null;
     core.iframe = iframeEl ?? null;
     fluo.bind({ video: videoEl ?? null, core });
     fluo.setContent({
@@ -1140,139 +1137,32 @@
     return el.readyState >= 2 || (!el.paused && !el.ended && el.readyState >= 1);
   }
 
-  let upscaleStartGen = 0;
-  let upscaleHoldForNewFrame = false;
-  let upscaleCanvasEpoch = $state(0);
-  let upscaleRestartTimer: ReturnType<typeof setTimeout> | 0 = 0;
-  let upscaleRestartTries = 0;
-
-  function clearUpscaleRestartTimer() {
-    if (upscaleRestartTimer) {
-      clearTimeout(upscaleRestartTimer);
-      upscaleRestartTimer = 0;
-    }
-  }
-
-  function holdUpscaleForNewSource(_expectTime = 0) {
-    if (!player.upscaleEnabled || !isGpuAvailable()) return;
-    upscaleHoldForNewFrame = true;
-    clearUpscaleRestartTimer();
-    stopUpscale();
-  }
-
-  core.upscale.onFailure = () => {
-    player.upscaleCanvasOn = false;
-  };
+  // GPU setup never gates revealing a native frame, restoring progress or Fluo readiness.
+  core.upscale.onVisible = visible => { player.upscaleCanvasOn = visible; };
+  core.upscale.onNotice = text => showOsd(text, { warn: true });
 
   function stopUpscale() {
-    upscaleStartGen++;
-    bindCoreEls();
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = null;
     core.stopUpscale();
-    player.upscaleCanvasOn = false;
-    upscaleCanvasEpoch += 1;
   }
 
-  async function startUpscale() {
-    bindCoreEls();
-    const gen = ++upscaleStartGen;
-    if (!player.upscaleEnabled || !isGpuAvailable()) {
-      if (gen === upscaleStartGen) stopUpscale();
-      return;
+  function startUpscale(delay = 2000) {
+    if (tvMode || !videoEl || !upscaleHost || pipActive || !player.useVideo || player.switching || player.loadState !== 'ready') return;
+    core.upscale.update({
+      host: upscaleHost, video: videoEl, model: player.upscaleType,
+      aspect: player.aspectRatio, limit: anime4kTargetHeight(player.upscaleTargetRes),
+    }, delay);
+  }
+
+  $effect(() => {
+    if (tvMode) return;
+    if (pipActive || player.switching || !player.useVideo || player.loadState !== 'ready') {
+      untrack(stopUpscale);
+    } else {
+      untrack(() => startUpscale());
     }
-    if (!player.useVideo) return;
-    await tick();
-    if (gen !== upscaleStartGen) return;
-    bindCoreEls();
-    const video = core.video;
-    const canvas = core.canvas;
-    if (!video || !canvas) return;
-    // Пока нет стабильных кадров — не трогаем UI (иначе чёрный canvas мигает поверх видео).
-    if (video.videoWidth < 2 || video.videoHeight < 2) return;
-    if (video.readyState < video.HAVE_CURRENT_DATA) return;
-
-    // Уже активен с тем же mode/target/aspect/буфером — не рестартим (пауза/play).
-    const wantH = anime4kTargetHeight(player.upscaleTargetRes);
-    const layout = core.upscale.desiredLayout({
-      video,
-      canvas,
-      aspectRatio: player.aspectRatio,
-      targetHeight: wantH,
-      pixelRatio: 1,
-    });
-    if (
-      core.upscale.active
-      && player.upscaleCanvasOn
-      && layout
-      && core.upscale.matchesConfig(
-        video.videoWidth,
-        video.videoHeight,
-        player.upscaleMode,
-        wantH,
-        player.aspectRatio,
-        layout.bufferW,
-        layout.bufferH,
-      )
-    ) {
-      core.upscale.applyCssLayout(layout, canvas, player.aspectRatio);
-      return;
-    }
-
-    // The native video stays underneath until the first GPU frame has completed.
-    player.upscaleCanvasOn = false;
-    const ok = await core.startUpscale(
-      player.upscaleEnabled,
-      player.upscaleMode,
-      player.aspectRatio,
-      wantH,
-    );
-    if (gen !== upscaleStartGen) return;
-    player.upscaleCanvasOn = ok && core.upscale.active;
-  }
-
-  /** После смены src всегда заново поднять Anime4K. Не блокируем start флагом hold. */
-  function scheduleUpscaleRestart() {
-    if (!player.upscaleEnabled || !isGpuAvailable() || !player.useVideo) {
-      upscaleHoldForNewFrame = false;
-      revealPlayerMedia();
-      return;
-    }
-    revealPlayerMedia();
-    upscaleHoldForNewFrame = false;
-    if (upscaleRestartTimer || core.upscale.lastError) return;
-    upscaleRestartTries = 0;
-    const attempt = () => {
-      upscaleRestartTimer = 0;
-      if (!player.upscaleEnabled || !isGpuAvailable() || !player.useVideo) return;
-      const v = videoEl;
-      if (!v || v.seeking || v.videoWidth < 2 || v.readyState < v.HAVE_CURRENT_DATA) {
-        if (upscaleRestartTries++ < 50) {
-          upscaleRestartTimer = window.setTimeout(attempt, 100);
-        }
-        return;
-      }
-      void startUpscale().then(() => {
-        if (core.upscale.lastError || (core.upscale.active && player.upscaleCanvasOn)) return;
-        if (upscaleRestartTries++ < 12) {
-          upscaleRestartTimer = window.setTimeout(attempt, 300);
-        }
-      });
-    };
-    // Даем декодеру/HLS стабилизироваться перед тяжёлым WebGPU.
-    upscaleRestartTimer = window.setTimeout(attempt, 450);
-  }
-
-  function restartUpscaleIfFrameSizeChanged() {
-    if (!player.upscaleEnabled || !isGpuAvailable() || !videoEl) return;
-    const w = videoEl.videoWidth;
-    const h = videoEl.videoHeight;
-    if (w < 2 || h < 2) return;
-    if (core.upscale.active && core.upscale.inputWidth === w && core.upscale.inputHeight === h) return;
-    upscaleHoldForNewFrame = false;
-    scheduleUpscaleRestart();
-  }
-
-  /** Счётчик тиков rAF, когда canvas апскейла реально показан (прокси «кадров вывода») */
-  let debugCanvasRafTicks = 0;
+  });
 
   function buildDebugHud(): string {
     const v = videoEl;
@@ -1306,8 +1196,9 @@
     } catch {
       /* optional API */
     }
-    if (canvasEl && player.upscaleCanvasOn && core.upscale.active) {
-      lines.push(`Кадры вывода (canvas rAF): ${debugCanvasRafTicks}`);
+    if (player.upscaleCanvasOn) {
+      const canvas = upscaleHost?.querySelector('canvas');
+      if (canvas) lines.push(`Вывод ${canvas.width}×${canvas.height}: ${core.upscale.frames} кадров · ${core.upscale.cost.toFixed(1)} мс`);
     }
     const buf = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
     const dur = v.duration && isFinite(v.duration) ? v.duration : 0;
@@ -1315,19 +1206,12 @@
     lines.push(`Буфер: ~${bufPct}% · ${v.paused ? 'пауза' : 'воспроизведение'} · ×${v.playbackRate.toFixed(2)}`);
     lines.push(`Состояние: readyState ${v.readyState} · network ${v.networkState}`);
     if (tvMode) return lines.join('\n');
-    if (player.upscaleEnabled && isGpuAvailable() && canvasEl && player.upscaleCanvasOn && core.upscale.active) {
-      lines.push(`Anime4K: активен · ${player.upscaleType} · canvas ${canvasEl.width}×${canvasEl.height}`);
-    } else if (player.upscaleEnabled && isGpuAvailable()) {
-      const err = core.upscale.lastError.trim();
-      lines.push(
-        err
-          ? `Anime4K: ошибка · ${player.upscaleType} — ${err.slice(0, 120)}`
-          : `Anime4K: запуск… · ${player.upscaleType}`,
-      );
-    } else {
-      lines.push(`Anime4K: ${isGpuAvailable() ? 'выкл' : 'нет WebGPU'} · ${player.upscaleType}`);
+    if (!player.upscaleEnabled) lines.push('Anime4K: выкл');
+    else {
+      const state = core.upscale.lastError || (upscaleStatus.still ? `${upscaleStatus.active} · стоп-кадр` : upscaleStatus.active) || (v.paused ? 'пауза' : 'подготовка');
+      lines.push(`Anime4K: ${player.upscaleType} · ${state} · ${upscaleStatus.resolution}`);
+      if (upscaleStatus.backend) lines.push(`${upscaleStatus.backend} · ${upscaleStatus.gpu} · DPR ${window.devicePixelRatio}`);
     }
-    lines.push(`WebGPU: ${isGpuAvailable() ? 'да' : 'нет'} · DPR ${typeof window !== 'undefined' ? window.devicePixelRatio : 1}`);
     return lines.join('\n');
   }
 
@@ -1335,27 +1219,12 @@
   $effect(() => {
     if (!player.debugOverlay || !player.useVideo) {
       debugHudText = '';
-      debugCanvasRafTicks = 0;
       return;
     }
-    let rafId = 0;
-    let alive = true;
-    const rafStep = () => {
-      if (!alive) return;
-      rafId = requestAnimationFrame(() => {
-        if (!alive) return;
-        if (canvasEl && !canvasEl.hidden && core.upscale.active) debugCanvasRafTicks++;
-        rafStep();
-      });
-    };
-    if (!tvMode) rafStep();
-    const id = window.setInterval(() => { debugHudText = buildDebugHud(); }, tvMode ? 1000 : 300);
-    debugHudText = buildDebugHud();
-    return () => {
-      alive = false;
-      cancelAnimationFrame(rafId);
-      window.clearInterval(id);
-    };
+    const update = () => { if (!playerHidden()) debugHudText = buildDebugHud(); };
+    untrack(update);
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
   });
 
   // ── Sync state ─────────────────────────────────────────────────────────────
@@ -1898,8 +1767,7 @@
     player.loadState = 'error';
     player.errorText = text || userPlaybackError(embedUrl || core.origEpUrl);
     bindCoreEls();
-    upscaleHoldForNewFrame = false;
-    clearUpscaleRestartTimer();
+    core.upscale.detach();
     core.hideMedia();
     releaseLobbySyncAfterPlaybackError();
     if (suggestAlternative && text !== 'Не удалось воспроизвести скачанный файл.') {
@@ -2020,7 +1888,7 @@
     player.switching = false;
     bindCoreEls();
     player.loadState = 'ready';
-    holdUpscaleForNewSource(seekTime ?? 0);
+    core.upscale.detach();
     if (!useVid) {
       videoListenersAbort?.abort();
       core.applySource({
@@ -2029,7 +1897,6 @@
         onReconnect: setPlayerReconnecting,
         syncPlaybackRate: syncVideoPlaybackRate,
       });
-      upscaleHoldForNewFrame = false;
       revealPlayerMedia();
       return;
     }
@@ -2179,7 +2046,7 @@
       },
     });
     if (useVid) bindVideoElementListeners(initialPaused);
-    scheduleUpscaleRestart();
+    revealPlayerMedia();
   }
 
   let cdnRoute = new EpisodeCdnRoute();
@@ -2205,7 +2072,7 @@
     player.switching = true;
     player.reconnecting = false;
     try { videoEl?.pause(); } catch { /* ignore */ }
-    holdUpscaleForNewSource(0);
+    core.upscale.detach();
     player.upscaleCanvasOn = false;
     const nextId = nextReleaseId != null ? String(nextReleaseId) : '';
     if (nextId && nextId !== posterReleaseId) {
@@ -2334,7 +2201,7 @@
     skipDismissedKind = null;
     if (player.loadState === 'error') player.loadState = 'loading';
     player.switching = true;
-    holdUpscaleForNewSource(seekTime ?? 0);
+    core.upscale.detach();
     if (String(rId) !== posterReleaseId) {
       posterUrl = '';
       posterReleaseId = '';
@@ -3271,7 +3138,7 @@
       }
       return;
     }
-    pipWasUpscale = player.upscaleEnabled && player.upscaleType !== 'off';
+    pipWasUpscale = player.upscaleEnabled;
     if (pipWasUpscale) stopUpscale();
     const opened = await requestVideoPip();
     if (!opened) {
@@ -3473,35 +3340,26 @@
     }
   }
 
-  function applyAnime4kPreset(type: Anime4kType, intensity: Anime4kIntensity) {
-    if (!isGpuAvailable() && type !== 'off') return;
-    const mapped = mapAnime4kPreset({ type, intensity });
+  let upscaleSelection = 0;
+  function applyAnime4kPreset(type: Model) {
+    upscaleSelection++;
     player.upscaleType = type;
-    player.upscaleIntensity = intensity;
-    player.upscaleEnabled = mapped.enabled;
-    player.upscaleMode = mapped.mode;
-    saveAppSettings({
-      upscaleEnabled: mapped.enabled,
-      upscaleMode: mapped.mode,
+    void saveAppSettings({
+      upscaleEnabled: player.upscaleEnabled,
+      upscaleMode: videoMode(type),
       upscaleType: type,
-      upscaleIntensity: intensity,
+      upscaleIntensity: 'optimal',
       upscaleTargetRes: player.upscaleTargetRes,
     });
-    if (mapped.enabled) void startUpscale(); else stopUpscale();
+    if (!player.upscaleEnabled) stopUpscale();
+    startUpscale(100);
   }
 
   function applyAnime4kTargetRes(res: Anime4kTargetRes) {
-    const next = normalizeAnime4kTargetRes(res);
+    const next = normalizeVideoTargetRes(res);
     if (player.upscaleTargetRes === next) return;
     player.upscaleTargetRes = next;
-    saveAppSettings({
-      upscaleEnabled: player.upscaleEnabled,
-      upscaleMode: player.upscaleMode,
-      upscaleType: player.upscaleType,
-      upscaleIntensity: player.upscaleIntensity,
-      upscaleTargetRes: next,
-    });
-    if (player.upscaleEnabled && isGpuAvailable()) void startUpscale();
+    applyAnime4kPreset(player.upscaleType);
   }
 
   function applyAnime4kFromSettings(s: {
@@ -3512,22 +3370,13 @@
     upscaleTargetRes?: unknown;
   }) {
     if (tvMode) return;
-    const preset = normalizeAnime4kPreset(s);
-    const mapped = mapAnime4kPreset(preset);
-    const targetRes = normalizeAnime4kTargetRes(s.upscaleTargetRes);
-    const same =
-      player.upscaleType === preset.type &&
-      player.upscaleIntensity === preset.intensity &&
-      player.upscaleEnabled === mapped.enabled &&
-      player.upscaleMode === mapped.mode &&
-      player.upscaleTargetRes === targetRes;
-    if (same) return;
-    player.upscaleType = preset.type;
-    player.upscaleIntensity = preset.intensity;
-    player.upscaleEnabled = mapped.enabled;
-    player.upscaleMode = mapped.mode;
+    const type = videoPreset(s);
+    const targetRes = normalizeVideoTargetRes(s.upscaleTargetRes);
+    if (player.upscaleType === type && player.upscaleTargetRes === targetRes) return;
+    player.upscaleType = type;
     player.upscaleTargetRes = targetRes;
-    if (mapped.enabled) startUpscale(); else stopUpscale();
+    if (!player.upscaleEnabled) stopUpscale();
+    startUpscale();
   }
 
   function changePlaybackRate(rate: number, opts?: { osd?: boolean }) {
@@ -3571,11 +3420,7 @@
 
   function changeAspectRatio(aspect: string) {
     player.aspectRatio = aspect;
-    if (canvasEl && aspect !== 'auto') {
-      canvasEl.style.width = '';
-      canvasEl.style.height = '';
-    }
-    if (player.upscaleEnabled && isGpuAvailable()) void startUpscale();
+    startUpscale(200);
   }
 
   function changeSurroundMode(mode: SurroundMode, opts?: { osd?: boolean }) {
@@ -3770,7 +3615,6 @@
       swap.abort();
       qualitySwap = null;
       localMediaSwap = false;
-      upscaleHoldForNewFrame = false;
       if (applySyncTimer) clearTimeout(applySyncTimer);
       applySyncTimer = setTimeout(() => { isApplyingSync = false; applySyncTimer = null; }, 400);
       syncVideoPlaybackRate();
@@ -3946,16 +3790,14 @@
           skipMediaMark(kind, false);
           return;
         }
-        raf = tvMode ? window.setTimeout(() => tickFrame(performance.now()), 250) : requestAnimationFrame(tickFrame);
+        raf = window.setTimeout(() => tickFrame(performance.now()), tvMode ? 250 : 66);
       };
-      if (tvMode) tickFrame(performance.now());
-      else raf = requestAnimationFrame(tickFrame);
+      tickFrame(performance.now());
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       player.overlayVisible = true;
 
       return () => {
-        if (tvMode) clearTimeout(raf);
-        else if (raf) cancelAnimationFrame(raf);
+        clearTimeout(raf);
       };
     }
 
@@ -3976,16 +3818,14 @@
           confirmWatchSkip(kind, false);
           return;
         }
-        raf = tvMode ? window.setTimeout(() => tickFrame(performance.now()), 250) : requestAnimationFrame(tickFrame);
+        raf = window.setTimeout(() => tickFrame(performance.now()), tvMode ? 250 : 66);
       };
-      if (tvMode) tickFrame(performance.now());
-      else raf = requestAnimationFrame(tickFrame);
+      tickFrame(performance.now());
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       player.overlayVisible = true;
 
       return () => {
-        if (tvMode) clearTimeout(raf);
-        else if (raf) cancelAnimationFrame(raf);
+        clearTimeout(raf);
       };
     }
   });
@@ -4280,6 +4120,7 @@
     qualitySwap = null;
     localMediaSwap = false;
     externalPlaybackUrl = localPlaybackPath = '';
+    core.upscale.detach();
     core.hideMedia();
     activeEpisode = undefined;
     core.setOrigEpisodeUrl('');
@@ -4419,12 +4260,16 @@
     return boostAmbientRgb(r / n, g / n, b / n);
   }
 
-  function drawAmbientFrame(instant = false) {
-    if (tvMode) return;
+  let ambientFrom = 0;
+  let ambientBlocked = false;
+  function drawAmbientFrame() {
+    if (tvMode || playerHidden() || ambientBlocked || player.upscaleEnabled || performance.now() < ambientFrom) return;
     const v = videoEl;
     const glow = ambientGlowEl;
     if (!v || !glow || !player.useVideo || pipActive || player.loadState !== 'ready' || player.switching) return;
-    if (v.readyState < 2 || v.videoWidth < 2 || v.videoHeight < 2) return;
+    if (v.paused || v.seeking || v.readyState < 3 || v.videoWidth < 2 || v.videoHeight < 2) return;
+    // No glow is visible behind video that fills the entire viewport.
+    if (glow.clientHeight < 2 || Math.abs(glow.clientWidth / glow.clientHeight - v.videoWidth / v.videoHeight) < 0.015) return;
     if (!ambientSampleCanvas) {
       ambientSampleCanvas = document.createElement('canvas');
       ambientSampleCanvas.width = 16;
@@ -4434,6 +4279,7 @@
     const ctx = ambientSampleCtx;
     if (!ctx) return;
     try {
+      const started = performance.now();
       ctx.drawImage(v, 0, 0, 16, 9);
       const data = ctx.getImageData(0, 0, 16, 9).data;
       const targets: Record<'lt' | 'lb' | 'rt' | 'rb' | 'tc' | 'bc', Rgb> = {
@@ -4444,7 +4290,9 @@
         tc: sampleEdgeZone(data, 16, 4, 11, 0, 1),
         bc: sampleEdgeZone(data, 16, 4, 11, 7, 8),
       };
-      const alpha = instant ? 1 : 0.24;
+      // Some Linux drivers block the compositor on GPU → CPU readback, even for 16×9.
+      if (performance.now() - started > 8) { ambientBlocked = true; stopAmbientLoop(); return; }
+      const alpha = 0.48;
       (Object.keys(targets) as Array<keyof typeof targets>).forEach((k) => {
         const cur = ambientColors[k];
         const tgt = targets[k];
@@ -4467,16 +4315,22 @@
         + `radial-gradient(ellipse 72% 48% at 50% 0%, rgba(${tc}, 0.58) 0%, rgba(${tc}, 0.22) 48%, transparent 78%), `
         + `radial-gradient(ellipse 72% 48% at 50% 100%, rgba(${bc}, 0.58) 0%, rgba(${bc}, 0.22) 48%, transparent 78%)`;
     } catch {
-      /* CORS tainted stream — ambient stays dark gracefully */
+      ambientBlocked = true;
+      stopAmbientLoop();
     }
   }
 
   function startAmbientLoop() {
-    if (tvMode || ambientTimer) return;
-    ambientTimer = setInterval(() => {
-      if (!player.paused) drawAmbientFrame(false);
-    }, 110);
+    if (tvMode || ambientTimer || playerHidden() || ambientBlocked || player.upscaleEnabled) return;
+    ambientFrom = performance.now() + 2300;
+    ambientTimer = setInterval(drawAmbientFrame, 420);
   }
+
+  $effect(() => {
+    if (tvMode) return;
+    if (player.upscaleEnabled || player.switching || player.paused || !player.useVideo || pipActive) stopAmbientLoop();
+    else if (player.loadState === 'ready') startAmbientLoop();
+  });
 
   function stopAmbientLoop() {
     if (ambientTimer) {
@@ -4490,53 +4344,12 @@
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let winResizeHandler: (() => void) | null = null;
 
-  function syncUpscaleCssImmediate() {
-    if (!player.upscaleEnabled || !core.upscale.active || !videoEl || !canvasEl) return;
-    if (videoEl.videoWidth < 2 || videoEl.videoHeight < 2) return;
-    const layout = core.upscale.desiredLayout({
-      video: videoEl,
-      canvas: canvasEl,
-      aspectRatio: player.aspectRatio,
-      targetHeight: anime4kTargetHeight(player.upscaleTargetRes),
-      pixelRatio: 1,
-    });
-    if (layout) {
-      core.upscale.applyCssLayout(layout, canvasEl, player.aspectRatio);
-    }
-  }
-
   function scheduleUpscaleResize() {
-    if (!player.upscaleEnabled || !isGpuAvailable()) return;
-    if (localMediaSwap || upscaleHoldForNewFrame) return;
-    if (!videoEl || videoEl.readyState < 1) return;
-    // Мгновенно подгоняем CSS-размер без 380мс задержки, чтобы не было «залипания» кадра в углу.
-    syncUpscaleCssImmediate();
+    if (tvMode || localMediaSwap || !videoEl || videoEl.readyState < 1) return;
     if (resizeTimer) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
-      if (!player.upscaleEnabled || !videoEl || videoEl.readyState < 1) return;
-      bindCoreEls();
-      const canvas = core.canvas;
-      if (core.upscale.active && canvas) {
-        const layout = core.upscale.desiredLayout({
-          video: videoEl,
-          canvas,
-          aspectRatio: player.aspectRatio,
-          targetHeight: anime4kTargetHeight(player.upscaleTargetRes),
-          pixelRatio: 1,
-        });
-        if (
-          layout &&
-          core.upscale.inputWidth === videoEl.videoWidth &&
-          core.upscale.inputHeight === videoEl.videoHeight &&
-          canvas.width === layout.bufferW &&
-          canvas.height === layout.bufferH
-        ) {
-          core.upscale.applyCssLayout(layout, canvas, player.aspectRatio);
-          return;
-        }
-      }
-      startUpscale();
+      startUpscale(250);
     }, 220);
   }
 
@@ -4551,7 +4364,7 @@
     ro = new ResizeObserver(() => onPlayerAreaResize());
     const wrap = document.querySelector('.watch-page__player-area')
       ?? document.querySelector('.watch-page__player-wrap');
-    const area = (wrap instanceof HTMLElement ? wrap : null) ?? canvasEl?.parentElement;
+    const area = (wrap instanceof HTMLElement ? wrap : null) ?? upscaleHost?.parentElement;
     if (area) ro.observe(area);
     winResizeHandler = () => onPlayerAreaResize();
     window.addEventListener('resize', winResizeHandler);
@@ -4571,6 +4384,7 @@
     soloEmptyIdle = false;
     const generation = ++episodeLoadGen;
     videoListenersAbort?.abort();
+    core.upscale.detach();
     activeEpisode = undefined;
     core.setOrigEpisodeUrl('');
     cdnEpisodeKey = '';
@@ -4843,11 +4657,12 @@
   }
 
   function readVideoBuffer(v: HTMLVideoElement) {
-    if (tvMode && !player.overlayVisible) return;
+    if (!player.overlayVisible || playerHidden()) return;
+    const buffered = v.buffered;
+    if (player.bufferedRanges.length === buffered.length && player.bufferedRanges.every((range, i) =>
+      range.start === buffered.start(i) && range.end === buffered.end(i))) return;
     const ranges: { start: number; end: number }[] = [];
-    for (let i = 0; i < v.buffered.length; i++) {
-      ranges.push({ start: v.buffered.start(i), end: v.buffered.end(i) });
-    }
+    for (let i = 0; i < buffered.length; i++) ranges.push({ start: buffered.start(i), end: buffered.end(i) });
     player.bufferedRanges = ranges;
     player.bufferedEnd = ranges.length ? ranges[ranges.length - 1].end : 0;
   }
@@ -4868,8 +4683,11 @@
     if (!el) return;
 
     videoListenersAbort?.abort();
+    stopAmbientLoop();
+    ambientBlocked = false;
     videoListenersAbort = new AbortController();
     const { signal } = videoListenersAbort;
+    signal.addEventListener('abort', stopAmbientLoop, { once: true });
 
     applyVolumeToMedia();
 
@@ -4886,10 +4704,6 @@
       readVideoBuffer(v);
       resyncPresenceIfDrifted(v);
       trackWatchProgress(v);
-      if (player.upscaleEnabled && isGpuAvailable() && player.useVideo && !core.upscale.active
-        && v.readyState >= 2 && v.videoWidth >= 2 && player.loadState === 'ready' && !player.switching) {
-        scheduleUpscaleRestart();
-      }
       if ((player.switching || player.loadState === 'loading' || player.loadState === 'error') && mediaHasRenderableFrame(v)) {
         revealPlayerMedia();
       }
@@ -4902,26 +4716,27 @@
       sendPresenceState();
     }, { signal });
     el.addEventListener('resize', () => {
-      // Смена разрешения видеопотока (например 480p ↔ 720p ↔ 1080p) — перестраиваем WebGPU-пайплайн,
-      // иначе кадр рисуется в левый верхний угол старого буфера!
       syncVideoAspectVar(el);
-      drawAmbientFrame();
-      if (
-        player.upscaleEnabled
-        && isGpuAvailable()
-        && core.upscale.active
-        && (core.upscale.inputWidth !== el.videoWidth || core.upscale.inputHeight !== el.videoHeight)
-      ) {
-        void startUpscale();
-      } else {
-        scheduleUpscaleResize();
-      }
+      startUpscale();
     }, { signal });
     el.addEventListener('loadeddata', () => {
       syncVideoAspectVar(el);
-      drawAmbientFrame(true);
-      if (!el.paused) startAmbientLoop();
     }, { signal });
+    // Pause keeps a single processed still; unsettled media must never keep it.
+    for (const event of ['waiting', 'seeking', 'emptied', 'ended', 'error']) {
+      el.addEventListener(event, stopUpscale, { signal });
+    }
+    el.addEventListener('seeked', () => startUpscale(500), { signal });
+    // A user can pause during a stall. No 'playing' event follows in that case.
+    el.addEventListener('canplay', () => {
+      if (el.paused && !localMediaSwap) startUpscale(100);
+    }, { signal });
+    const visibility = () => {
+      if (playerHidden()) { stopUpscale(); stopAmbientLoop(); }
+      else { startUpscale(500); if (!el.paused) startAmbientLoop(); }
+    };
+    document.addEventListener('visibilitychange', visibility, { signal });
+    window.addEventListener('anix:playerVisibility', visibility, { signal });
     const checkFrame = () => {
       if (startupTarget !== null) revealPlayerMedia();
       // A seek drops readyState to HAVE_METADATA, even on a paused local file.
@@ -4931,16 +4746,11 @@
     for (const event of ['seeked', 'canplay', 'resize', 'timeupdate']) {
       el.addEventListener(event, checkFrame, { signal });
     }
-    el.addEventListener('seeked', () => {
-      drawAmbientFrame(true);
-    }, { signal });
     el.addEventListener('timeupdate', () => {
       if (pipActive && !el.paused) pipLastPlayingAt = Date.now();
     }, { signal });
     el.addEventListener('play', () => {
       if (pipActive) pipLastPlayingAt = Date.now();
-      drawAmbientFrame();
-      startAmbientLoop();
     }, { signal });
     el.addEventListener('enterpictureinpicture', () => {
       if (!pipActive) setPipChrome(true);
@@ -4952,6 +4762,8 @@
       restoreAfterPip();
     }, { signal });
     el.addEventListener('pause', () => {
+      stopAmbientLoop();
+      if (el.paused && !localMediaSwap) startUpscale(100);
       resume.flush();
       if (localMediaSwap || player.switching || el.seeking) return;
       if (!inLobbyRoom() || lastLobbyPausedIntent !== false) player.paused = true;
@@ -4968,32 +4780,25 @@
       const v = fromEvent(e);
       if (!v) return;
       player.duration = v.duration || 0;
-      if (!upscaleHoldForNewFrame) revealPlayerMedia();
+      revealPlayerMedia();
       sendPresenceState();
       syncVideoPlaybackRate();
-      if (!upscaleHoldForNewFrame && player.upscaleEnabled && isGpuAvailable()) scheduleUpscaleRestart();
       if (pendingSync && !localMediaSwap) applyPendingSync();
       maybeArmLobbySyncAfterLoad();
     }, { signal });
     el.addEventListener('playing', () => {
       if (lastLobbyPausedIntent === true) return;
       player.paused = false;
-      if (!upscaleHoldForNewFrame) revealPlayerMedia();
+      revealPlayerMedia();
       if (!isApplyingSync) preventAutoPause = false;
       syncVideoPlaybackRate();
-      if (!upscaleHoldForNewFrame && player.upscaleEnabled && isGpuAvailable() && !core.upscale.active) {
-        scheduleUpscaleRestart();
-      }
-    }, { signal });
-    el.addEventListener('resize', () => {
-      restartUpscaleIfFrameSizeChanged();
+      startAmbientLoop();
+      startUpscale();
     }, { signal });
     el.addEventListener('loadeddata', () => {
-      if (!upscaleHoldForNewFrame) revealPlayerMedia();
+      revealPlayerMedia();
       seedPlayerTimeFromVideo();
-      if (!upscaleHoldForNewFrame && player.upscaleEnabled && isGpuAvailable() && !core.upscale.active) {
-        scheduleUpscaleRestart();
-      }
+      startUpscale();
     }, { signal });
     const readHeight = () => { decodedHeight = el.videoHeight; };
     el.addEventListener('loadedmetadata', readHeight, { signal });
@@ -5021,10 +4826,9 @@
     player.playbackRate = readStoredPlaybackRate();
 
     {
-      void Promise.all([
-        loadAppSettings() as Promise<any>,
-        tvMode ? Promise.resolve() : initWebGpuAvailability(true),
-      ]).then(([s]) => {
+      const selection = upscaleSelection;
+      void loadAppSettings().then(s => {
+        if (menusDisposed) return;
         player.debugOverlay = s?.playerDebugOverlay === true;
         adaptiveQualityByWindow = s?.adaptiveQualityByWindow === true;
         hotkeys = normalizePlayerHotkeys(s?.playerHotkeys);
@@ -5040,9 +4844,7 @@
             }),
           ),
         );
-        if (isGpuAvailable()) {
-          applyAnime4kFromSettings(s ?? {});
-        }
+        if (selection === upscaleSelection) applyAnime4kFromSettings(s ?? {});
         if (adaptiveQualityByWindow) scheduleAdaptiveQuality();
       }).catch(() => {});
     }
@@ -5105,8 +4907,15 @@
       void loadDownloadedEpisodes();
     }
 
+    const stopRecheckSync = listenForRechecks(checking => {
+      core.upscale.setChecking(checking, 'remote');
+      if (!checking) startUpscale(100);
+    });
     const handlers: [string, EventListener][] = [
+      ['anix:upscaleChecking', () => core.upscale.setChecking(true)],
+      ['anix:upscaleChecked', () => { core.upscale.setChecking(false); startUpscale(100); }],
       ['anix:upscaleChanged', ((e: CustomEvent) => {
+        upscaleSelection++;
         applyAnime4kFromSettings((e.detail ?? {}) as {
           upscaleEnabled?: boolean;
           upscaleMode?: number;
@@ -5503,7 +5312,9 @@
       window.removeEventListener('pointermove', onPointerActivity, true);
       window.removeEventListener('pointerdown', onPointerActivity, true);
       window.removeEventListener('blur', onPointerLeaveWindow);
+      stopRecheckSync();
       stopUpscale();
+      core.upscale.detach();
       core.destroy();
       ro?.disconnect();
       if (winResizeHandler) window.removeEventListener('resize', winResizeHandler);
@@ -5516,10 +5327,24 @@
     };
   });
 
-  const hideTvTimeline = $derived(tvMode && !player.overlayVisible && !inLobby);
+  // Freeze the last visible values during the fade rather than jumping back to zero.
+  // While hidden, timeupdate no longer invalidates the chrome's props.
+  const readTimeline = () => ({ currentTime: player.currentTimeDisplay, progressPct: player.progressPct });
+  const timeline = $derived(player.overlayVisible ? readTimeline() : untrack(readTimeline));
   $effect(() => {
-    if (tvMode && player.overlayVisible && videoEl) readVideoBuffer(videoEl);
+    if (player.overlayVisible && videoEl) untrack(() => readVideoBuffer(videoEl));
   });
+
+  const chromeSources = $derived(!isLocalPlaybackMode && sourceStatusScope === currentSourceScope
+    ? dubberSources.map((source) => ({
+        ...source, availability: sourceStatus[source.id], episodeQuality: sourceEpisodeQualities[source.id],
+      }))
+    : dubberSources);
+
+  const chromeQualities = $derived(streamQuality
+    ? Object.fromEntries((streamQuality.heights.length > 1 ? ['auto', ...streamQuality.heights] : streamQuality.heights)
+        .map((quality) => [quality, '']))
+    : singleHeight ? { [singleHeight]: player.playUrl } : player.availableQualities);
 
   const chromeProps = $derived({
     playbackLocked,
@@ -5537,9 +5362,9 @@
     nextEpAltDub: isLocalPlaybackMode ? null : nextEpAltDub,
     currentDubLabel,
     paused: player.paused,
-    currentTime: hideTvTimeline ? '' : player.currentTimeDisplay,
+    currentTime: timeline.currentTime,
     totalTime: player.totalTimeDisplay,
-    progressPct: hideTvTimeline ? 0 : player.progressPct,
+    progressPct: timeline.progressPct,
     bufferedPct: player.bufferedPct,
     bufferedRanges: player.bufferedRangePcts,
     duration: player.duration,
@@ -5557,11 +5382,7 @@
     pipActive,
     episodes,
     dubbers,
-    sources: !isLocalPlaybackMode && sourceStatusScope === currentSourceScope
-      ? dubberSources.map((source) => ({
-          ...source, availability: sourceStatus[source.id], episodeQuality: sourceEpisodeQualities[source.id],
-        }))
-      : dubberSources,
+    sources: chromeSources,
     downloadedEpisodes,
     downloadedPositions,
     localMode: isLocalPlaybackMode,
@@ -5570,20 +5391,14 @@
     currentSourceId: watchState.sourceId,
     popoverType,
     popoverLoading,
-    gpuAvailable: isGpuAvailable(),
-    upscaleEnabled: player.upscaleEnabled,
     upscaleType: player.upscaleType,
-    upscaleIntensity: player.upscaleIntensity,
     upscaleTargetRes: player.upscaleTargetRes,
     playbackRate: player.playbackRate,
     aspectRatio: player.aspectRatio,
     surroundMode: player.surroundMode,
     eqGains: player.eqGains,
     eqLevel: player.eqLevel,
-    availableQualities: streamQuality
-      ? Object.fromEntries((streamQuality.heights.length > 1 ? ['auto', ...streamQuality.heights] : streamQuality.heights)
-          .map((quality) => [quality, '']))
-      : singleHeight ? { [singleHeight]: player.playUrl } : player.availableQualities,
+    availableQualities: chromeQualities,
     currentQuality: singleHeight || player.currentQuality,
     speedLocked: inLobby,
     lastEpisodeTypeUpdateId,
@@ -5648,6 +5463,7 @@
 <div class="view view-watch">
   <div
     class="watch-page watch-page--anidesk {!player.useVideo ? 'watch-page--iframe-mode' : ''}"
+    class:watch-page--playing={player.useVideo && player.loadState === 'ready' && !player.paused}
     class:watch-page--pip={pipActive}
     class:watch-page--chrome-hidden={player.loadState === 'ready' && !player.overlayVisible && !pipActive}
     class:watch-page--error={player.loadState === 'error'}
@@ -5695,7 +5511,9 @@
             class:watch-page__ambient-glow--on={player.useVideo && player.loadState === 'ready' && !player.switching && !pipActive}
             aria-hidden="true"
           ></div>
-          <div class="watch-page__ambient-keepalive" aria-hidden="true"></div>
+          {#if /Windows/i.test(navigator.userAgent)}
+            <div class="watch-page__ambient-keepalive" aria-hidden="true"></div>
+          {/if}
         {/if}
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
@@ -5711,13 +5529,12 @@
           hidden={!player.useVideo || player.loadState === 'error' || player.switching || player.loadState === 'loading'}
         ></video>
         {#if !tvMode}
-          {#key upscaleCanvasEpoch}
-            <canvas
-              bind:this={canvasEl}
-              class="watch-page__upscale-canvas {player.aspectRatio !== 'auto' ? `watch-page__upscale-canvas--ratio watch-page__upscale-canvas--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
-              class:watch-page__upscale-canvas--on={player.upscaleCanvasOn && !player.switching && !pipActive}
-            ></canvas>
-          {/key}
+          <div
+            bind:this={upscaleHost}
+            class="watch-page__upscale-canvas {player.aspectRatio !== 'auto' ? `watch-page__upscale-canvas--ratio watch-page__upscale-canvas--ratio-${player.aspectRatio.replace('/', '-')}` : ''}"
+            class:watch-page__upscale-canvas--on={player.upscaleCanvasOn && !player.switching && !pipActive}
+            aria-hidden="true"
+          ></div>
         {/if}
 
         {#if pipActive}

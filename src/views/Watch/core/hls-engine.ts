@@ -4,6 +4,7 @@ import { isTvMode } from '../../../platform/tv';
 import { parseMasterM3u8Variants } from '../../../../electron/lib/hls-variants.mjs';
 import { canRetryViaProxy, isDashUrl, isHlsUrl } from '../_utils';
 import { buildHlsConfig } from './hls-config';
+import { bufferLimits } from './buffer-limits';
 
 type VideoWithHls = HTMLVideoElement & {
   _dashCleanup?: () => void;
@@ -329,6 +330,14 @@ export function swapMediaSource(
       if (el._dashCleanup !== cleanup) return;
       const dash = MediaPlayer().create();
       player = dash;
+      const limits = bufferLimits(isTvMode());
+      dash.updateSettings({ streaming: { buffer: {
+        bufferTimeDefault: limits.ahead,
+        bufferTimeAtTopQuality: limits.max,
+        bufferTimeAtTopQualityLongForm: limits.max,
+        bufferToKeep: limits.keep,
+        bufferPruningInterval: 5,
+      } } });
       dash.on(MediaPlayer.events.STREAM_INITIALIZED, () => {
         const byHeight = new Map<string, ReturnType<typeof dash.getRepresentationsByType>[number]>();
         for (const representation of dash.getRepresentationsByType('video')) {

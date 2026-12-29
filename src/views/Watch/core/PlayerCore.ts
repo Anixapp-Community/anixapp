@@ -4,7 +4,7 @@ import { isLocalMediaUrl } from '../../../utils/local-media-url';
 import { canRetryViaProxy, isHlsUrl } from '../_utils';
 import { bufferAheadAtPlayhead, detachHls, startHlsFromTime, swapMediaSource, type StreamQuality } from './hls-engine';
 import { prefetchEpisodeUrl, resolveEpisodeUrlCached, invalidateEpisodeUrlCache, type ResolvedEpisodeMedia } from './url-cache';
-import { UpscaleController, isGpuAvailable } from './upscale';
+import { UpscaleController } from './upscale';
 import { SurroundController } from './surround-audio';
 
 export type PlayerCorePlayOpts = {
@@ -38,7 +38,6 @@ const STALL_SOFT_TICKS = 2;
 
 export class PlayerCore {
   video: HTMLVideoElement | null = null;
-  canvas: HTMLCanvasElement | null = null;
   iframe: HTMLIFrameElement | null = null;
 
   origEpUrl = '';
@@ -357,24 +356,8 @@ export class PlayerCore {
     if (Number.isFinite(rId)) notifyHistoryChanged({ releaseId: rId });
   }
 
-  async startUpscale(
-    enabled: boolean,
-    mode: number,
-    aspectRatio = 'auto',
-    targetHeight: number | null = null,
-  ): Promise<boolean> {
-    return this.upscale.start({
-      enabled,
-      mode,
-      aspectRatio,
-      targetHeight,
-      video: this.video,
-      canvas: this.canvas,
-    });
-  }
-
   stopUpscale(): void {
-    this.upscale.stop(this.video, this.canvas);
+    this.upscale.stop();
   }
 
   hideMedia(): void {
@@ -427,5 +410,3 @@ export class PlayerCore {
     }
   }
 }
-
-export { isGpuAvailable };

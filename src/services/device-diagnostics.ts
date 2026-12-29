@@ -93,14 +93,9 @@ function buildAnime4kTips(native: NativeDeviceDiagnostics | null): string[] {
     tips.push('WebView multiprocess: флаги GPU применяются в каждом процессе через Application.');
   }
 
-  if (!isGpuAvailable()) {
-    tips.push('Prod APK: UI встроен в приложение (не требует tv.anixapp.com при старте).');
-    tips.push('Сайт tv.anixapp.com — для браузера; обновление: yarn deploy:tv');
-    tips.push('Обновите Android System WebView (121+) в Play Store на TV.');
-    tips.push('Если WebView новый, но адаптер null — WebGPU может быть недоступен на этом TV.');
-  } else {
-    tips.push('WebGPU доступен — Anime4K должен работать в плеере.');
-  }
+  tips.push(isGpuAvailable()
+    ? 'WebGPU доступен. Совместимость моделей зависит от замеров в «Воспроизведении».'
+    : 'Если WebGPU недоступен, плеер проверит WebGL2. Обновите Android System WebView, если оба варианта не работают.');
 
   return tips;
 }

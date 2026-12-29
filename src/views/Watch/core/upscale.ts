@@ -1,244 +1,274 @@
-import {
-  startAnime4kUpscale,
-  computeAnime4kCanvasLayout,
-  type Anime4kSession,
-  type Anime4kCanvasLayout,
-  type Anime4kTargetHeight,
-} from '../../../utils/anime4kUpscale';
-import { isGpuAvailable, probeWebGpuAvailable } from '../../../utils/webgpu-availability.svelte';
+import { demote, hardware, newProfile, pair, targetFor, type Profile } from '../../../upscale/policy';
+import { restore, save } from '../../../upscale/profile';
+import { cancelInspection, inspecting, loadEngine, setDimensions, showProfile, upscaleStatus } from '../../../upscale/status.svelte';
+import { playerHidden, renderFrames } from '../../../upscale/frames';
+import { drawStill } from '../../../upscale/still';
+import type { Lease } from '../../../upscale/engine';
+import type { Backend, Dimensions, Model, Tier } from '../../../upscale/types';
 
-export { isGpuAvailable };
+interface Playback {
+  video: HTMLVideoElement;
+  host: HTMLElement;
+  model: Model;
+  aspect: string;
+  limit: number | null;
+}
 
-export class UpscaleController {
-  private session: Anime4kSession | null = null;
-  private runId = 0;
-  private startLock: Promise<unknown> = Promise.resolve();
-  lastError = '';
-  onFailure?: () => void;
-  inputWidth = 0;
-  inputHeight = 0;
-  bufferWidth = 0;
-  bufferHeight = 0;
-  private appliedMode = -1;
-  private appliedTargetHeight: Anime4kTargetHeight = null;
-  private appliedAspect = '';
+const labels: Record<Tier, string> = { lite: 'Лёгкого', s: 'Быстрого', m: 'Сбалансированного', high: 'Высокого' };
+const disabled = 'Апскейл отключён: устройство не справляется с нагрузкой';
 
-  get active(): boolean {
-    return this.session != null;
-  }
+function layout({ host, video, limit, aspect }: Playback): Dimensions {
+  const input = { width: video.videoWidth, height: video.videoHeight };
+  const area = host.parentElement?.getBoundingClientRect() ?? video.getBoundingClientRect();
+  const fit = Math.min(area.width / input.width, area.height / input.height);
+  host.style.width = aspect === 'auto' ? `${Math.round(input.width * fit)}px` : '';
+  host.style.height = aspect === 'auto' ? `${Math.round(input.height * fit)}px` : '';
+  return { input, target: targetFor(input, area, window.devicePixelRatio, limit) };
+}
 
-  /** Тот же вход + mode/target/aspect[/буфер] — можно не пересобирать WebGPU. */
-  matchesConfig(
-    inputW: number,
-    inputH: number,
-    mode: number,
-    targetHeight: Anime4kTargetHeight,
-    aspectRatio: string,
-    bufferW?: number,
-    bufferH?: number,
-  ): boolean {
-    if (!this.session) return false;
-    const th = targetHeight ?? null;
-    if (
-      this.inputWidth !== inputW
-      || this.inputHeight !== inputH
-      || this.appliedMode !== mode
-      || (this.appliedTargetHeight ?? null) !== th
-      || this.appliedAspect !== aspectRatio
-    ) {
-      return false;
+// Only defer the initial, automatic startup. Live sources without seekable ranges
+// and explicit settings changes must work too. Never hold up native playback.
+function lowBuffer(video: HTMLVideoElement) {
+  const ranges = video.buffered;
+  if (!ranges?.length) return false;
+  const now = video.currentTime;
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= now && ranges.end(i) >= now) {
+      return ranges.end(i) < now + 1.5 && !(ranges.end(i) >= video.duration - 0.1);
     }
-    if (bufferW != null && this.bufferWidth !== bufferW) return false;
-    if (bufferH != null && this.bufferHeight !== bufferH) return false;
-    return true;
+  }
+  return true;
+}
+
+/** Own the entire lifetime of one video graph. The native video is always the fallback. */
+export class UpscaleController {
+  private key = '';
+  private job?: AbortController;
+  private timer?: ReturnType<typeof setTimeout>;
+  private host?: HTMLElement;
+  private lease?: Lease;
+  private frozen?: HTMLCanvasElement;
+  private pauseTime: number | null = null;
+  private freeze?: () => void;
+  private checking = false;
+  private remoteChecking = false;
+  private failedKey = '';
+  onVisible?: (visible: boolean) => void;
+  onNotice?: (message: string) => void;
+  frames = 0;
+  cost = 0;
+  lastError = '';
+
+  get active() { return !!this.host?.firstChild; }
+
+  setChecking(checking: boolean, source: 'local' | 'remote' = 'local') {
+    // Detaching media cancels local inspection, but not another window's test.
+    if (source === 'remote') this.remoteChecking = checking;
+    else this.checking = checking;
+    if (checking) this.stop(); else this.failedKey = '';
   }
 
-  stop(_video?: HTMLVideoElement | null, canvas?: HTMLCanvasElement | null): void {
-    this.runId++;
-    this.lastError = '';
-    this.teardown(canvas, { hard: true });
+  stop() {
+    this.key = '';
+    this.pauseTime = null;
+    this.freeze = undefined;
+    if (this.frozen) {
+      this.frozen.remove();
+      this.frozen.width = this.frozen.height = 1;
+      this.frozen = undefined;
+    }
+    this.job?.abort();
+    this.job = undefined;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.host = undefined;
+    this.lease = undefined;
+    this.onVisible?.(false);
+    upscaleStatus.active = null;
+    upscaleStatus.still = false;
+    if (!inspecting()) upscaleStatus.busy = false;
   }
 
-  /** Только CSS-fit без пересборки WebGPU (буфер не меняется). */
-  applyCssLayout(
-    layout: Anime4kCanvasLayout,
-    canvas: HTMLCanvasElement | null,
-    aspectRatio = 'auto',
-  ): void {
-    if (!canvas) return;
-    if (aspectRatio !== 'auto') {
-      canvas.style.width = '';
-      canvas.style.height = '';
+  detach() {
+    this.stop();
+    this.checking = false;
+    this.failedKey = this.lastError = '';
+    setDimensions();
+    cancelInspection();
+  }
+
+  update(opts: Playback, delay = 2000) {
+    const { video, host, model } = opts;
+    if (video.videoWidth < 2 || video.videoHeight < 2) { this.stop(); return; }
+    const dims = layout(opts);
+    const key = `${pair(dims)}:${model}`;
+    if (this.checking || this.remoteChecking) return;
+    setDimensions(dims);
+    if (model === 'off') {
+      this.failedKey = this.lastError = '';
+      upscaleStatus.message = '';
+    }
+    if (model === 'off' || video.ended || playerHidden() || video.seeking || video.readyState < 2) {
+      this.stop();
       return;
     }
-    canvas.style.width = `${layout.cssW}px`;
-    canvas.style.height = `${layout.cssH}px`;
+    const at = video.paused ? video.currentTime : null;
+    if (this.key === key && host === this.host) {
+      if (this.pauseTime === at) return;
+      if (at !== null && this.pauseTime === null && this.freeze) {
+        // Reuse the live graph once instead of compiling again or leaving a
+        // WebGL/WebGPU presentation surface allocated for the entire pause.
+        this.pauseTime = at;
+        this.freeze();
+        return;
+      }
+    }
+    const live = this.lease;
+    if (at === null && this.pauseTime === null && model === 'lite' && this.key.endsWith(':lite') && host === this.host && live &&
+      live.profile.dims.input.width === dims.input.width && live.profile.dims.input.height === dims.input.height) {
+      // DoG always renders natively. Re-key the calibration, not the pipeline,
+      // so the picker can still benchmark CNN at the current display resolution.
+      const next = restore(newProfile(live.renderer, hardware(), dims));
+      if (next.ratings.lite.status === 'unknown') next.ratings.lite = live.profile.ratings.lite;
+      if (next.ratings.lite.status !== 'unavailable') {
+        this.key = key;
+        live.profile = next;
+        showProfile(next);
+        save(next);
+        return;
+      }
+    }
+    // A transient paused state during loadeddata is not a warm resume.
+    const resume = !!this.frozen && at === null;
+    this.stop();
+    if (this.failedKey === key) return;
+    this.key = key;
+    this.pauseTime = at;
+    this.host = host;
+    this.failedKey = this.lastError = '';
+    this.frames = this.cost = 0;
+    this.schedule(opts, dims, at !== null || resume ? Math.min(delay, 100) : delay, 0);
   }
 
-  desiredLayout(opts: {
-    video: HTMLVideoElement | null;
-    canvas: HTMLCanvasElement | null;
-    aspectRatio?: string;
-    targetHeight?: Anime4kTargetHeight;
-    pixelRatio?: number;
-  }): Anime4kCanvasLayout | null {
-    const { video, canvas, targetHeight = null, pixelRatio = 1 } = opts;
-    if (!video || video.videoWidth < 2 || video.videoHeight < 2) return null;
-    return computeAnime4kCanvasLayout(
-      video.videoWidth,
-      video.videoHeight,
-      canvas?.parentElement ?? null,
-      'contain',
-      pixelRatio,
-      targetHeight,
-    );
-  }
-
-  private teardown(
-    canvas?: HTMLCanvasElement | null,
-    opts?: { hard?: boolean },
-  ): void {
-    const hard = opts?.hard !== false;
-    if (this.session) {
-      try {
-        this.session.stop(hard ? undefined : { detachOutput: false });
-      } catch { /* ignore */ }
-      this.session = null;
-    }
-    this.inputWidth = 0;
-    this.inputHeight = 0;
-    this.bufferWidth = 0;
-    this.bufferHeight = 0;
-    this.appliedMode = -1;
-    this.appliedTargetHeight = null;
-    this.appliedAspect = '';
-    if (!hard) return;
-    if (canvas) {
-      canvas.width = 1;
-      canvas.height = 1;
-      canvas.style.width = '';
-      canvas.style.height = '';
-      canvas.classList.remove('hero-media__canvas--visible');
-    }
-  }
-
-  async start(opts: {
-    enabled: boolean;
-    mode: number;
-    aspectRatio?: string;
-    targetHeight?: Anime4kTargetHeight;
-    video: HTMLVideoElement | null;
-    canvas: HTMLCanvasElement | null;
-  }): Promise<boolean> {
-    const myRun = ++this.runId;
-    const prev = this.startLock;
-    let release: () => void = () => {};
-    this.startLock = new Promise<void>((resolve) => { release = resolve; });
-    await prev;
-    try {
-      if (myRun !== this.runId) return false;
-      return await this.startNow(opts, myRun);
-    } finally {
-      release();
-    }
-  }
-
-  private async startNow(
-    opts: {
-      enabled: boolean;
-      mode: number;
-      aspectRatio?: string;
-      targetHeight?: Anime4kTargetHeight;
-      video: HTMLVideoElement | null;
-      canvas: HTMLCanvasElement | null;
-    },
-    myRun: number,
-  ): Promise<boolean> {
-    const { enabled, mode, aspectRatio = 'auto', targetHeight = null, video, canvas } = opts;
-
-    if (!(await probeWebGpuAvailable()) || !enabled || !video || !canvas) {
-      this.teardown(canvas, { hard: true });
-      return false;
-    }
-    // Ждём кадры: иначе WebGPU стартует вхолостую и плеер мигает.
-    if (video.seeking || video.readyState < HTMLVideoElement.HAVE_CURRENT_DATA) {
-      return false;
-    }
-    if (video.videoWidth < 2 || video.videoHeight < 2) {
-      return false;
-    }
-
-    // Уже крутим тот же конфиг (включая размер буфера) — не пересобираем.
-    const layout = computeAnime4kCanvasLayout(
-      video.videoWidth,
-      video.videoHeight,
-      canvas.parentElement,
-      'contain',
-      1,
-      targetHeight,
-    );
-    if (
-      this.matchesConfig(
-        video.videoWidth,
-        video.videoHeight,
-        mode,
-        targetHeight,
-        aspectRatio,
-        layout.bufferW,
-        layout.bufferH,
-      )
-    ) {
-      this.applyCssLayout(layout, canvas, aspectRatio);
-      return true;
-    }
-
-    this.lastError = '';
-
-    // Soft restart: остановить GPU, но видео оставляем видимым до готовности новой сессии.
-    this.teardown(canvas, { hard: false });
-
-    try {
-      const session: Anime4kSession | null = await startAnime4kUpscale({
-        video,
-        canvas,
-        mode,
-        container: canvas.parentElement,
-        fit: 'contain',
-        onFailure: (error) => {
-          if (this.session !== session) return;
-          // An adaptive stream can change resolution mid-frame. Let the player rebuild.
-          this.lastError = video.videoWidth !== this.inputWidth || video.videoHeight !== this.inputHeight
-            ? '' : error.message;
-          this.session = null;
-          this.onFailure?.();
+  private schedule(opts: Playback, dims: Dimensions, delay: number, losses: number, prefer?: Backend, ceiling?: Tier) {
+    this.job?.abort();
+    this.freeze = undefined;
+    this.lease = undefined;
+    this.onVisible?.(false);
+    upscaleStatus.active = null;
+    upscaleStatus.still = false;
+    if (!inspecting()) upscaleStatus.busy = false;
+    const job = this.job = new AbortController();
+    const { signal } = job;
+    const { video, model, host } = opts;
+    const resized = () => video.videoWidth !== dims.input.width || video.videoHeight !== dims.input.height;
+    const current = () => !signal.aborted && !playerHidden() && !video.ended && !video.seeking && !resized()
+      && (this.pauseTime === null ? !video.paused : video.paused && this.pauseTime === video.currentTime);
+    const fail = (message: string) => {
+      if (signal.aborted) return;
+      this.failedKey = this.key;
+      this.stop();
+      this.lastError = upscaleStatus.message = message;
+      this.onNotice?.(message);
+    };
+    const recover = (name: Backend) => {
+      if (!signal.aborted && resized()) { this.update(opts, 250); return; }
+      if (!current()) return;
+      if (losses >= 2) { fail('Апскейл отключён: потеряно соединение с GPU'); return; }
+      this.schedule(opts, dims, 650, losses + 1, name === 'webgpu' ? 'webgl2' : 'webgpu', ceiling);
+    };
+    const overloaded = (profile: Profile, tier: Tier) => {
+      if (!current()) return;
+      const lower = demote(profile, tier);
+      save(profile);
+      showProfile(profile);
+      if (!lower || model !== 'auto') { fail(disabled); return; }
+      this.schedule(opts, profile.dims, 350, losses, profile.backend, lower);
+    };
+    let bufferChecks = 0;
+    const start = async () => {
+      if (!current() || video.readyState < 2) { if (!signal.aborted) this.stop(); return; }
+      if (delay >= 2000 && bufferChecks++ < 8 && lowBuffer(video)) {
+        this.timer = setTimeout(launch, 500);
+        return;
+      }
+      cancelInspection();
+      upscaleStatus.busy = true;
+      upscaleStatus.message = '';
+      const { acquire, bounded } = await loadEngine();
+      if (signal.aborted) return;
+      const lease = await acquire({ dims, signal, mode: model, source: video, prefer, ceiling, onLost: recover, onProfile: showProfile });
+      if (signal.aborted) return;
+      if (!current()) { this.stop(); return; }
+      upscaleStatus.busy = false;
+      if (!lease?.tier) { fail(model === 'auto' || ceiling ? disabled : 'Модель недоступна. Выберите «Авто» или перепроверьте устройство'); return; }
+      this.lease = lease;
+      const { renderer, canvas, tier } = lease;
+      // Stop scheduling immediately on pause, but let any already submitted
+      // frame finish before drawing the exact paused position. The snapshot
+      // owns no shader resources, and seek/teardown aborts stale copies.
+      const loop = new AbortController();
+      signal.addEventListener('abort', () => loop.abort(), { once: true });
+      let flight: Promise<void> | undefined;
+      const capture = async () => {
+        loop.abort();
+        this.freeze = undefined;
+        if (flight) await flight;
+        if (!current()) { if (!signal.aborted) this.stop(); return; }
+        const start = performance.now();
+        const still = await bounded(drawStill(lease, video, signal), signal, 1800);
+        if (!current()) {
+          still.width = still.height = 1;
+          if (!signal.aborted) this.stop();
+          return;
+        }
+        host.replaceChildren(still);
+        this.frozen = still;
+        this.lease = undefined;
+        job.abort();
+        this.job = undefined;
+        this.cost = performance.now() - start;
+        this.frames++;
+        upscaleStatus.active = tier;
+        upscaleStatus.still = true;
+        this.onVisible?.(true);
+      };
+      this.freeze = () => {
+        void capture().catch(() => {
+          if (signal.aborted) return;
+          this.stop();
+          upscaleStatus.message = 'Не удалось обработать стоп-кадр';
+        });
+      };
+      if (this.pauseTime !== null) { this.freeze(); return; }
+      // A detached canvas cannot retain presentation contents across compositor ticks.
+      // Mount it behind the visibility gate and reveal it only after a fresh decoded frame.
+      host.replaceChildren(canvas);
+      renderFrames(video, loop.signal, {
+        draw: () => flight = bounded(renderer.draw(video), signal, 1800),
+        complete: ms => {
+          this.cost = ms;
+          this.frames++;
+          if (upscaleStatus.active === tier) return;
+          upscaleStatus.active = tier;
+          this.onVisible?.(true);
+          if (ceiling) this.onNotice?.(`Апскейл снижен до ${labels[tier]} для плавности`);
         },
-        hideSourceClass: '',
-        canvasVisibleClass: '',
-        pixelRatio: 1,
-        cssLayout: aspectRatio !== 'auto' ? 'ratio' : 'contain',
-        targetHeight,
+        overload: () => overloaded(lease.profile, tier),
+        failed: err => {
+          if (err instanceof DOMException && err.name === 'SecurityError') fail('Источник не разрешает обработку кадров');
+          else recover(renderer.backend);
+        },
       });
-      if (myRun !== this.runId) {
-        session?.stop({ detachOutput: false });
-        return false;
-      }
-      if (!session) {
-        this.lastError = 'WebGPU недоступен';
-        return false;
-      }
-      this.session = session;
-      this.inputWidth = video.videoWidth;
-      this.inputHeight = video.videoHeight;
-      this.bufferWidth = canvas.width;
-      this.bufferHeight = canvas.height;
-      this.appliedMode = mode;
-      this.appliedTargetHeight = targetHeight ?? null;
-      this.appliedAspect = aspectRatio;
-      return true;
-    } catch (err) {
-      this.lastError = video.seeking || video.readyState < 2 ? '' : (err instanceof Error ? err.message : String(err));
-      this.teardown(canvas, { hard: true });
-      return false;
-    }
+    };
+    const launch = () => {
+      void start().catch(error => {
+        if (signal.aborted) return;
+        if (resized()) { this.update(opts, 250); return; }
+        fail(error instanceof DOMException && error.name === 'SecurityError'
+          ? 'Источник не разрешает обработку кадров' : 'Апскейл отключён: не удалось запустить GPU');
+      });
+    };
+    this.timer = setTimeout(launch, delay);
   }
 }

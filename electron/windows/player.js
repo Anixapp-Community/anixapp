@@ -1079,6 +1079,15 @@ async function createPlayerWindow(params) {
     ...(iconPath && { icon: iconPath }),
   });
   setupMacWindow(playerWindow);
+  // Keep the room clock/audio alive. backgroundThrottling:false deliberately
+  // suppresses Chromium visibility changes, so notify only the visual effects.
+  const reportVisibility = () => {
+    if (!playerWindow.isDestroyed() && !playerWindow.webContents.isDestroyed()) {
+      playerWindow.webContents.send('player:visibility', playerWindow.isVisible() && !playerWindow.isMinimized());
+    }
+  };
+  for (const event of ['hide', 'minimize', 'show', 'restore']) playerWindow.on(event, reportVisibility);
+  playerWindow.webContents.on('did-finish-load', reportVisibility);
   playerWindow.on('maximize', () => {
     if (!playerWindow.isDestroyed()) playerWindow.webContents.send('window:maximizedChanged', true);
   });
