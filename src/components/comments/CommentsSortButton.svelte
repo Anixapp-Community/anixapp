@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Сортировка комментариев круглой кнопкой в строке вкладок (как фильтры в каталоге) */
-  import UiV2PopupMenu from '../uikit-v2/UiV2PopupMenu.svelte';
-  import { iconArrowUpDown } from '../icons';
+  import UiPopupMenu from '../uikit-v3/UiPopupMenu.svelte';
+  import { iconArrowUpDown } from '../uikit-v3/icons';
   import { COMMENT_SORT_OPTIONS, type CommentSort } from '../../types/comment';
 
   interface Props {
@@ -27,7 +27,7 @@
 <button
   bind:this={triggerEl}
   type="button"
-  class="uiv2-tabs__tool-btn"
+  class="ui-tabs__tool-btn"
   aria-haspopup="menu"
   aria-expanded={open}
   aria-label="Сортировка"
@@ -36,7 +36,7 @@
   {@html iconArrowUpDown(18)}
 </button>
 
-<UiV2PopupMenu
+<UiPopupMenu
   {open}
   x={0}
   y={0}

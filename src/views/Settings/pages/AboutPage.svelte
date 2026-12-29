@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
   import UserAvatar from '../../../components/UserAvatar.svelte';
   const FOUNDER_ID = 487033;
   import { openProfilePanel } from '../../../stores/profile-panel';
@@ -45,51 +45,51 @@
   }
 </script>
 
-<div class="uiv2-settings uiv2-settings--about">
-  <div class="uiv2-settings__logo">
+<div class="ui-settings ui-settings--about">
+  <div class="ui-settings__logo">
     <img
       src="./logo/512x512.png"
       alt=""
-      class="uiv2-settings__logo-img"
+      class="ui-settings__logo-img"
       onerror={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
     />
   </div>
-  <div class="uiv2-settings__about-id">
-    <h2 class="uiv2-settings__name">AnixApp</h2>
-    <p class="uiv2-settings__version">{version}</p>
+  <div class="ui-settings__about-id">
+    <h2 class="ui-settings__name">AnixApp</h2>
+    <p class="ui-settings__version">{version}</p>
   </div>
-  <p class="uiv2-settings__lead">
+  <p class="ui-settings__lead">
     Неофициальный клиент Anixart для ПК и Android. Построен на
     <a
       href="https://github.com/Maks1mio/anixapi"
-      class="uiv2-settings__link"
+      class="ui-settings__link"
       onclick={(e) => { e.preventDefault(); openExternal('https://github.com/Maks1mio/anixapi'); }}
     >AnixApi</a>
     — TypeScript-обёртке над API Anixart.
   </p>
-  <UiV2Button
+  <UiButton
     label="Поставить звезду проекту"
     variant="chrome"
     onclick={() => openExternal('https://github.com/Anixapp-Community/anixapp')}
   />
-  <div class="uiv2-settings__group uiv2-settings__dev">
+  <div class="ui-settings__group ui-settings__dev">
     <button
       type="button"
-      class="uiv2-settings__dev-profile"
+      class="ui-settings__dev-profile"
       onclick={openFounderProfile}
     >
-      <span class="uiv2-settings__dev-avatar">
+      <span class="ui-settings__dev-avatar">
         <UserAvatar src={avatar} label={login || 'Anixart'} />
       </span>
-      <span class="uiv2-settings__dev-info">
-        <span class="uiv2-settings__dev-name">{login || 'Anixart'}</span>
-        <span class="uiv2-settings__dev-role">Разработчик AnixApp</span>
+      <span class="ui-settings__dev-info">
+        <span class="ui-settings__dev-name">{login || 'Anixart'}</span>
+        <span class="ui-settings__dev-role">Разработчик AnixApp</span>
       </span>
     </button>
-    <div class="uiv2-settings__dev-actions">
+    <div class="ui-settings__dev-actions">
       <button
         type="button"
-        class="uiv2-settings__icon-btn"
+        class="ui-settings__icon-btn"
         aria-label="Открыть канал AnixApp в Telegram"
         onclick={() => openExternal(TG_CHANNEL)}
       >
@@ -99,7 +99,7 @@
       </button>
       <button
         type="button"
-        class="uiv2-settings__icon-btn"
+        class="ui-settings__icon-btn"
         aria-label="Открыть GitHub разработчика"
         onclick={() => openExternal(GITHUB_PROFILE)}
       >

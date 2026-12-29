@@ -1,15 +1,16 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { cubicInOut, cubicOut } from 'svelte/easing';
   import type { TransitionConfig } from 'svelte/transition';
   import { navigateSidebarTab } from '../stores/navigation';
   import { isSidebarTabActive } from '../stores/tab-navigation';
   import { isAuthenticated, requireAuth } from '../stores/auth';
   import { activeDownloadsCount, downloadsOverallProgress } from '../stores/downloads';
-  import { shellIconMore, shellIconPin, shellNavIcon } from './shell-icons';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import { shellIconMore, shellIconPin, shellNavIcon } from './uikit-v3/icons';
+  import UiIslandBar from './uikit-v3/UiIslandBar.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import { getSidebarPopoverX } from '../utils/sidebar-popover';
+  import { uiDuration } from '../utils/ui-motion';
   import {
     SIDEBAR_NAV_ITEMS,
     type SidebarNavId,
@@ -117,12 +118,11 @@
   }
 
   function pinReveal(
-    node: HTMLElement,
+    _node: HTMLElement,
     params: { duration?: number; easing?: (t: number) => number } = {},
   ): TransitionConfig {
-    const duration = params.duration ?? 240;
+    const duration = uiDuration(params.duration ?? 240);
     const easing = params.easing ?? cubicOut;
-    const height = node.getBoundingClientRect().height;
 
     return {
       duration,
@@ -131,8 +131,6 @@
         const opacity = Math.min(1, t * 1.25);
         const transform = `translate3d(${(-8 * u).toFixed(2)}px, 0, 0) scale(${(0.82 + 0.18 * t).toFixed(3)})`;
         return (
-          `overflow: hidden;` +
-          `height: ${(height * t).toFixed(2)}px;` +
           `opacity: ${opacity.toFixed(3)};` +
           `transform: ${transform};`
         );
@@ -151,7 +149,6 @@
 
   let menuOrder = $state<SidebarNavId[]>(loadMenuOrder());
   let pinnedIds = $state<SidebarNavId[]>(loadPinnedIds());
-  let reducedMotion = $state(false);
   let moreOpen = $state(false);
   let moreBtnEl = $state<HTMLButtonElement | null>(null);
   let moreAnchor = $state<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -183,7 +180,7 @@
     onPinnedCountChange?.(pinnedItems.length);
   });
 
-  const moreMenuItems = $derived<UiV2PopupMenuItem[]>(
+  const moreMenuItems = $derived<UiPopupMenuItem[]>(
     orderedMenuItems.map((item) => {
       const active = isActive(item.href);
       const pinned = pinnedIdSet.has(item.id);
@@ -199,14 +196,6 @@
       };
     }),
   );
-
-  onMount(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => { reducedMotion = mq.matches; };
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  });
 
   function isActive(href: string): boolean {
     return isSidebarTabActive(href, currentPath);
@@ -244,12 +233,9 @@
   function goTo(item: SidebarNavItemDef, e?: MouseEvent) {
     onNavigate?.();
     e?.preventDefault();
-    if (item.href === '/bookmarks' && !requireAuth()) {
-      (e?.currentTarget as HTMLElement | undefined)?.blur?.();
-      return;
-    }
+    if (item.href === '/bookmarks' && !requireAuth()) return;
     navigateSidebarTab(item.href);
-    (e?.currentTarget as HTMLElement | undefined)?.blur?.();
+    if (e?.detail && e.currentTarget instanceof HTMLElement) e.currentTarget.blur();
   }
 </script>
 
@@ -278,27 +264,27 @@
   {:else}
     {@html shellNavIcon(item.id, active, 22)}
     {#if item.beta}
-      <span class="uiv2-sidenav__beta" aria-hidden="true">β</span>
+      <span class="ui-sidenav__beta" aria-hidden="true">β</span>
     {/if}
   {/if}
 {/snippet}
 
 {#snippet railItem(item: SidebarNavItemDef)}
   {@const on = isActive(item.href)}
-  <UiV2Tooltip
+  <UiTooltip
     text={item.beta ? '' : item.label}
     title={item.beta ? item.label : ''}
     meta={item.beta ? 'beta' : undefined}
     placement={mobileDock ? 'top' : 'right'}
     disabled={mobileDock}
-    class="uiv2-sidenav__tip"
+    class="ui-sidenav__tip"
   >
     <a
       href={`#${item.href === '/' ? '/' : item.href}`}
-      class="uiv2-sidenav__tab"
-      class:uiv2-sidenav__tab--active={on}
-      class:uiv2-sidenav__tab--downloads={item.href === '/downloads'}
-      class:uiv2-sidenav__tab--guest={item.href === '/bookmarks' && !$isAuthenticated}
+      class="ui-sidenav__tab"
+      class:ui-sidenav__tab--active={on}
+      class:ui-sidenav__tab--downloads={item.href === '/downloads'}
+      class:ui-sidenav__tab--guest={item.href === '/bookmarks' && !$isAuthenticated}
       aria-label={item.beta ? `${item.label} (beta)` : item.label}
       data-nav-item={item.id}
       aria-current={on ? 'page' : undefined}
@@ -306,34 +292,30 @@
     >
       {@render tabIcon(item, on)}
     </a>
-  </UiV2Tooltip>
+  </UiTooltip>
 {/snippet}
 
-<nav
-  class="uiv2-sidenav"
-  class:uiv2-sidenav--reduced={reducedMotion}
-  aria-label="Навигация"
->
-  <div class="uiv2-sidenav__pinned-group">
+<nav class="ui-sidenav" aria-label="Навигация">
+  <UiIslandBar bare class="ui-sidenav__pinned-group">
     {#each visiblePinnedItems as item (item.id)}
       <div
-        class="uiv2-sidenav__pinned-slot"
-        in:pinReveal={{ duration: reducedMotion ? 0 : 240, easing: cubicOut }}
-        out:pinReveal={{ duration: reducedMotion ? 0 : 220, easing: cubicInOut }}
+        class="ui-sidenav__pinned-slot"
+        in:pinReveal={{ duration: 240, easing: cubicOut }}
+        out:pinReveal={{ duration: 220, easing: cubicInOut }}
       >
-        <div class="uiv2-sidenav__pinned-inner">
+        <div class="ui-sidenav__pinned-inner">
           {@render railItem(item)}
         </div>
       </div>
     {/each}
-  </div>
+  </UiIslandBar>
 
-  <UiV2Tooltip text="Ещё" placement={mobileDock ? 'top' : 'right'} disabled={moreOpen || mobileDock} class="uiv2-sidenav__tip">
+  <UiTooltip text="Ещё" placement={mobileDock ? 'top' : 'right'} disabled={moreOpen || mobileDock} class="ui-sidenav__tip">
     <button
       bind:this={moreBtnEl}
       type="button"
-      class="uiv2-sidenav__tab uiv2-sidenav__tab--more"
-      class:uiv2-sidenav__tab--active={moreOpen || hasActiveHiddenItem}
+      class="ui-sidenav__tab ui-sidenav__tab--more"
+      class:ui-sidenav__tab--active={moreOpen || hasActiveHiddenItem}
       aria-label="Все разделы"
       aria-haspopup="menu"
       aria-expanded={moreOpen}
@@ -341,11 +323,12 @@
     >
       {@html moreIcon}
     </button>
-  </UiV2Tooltip>
+  </UiTooltip>
 </nav>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={moreOpen}
+  ariaLabel="Все разделы"
   x={moreAnchor.x}
   y={moreAnchor.y}
   placement="point"

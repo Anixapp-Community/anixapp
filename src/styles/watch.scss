@@ -242,7 +242,7 @@
   font: 0.68rem/1.4 ui-monospace, 'Cascadia Code', 'Consolas', monospace;
   color: var(--watch-ink);
   background: var(--watch-float);
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   pointer-events: none;
   max-width: min(440px, 94%);
   white-space: pre-wrap;
@@ -261,7 +261,7 @@
   width: max-content;
   max-width: calc(100% - var(--player-left) - var(--player-right) - 24px);
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   color: var(--watch-ink);
   background: var(--watch-float);
   box-shadow: var(--watch-shadow);
@@ -461,7 +461,7 @@ body:has([data-media-menu='settings'] .quality-picker) .watch-page__osd--upscale
   text-align: center;
   color: var(--watch-ink);
   background: var(--watch-panel);
-  border: 1px solid var(--watch-line);
+  border: 0;
   border-radius: var(--watch-radius);
   box-shadow: var(--watch-shadow);
   overflow: auto;
@@ -485,10 +485,10 @@ body:has([data-media-menu='settings'] .quality-picker) .watch-page__osd--upscale
 
 .watch-page__pip-standby-actions,
 .watch-page__player-error-actions {
-  --uiv2-chrome-bg: var(--watch-hover);
-  --uiv2-chrome-bg-hover: var(--watch-raised);
-  --uiv2-chrome-fg: var(--watch-ink);
-  --uiv2-chrome-on-accent-fg: var(--watch-on-accent);
+  --ui-chrome-bg: var(--watch-hover);
+  --ui-chrome-bg-hover: var(--watch-raised);
+  --ui-chrome-fg: var(--watch-ink);
+  --ui-chrome-on-accent-fg: var(--watch-on-accent);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -496,7 +496,7 @@ body:has([data-media-menu='settings'] .quality-picker) .watch-page__osd--upscale
   width: 100%;
   margin-top: 6px;
 
-  .uiv2-btn {
+  .ui-btn {
     min-height: var(--player-control);
     max-width: 100%;
     padding-block: 6px;
@@ -506,7 +506,7 @@ body:has([data-media-menu='settings'] .quality-picker) .watch-page__osd--upscale
     touch-action: manipulation;
   }
 
-  .uiv2-btn__label { line-height: 1.25; }
+  .ui-btn__label { line-height: 1.25; }
 }
 
 .watch-page__pip-standby { overflow: hidden; }

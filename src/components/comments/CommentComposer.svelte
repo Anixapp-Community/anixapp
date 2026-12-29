@@ -1,5 +1,5 @@
 <script lang="ts">
-  import UiV2CommentComposer from '../uikit-v2/UiV2CommentComposer.svelte';
+  import CommentEditor from './CommentEditor.svelte';
 
   interface Props {
     label?: string;
@@ -29,7 +29,7 @@
   }: Props = $props();
 </script>
 
-<UiV2CommentComposer
+<CommentEditor
   fieldLabel={label}
   {busy}
   {replyToLogin}

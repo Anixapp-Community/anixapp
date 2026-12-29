@@ -14,9 +14,9 @@
     refreshDeviceDiagnostics,
     type DiagnosticLine,
   } from '../../../services/device-diagnostics';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsRow from '../../../components/uikit-v2/UiV2SettingsRow.svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsRow from '../../../components/uikit-v3/UiSettingsRow.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
 
   type Props = {
     /** Встроено в другую страницу (телефон: «Воспроизведение») — без заглушки «нечего настраивать». */
@@ -108,18 +108,18 @@
   onMount(() => void loadBehavior());
 </script>
 
-<div class="uiv2-settings">
+<div class="ui-settings">
   {#if !hasElectron && !showTvMetrics && !isNativeApk && !mobile}
-    {#if !embedded}<p class="uiv2-settings__status">Здесь нечего настраивать в этой сборке.</p>{/if}
+    {#if !embedded}<p class="ui-settings__status">Здесь нечего настраивать в этой сборке.</p>{/if}
   {:else if !behaviorLoaded}
-    <p class="uiv2-settings__status">Загрузка…</p>
+    <p class="ui-settings__status">Загрузка…</p>
   {:else}
     {#if isNativeApk || mobile}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Видеокарта</h3>
-        <div class="uiv2-settings__group">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Видеокарта</h3>
+        <div class="ui-settings__group">
           {#if mobileAccelAvailable}
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Адаптивное ускорение"
               description={adaptiveAcceleration !== accelAtLaunch
                 ? 'Изменение вступит в силу после перезапуска приложения.'
@@ -127,37 +127,37 @@
               checked={adaptiveAcceleration} onChange={saveAccel}
             />
           {/if}
-          <UiV2SettingsRow
+          <UiSettingsRow
             title="Видеокарта для Anime4K"
             desc="Проверить скорость моделей WebGPU и WebGL2 можно в разделе «Воспроизведение»."
           >
-            <span class="uiv2-settings__pill">{upscaleStatus.backend || 'Автовыбор'}</span>
-          </UiV2SettingsRow>
+            <span class="ui-settings__pill">{upscaleStatus.backend || 'Автовыбор'}</span>
+          </UiSettingsRow>
         </div>
       </section>
 
       {#if isNativeApk}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Устройство и GPU</h3>
-        <div class="uiv2-settings__group uiv2-settings__group--pad">
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Устройство и GPU</h3>
+        <div class="ui-settings__group ui-settings__group--pad">
           {#if diagnosticsLoading}
-            <p class="uiv2-settings__status">Сбор диагностики…</p>
+            <p class="ui-settings__status">Сбор диагностики…</p>
           {:else if diagnosticLines.length === 0}
-            <p class="uiv2-settings__status">Не удалось собрать сведения об устройстве.</p>
+            <p class="ui-settings__status">Не удалось собрать сведения об устройстве.</p>
           {:else}
-            <dl class="uiv2-settings__diag">
+            <dl class="ui-settings__diag">
               {#each diagnosticLines as line (line.key)}
-                <div class="uiv2-settings__diag-row">
-                  <dt class="uiv2-settings__diag-key">{line.key}</dt>
-                  <dd class="uiv2-settings__diag-val">{line.value}</dd>
+                <div class="ui-settings__diag-row">
+                  <dt class="ui-settings__diag-key">{line.key}</dt>
+                  <dd class="ui-settings__diag-val">{line.value}</dd>
                 </div>
               {/each}
             </dl>
           {/if}
 
           {#if diagnosticTips.length > 0}
-            <div class="uiv2-settings__tips" aria-label="Рекомендации для Anime4K">
-              <p class="uiv2-settings__tips-title">Anime4K — что делать</p>
+            <div class="ui-settings__tips" aria-label="Рекомендации для Anime4K">
+              <p class="ui-settings__tips-title">Anime4K — что делать</p>
               <ul>
                 {#each diagnosticTips as tip}
                   <li>{tip}</li>
@@ -166,7 +166,7 @@
             </div>
           {/if}
 
-          <UiV2Button
+          <UiButton
             label={diagnosticsLoading ? 'Обновление…' : 'Обновить диагностику'}
             variant="chrome"
             size="sm"
@@ -179,10 +179,10 @@
     {/if}
 
     {#if showTvMetrics}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">TV-интерфейс</h3>
-        <div class="uiv2-settings__group">
-          <UiV2SettingsToggle
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">TV-интерфейс</h3>
+        <div class="ui-settings__group">
+          <UiSettingsToggle
             label="Показывать Local metrics"
             description="Панель с LCP, CLS, INP и сетевыми запросами внизу экрана. По умолчанию выключена."
             checked={debugMetrics}
@@ -193,15 +193,15 @@
     {/if}
 
     {#if hasElectron}
-      <section class="uiv2-settings__block">
-        <h3 class="uiv2-settings__title">Окно</h3>
-        <div class="uiv2-settings__group">
-          <UiV2SettingsToggle
+      <section class="ui-settings__block">
+        <h3 class="ui-settings__title">Окно</h3>
+        <div class="ui-settings__group">
+          <UiSettingsToggle
             label="Сворачивать в трей при закрытии"
             description="Окно скрывается в системный трей вместо выхода"
             checked={minimizeToTray} onChange={saveTray}
           />
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             label="Адаптивное ускорение"
             description="Использовать аппаратное ускорение (GPU). Может повысить производительность, но иногда вызывает артефакты. Требуется перезапуск."
             checked={adaptiveAcceleration} onChange={saveAccel}

@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   /** Блокирующий оверлей подготовки M3U для VLC/mpv — только «Отменить». */
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../actions/portal';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
 
   interface Props {
     done: number;
@@ -37,17 +38,17 @@
   aria-describedby="epp-status"
   aria-busy="true"
   use:portal
-  transition:fade={{ duration: 140 }}
+  transition:fade={{ duration: uiDuration(140) }}
 >
   <div class="epp__shade" aria-hidden="true"></div>
-  <div class="epp__panel" transition:scale={{ duration: 200, start: 0.96, easing: cubicOut }}>
+  <div class="epp__panel" transition:scale={{ duration: uiDuration(200), start: 0.96, easing: cubicOut }}>
     <h3 id="epp-title" class="epp__title">{title}</h3>
     <p id="epp-status" class="epp__status">{status}</p>
     <div class="epp__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
       <div class="epp__bar-fill" style={`width:${pct}%`}></div>
     </div>
     <p class="epp__hint">Приложение недоступно, пока готовится плейлист</p>
-    <UiV2Button label="Отменить" size="lg" block variant="chrome" onclick={onCancel} />
+    <UiButton label="Отменить" size="lg" block variant="chrome" onclick={onCancel} />
   </div>
 </div>
 
@@ -65,15 +66,15 @@
     position: absolute;
     inset: 0;
     background: color-mix(in srgb, #000 72%, transparent);
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(var(--ui-blur));
   }
   .epp__panel {
     position: relative;
     width: min(22rem, 100%);
     padding: 1.25rem 1.15rem 1rem;
-    border-radius: 1rem;
-    background: var(--uikit-v2-surface, #1c1c1e);
-    color: var(--uikit-v2-text, #f2f2f7);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-1, #1c1c1e);
+    color: var(--ui-text, #f2f2f7);
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
   }
   .epp__title {
@@ -84,25 +85,25 @@
   .epp__status {
     margin: 0 0 0.75rem;
     font-size: 0.9rem;
-    color: var(--uikit-v2-text-muted, #aeaeb2);
+    color: var(--ui-muted);
   }
   .epp__bar {
     height: 0.45rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 12%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #fff) 12%, transparent);
     overflow: hidden;
     margin-bottom: 0.65rem;
   }
   .epp__bar-fill {
     height: 100%;
     border-radius: inherit;
-    background: var(--uikit-v2-accent, #ff3b5c);
+    background: var(--ui-accent, #ff3b5c);
     transition: width 160ms ease;
   }
   .epp__hint {
     margin: 0 0 1rem;
     font-size: 0.78rem;
     line-height: 1.35;
-    color: var(--uikit-v2-text-muted, #aeaeb2);
+    color: var(--ui-muted);
   }
 </style>

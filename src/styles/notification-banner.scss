@@ -1,7 +1,9 @@
-/* Баннерное окно: стек/анимации + UIKit V2 toast (общий компонент) */
+/* Баннерное окно: стек/анимации + UIKit v3 toast (общий компонент) */
 
-@use 'uikit-v2-theme';
-@use 'uikit-v2-notif-toast';
+@use 'variables';
+@use 'uikit-v3/tokens';
+@use 'uikit-v3/notification';
+@use 'uikit-v3/inspector';
 
 :root {
   color-scheme: dark;
@@ -18,7 +20,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: transparent;
-  font-family: var(--uikit-v2-font, var(--font-sans));
+  font-family: var(--ui-font, var(--font-sans));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   user-select: none;
@@ -79,7 +81,7 @@ body {
  * Motion только на shell. Карточка внутри без transform —
  * иначе в конце анимации Chromium перерисовывает текст/градиент → дёргание.
  */
-.uiv2-notif-toast-shell {
+.ui-notif-toast-shell {
   --nb-enter-x: 28px;
   --nb-enter-y: 0px;
   --nb-enter-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -95,33 +97,33 @@ body {
 }
 
 /* Full 225px — не растягивать на всю ширину окна, прижать к углу стека */
-.uiv2-notif-toast-shell:has(.uiv2-notif-toast--full-media) {
+.ui-notif-toast-shell:has(.ui-notif-toast--full-media) {
   width: auto;
 }
 
-.nb-stack--br .uiv2-notif-toast-shell {
+.nb-stack--br .ui-notif-toast-shell {
   --nb-enter-x: 28px;
   --nb-enter-y: 16px;
 }
-.nb-stack--tr .uiv2-notif-toast-shell {
+.nb-stack--tr .ui-notif-toast-shell {
   --nb-enter-x: 28px;
   --nb-enter-y: -16px;
 }
-.nb-stack--bl .uiv2-notif-toast-shell {
+.nb-stack--bl .ui-notif-toast-shell {
   --nb-enter-x: -28px;
   --nb-enter-y: 16px;
 }
-.nb-stack--tl .uiv2-notif-toast-shell {
+.nb-stack--tl .ui-notif-toast-shell {
   --nb-enter-x: -28px;
   --nb-enter-y: -16px;
 }
 
-.uiv2-notif-toast-shell--entering {
+.ui-notif-toast-shell--entering {
   opacity: 0;
   transform: translate3d(var(--nb-enter-x), var(--nb-enter-y), 0);
 }
 
-.uiv2-notif-toast-shell--leaving {
+.ui-notif-toast-shell--leaving {
   pointer-events: none;
   flex-shrink: 0;
   overflow: hidden;
@@ -133,27 +135,21 @@ body {
   transform: translate3d(var(--nb-enter-x), var(--nb-enter-y), 0);
 }
 
-.uiv2-notif-toast-shell--moving {
+.ui-notif-toast-shell--moving {
   z-index: 2;
 }
 
-.nb-stack .uiv2-notif-toast {
+.nb-stack .ui-notif-toast {
   box-shadow: none;
   filter: none !important;
   pointer-events: auto;
 }
 
-.nb-stack .uiv2-notif-toast:focus-visible {
-  outline: 2px solid #e35454;
+.nb-stack .ui-notif-toast:focus-visible {
+  outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .uiv2-notif-toast-shell {
-    transition: opacity 0.12s ease;
-  }
-  .uiv2-notif-toast-shell--entering,
-  .uiv2-notif-toast-shell--leaving {
-    transform: none;
-  }
+:root[data-ui-motion='0'] .nb-stack {
+  &, *, *::before, *::after { transition: none !important; }
 }

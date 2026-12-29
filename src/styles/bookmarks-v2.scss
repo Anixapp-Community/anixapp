@@ -2,6 +2,12 @@
 
 // ——— Закладки на ПК: шапка, инструменты списка, листы экспорта/импорта ———
 
+.bookmarks__votes-banner-btn--accent {
+  --ui-chrome-bg: rgb(251 191 36 / 15%);
+  --ui-chrome-bg-hover: rgb(251 191 36 / 24%);
+  --ui-chrome-fg: #fcd34d;
+}
+
 .bm-head {
   display: flex;
   align-items: center;
@@ -19,7 +25,7 @@
   // справа отступ шире: подсветка при наведении не обрезается впритык к тексту
   padding: 0.25rem 1.25rem 0.25rem 0.25rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -28,11 +34,11 @@
   transition: background 0.18s ease;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
     outline-offset: 2px;
   }
 }
@@ -42,8 +48,8 @@
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
-  background: var(--uiv2-surface-raised) center / cover no-repeat;
-  box-shadow: var(--uiv2-chrome-shadow);
+  background: var(--ui-surface-raised) center / cover no-repeat;
+  box-shadow: var(--ui-chrome-shadow);
 }
 
 .bm-head__text {
@@ -57,7 +63,7 @@
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.15;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
 }
 
 .bm-head__meta {
@@ -67,14 +73,14 @@
   min-width: 0;
   overflow: hidden;
   font-size: 0.84rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .bm-head__login {
   font-weight: 600;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .bm-head__actions {
@@ -96,17 +102,17 @@
   flex: 1 1 auto;
   min-width: 10rem;
 
-  .uiv2-pill-field {
+  .ui-search-field {
     width: 100%;
     padding-right: 2.4rem;
   }
 
-  .uiv2-pill-field__input,
-  .uiv2-pill-field__input::placeholder {
+  .ui-search-field__input,
+  .ui-search-field__input::placeholder {
     font-weight: 500;
   }
 
-  .uiv2-pill-field__input::-webkit-search-cancel-button {
+  .ui-search-field__input::-webkit-search-cancel-button {
     display: none;
   }
 }
@@ -122,15 +128,15 @@
   height: 1.75rem;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   transform: translateY(-50%);
   cursor: pointer;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
-    color: var(--uiv2-fg-strong);
+    background: var(--ui-hover-bg);
+    color: var(--ui-fg-strong);
   }
 }
 
@@ -139,15 +145,15 @@
   max-width: 17rem;
   font-weight: 500;
 
-  .uiv2-btn__label {
+  .ui-btn__label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   &--active {
-    background: var(--uiv2-chrome-active-bg);
-    color: var(--uiv2-chrome-active-fg);
+    background: var(--ui-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
   }
 }
 
@@ -173,11 +179,11 @@
   flex-direction: column;
   gap: 0.35rem;
 
-  .uiv2-settings__row {
+  .ui-settings__row {
     padding: 0.55rem 0.35rem;
   }
 
-  .uiv2-choice-sheet__list {
+  .ui-choice-sheet__list {
     padding: 0;
   }
 }
@@ -187,7 +193,7 @@
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .bm-sheet__lead,
@@ -195,12 +201,12 @@
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .bm-sheet__note {
   font-size: 0.78rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .bm-sheet__chips {
@@ -212,10 +218,10 @@
 .bm-sheet__chip {
   padding: 0.45rem 0.85rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--uiv2-chrome-bg);
-  box-shadow: var(--uiv2-chrome-shadow);
-  color: var(--uiv2-chrome-fg);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -223,13 +229,13 @@
   transition: background 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: var(--uiv2-chrome-bg-hover);
+    background: var(--ui-chrome-bg-hover);
   }
 
   &--on,
   &--on:hover {
-    background: var(--uiv2-chrome-active-bg);
-    color: var(--uiv2-chrome-active-fg);
+    background: var(--ui-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
   }
 }
 
@@ -239,8 +245,8 @@
   gap: 0.85rem;
   width: 100%;
   padding: 0.95rem 1rem;
-  border: 1px dashed var(--uiv2-border-strong);
-  border-radius: 14px;
+  border: none;
+  border-radius: var(--ui-radius-lg);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -249,19 +255,19 @@
   transition: background 0.15s ease, border-color 0.15s ease;
 
   &:hover {
-    background: var(--uiv2-hover-subtle);
+    background: var(--ui-hover-subtle);
   }
 
   &--done {
     border-style: solid;
-    border-color: color-mix(in srgb, var(--uikit-v2-accent) 45%, transparent);
+    border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
   }
 }
 
 .bm-sheet__drop-icon {
   display: flex;
   flex-shrink: 0;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .bm-sheet__drop-text {
@@ -279,7 +285,7 @@
 
   span {
     font-size: 0.78rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 }
 
@@ -289,8 +295,8 @@
   margin: 0;
   padding: 0.25rem 0;
   list-style: none;
-  border-radius: 12px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-subtle);
 
   li {
     display: flex;
@@ -308,9 +314,9 @@
 .bm-sheet__error {
   margin: 0;
   padding: 0.55rem 0.75rem;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--uikit-v2-danger) 14%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-danger) 80%, var(--uikit-v2-text));
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
+  color: color-mix(in srgb, var(--ui-danger) 80%, var(--ui-text));
   font-size: 0.82rem;
   line-height: 1.4;
 }

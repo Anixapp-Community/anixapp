@@ -1,6 +1,6 @@
 <script lang="ts">
   import { showToast } from '../stores/toast';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import {
     listSocialLinks,
     openSocialLink,
@@ -18,7 +18,7 @@
 
   const links = $derived(listSocialLinks(pages));
   // keepOpen: закрывает onSelect — при ошибке копирования шторка остаётся
-  const menuItems = $derived(links.map((link): UiV2PopupMenuItem => ({
+  const menuItems = $derived(links.map((link): UiPopupMenuItem => ({
     id: link.id,
     label: link.label,
     icon: SOCIAL_ICONS[link.id],
@@ -33,7 +33,7 @@
   }
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open
   sheet
   sheetInPlace

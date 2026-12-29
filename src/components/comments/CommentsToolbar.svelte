@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Select from '../Select.svelte';
+  import UiSelect from '../uikit-v3/UiSelect.svelte';
   import { COMMENT_SORT_OPTIONS } from '../../types/comment';
   import type { CommentSort } from '../../types/comment';
   import { formatCommentsTotal } from '../../utils/comment';
@@ -26,9 +26,10 @@
 >
   <span class="anix-comments-toolbar__count">{formatCommentsTotal(totalCount)}</span>
 
-  <Select
+  <UiSelect
     compact
-    className="anix-comments-toolbar__select"
+    ariaLabel="Сортировка комментариев"
+    class="anix-comments-toolbar__select"
     options={sortOptions}
     value={String(sort)}
     onChange={(v) => onSortChange(Number(v) as CommentSort)}

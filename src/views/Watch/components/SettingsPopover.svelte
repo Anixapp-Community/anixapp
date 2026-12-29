@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTvMode } from '../../../platform/tv';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconAudioLines, iconLock, iconSettings, iconTv } from '../../../components/icons';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
+  import { iconAudioLines, iconLock, iconSettings, iconTv } from '../../../components/uikit-v3/icons';
   import {
     DEFAULT_PLAYBACK_RATE,
     PLAYBACK_RATE_MAX,
@@ -79,8 +79,8 @@
   const hasQualities = $derived(sortedQualities.length > 0);
   const rate = $derived(clampPlaybackRate(playbackRate));
 
-  const items = $derived.by((): UiV2PopupMenuItem[] => {
-    const next: UiV2PopupMenuItem[] = [];
+  const items = $derived.by((): UiPopupMenuItem[] => {
+    const next: UiPopupMenuItem[] = [];
 
     const tv = isTvMode();
     if (hasQualities || !tv) {
@@ -117,7 +117,7 @@
       })),
     });
 
-    const surroundChildren: UiV2PopupMenuItem[] = [
+    const surroundChildren: UiPopupMenuItem[] = [
       {
         id: 'surround:equalizer',
         label: surroundModeDisplayLabel('equalizer'),
@@ -135,7 +135,7 @@
         keepOpen: true,
       },
       ...SURROUND_GROUPS.flatMap((group, gi) => {
-        const rows: UiV2PopupMenuItem[] = [
+        const rows: UiPopupMenuItem[] = [
           {
             id: `surround-group:${group.label}`,
             label: group.label,
@@ -214,7 +214,7 @@
   }
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   mediaMenu="settings"
   title="Настройки"
   {open}
@@ -247,4 +247,4 @@
       />
     {/if}
   {/snippet}
-</UiV2PopupMenu>
+</UiPopupMenu>

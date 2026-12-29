@@ -285,7 +285,7 @@
     height: 34px;
     border-radius: 50%;
     border: 3px solid rgb(255 255 255 / 0.22);
-    border-top-color: var(--uikit-v2-accent, $color-accent);
+    border-top-color: var(--ui-accent, $color-accent);
     animation: inline-vp-spin 0.75s linear infinite;
   }
 
@@ -302,9 +302,9 @@
     align-items: center;
     gap: 2px;
     padding: 3px;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     background: rgb(12 14 18 / 0.72);
-    backdrop-filter: blur(10px);
+    backdrop-filter: var(--ui-backdrop);
     opacity: 0;
     transition: opacity 0.18s ease;
   }
@@ -317,7 +317,7 @@
   .inline-video-player__q-btn {
     padding: 3px 7px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: transparent;
     color: rgb(255 255 255 / 0.72);
     font-size: 0.72rem;
@@ -332,7 +332,7 @@
 
     &--active {
       color: #fff;
-      background: var(--uikit-v2-accent, $color-accent);
+      background: var(--ui-accent, $color-accent);
     }
   }
 </style>

@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   /**
    * Фильтр релизов: «Моя вкладка» и поиск по фильтру (как FilterFragment в Anixart 11).
    * Список полей с текущими значениями, выбор открывается следующим уровнем внутри панели.
-   * На телефоне и планшете — шторка снизу, на ПК — окно по центру; оформление общее с меню (.uiv2-menu-sheet).
+   * На телефоне и планшете — шторка снизу, на ПК — окно по центру; оформление общее с меню (.ui-menu-sheet).
    */
   import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -11,7 +12,7 @@
   import { rightDrawerOrSheet } from '../utils/drawer-transition';
   import { portal } from '../actions/portal';
   import { sheetDrag, sheetPage } from '../actions/sheet';
-  import { uiv2CustomScroll } from '../actions/uiv2CustomScroll';
+  import { uiCustomScroll } from '../actions/uiCustomScroll';
   import {
     AGE_RATINGS,
     ALL_GENRES,
@@ -36,9 +37,9 @@
     type CustomFilterStorage,
     type GenresMode,
   } from '../utils/homeCustomTab';
-  import { iconArrowDown, iconArrowLeft, iconArrowUp, iconCheck, iconChevronDown, iconX } from './icons';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2Select from './uikit-v2/UiV2Select.svelte';
+  import { iconArrowDown, iconArrowLeft, iconArrowUp, iconCheck, iconChevronDown, iconX } from './uikit-v3/icons';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import UiSelect from './uikit-v3/UiSelect.svelte';
 
   interface Props {
     title: string;
@@ -265,13 +266,13 @@
   $effect(() => {
     if (!inlineGrid || mobileGrid || !levelId) return;
     const onScroll = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('.release-filter__detail-layer, [data-uiv2-select-portal]')) return;
+      if (event.target instanceof Element && event.target.closest('.release-filter__detail-layer, [data-ui-select-portal]')) return;
       positionDetail();
     };
     const onOutsideClick = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Element) || detailAnchor?.contains(target)) return;
-      if (target.closest('.release-filter__detail, [data-uiv2-select-portal]')) return;
+      if (target.closest('.release-filter__detail, [data-ui-select-portal]')) return;
       back({ restoreFocus: false });
     };
     window.addEventListener('scroll', onScroll, true);
@@ -350,18 +351,18 @@
 <svelte:window onkeydown={onKeydown} onresize={positionDetail} />
 
 {#if presentation === 'sheet'}
-<div class="uiv2-menu-sheet release-filter" use:portal>
+<div class="ui-menu-sheet release-filter" use:portal>
   <button
     type="button"
-    class="uiv2-menu-sheet__scrim"
+    class="ui-menu-sheet__scrim"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade|global={{ duration: 200 }}
+    transition:fade|global={{ duration: uiDuration(200) }}
   ></button>
 
   <div
     bind:this={panelEl}
-    class="uiv2-menu-sheet__panel"
+    class="ui-menu-sheet__panel"
     role="dialog"
     aria-modal="true"
     aria-label={level?.label ?? title}
@@ -376,7 +377,7 @@
     class:release-filter--grid={gridLayout}
     class:release-filter--popover={presentation === 'popover'}
     aria-label={title}
-    transition:fly={{ y: -6, duration: 180, easing: cubicOut }}
+    transition:fly={{ y: -6, duration: uiDuration(180), easing: cubicOut }}
   >
     {@render panelContents(gridLayout ? undefined : level ?? undefined)}
   </section>
@@ -402,21 +403,21 @@
 {/each}
 
 {#if mobileGrid && level}
-  <div class="uiv2-menu-sheet release-filter" use:portal>
+  <div class="ui-menu-sheet release-filter" use:portal>
     <button
       type="button"
-      class="uiv2-menu-sheet__scrim"
+      class="ui-menu-sheet__scrim"
       aria-label="Закрыть параметры"
       onclick={() => back()}
-      transition:fade|global={{ duration: 180 }}
+      transition:fade|global={{ duration: uiDuration(180) }}
     ></button>
     <div
       bind:this={panelEl}
-      class="uiv2-menu-sheet__panel release-filter__mobile-detail"
+      class="ui-menu-sheet__panel release-filter__mobile-detail"
       role="dialog"
       aria-modal="true"
       aria-label={level.label}
-      transition:fly|global={{ y: '100%', duration: 280, easing: cubicOut, opacity: 1 }}
+      transition:fly|global={{ y: '100%', duration: uiDuration(280), easing: cubicOut, opacity: 1 }}
     >
       {@render panelContents(level, true)}
     </div>
@@ -468,7 +469,7 @@
       {@render yearRange(field.label)}
     </div>
   {:else if !mobileGrid && field.kind === 'single' && field.options.length <= SEARCH_FROM}
-    <UiV2Select
+    <UiSelect
       appearance="row"
       listPlacement={gridLayout ? 'overlay' : undefined}
       showSelectedDetails={!gridLayout}
@@ -478,23 +479,23 @@
       onChange={field.set}
     />
   {:else}
-    <div class="uiv2-select uiv2-select--row">
-      <div class="uiv2-select__field">
+    <div class="ui-select ui-select--row">
+      <div class="ui-select__field">
         <button
           type="button"
-          class="uiv2-select__trigger"
+          class="ui-select__trigger"
           aria-expanded={inlineGrid ? levelId === field.id : undefined}
           onclick={(event) => openLevel(field.id, event)}
         >
-          <span class="uiv2-select__row-copy">
-            <span class="uiv2-select__row-label">{field.label}</span>
+          <span class="ui-select__row-copy">
+            <span class="ui-select__row-label">{field.label}</span>
           </span>
-          <span class="uiv2-select__value">
-            <span class="uiv2-select__value-label" class:uiv2-select__value-label--placeholder={!isFieldSet(field)}>
+          <span class="ui-select__value">
+            <span class="ui-select__value-label" class:ui-select__value-label--placeholder={!isFieldSet(field)}>
               {fieldValueText(field)}
             </span>
           </span>
-          <span class="uiv2-select__chevron" aria-hidden="true">{@html iconChevronDown(16)}</span>
+          <span class="ui-select__chevron" aria-hidden="true">{@html iconChevronDown(16)}</span>
         </button>
       </div>
     </div>
@@ -502,24 +503,24 @@
 {/snippet}
 
 {#snippet panelContents(activeLevel: Field | undefined, floatingDetail = false)}
-    <div class="uiv2-menu-sheet__head" use:sheetDrag={{ panel: () => panelEl, onClose: () => { if (floatingDetail && mobileGrid) back(); else onClose?.(); } }}>
-      {#if presentation === 'sheet' || (floatingDetail && mobileGrid)}<span class="uiv2-menu-sheet__handle" aria-hidden="true"></span>{/if}
-      <div class="uiv2-menu-sheet__bar">
+    <div class="ui-menu-sheet__head" use:sheetDrag={{ panel: () => panelEl, onClose: () => { if (floatingDetail && mobileGrid) back(); else onClose?.(); } }}>
+      {#if presentation === 'sheet' || (floatingDetail && mobileGrid)}<span class="ui-menu-sheet__handle" aria-hidden="true"></span>{/if}
+      <div class="ui-menu-sheet__bar">
         {#if activeLevel && !floatingDetail}
-          <button type="button" class="uiv2-menu-sheet__back" aria-label="Назад" onclick={() => back()}>
+          <button type="button" class="ui-menu-sheet__back" aria-label="Назад" onclick={() => back()}>
             {@html iconArrowLeft(18)}
           </button>
         {/if}
-        <span class="uiv2-menu-sheet__title release-filter__title">{activeLevel?.label ?? title}</span>
+        <span class="ui-menu-sheet__title release-filter__title">{activeLevel?.label ?? title}</span>
         {#if inlineGrid && !activeLevel}
           {#if !collapsed}
-            {#if !isDefault}<UiV2Button label="Сбросить" size="sm" variant="ghost" onclick={reset} />{/if}
+            {#if !isDefault}<UiButton label="Сбросить" size="sm" variant="ghost" onclick={reset} />{/if}
             {#if onSearch}
-              <UiV2Button size="sm" variant="ghost" label="Искать по фильтрам" onclick={() => onSearch?.($state.snapshot(filter) as CustomFilterStorage)} />
+              <UiButton size="sm" variant="ghost" label="Искать по фильтрам" onclick={() => onSearch?.($state.snapshot(filter) as CustomFilterStorage)} />
             {/if}
-            <UiV2Button label={applyLabel} size="sm" variant="primary" onclick={apply} />
+            <UiButton label={applyLabel} size="sm" variant="primary" onclick={apply} />
           {/if}
-          <UiV2Button
+          <UiButton
             label={collapsed ? 'Развернуть' : 'Свернуть'}
             ariaExpanded={!collapsed}
             size="sm"
@@ -528,12 +529,12 @@
           />
         {/if}
         {#if floatingDetail && mobileGrid}
-          <button type="button" class="uiv2-menu-sheet__back" aria-label="Закрыть параметры" onclick={() => back()}>
+          <button type="button" class="ui-menu-sheet__back" aria-label="Закрыть параметры" onclick={() => back()}>
             {@html iconX(20)}
           </button>
         {/if}
         {#if !floatingDetail && onClose && (!mobile || presentation !== 'sheet')}
-          <button type="button" class="uiv2-menu-sheet__back" aria-label="Закрыть" onclick={onClose}>
+          <button type="button" class="ui-menu-sheet__back" aria-label="Закрыть" onclick={onClose}>
             {@html iconX(17)}
           </button>
         {/if}
@@ -561,16 +562,16 @@
       inert={inlineGrid && !floatingDetail && collapsed}
     >
       <div class:release-filter__fold-content={inlineGrid && !floatingDetail}>
-        <div class="uiv2-menu-sheet__body" style:height={floatingDetail || bodyHeight == null ? undefined : `${bodyHeight}px`}>
+        <div class="ui-menu-sheet__body" style:height={floatingDetail || bodyHeight == null ? undefined : `${bodyHeight}px`}>
           {#key activeLevel?.id}
             <div
-              class="uiv2-menu-sheet__page uiv2-scroll-area uiv2-scroll-area--y"
-              use:uiv2CustomScroll={{ axis: 'y', viewportSelector: '.uiv2-menu-sheet__viewport', showOnScroll: true }}
+              class="ui-menu-sheet__page ui-scroll-area ui-scroll-area--y"
+              use:uiCustomScroll={{ axis: 'y', viewportSelector: '.ui-menu-sheet__viewport', showOnScroll: true }}
               in:fly={{ x: floatingDetail ? 0 : levelDir * 40, duration: floatingDetail ? 0 : 240, easing: cubicOut }}
               out:fly={{ x: floatingDetail ? 0 : levelDir * -40, duration: floatingDetail ? 0 : 160, easing: cubicOut }}
             >
-              <div class="uiv2-menu-sheet__viewport uiv2-scroll-area__viewport" use:sheetPage={(height) => { if (!floatingDetail) bodyHeight = height; }}>
-                <div class="uiv2-menu-sheet__inner">
+              <div class="ui-menu-sheet__viewport ui-scroll-area__viewport" use:sheetPage={(height) => { if (!floatingDetail) bodyHeight = height; }}>
+                <div class="ui-menu-sheet__inner">
                   {#if !activeLevel}
                     {#if notice}<p class="release-filter__note">{notice}</p>{/if}
                     {#if gridLayout}
@@ -585,7 +586,7 @@
                     {:else}
                       {#each fieldGroups as group (group.title)}
                         <section class="release-filter__settings-group">
-                          <h3 class="uiv2-settings__title">{group.title}</h3>
+                          <h3 class="ui-settings__title">{group.title}</h3>
                           {#each group.fields as field (field.id)}
                             {@render filterField(field)}
                           {/each}
@@ -628,22 +629,22 @@
 
                     {#if activeLevel.kind === 'single'}
                       {@const field = activeLevel}
-                      <ul class="uiv2-menu-sheet__list">
+                      <ul class="ui-menu-sheet__list">
                         {#each field.options.filter(matches) as option (option.value)}
                           <li>
                             <button
                               type="button"
-                              class="uiv2-popup-menu__item"
-                              class:uiv2-popup-menu__item--checked={option.value === field.value}
+                              class="ui-popup-menu__item"
+                              class:ui-popup-menu__item--checked={option.value === field.value}
                               aria-pressed={option.value === field.value}
                               onclick={() => { field.set(option.value); back(); }}
                             >
-                              <span class="uiv2-popup-menu__label">
+                              <span class="ui-popup-menu__label">
                                 {option.label}
                                 {#if option.desc}<small class="release-filter__desc">{option.desc}</small>{/if}
                               </span>
                               {#if option.value === field.value}
-                                <span class="uiv2-popup-menu__icon uiv2-popup-menu__icon--check" aria-hidden="true">{@html iconCheck(16)}</span>
+                                <span class="ui-popup-menu__icon ui-popup-menu__icon--check" aria-hidden="true">{@html iconCheck(16)}</span>
                               {/if}
                             </button>
                           </li>
@@ -655,19 +656,19 @@
                         {@const visible = group.options.filter(matches)}
                         {#if visible.length}
                           {#if group.title}<h3 class="release-filter__group">{group.title}</h3>{/if}
-                          <ul class="uiv2-menu-sheet__list">
+                          <ul class="ui-menu-sheet__list">
                             {#each visible as option (option.value)}
                               <li>
                                 <button
                                   type="button"
-                                  class="uiv2-popup-menu__item"
-                                  class:uiv2-popup-menu__item--checked={field.values.includes(option.value)}
+                                  class="ui-popup-menu__item"
+                                  class:ui-popup-menu__item--checked={field.values.includes(option.value)}
                                   aria-pressed={field.values.includes(option.value)}
                                   onclick={() => toggle(field, option.value)}
                                 >
-                                  <span class="uiv2-popup-menu__label">{option.label}</span>
+                                  <span class="ui-popup-menu__label">{option.label}</span>
                                   {#if field.values.includes(option.value)}
-                                    <span class="uiv2-popup-menu__icon uiv2-popup-menu__icon--check" aria-hidden="true">{@html iconCheck(16)}</span>
+                                    <span class="ui-popup-menu__icon ui-popup-menu__icon--check" aria-hidden="true">{@html iconCheck(16)}</span>
                                   {/if}
                                 </button>
                               </li>
@@ -679,8 +680,8 @@
                   {/if}
                 </div>
               </div>
-              <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-                <div class="uiv2-scroll-area__v-thumb"></div>
+              <div class="ui-scroll-area__v-track" aria-hidden="true">
+                <div class="ui-scroll-area__v-thumb"></div>
               </div>
             </div>
           {/key}
@@ -691,13 +692,13 @@
     {#if !floatingDetail && !inlineGrid}
     <div hidden={collapsed} class="release-filter__foot">
       {#if activeLevel}
-        <UiV2Button label="Готово" variant="primary" block onclick={() => back()} />
+        <UiButton label="Готово" variant="primary" block onclick={() => back()} />
       {:else}
-        {#if !isDefault}<UiV2Button label="Сбросить" variant="ghost" onclick={reset} />{/if}
+        {#if !isDefault}<UiButton label="Сбросить" variant="ghost" onclick={reset} />{/if}
         {#if onSearch}
-          <UiV2Button label="Искать по фильтрам" variant="ghost" onclick={() => onSearch?.($state.snapshot(filter) as CustomFilterStorage)} />
+          <UiButton label="Искать по фильтрам" variant="ghost" onclick={() => onSearch?.($state.snapshot(filter) as CustomFilterStorage)} />
         {/if}
-        <UiV2Button label={applyLabel} variant="primary" block onclick={apply} />
+        <UiButton label={applyLabel} variant="primary" block onclick={apply} />
       {/if}
     </div>
     {/if}
@@ -710,8 +711,8 @@
     min-height: 2.7rem;
     box-sizing: border-box;
     padding: 0.25rem 0.65rem;
-    border-radius: var(--settings-radius, 0.65rem);
-    background: var(--uiv2-card-bg);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-card-bg);
   }
 
   @container (max-width: 22rem) {
@@ -722,7 +723,7 @@
 
   .release-filter__year-label {
     margin-inline-end: auto;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.73rem;
     font-weight: 500;
   }
@@ -758,8 +759,8 @@
     --year-track-height: 1.65rem;
     position: relative;
     height: var(--year-track-height);
-    border-radius: 0.45rem;
-    background: var(--uiv2-chrome-bg);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-chrome-bg);
   }
 
   .release-filter__year-track::before {
@@ -767,7 +768,7 @@
     inset-block: 0;
     left: calc(var(--year-thumb) / 2 + (100% - var(--year-thumb)) * var(--year-start));
     right: calc(var(--year-thumb) / 2 + (100% - var(--year-thumb)) * (1 - var(--year-end)));
-    background: color-mix(in srgb, var(--uikit-v2-accent) 40%, transparent);
+    background: color-mix(in srgb, var(--ui-accent) 40%, transparent);
     content: '';
   }
 
@@ -801,8 +802,8 @@
     width: var(--year-thumb);
     height: var(--year-track-height);
     border: 0;
-    border-radius: 0.35rem;
-    background: var(--uikit-v2-accent);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-accent);
     pointer-events: auto;
     cursor: ew-resize;
   }
@@ -811,15 +812,15 @@
     width: var(--year-thumb);
     height: var(--year-track-height);
     border: 0;
-    border-radius: 0.35rem;
-    background: var(--uikit-v2-accent);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-accent);
     pointer-events: auto;
     cursor: ew-resize;
   }
 
   .release-filter__year-track input:focus-visible {
     z-index: 1;
-    outline: 2px solid var(--uikit-v2-accent);
+    outline: 2px solid var(--ui-accent);
     border-radius: inherit;
   }
 
@@ -834,7 +835,7 @@
     margin: 0 0 2px;
   }
 
-  .release-filter__settings-group :global(.uiv2-select__row-label) {
+  .release-filter__settings-group :global(.ui-select__row-label) {
     text-align: start;
   }
 
@@ -842,16 +843,16 @@
   .release-filter--embedded {
     background: var(--sheet-bg);
     color: var(--sheet-text);
-    border: 1px solid var(--uiv2-border, var(--uiv2-hover-bg));
-    border-radius: 18px;
+    border: none;
+    border-radius: var(--ui-radius-xl);
     min-width: 0;
     overflow: hidden;
     -webkit-app-region: no-drag;
   }
-  .release-filter--embedded :global(.uiv2-menu-sheet__head) {
+  .release-filter--embedded :global(.ui-menu-sheet__head) {
     touch-action: auto;
   }
-  .release-filter--embedded :global(.uiv2-menu-sheet__body) {
+  .release-filter--embedded :global(.ui-menu-sheet__body) {
     max-height: min(55dvh, 28rem);
   }
   .release-filter--embedded :global(.release-filter__foot) {
@@ -863,18 +864,18 @@
     border-radius: 0;
   }
 
-  .release-filter--grid :global(.uiv2-menu-sheet__head),
-  .release-filter--grid :global(.uiv2-menu-sheet__inner) {
+  .release-filter--grid :global(.ui-menu-sheet__head),
+  .release-filter--grid :global(.ui-menu-sheet__inner) {
     padding: 0;
   }
 
-  .release-filter--grid :global(.uiv2-menu-sheet__bar) {
+  .release-filter--grid :global(.ui-menu-sheet__bar) {
     min-height: 2rem;
     gap: 0.45rem;
     margin-bottom: 0.2rem;
   }
 
-  .release-filter--grid :global(.uiv2-menu-sheet__body) {
+  .release-filter--grid :global(.ui-menu-sheet__body) {
     max-height: none;
   }
 
@@ -917,14 +918,14 @@
     min-width: 0;
     max-width: 100%;
     padding: 0.25rem 0.5rem;
-    border-radius: 0.45rem;
-    background: var(--uiv2-card-bg);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-card-bg);
     overflow-wrap: anywhere;
   }
 
   .release-filter__summary li span {
     margin-inline-end: 0.25rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .release-filter__grid {
@@ -961,12 +962,12 @@
     }
   }
 
-  :global(html.mobile-mode) .release-filter--grid :global(.uiv2-menu-sheet__bar) {
+  :global(html.mobile-mode) .release-filter--grid :global(.ui-menu-sheet__bar) {
     flex-wrap: wrap;
     margin-bottom: 0.45rem;
   }
 
-  .release-filter__grid :global(.uiv2-select--row .uiv2-select__trigger) {
+  .release-filter__grid :global(.ui-select--row .ui-select__trigger) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 8px;
@@ -975,24 +976,24 @@
     text-align: start;
   }
 
-  .release-filter__grid :global(.uiv2-select__row-copy) {
+  .release-filter__grid :global(.ui-select__row-copy) {
     grid-column: 1 / -1;
   }
 
-  .release-filter__grid :global(.uiv2-select__row-label) {
+  .release-filter__grid :global(.ui-select__row-label) {
     font-size: 0.73rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .release-filter__grid :global(.uiv2-select--row .uiv2-select__row-copy + .uiv2-select__value) {
+  .release-filter__grid :global(.ui-select--row .ui-select__row-copy + .ui-select__value) {
     max-width: none;
     text-align: start;
   }
 
-  .release-filter :global(:is(.uiv2-menu-sheet__body, .release-filter__foot)[hidden]) {
+  .release-filter :global(:is(.ui-menu-sheet__body, .release-filter__foot)[hidden]) {
     display: none;
   }
 
@@ -1010,21 +1011,21 @@
     position: absolute;
     overflow: hidden;
     background: var(--sheet-bg);
-    border: 1px solid var(--uiv2-border, var(--uiv2-hover-bg));
-    border-radius: 12px;
-    box-shadow: var(--uiv2-chrome-shadow);
+    border: none;
+    border-radius: var(--ui-radius-md);
+    box-shadow: var(--ui-chrome-shadow);
   }
 
-  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.uiv2-menu-sheet__body) {
+  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.ui-menu-sheet__body) {
     max-height: none;
     transition: none;
   }
 
-  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.uiv2-menu-sheet__body .uiv2-menu-sheet__page) {
+  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.ui-menu-sheet__body .ui-menu-sheet__page) {
     position: relative;
   }
 
-  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.uiv2-menu-sheet__viewport) {
+  :is(.release-filter__detail, .release-filter__mobile-detail) :global(.ui-menu-sheet__viewport) {
     height: auto;
     max-height: min(45dvh, var(--detail-height, 45dvh));
   }

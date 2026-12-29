@@ -7,9 +7,9 @@
     formatLobbyActionLine,
     downloadLobbyActionLog,
   } from '../../../services/lobby-action-log';
-  import { iconDownload, iconSearch, iconX } from '../../../components/icons';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import { uiv2CustomScroll } from '../../../actions/uiv2CustomScroll';
+  import { iconDownload, iconSearch, iconX } from '../../../components/uikit-v3/icons';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import { uiCustomScroll } from '../../../actions/uiCustomScroll';
   import { chatBack, focusPanel } from './fluo-chat/chat-actions';
 
   type Props = {
@@ -108,13 +108,13 @@
   </div>
 
   <div
-    class="watch-lobby-log__list uiv2-scroll-area uiv2-scroll-area--y"
-    use:uiv2CustomScroll={{ axis: 'y' }}
+    class="watch-lobby-log__list ui-scroll-area ui-scroll-area--y"
+    use:uiCustomScroll={{ axis: 'y' }}
   >
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Older WebViews need tabindex for keyboard scrolling.) -->
     <div
-      class="uiv2-scroll-area__viewport"
-      data-uiv2-scroll
+      class="ui-scroll-area__viewport"
+      data-ui-scroll
       bind:this={logViewport}
       tabindex="0"
       role="region"
@@ -130,19 +130,19 @@
         {/each}
       {/if}
     </div>
-    <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-      <div class="uiv2-scroll-area__v-thumb"></div>
+    <div class="ui-scroll-area__v-track" aria-hidden="true">
+      <div class="ui-scroll-area__v-thumb"></div>
     </div>
   </div>
 
   <footer class="watch-lobby-log__footer">
-    <UiV2Button
+    <UiButton
       label={downloadLabel}
       title={downloadLabel}
       variant="ghost"
       onclick={handleDownload}
     >
       {#snippet icon()}{@html iconDownload(17)}{/snippet}
-    </UiV2Button>
+    </UiButton>
   </footer>
 </section>

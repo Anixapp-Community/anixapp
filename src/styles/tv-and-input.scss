@@ -2,7 +2,7 @@
 
 // ============================================================================
 // Нативная навигация с пульта и геймпадов (Sony / Xbox) + TV-режим (1280×720)
-// Плоский дизайн без бордеров и обводок — в едином стиле AnixApp UIKit v2.
+// Плоский дизайн без бордеров и обводок — в едином стиле AnixApp UIKit v3.
 // ============================================================================
 
 html.input-nav-active,
@@ -26,7 +26,7 @@ html.tv-app {
     scroll-margin-inline: 36px;
   }
 
-  // Никаких обводок и бордеров — только чистая плоская подсветка поверхности
+  // Тональная подсветка дополняет контрастный индикатор D-pad из UIKit.
   :is(
     a[href],
     button,
@@ -36,7 +36,6 @@ html.tv-app {
     [role="option"],
     [data-focusable="true"]
   ):is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
     box-shadow: none !important;
     background-color: color-mix(in srgb, $color-text 15%, transparent);
     color: $color-text;
@@ -57,11 +56,10 @@ html.tv-app {
     box-shadow: 0 0 0 3px $color-accent !important;
   }
 
-  // Верхние вкладки TitleBar — плоская капсула без рамок и обрезки
-  .titlebar__page-tab-item:is(:focus, [data-nav-focused="true"]) {
+  .titlebar__page-tabs .ui-island-tabs__item:is(:focus, [data-nav-focused="true"]) {
     background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
     color: $color-text !important;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   // Баннер «Итоги года» и «Продолжить просмотр» на Главной в TV-режиме:
@@ -77,15 +75,14 @@ html.tv-app {
 
   .home-continue--tv:is(:focus, [data-nav-focused="true"]) {
     outline: none !important;
-    background-color: color-mix(in srgb, $color-text 13%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.06))) !important;
+    background-color: color-mix(in srgb, $color-text 13%, var(--ui-surface-raised, rgba(255, 255, 255, 0.06))) !important;
     box-shadow:
       0 0 0 2.5px color-mix(in srgb, var(--color-accent, #{$color-accent}) 85%, #fff),
       0 10px 28px rgba(0, 0, 0, 0.28) !important;
   }
 
   // Карточки аниме и коллекций: чистый плоский подъём тона поверхности без бордеров
-  :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
+  :is(.ui-anime-card, .ui-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
     border-color: transparent !important;
     box-shadow: none !important;
     background-color: color-mix(in srgb, $color-text 10%, $color-surface) !important;
@@ -94,7 +91,7 @@ html.tv-app {
   }
 
   // Комментарии на ТВ / с геймпада: аккуратная симметричная подложка через ::before (не сдвигает ветку и не липнет к аватарке)
-  .uiv2-comment[data-nav-comment="true"] {
+  .ui-comment[data-nav-comment="true"] {
     position: relative;
     isolation: isolate;
 
@@ -102,7 +99,7 @@ html.tv-app {
       content: '';
       position: absolute;
       inset: 2px -12px;
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
       background-color: transparent;
       pointer-events: none;
       z-index: -1;
@@ -110,7 +107,6 @@ html.tv-app {
     }
 
     &:is(:focus, [data-nav-focused="true"]) {
-      outline: none !important;
       box-shadow: none !important;
       background-color: transparent !important;
 
@@ -152,7 +148,7 @@ html.tv-app {
     .release-page__block-header,
     .release-page__video-block-head,
     .anix-comments__header,
-    .uiv2-section-head {
+    .ui-section-head {
       justify-content: flex-start;
       align-items: center;
       flex-wrap: wrap;
@@ -161,12 +157,12 @@ html.tv-app {
 
     .release-page__block-link,
     .anix-comments__show-all,
-    .uiv2-section-head__more {
+    .ui-section-head__more {
       display: inline-flex;
       align-items: center;
       height: 32px;
       padding: 0 0.85rem;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       background: color-mix(in srgb, $color-text 9%, transparent);
       color: color-mix(in srgb, $color-text 90%, #fff);
       font-size: 0.84rem;
@@ -201,7 +197,7 @@ html.tv-app {
       .release-page__video-row
     ) {
       position: relative;
-      border-radius: 16px;
+      border-radius: var(--ui-radius-lg);
       overflow: hidden;
 
       img {
@@ -237,7 +233,7 @@ html.tv-app {
 
     // Звёзды «Ваша оценка» — чистая круглая подсветка без обводки
     .release-page__rating-star:is(:focus, [data-nav-focused="true"]) {
-      border-radius: 999px;
+      border-radius: var(--ui-radius-xs);
       background-color: color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 26%, transparent) !important;
       box-shadow: none !important;
       color: var(--release-primary, var(--color-accent, #ffd166)) !important;
@@ -248,9 +244,9 @@ html.tv-app {
     // Ссылки метаданных (студия, автор, режиссёр, источник, календарь выхода, теги)
     :is(
       .release-page__meta-info-link,
-      .uiv2-air-cal__trigger
+      .ui-air-cal__trigger
     ):is(:focus, [data-nav-focused="true"]) {
-      border-radius: 6px;
+      border-radius: var(--ui-radius-xs);
       padding: 1px 6px;
       margin: -1px -4px;
       background-color: color-mix(in srgb, $color-text 18%, transparent) !important;
@@ -264,13 +260,13 @@ html.tv-app {
       .release-page__desc-toggle,
       .release-page__block-link,
       .anix-comments__show-all,
-      .uiv2-section-head__more,
+      .ui-section-head__more,
       .release-page__rating-vote-change,
       .release-page__video-back,
       .release-page__video-load-more,
       .release-page__video-platform
     ):is(:focus, [data-nav-focused="true"]) {
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       padding-inline: 0.85rem;
       background-color: color-mix(in srgb, var(--release-primary, var(--color-accent, #{$color-accent})) 30%, rgba(255, 255, 255, 0.14)) !important;
       box-shadow: none !important;
@@ -282,21 +278,20 @@ html.tv-app {
       .release-links__row,
       .release-links__friends-toggle
     ):is(:focus, [data-nav-focused="true"]) {
-      background-color: color-mix(in srgb, $color-text 13%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045))) !important;
+      background-color: color-mix(in srgb, $color-text 13%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045))) !important;
       box-shadow: none !important;
       color: #fff !important;
     }
 
     // Карточки в «Рекомендуем также» и «Связанные» — чистый плоский подъём как на Главной (без обрезаемой белой рамки)
-    :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
-      outline: none !important;
+    :is(.ui-anime-card, .ui-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
       border-color: transparent !important;
       box-shadow: none !important;
       background-color: color-mix(in srgb, $color-text 12%, $color-surface) !important;
       transform: none !important;
     }
 
-    // Комментарии используют общую симметричную подложку ::before выше (без переопределения фона на самом .uiv2-comment)
+    // Комментарии используют общую симметричную подложку ::before выше (без переопределения фона на самом .ui-comment)
   }
 
   // ── Единый плоский безрамочный TV-фокус в видеоплеере (Watch) ──
@@ -331,7 +326,7 @@ html.tv-app {
 
     .watch-page__progress-wrap:is(:focus, [data-nav-focused="true"]) {
       background-color: rgba(255, 255, 255, 0.14) !important;
-      border-radius: 999px;
+      border-radius: var(--ui-radius-xs);
       box-shadow: none !important;
 
       .watch-page__playhead {
@@ -388,7 +383,7 @@ html.tv-app {
 
     // Значки рядом с ником (подтверждение, значок Anixart, значки AnixApp) и плитки значков в витрине
     .profile-panel__badge-hit:is(:focus, [data-nav-focused="true"]) {
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm);
       padding: 2px;
       margin: -2px;
       background-color: color-mix(in srgb, $color-text 20%, transparent) !important;
@@ -399,7 +394,7 @@ html.tv-app {
     .badge-tile:is(:focus, [data-nav-focused="true"]) {
       background-color: color-mix(in srgb, $color-text 16%, transparent) !important;
       box-shadow: none !important;
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
 
     // Пилюля «N друзей», кнопка биографии, роли, вкладки разделов, чипсы динамики, строки списков и подэкранов
@@ -427,21 +422,20 @@ html.tv-app {
     }
 
     // Основная кнопка («Добавить в друзья» / «Редактировать») и круглые кнопки действий («⋯», соцсети)
-    .profile-panel__cta :is(.uiv2-btn, .uiv2-round-btn):is(:focus, [data-nav-focused="true"]),
-    .profile-panel__social-row .uiv2-round-btn:is(:focus, [data-nav-focused="true"]),
-    .pp-sections__foot .uiv2-btn:is(:focus, [data-nav-focused="true"]) {
+    .profile-panel__cta :is(.ui-btn, .ui-icon-btn):is(:focus, [data-nav-focused="true"]),
+    .profile-panel__social-row .ui-icon-btn:is(:focus, [data-nav-focused="true"]),
+    .pp-sections__foot .ui-btn:is(:focus, [data-nav-focused="true"]) {
       box-shadow: none !important;
       filter: brightness(1.16);
     }
 
-    .profile-panel__cta .uiv2-btn--light:is(:focus, [data-nav-focused="true"]) {
+    .profile-panel__cta .ui-btn--light:is(:focus, [data-nav-focused="true"]) {
       background-color: #fff !important;
       color: #111 !important;
     }
 
     // Карточки в «Просмотрено недавно» / «Коллекции» / «Оценки» внутри профиля — без обрезки
-    :is(.uiv2-anime-card, .uiv2-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
-      outline: none !important;
+    :is(.ui-anime-card, .ui-collection, .release-card, .collection-card):is(:focus, [data-nav-focused="true"]) {
       border-color: transparent !important;
       box-shadow: none !important;
       background-color: color-mix(in srgb, $color-text 12%, $color-surface) !important;
@@ -466,13 +460,11 @@ html.tv-app {
 
   // Поля ввода и ползунки: мягкий плоский акцент без рамок (не ломаем прозрачный input в поиске)
   :is(input, textarea, select):not(.titlebar-island__input):is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
     box-shadow: none !important;
     background-color: color-mix(in srgb, $color-text 12%, $color-surface);
   }
 
   .titlebar-island__input:is(:focus, [data-nav-focused="true"]) {
-    outline: none !important;
     box-shadow: none !important;
     background-color: transparent !important;
   }
@@ -485,16 +477,16 @@ html.tv-app {
 html.has-controller-bar {
   --controller-bar-h: 36px;
 
-  .uiv2-menu-sheet {
+  .ui-menu-sheet {
     z-index: 12040;
   }
 
   // На ТВ и при управлении геймпадом шторка опций прилегает вплотную к нижней панели управления
-  .uiv2-menu-sheet__panel {
+  .ui-menu-sheet__panel {
     bottom: 0 !important;
     max-width: 520px;
     margin-inline: auto;
-    border-radius: 18px 18px 0 0 !important;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0 !important;
     border: none !important;
   }
 }
@@ -541,7 +533,7 @@ html.has-controller-bar {
 .tv-rail-tabs__dot {
   width: 4px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: color-mix(in srgb, $color-text 24%, transparent);
   transition:
     height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -560,14 +552,14 @@ html.has-controller-bar {
   top: 50%;
   transform: translateY(-50%);
   padding: 5px 11px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-surface 90%, $color-bg);
   color: $color-text;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   animation: tv-peek-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -611,8 +603,8 @@ html.has-controller-bar {
   &--expanded {
     clip-path: inset(0 0 0 0);
     background: color-mix(in srgb, $color-bg 92%, transparent);
-    backdrop-filter: blur(24px) saturate(1.15);
-    -webkit-backdrop-filter: blur(24px) saturate(1.15);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
   }
 }
 
@@ -663,8 +655,7 @@ html.has-controller-bar {
 
 // Затемнение неактивной колонки меню, чтобы взгляд всегда был на активной зоне
 .tv-sidebar__col--dimmed {
-  opacity: 0.38 !important;
-  filter: saturate(0.65);
+  opacity: 0.62 !important;
 }
 
 .tv-sidebar__sub-header {
@@ -709,10 +700,10 @@ html.has-controller-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  min-height: var(--ui-target);
   width: 100%;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   border: none;
   color: color-mix(in srgb, $color-text 64%, transparent);
@@ -742,7 +733,6 @@ html.has-controller-bar {
   &:is(:focus, [data-nav-focused="true"]) {
     background: color-mix(in srgb, $color-text 18%, transparent) !important;
     color: $color-text !important;
-    outline: none !important;
     box-shadow: none !important;
   }
 }
@@ -768,7 +758,7 @@ html.has-controller-bar {
 .tv-sidebar__sub-badge {
   flex-shrink: 0;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   font-size: 10.5px;
   font-weight: 600;
   background: color-mix(in srgb, $color-text 10%, transparent);
@@ -789,7 +779,7 @@ html.has-controller-bar {
   gap: 10px;
   padding: 10px;
   margin-bottom: 10px;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-text 6%, transparent);
 }
 
@@ -854,7 +844,7 @@ html.has-controller-bar {
 .tv-sidebar__logo {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   flex-shrink: 0;
   object-fit: cover;
 }
@@ -916,10 +906,10 @@ html.has-controller-bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 40px;
+  height: clamp(40px, 6.2vh, var(--ui-target));
   width: 40px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   color: color-mix(in srgb, $color-text 56%, transparent);
   text-decoration: none;
   background: transparent;
@@ -953,7 +943,6 @@ html.has-controller-bar {
   &:is(:focus, [data-nav-focused="true"]) {
     background: color-mix(in srgb, $color-text 18%, transparent) !important;
     color: $color-text !important;
-    outline: none !important;
     box-shadow: none !important;
   }
 }
@@ -1004,7 +993,7 @@ html.has-controller-bar {
 .tv-sidebar__pill {
   margin-left: auto;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -1028,6 +1017,17 @@ html.has-controller-bar {
 html.tv-app {
   .layout__main {
     min-width: 0;
+  }
+
+  .layout--tv-topbar {
+    .titlebar {
+      --titlebar-target: var(--ui-target);
+      height: calc(var(--titlebar-dock-height) + 12px);
+    }
+
+    .content-panel__body .page {
+      --page-top-inset: calc(var(--ui-target) + 18px);
+    }
   }
 
   // Когда верхний островок не нужен (все страницы кроме Поиска / Релиза / Просмотра медиа),
@@ -1056,7 +1056,7 @@ html.tv-app {
   .titlebar__nav,
   .titlebar__search-btn,
   .titlebar__dynamic-island--hidden,
-  .uiv2-scroll-jog,
+  .ui-scroll-jog,
   .schedule-panel-shell button[aria-label="Закрыть"],
   .profile-panel__close {
     display: none !important;
@@ -1090,9 +1090,9 @@ html.tv-app {
   // Компенсируем отключённый blur плотными читаемыми подложками
   .titlebar__dynamic-island,
   .titlebar__nav,
-  .uiv2-popup-menu,
-  .uiv2-menu-sheet__panel,
-  .uiv2-tooltip,
+  .ui-popup-menu__panel,
+  .ui-menu-sheet__panel,
+  .ui-tooltip,
   .watch-popover,
   .schedule-panel-shell {
     background-color: color-mix(in srgb, $color-surface 96%, $color-bg) !important;
@@ -1118,8 +1118,8 @@ html.tv-app {
     opacity: 0.2 !important;
   }
 
-  .uiv2-anime-card,
-  .uiv2-collection,
+  .ui-anime-card,
+  .ui-collection,
   .release-card,
   .collection-card {
     will-change: auto !important;
@@ -1167,23 +1167,23 @@ html.tv-app {
     .auth-page__legal-link:is(:focus, [data-nav-focused="true"]) {
       background-color: color-mix(in srgb, $color-text 14%, transparent) !important;
       box-shadow: 0 0 0 2px $color-text !important;
-      border-radius: 0.45rem;
+      border-radius: var(--ui-radius-sm);
       padding: 0.15rem 0.45rem;
     }
 
-    .uiv2-outlined-field--focused,
-    .uiv2-outlined-field:has(.uiv2-outlined-field__ime-hit:is(:focus, [data-nav-focused="true"])) {
+    .ui-input-field--focused,
+    .ui-input-field:has(.ui-input-field__ime-hit:is(:focus, [data-nav-focused="true"])) {
       background-color: $color-surface-hover !important;
       box-shadow: 0 0 0 3px $color-text !important;
     }
 
-    .uiv2-outlined-field__ime-hit:is(:focus, [data-nav-focused="true"]) {
+    .ui-input-field__ime-hit:is(:focus, [data-nav-focused="true"]) {
       background-color: transparent !important;
       box-shadow: none !important;
     }
   }
 
-  .uiv2-comment {
+  .ui-comment {
     contain: layout style;
     content-visibility: auto;
     contain-intrinsic-size: 100% 96px;
@@ -1278,7 +1278,7 @@ html.tv-app {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   border: none;
   font-family: inherit;
   font-size: 10.5px;
@@ -1297,7 +1297,7 @@ html.tv-app {
     min-width: 21px;
     height: 21px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     font-size: 9px;
   }
 
@@ -1307,7 +1307,7 @@ html.tv-app {
     min-width: 22px;
     height: 22px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: color-mix(in srgb, $color-text 15%, transparent);
   }
 
@@ -1328,7 +1328,7 @@ html.tv-app {
     min-width: 26px;
     height: 18px;
     padding: 0 7px;
-    border-radius: 9px 4px 4px 5px;
+    border-radius: var(--ui-radius-sm) var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xs);
     font-size: 9.5px;
     letter-spacing: 0.02em;
   }
@@ -1338,7 +1338,7 @@ html.tv-app {
     min-width: 26px;
     height: 18px;
     padding: 0 7px;
-    border-radius: 4px 9px 5px 4px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-sm) var(--ui-radius-xs) var(--ui-radius-xs);
     font-size: 9.5px;
     letter-spacing: 0.02em;
   }
@@ -1348,7 +1348,7 @@ html.tv-app {
     min-width: 25px;
     height: 19px;
     padding: 0 6px;
-    border-radius: 5px 5px 4px 10px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-md);
     font-size: 9.5px;
     letter-spacing: 0.02em;
   }
@@ -1358,7 +1358,7 @@ html.tv-app {
     min-width: 25px;
     height: 19px;
     padding: 0 6px;
-    border-radius: 5px 5px 10px 4px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-md) var(--ui-radius-xs);
     font-size: 9.5px;
     letter-spacing: 0.02em;
   }
@@ -1368,7 +1368,7 @@ html.tv-app {
     min-width: 20px;
     height: 19px;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     font-size: 9.5px;
     letter-spacing: 0.02em;
   }
@@ -1377,7 +1377,7 @@ html.tv-app {
     min-width: 20px;
     height: 19px;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     font-size: 10px;
   }
 

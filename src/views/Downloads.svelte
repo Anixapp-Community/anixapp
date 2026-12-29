@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onMount, onDestroy } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade } from 'svelte/transition';
@@ -54,16 +55,16 @@
     iconGlobe,
     iconLayoutGrid,
     iconLayoutList,
-  } from '../components/icons';
-  import { shellIconSearch, shellIconSliders } from '../components/shell-icons';
+  } from '../components/uikit-v3/icons';
+  import { shellIconSearch, shellIconSliders } from '../components/uikit-v3/icons';
   import { isMobileMode } from '../platform/mobile';
   import { segmentedGrid } from '../utils/segmented-grid';
   import {
     titlebarPageDock,
     type TitleBarPageDockAction,
   } from '../stores/titlebar-page-dock';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import UiV2SettingsToggle from '../components/uikit-v2/UiV2SettingsToggle.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
+  import UiSettingsToggle from '../components/uikit-v3/UiSettingsToggle.svelte';
 
   interface LibrarySourceBucket {
     id: string;
@@ -114,14 +115,14 @@
       },
     };
   }
-  import UiV2Tabs, { type UiV2TabItem } from '../components/uikit-v2/UiV2Tabs.svelte';
-  import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
-  import UiV2ChoiceSheet from '../components/uikit-v2/UiV2ChoiceSheet.svelte';
+  import UiTabs, { type UiTabItem } from '../components/uikit-v3/UiTabs.svelte';
+  import UiCard from '../components/uikit-v3/UiCard.svelte';
+  import UiChoiceSheet from '../components/uikit-v3/UiChoiceSheet.svelte';
   import { showToast } from '../stores/toast';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2OutlinedField from '../components/uikit-v2/UiV2OutlinedField.svelte';
-  import UiV2Select, { type UiV2SelectOption } from '../components/uikit-v2/UiV2Select.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import UiIconButton from '../components/uikit-v3/UiIconButton.svelte';
+  import UiInput from '../components/uikit-v3/UiInput.svelte';
+  import UiSelect, { type UiSelectOption } from '../components/uikit-v3/UiSelect.svelte';
 
   type LibSort = 'name' | 'date-desc' | 'date-asc' | 'size-desc' | 'size-asc';
   type LibViewMode = 'folders' | 'rows' | 'cards';
@@ -278,7 +279,7 @@
   const libraryGroups = $derived($downloadLibrary);
   const libraryFileCount = $derived(libraryGroups.reduce((n, g) => n + g.files.length, 0));
 
-  const librarySourceOptions = $derived.by((): UiV2SelectOption[] => {
+  const librarySourceOptions = $derived.by((): UiSelectOption[] => {
     const set = new Set<string>();
     for (const g of libraryGroups) {
       for (const f of g.files) {
@@ -292,7 +293,7 @@
     ];
   });
 
-  const libraryDubberOptions = $derived.by((): UiV2SelectOption[] => {
+  const libraryDubberOptions = $derived.by((): UiSelectOption[] => {
     const set = new Set<string>();
     for (const g of libraryGroups) {
       for (const f of g.files) {
@@ -306,7 +307,7 @@
     ];
   });
 
-  const librarySortOptions: UiV2SelectOption[] = [
+  const librarySortOptions: UiSelectOption[] = [
     { value: 'name', label: 'По названию' },
     { value: 'date-desc', label: 'Сначала новые' },
     { value: 'date-asc', label: 'Сначала старые' },
@@ -621,7 +622,7 @@
     !$downloadFolders.defaultDirectory || samePathUi($downloadSettings.directory, $downloadFolders.defaultDirectory),
   );
 
-  const tabs = $derived<UiV2TabItem[]>([
+  const tabs = $derived<UiTabItem[]>([
     { id: 'library', label: 'Библиотека', badge: libraryFileCount || undefined },
     { id: 'active', label: 'Скачивается', badge: (activeCount + queuedCount) || undefined },
     { id: 'settings', label: 'Настройки' },
@@ -1227,7 +1228,7 @@
     dockMenuKind = kind;
   }
 
-  const dockMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const dockMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (dockMenuKind === 'view') {
       return [
         { id: 'view:folders', label: 'Папками', icon: iconFolder(16), type: 'radio', checked: libView === 'folders' },
@@ -1244,7 +1245,7 @@
       }));
     }
     if (dockMenuKind === 'filters') {
-      const items: UiV2PopupMenuItem[] = [
+      const items: UiPopupMenuItem[] = [
         {
           id: 'source',
           label: 'Источник',
@@ -1482,7 +1483,7 @@
 
 <div class="view view-downloads" class:view-downloads--desktop={desktopLayout}>
   {#if !desktopLayout}
-    <UiV2Tabs
+    <UiTabs
       {tabs}
       activeId={activeTab}
       onChange={onTabChange}
@@ -1509,7 +1510,7 @@
           {/if}
         </p>
       </div>
-      <UiV2Button
+      <UiButton
         label="К настройкам"
         size="sm"
         variant="primary"
@@ -1531,7 +1532,7 @@
   {#if activeTab === 'library'}
     <div class="dl-v2-library">
       {#if libraryGroups.length === 0}
-        <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
           <div class="search-state-card">
             <span class="search-state-card__icon" aria-hidden="true">{@html iconFileVideo(22)}</span>
             <p class="search-state-card__title">Пока нет скачанных серий</p>
@@ -1542,7 +1543,7 @@
         {#if !desktopLayout}
           <div class="dl-v2-lib-toolbar">
             <div class="dl-v2-lib-search">
-              <UiV2OutlinedField
+              <UiInput
                 label="Поиск по тайтлу, озвучке, источнику…"
                 type="search"
                 inputmode="search"
@@ -1567,7 +1568,7 @@
                     </button>
                   {/if}
                 </div>
-                <UiV2Select
+                <UiSelect
                   options={librarySortOptions}
                   value={libSort}
                   onChange={(v) => {
@@ -1591,7 +1592,7 @@
                     </button>
                   {/if}
                 </div>
-                <UiV2Select
+                <UiSelect
                   options={librarySourceOptions}
                   value={libSource}
                   onChange={(v) => {
@@ -1615,7 +1616,7 @@
                     </button>
                   {/if}
                 </div>
-                <UiV2Select
+                <UiSelect
                   options={libraryDubberOptions}
                   value={libDubber}
                   onChange={(v) => {
@@ -1642,7 +1643,7 @@
         {/if}
 
         {#if filteredLibraryGroups.length === 0}
-          <div class="search-state-stage" in:fade={{ duration: 160 }}>
+          <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
             <div class="search-state-card">
               <span class="search-state-card__icon" aria-hidden="true">{@html shellIconSearch(22)}</span>
               <p class="search-state-card__title">Ничего не найдено</p>
@@ -1750,17 +1751,17 @@
                       <span>Смотреть</span>
                     </button>
                     {#if group.releaseId}
-                      <UiV2RoundButton
+                      <UiIconButton
                         label="Страница тайтла"
                         size="sm"
                         title="Страница тайтла"
                         onclick={() => openRelease(group.releaseId)}
                       >
                         {@html iconFilm(14)}
-                      </UiV2RoundButton>
+                      </UiIconButton>
                     {/if}
                     {#if flatSrc && group.releaseId && flatSrc.sourceId && flatSrc.dubberId}
-                      <UiV2RoundButton
+                      <UiIconButton
                         label="Докачать остальные серии"
                         size="sm"
                         title="Докачать остальные серии"
@@ -1777,9 +1778,9 @@
                         })}
                       >
                         {@html iconDownload(14)}
-                      </UiV2RoundButton>
+                      </UiIconButton>
                     {/if}
-                    <UiV2RoundButton
+                    <UiIconButton
                       label="Удалить тайтл"
                       size="sm"
                       title="Удалить тайтл"
@@ -1787,7 +1788,7 @@
                       onclick={() => void confirmDeleteGroup(group)}
                     >
                       {@html iconTrash2(14)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   </div>
                 </div>
 
@@ -1823,12 +1824,12 @@
                               </span>
                             </button>
                             <div class="dl-v2-file__actions">
-                              <UiV2RoundButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
+                              <UiIconButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
                                 {@html iconFolder(14)}
-                              </UiV2RoundButton>
-                              <UiV2RoundButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                              </UiIconButton>
+                              <UiIconButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
                                 {@html iconTrash2(14)}
-                              </UiV2RoundButton>
+                              </UiIconButton>
                             </div>
                           </li>
                         {/each}
@@ -1879,12 +1880,12 @@
                                           </span>
                                         </button>
                                         <div class="dl-v2-file__actions">
-                                          <UiV2RoundButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
+                                          <UiIconButton label="Показать в папке" size="sm" title="Показать в папке" onclick={() => showInFolder(file)}>
                                             {@html iconFolder(14)}
-                                          </UiV2RoundButton>
-                                          <UiV2RoundButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                                          </UiIconButton>
+                                          <UiIconButton label="Удалить" size="sm" title="Удалить" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
                                             {@html iconTrash2(14)}
-                                          </UiV2RoundButton>
+                                          </UiIconButton>
                                         </div>
                                       </li>
                                     {/each}
@@ -1945,17 +1946,17 @@
                   </button>
                   <div class="dl-v2-group__actions">
                     {#if group.releaseId}
-                      <UiV2RoundButton
+                      <UiIconButton
                         label="Страница тайтла"
                         size="sm"
                         title="Страница тайтла"
                         onclick={() => openRelease(group.releaseId)}
                       >
                         {@html iconFilm(14)}
-                      </UiV2RoundButton>
+                      </UiIconButton>
                     {/if}
                     {#if flatSrc && group.releaseId && flatSrc.sourceId && flatSrc.dubberId}
-                      <UiV2RoundButton
+                      <UiIconButton
                         label="Докачать остальные серии"
                         size="sm"
                         title="Докачать остальные серии"
@@ -1972,9 +1973,9 @@
                         })}
                       >
                         {@html iconDownload(14)}
-                      </UiV2RoundButton>
+                      </UiIconButton>
                     {/if}
-                    <UiV2RoundButton
+                    <UiIconButton
                       label="Удалить тайтл"
                       size="sm"
                       title="Удалить тайтл"
@@ -1982,7 +1983,7 @@
                       onclick={() => void confirmDeleteGroup(group)}
                     >
                       {@html iconTrash2(14)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   </div>
                 </div>
 
@@ -2031,15 +2032,15 @@
                               </span>
                             </button>
                             <div class="dl-v2-file__actions">
-                              <UiV2RoundButton
+                              <UiIconButton
                                 label="Показать в папке"
                                 size="sm"
                                 title="Показать в папке"
                                 onclick={() => showInFolder(file)}
                               >
                                 {@html iconFolder(14)}
-                              </UiV2RoundButton>
-                              <UiV2RoundButton
+                              </UiIconButton>
+                              <UiIconButton
                                 label="Удалить"
                                 size="sm"
                                 title="Удалить"
@@ -2047,7 +2048,7 @@
                                 onclick={() => void confirmDeleteFile(file)}
                               >
                                 {@html iconTrash2(14)}
-                              </UiV2RoundButton>
+                              </UiIconButton>
                             </div>
                           </li>
                         {/each}
@@ -2101,7 +2102,7 @@
                                   </button>
                                   <div class="dl-v2-src__actions">
                                     {#if group.releaseId && src.sourceId && src.dubberId}
-                                      <UiV2RoundButton
+                                      <UiIconButton
                                         label="Докачать остальные серии"
                                         size="sm"
                                         title="Докачать остальные серии этого источника"
@@ -2118,9 +2119,9 @@
                                         })}
                                       >
                                         {@html iconDownload(14)}
-                                      </UiV2RoundButton>
+                                      </UiIconButton>
                                     {/if}
-                                    <UiV2RoundButton
+                                    <UiIconButton
                                       label="Удалить источник"
                                       size="sm"
                                       title="Удалить все серии этого источника"
@@ -2128,7 +2129,7 @@
                                       onclick={() => void confirmDeleteSource(src)}
                                     >
                                       {@html iconTrash2(14)}
-                                    </UiV2RoundButton>
+                                    </UiIconButton>
                                   </div>
                                 </div>
 
@@ -2172,15 +2173,15 @@
                                           </span>
                                         </button>
                                         <div class="dl-v2-file__actions">
-                                          <UiV2RoundButton
+                                          <UiIconButton
                                             label="Показать в папке"
                                             size="sm"
                                             title="Показать в папке"
                                             onclick={() => showInFolder(file)}
                                           >
                                             {@html iconFolder(14)}
-                                          </UiV2RoundButton>
-                                          <UiV2RoundButton
+                                          </UiIconButton>
+                                          <UiIconButton
                                             label="Удалить"
                                             size="sm"
                                             title="Удалить"
@@ -2188,7 +2189,7 @@
                                             onclick={() => void confirmDeleteFile(file)}
                                           >
                                             {@html iconTrash2(14)}
-                                          </UiV2RoundButton>
+                                          </UiIconButton>
                                         </div>
                                       </li>
                                     {/each}
@@ -2213,12 +2214,12 @@
       {#if !desktopLayout}
         <div class="dl-v2-toolbar">
           {#if canPauseAll}
-            <UiV2Button label="Пауза всем" size="sm" variant="chrome" onclick={() => void downloads.pauseAllActive()}>
+            <UiButton label="Пауза всем" size="sm" variant="chrome" onclick={() => void downloads.pauseAllActive()}>
               {#snippet icon()}{@html iconPause(14)}{/snippet}
-            </UiV2Button>
+            </UiButton>
           {/if}
           {#if pausedCount > 0}
-            <UiV2Button
+            <UiButton
               label="Продолжить всё"
               size="sm"
               variant="chrome"
@@ -2226,15 +2227,15 @@
               onclick={() => void downloads.resumeAllActive()}
             >
               {#snippet icon()}{@html iconPlay(14)}{/snippet}
-            </UiV2Button>
+            </UiButton>
           {/if}
           {#if liveItems.length > 0}
-            <UiV2Button label="Остановить все" size="sm" variant="danger" onclick={() => void downloads.cancelAllActive()} />
+            <UiButton label="Остановить все" size="sm" variant="danger" onclick={() => void downloads.cancelAllActive()} />
           {/if}
           <span class="dl-steam__toolbar-spacer"></span>
-          <UiV2Button label="Обновить библиотеку" size="sm" variant="ghost" onclick={() => void downloads.loadLibrary()}>
+          <UiButton label="Обновить библиотеку" size="sm" variant="ghost" onclick={() => void downloads.loadLibrary()}>
             {#snippet icon()}{@html iconRefreshCw(14)}{/snippet}
-          </UiV2Button>
+          </UiButton>
         </div>
       {/if}
 
@@ -2245,7 +2246,7 @@
       {/if}
 
       {#if liveItems.length === 0 && finishedItems.length === 0}
-        <div class="search-state-stage" in:fade={{ duration: 160 }}>
+        <div class="search-state-stage" in:fade={{ duration: uiDuration(160) }}>
           <div class="search-state-card">
             <span class="search-state-card__icon" aria-hidden="true">{@html iconDownload(22)}</span>
             <p class="search-state-card__title">Нет активных загрузок</p>
@@ -2303,17 +2304,17 @@
             </div>
             <div class="dl-steam__row-actions">
               {#if cur.status === 'paused'}
-                <UiV2RoundButton label="Продолжить" disabled={$downloadResumeBlocked} onclick={() => void downloads.resumeEntry(cur.id)}>
+                <UiIconButton label="Продолжить" disabled={$downloadResumeBlocked} onclick={() => void downloads.resumeEntry(cur.id)}>
                   {@html iconPlay(16)}
-                </UiV2RoundButton>
+                </UiIconButton>
               {:else}
-                <UiV2RoundButton label="Пауза" onclick={() => void downloads.pauseEntry(cur.id)}>
+                <UiIconButton label="Пауза" onclick={() => void downloads.pauseEntry(cur.id)}>
                   {@html iconPause(16)}
-                </UiV2RoundButton>
+                </UiIconButton>
               {/if}
-              <UiV2RoundButton label="Остановить" onclick={() => void downloads.cancelEntry(cur.id)}>
+              <UiIconButton label="Остановить" onclick={() => void downloads.cancelEntry(cur.id)}>
                 {@html iconX(16)}
-              </UiV2RoundButton>
+              </UiIconButton>
             </div>
           </div>
         </section>
@@ -2359,17 +2360,17 @@
                 </div>
                 <span class="dl-steam__row-status">{entry.status === 'paused' ? 'Пауза' : entry.status === 'downloading' ? `${pct}%` : 'Далее'}</span>
                 <div class="dl-steam__row-actions">
-                  <UiV2RoundButton label="Скачать сейчас" size="sm" disabled={$downloadResumeBlocked} onclick={() => void downloads.startNow(entry.id)}>
+                  <UiIconButton label="Скачать сейчас" size="sm" disabled={$downloadResumeBlocked} onclick={() => void downloads.startNow(entry.id)}>
                     {@html iconDownload(14)}
-                  </UiV2RoundButton>
+                  </UiIconButton>
                   {#if entry.status !== 'paused'}
-                    <UiV2RoundButton label="Пауза" size="sm" onclick={() => void downloads.pauseEntry(entry.id)}>
+                    <UiIconButton label="Пауза" size="sm" onclick={() => void downloads.pauseEntry(entry.id)}>
                       {@html iconPause(14)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   {/if}
-                  <UiV2RoundButton label="Убрать из очереди" size="sm" onclick={() => void downloads.cancelEntry(entry.id)}>
+                  <UiIconButton label="Убрать из очереди" size="sm" onclick={() => void downloads.cancelEntry(entry.id)}>
                     {@html iconX(14)}
-                  </UiV2RoundButton>
+                  </UiIconButton>
                 </div>
               </div>
             {/each}
@@ -2410,13 +2411,13 @@
                 </div>
                 <div class="dl-steam__row-actions">
                   {#if entry.status === 'error' && entry.filePath && canRetry}
-                    <UiV2RoundButton label="Повторить" size="sm" disabled={$downloadResumeBlocked} onclick={() => void downloads.retryEntry(entry.id)}>
+                    <UiIconButton label="Повторить" size="sm" disabled={$downloadResumeBlocked} onclick={() => void downloads.retryEntry(entry.id)}>
                       {@html iconRotateCw(14)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   {/if}
-                  <UiV2RoundButton label="Убрать из списка" size="sm" onclick={() => void downloads.removeEntry(entry.id)}>
+                  <UiIconButton label="Убрать из списка" size="sm" onclick={() => void downloads.removeEntry(entry.id)}>
                     {@html iconTrash2(14)}
-                  </UiV2RoundButton>
+                  </UiIconButton>
                 </div>
               </div>
             {/each}
@@ -2490,13 +2491,13 @@
                 {:else}
                   <button type="button" class="dl-v2-chip-btn" disabled={folderBusy || !f.exists} onclick={() => void applyPrimary(f.path, 'keep')}>Сделать основной</button>
                 {/if}
-                <UiV2RoundButton label="Открыть папку" size="sm" disabled={!f.exists} onclick={() => void window.electron?.openDownloadDirectory?.(f.path)}>
+                <UiIconButton label="Открыть папку" size="sm" disabled={!f.exists} onclick={() => void window.electron?.openDownloadDirectory?.(f.path)}>
                   {@html iconFolder(14)}
-                </UiV2RoundButton>
+                </UiIconButton>
                 {#if !f.primary}
-                  <UiV2RoundButton label="Убрать из библиотеки" size="sm" disabled={folderBusy} onclick={() => void downloads.removeLibraryFolder(f.path)}>
+                  <UiIconButton label="Убрать из библиотеки" size="sm" disabled={folderBusy} onclick={() => void downloads.removeLibraryFolder(f.path)}>
                     {@html iconX(14)}
-                  </UiV2RoundButton>
+                  </UiIconButton>
                 {/if}
               </div>
             {/each}
@@ -2519,7 +2520,7 @@
           <h2 class="dl-v2-sec__title">Скачивание</h2>
         </div>
         <div class="dl-v2-seg-stack">
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             class="dl-v2-seg-item dl-v2-pref"
             label="Папки по тайтлам"
             description={$downloadSettings.organizeByTitle
@@ -2529,7 +2530,7 @@
             onChange={(checked) => void downloads.saveSettings({ organizeByTitle: checked })}
           />
 
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             class="dl-v2-seg-item dl-v2-pref"
             label="Скачивать всё сразу"
             description="Выкл — по очереди (1 файл, быстрее). Вкл — все файлы параллельно"
@@ -2571,7 +2572,7 @@
             </div>
           </div>
 
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             class="dl-v2-seg-item dl-v2-pref"
             label="Убирать завершённые"
             description="Готовые файлы исчезают из «Скачивается» через несколько секунд"
@@ -2672,7 +2673,7 @@
       aria-modal="true"
       aria-label={g.name}
       tabindex="-1"
-      transition:fade={{ duration: 140 }}
+      transition:fade={{ duration: uiDuration(140) }}
       onclick={(e) => { if (e.target === e.currentTarget) selectedCardGroupId = null; }}
     >
       <div class="dl-v2-modal">
@@ -2764,12 +2765,12 @@
                     </span>
                   </button>
                   <div class="dl-v2-file__actions">
-                    <UiV2RoundButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
+                    <UiIconButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
                       {@html iconFolder(14)}
-                    </UiV2RoundButton>
-                    <UiV2RoundButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                    </UiIconButton>
+                    <UiIconButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
                       {@html iconTrash2(14)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   </div>
                 </li>
               {/each}
@@ -2808,12 +2809,12 @@
                           </span>
                         </button>
                         <div class="dl-v2-file__actions">
-                          <UiV2RoundButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
+                          <UiIconButton label="Показать в папке" size="sm" onclick={() => showInFolder(file)}>
                             {@html iconFolder(14)}
-                          </UiV2RoundButton>
-                          <UiV2RoundButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
+                          </UiIconButton>
+                          <UiIconButton label="Удалить" size="sm" disabled={deleteBusy === file.path} onclick={() => void confirmDeleteFile(file)}>
                             {@html iconTrash2(14)}
-                          </UiV2RoundButton>
+                          </UiIconButton>
                         </div>
                       </li>
                     {/each}
@@ -2827,19 +2828,20 @@
     </div>
   {/if}
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={dockMenuKind != null}
     x={dockMenuX}
     y={dockMenuY}
     align="right"
-    anchorEl={dockMenuAnchor}
+    placement="anchor"
+    anchor={dockMenuAnchor}
     items={dockMenuItems}
     onSelect={handleDockMenuSelect}
     onClose={() => { dockMenuKind = null; }}
   />
   {#if pendingPrimary}
     {@const pp = pendingPrimary}
-    <UiV2ChoiceSheet
+    <UiChoiceSheet
       title="Сменить папку загрузок?"
       value=""
       options={[

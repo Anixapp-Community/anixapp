@@ -3,9 +3,9 @@
   import { handleUserProfileClick } from '../../stores/user-profile';
   import { requireAuth } from '../../stores/auth';
   import { handleBanError } from '../../stores/ban-alert';
-  import UiV2CommentThread, {
-    type UiV2CommentNode,
-  } from '../uikit-v2/UiV2CommentThread.svelte';
+  import CommentThread, {
+    type UiCommentNode,
+  } from '../comments/CommentThread.svelte';
   import { type OverviewCommentWeekItem } from '../../utils/overview';
   import { apiVotePayload } from '../../utils/comment';
   import type { CommentVoteValue } from '../../types/comment';
@@ -18,7 +18,7 @@
 
   let votes = $state<Record<number, { userVote: CommentVoteValue; voteCount: number }>>({});
 
-  const nodes = $derived.by((): UiV2CommentNode[] =>
+  const nodes = $derived.by((): UiCommentNode[] =>
     items.map((item) => ({
       id: item.id,
       message: item.message,
@@ -39,15 +39,15 @@
     })),
   );
 
-  function openProfile(node: UiV2CommentNode) {
+  function openProfile(node: UiCommentNode) {
     handleUserProfileClick(node.profile.id);
   }
 
-  function openRelease(node: UiV2CommentNode) {
+  function openRelease(node: UiCommentNode) {
     if (node.releaseId) navigate(`/release/${node.releaseId}`);
   }
 
-  async function handleVote(updated: UiV2CommentNode) {
+  async function handleVote(updated: UiCommentNode) {
     if (!requireAuth()) return;
     const id = Number(updated.id);
     const prev = nodes.find((n) => Number(n.id) === id);
@@ -67,7 +67,7 @@
 
 {#if nodes.length > 0}
   <div class="overview-comments-week">
-    <UiV2CommentThread
+    <CommentThread
       class="overview-comments-week__thread"
       {nodes}
       segmented={true}

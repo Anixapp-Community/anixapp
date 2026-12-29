@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onMount, onDestroy, tick } from 'svelte';
   import { fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
+  import UiCard from '../components/uikit-v3/UiCard.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
   import AppBadges from '../components/AppBadges.svelte';
-  import UiV2Select, { type UiV2SelectOption } from '../components/uikit-v2/UiV2Select.svelte';
-  import UiV2ScrollArea from '../components/uikit-v2/UiV2ScrollArea.svelte';
+  import UiSelect, { type UiSelectOption } from '../components/uikit-v3/UiSelect.svelte';
+  import UiScrollArea from '../components/uikit-v3/UiScrollArea.svelte';
   import ReleaseCarouselNav from './Release/components/ReleaseCarouselNav.svelte';
   import type { DirectoryChannel } from '../utils/feed-directory';
   import FeedArticleCard from '../components/feed/FeedArticleCard.svelte';
-  import UiV2FeedPostSkeleton from '../components/uikit-v2/UiV2FeedPostSkeleton.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import FeedPostSkeleton from '../components/feed/FeedPostSkeleton.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import UserAvatar from '../components/UserAvatar.svelte';
   import { get } from 'svelte/store';
@@ -121,9 +122,9 @@
     iconUsers,
     iconVerifiedSeal,
     iconX,
-  } from '../components/icons';
-  import { shellIconBack, shellIconSearch } from '../components/shell-icons';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+  } from '../components/uikit-v3/icons';
+  import { shellIconBack, shellIconSearch } from '../components/uikit-v3/icons';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
   import { isMobileMode } from '../platform/mobile';
   import { shortcutLabel } from '../utils/platform';
   import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
@@ -492,7 +493,7 @@
   }
 
   const popularIconHtml = `<span class="feed-popular-icon">${iconPopular(20)}</span>`;
-  const dateOptions = $derived.by((): UiV2SelectOption[] =>
+  const dateOptions = $derived.by((): UiSelectOption[] =>
     FEED_DATE_OPTIONS.map((o) => ({
       value: String(o.id),
       label: o.label,
@@ -782,7 +783,7 @@
           ),
         };
       })
-      .filter((c): c is FeedChannel => c != null);
+      .filter((c) => c != null);
   }
 
   function subscriptionIsFresh(ch: FeedChannel): boolean {
@@ -1043,6 +1044,10 @@
 
   const subsLoading = $derived(
     authed && displaySubscriptions.length === 0 && loadState === 'loading',
+  );
+
+  const managedFeedChannels = $derived<FeedChannel[]>(
+    managed.map((ch) => ({ ...ch, avatar: ch.avatar ?? undefined })),
   );
 
   const composerChannels = $derived(
@@ -1741,19 +1746,14 @@
     await fetchPage(0, false);
   }
 
-  function canSoftRefreshFeed(): boolean {
-    if (typeof document !== 'undefined' && document.hidden) return false;
-    if (postViewActive) return false;
-    if (tab !== 'my' && tab !== 'latest') return false;
-    if (loadState !== 'ready' && loadState !== 'empty') return false;
-    if (loadingMore || autoRefreshBusy) return false;
-    if (tab === 'my' && channelFilterId == null && !authed) return false;
-    return !!window.anixApi?.feed;
-  }
-
   /** Подтянуть первую страницу и вставить только новые записи сверху — без сброса списка/скролла. */
   async function softRefreshFeed(): Promise<void> {
-    if (!canSoftRefreshFeed()) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (postViewActive) return;
+    if (tab !== 'my' && tab !== 'latest') return;
+    if (loadState !== 'ready' && loadState !== 'empty') return;
+    if (loadingMore || autoRefreshBusy) return;
+    if (tab === 'my' && channelFilterId == null && !authed) return;
     const api = window.anixApi?.feed;
     if (!api) return;
 
@@ -1962,7 +1962,7 @@
     void ensureManagedLoaded();
   }
 
-  const dockDateMenuItems = $derived<UiV2PopupMenuItem[]>(
+  const dockDateMenuItems = $derived<UiPopupMenuItem[]>(
     FEED_DATE_OPTIONS.map((o) => ({
       id: String(o.id),
       label: o.label,
@@ -2033,7 +2033,7 @@
         ?? (sidebarChannel?.id === channelId ? sidebarChannel : null)
         ?? searchBlogs.find((c) => c.id === channelId)
         ?? searchChannels.find((c) => c.id === channelId)
-        ?? (managed.find((c) => c.id === channelId) as FeedChannel | undefined)
+        ?? managedFeedChannels.find((c) => c.id === channelId)
         ?? null;
       if (!known && hint) {
         known = {
@@ -2101,7 +2101,7 @@
         ?? (sidebarChannel?.id === channelId ? sidebarChannel : null)
         ?? searchBlogs.find((c) => c.id === channelId)
         ?? searchChannels.find((c) => c.id === channelId)
-        ?? (managed.find((c) => c.id === channelId) as FeedChannel | undefined)
+        ?? managedFeedChannels.find((c) => c.id === channelId)
         ?? null;
       if (!known) {
         try {
@@ -2725,7 +2725,7 @@
     const channelsRailOn = showChannelsRail;
     const density = postDensity;
     const isAuthed = authed;
-    const isLocalFilter = (currentTab === 'managed' || currentTab === 'history' || currentTab === 'drafts') && !inPost;
+    const isLocalFilter = (currentTab === 'history' || currentTab === 'drafts') && !inPost;
     const searchOpen = dockSearchOpen;
     const curQuery = isLocalFilter ? listFilterQuery : searchQuery;
     const hasQuery = !!curQuery.trim();
@@ -2761,11 +2761,7 @@
 
     const searchShortcut = shortcutLabel('F');
     const searchPlaceholder = isLocalFilter
-      ? (currentTab === 'managed'
-        ? 'Поиск среди управляемых каналов…'
-        : currentTab === 'drafts'
-          ? 'Поиск среди черновиков…'
-          : 'Поиск в истории просмотров…')
+      ? (currentTab === 'drafts' ? 'Поиск среди черновиков…' : 'Поиск в истории просмотров…')
       : 'Поиск записей, каналов, блогов и #тегов…';
 
     const actions: TitleBarPageDockAction[] = [];
@@ -3270,7 +3266,7 @@
 
 {#snippet newPostsPill(col: 'latest' | 'my')}
   {#if pendingNewCount > 0 && pendingNewTab === col}
-    <div class="feed-new-posts" transition:fly={{ y: -6, duration: 180, easing: cubicOut }}>
+    <div class="feed-new-posts" transition:fly={{ y: -6, duration: uiDuration(180), easing: cubicOut }}>
       <button type="button" class="feed-new-posts__btn" onclick={showPendingNew}>
         <span class="feed-new-posts__ico" aria-hidden="true">{@html iconArrowUp(14)}</span>
         <span class="feed-new-posts__label">Новые записи</span>
@@ -3337,7 +3333,7 @@
         {channelsRailQuery.trim() ? 'Ничего не найдено' : 'Подписок пока нет'}
       </p>
     {:else}
-      <UiV2ScrollArea
+      <UiScrollArea
         class="feed-channels-rail__scroll"
         viewportClass="feed-channels-rail__viewport"
         axis="y"
@@ -3386,7 +3382,7 @@
           </li>
         {/each}
       </ul>
-      </UiV2ScrollArea>
+      </UiScrollArea>
     {/if}
   </section>
 {/snippet}
@@ -3471,8 +3467,8 @@
   {#if showChannelsRail}
     <div
       class="feed-outer-rail-track"
-      in:fly={{ x: 24, duration: 240, easing: cubicOut }}
-      out:fly={{ x: 24, duration: 190, easing: cubicOut }}
+      in:fly={{ x: 24, duration: uiDuration(240), easing: cubicOut }}
+      out:fly={{ x: 24, duration: uiDuration(190), easing: cubicOut }}
     >
       <aside class="feed-outer-rail feed-channels-rail-host" aria-label="Каналы">
         {@render channelsRail()}
@@ -3519,10 +3515,10 @@
 
         {#if latestColState === 'loading' && latestColArticles.length === 0}
           <div class="feed-page__list" aria-busy="true">
-            <UiV2FeedPostSkeleton count={3} />
+            <FeedPostSkeleton count={3} />
           </div>
         {:else if latestColState === 'error' && latestColArticles.length === 0}
-          <UiV2ContentRetryOverlay
+          <UiRetryOverlay
             message={latestColError}
             onRetry={() => {
               if (tab === 'latest') void reload();
@@ -3530,9 +3526,9 @@
             }}
           />
         {:else if latestColState === 'empty'}
-          <UiV2Card title="Похоже, нет ни одной записи">
+          <UiCard title="Похоже, нет ни одной записи">
             <p class="feed-page__hint">В свежей ленте пока пусто. Загляните позже.</p>
-          </UiV2Card>
+          </UiCard>
         {:else}
           <div class="feed-page__list">
             {#each latestColArticles as article (article.id)}
@@ -3556,7 +3552,7 @@
           {#if latestColHasMore}
             {#if latestColLoadingMore}
               <div class="feed-page__list" aria-busy="true">
-                <UiV2FeedPostSkeleton count={1} />
+                <FeedPostSkeleton count={1} />
               </div>
             {/if}
             <div
@@ -3592,17 +3588,17 @@
         {#if tab === 'my'}{@render newPostsPill('my')}{/if}
 
         {#if !showChannelsRail}
-          <div class="feed-channels-strip-wrap" transition:slide={{ duration: 240, easing: cubicOut }}>
+          <div class="feed-channels-strip-wrap" transition:slide={{ duration: uiDuration(240), easing: cubicOut }}>
             {@render channelsStrip()}
           </div>
         {/if}
 
         {#if myColState === 'loading' && myColArticles.length === 0}
           <div class="feed-page__list" aria-busy="true">
-            <UiV2FeedPostSkeleton count={3} />
+            <FeedPostSkeleton count={3} />
           </div>
         {:else if myColState === 'error' && myColArticles.length === 0}
-          <UiV2ContentRetryOverlay
+          <UiRetryOverlay
             message={myColError}
             onRetry={() => {
               if (tab === 'my') void reload();
@@ -3610,11 +3606,11 @@
             }}
           />
         {:else if myColState === 'empty'}
-          <UiV2Card title="Ой, а подписок-то нет!">
+          <UiCard title="Ой, а подписок-то нет!">
             <p class="feed-page__hint">
               Подпишитесь на каналы в Anixart — тогда их записи появятся здесь.
             </p>
-          </UiV2Card>
+          </UiCard>
         {:else}
           <div class="feed-page__list">
             {#each myColArticles as article (article.id)}
@@ -3638,7 +3634,7 @@
           {#if myColHasMore}
             {#if myColLoadingMore}
               <div class="feed-page__list" aria-busy="true">
-                <UiV2FeedPostSkeleton count={1} />
+                <FeedPostSkeleton count={1} />
               </div>
             {/if}
             <div
@@ -3781,7 +3777,7 @@
           <h1 class="feed-page__title feed-page__title--sr">Моя лента</h1>
           <span class="beta-badge" title="Функция в бета-тесте">beta</span>
           <div class="feed-page__date">
-            <UiV2Select
+            <UiSelect
               appearance="title"
               ariaLabel={dateFilterAria}
               options={dateOptions}
@@ -3865,7 +3861,7 @@
 
     {#if showFeedSubs}
       {#if desktopLayout}
-        <div class="feed-channels-strip-wrap" transition:slide={{ duration: 240, easing: cubicOut }}>
+        <div class="feed-channels-strip-wrap" transition:slide={{ duration: uiDuration(240), easing: cubicOut }}>
           {@render channelsStrip()}
         </div>
       {:else}
@@ -3909,7 +3905,7 @@
         {#if asideChannel.is_blog || canWriteChannel}
         <div class="feed-channel-bar__actions">
           {#if asideChannel.is_blog}
-            <UiV2Button
+            <UiButton
               variant="chrome"
               size="sm"
               label="Открыть профиль"
@@ -3917,14 +3913,14 @@
             />
           {/if}
           {#if canWriteChannel}
-            <UiV2Button
+            <UiButton
               variant="primary"
               size="sm"
               label="Написать"
               onclick={() => void openComposer(channelFilterId)}
             >
               {#snippet icon()}{@html iconPencil(16)}{/snippet}
-            </UiV2Button>
+            </UiButton>
           {/if}
         </div>
         {/if}
@@ -3954,7 +3950,7 @@
     <div class="feed-page__body">
       {#if tab === 'drafts'}
         {#if visibleDrafts.length === 0}
-          <UiV2Card title={listFilterNeedle ? 'Ничего не найдено' : 'Нет черновиков'}>
+          <UiCard title={listFilterNeedle ? 'Ничего не найдено' : 'Нет черновиков'}>
             <p class="feed-page__hint">
               {#if listFilterNeedle}
                 По запросу «{listFilterQuery.trim()}» черновиков нет.
@@ -3962,7 +3958,7 @@
                 Если закрыть редактор с незаконченным текстом, запись появится здесь.
               {/if}
             </p>
-          </UiV2Card>
+          </UiCard>
         {:else}
           <ul class="feed-drafts__list">
             {#each visibleDrafts as draft (draft.id)}
@@ -3976,13 +3972,13 @@
                   </p>
                 </div>
                 <div class="feed-drafts__actions">
-                  <UiV2Button
+                  <UiButton
                     variant="primary"
                     size="sm"
                     label="Продолжить"
                     onclick={() => void resumeDraft(draft.id)}
                   />
-                  <UiV2Button
+                  <UiButton
                     variant="ghost"
                     size="sm"
                     label="Удалить"
@@ -3995,20 +3991,20 @@
         {/if}
       {:else if tab === 'managed'}
         {#if loadState === 'need-auth'}
-          <UiV2Card title="Нужен вход">
+          <UiCard title="Нужен вход">
             <p class="feed-page__hint">
               Войдите, чтобы видеть каналы, которыми вы управляете.
             </p>
-            <UiV2Button variant="primary" label="Войти" onclick={() => requireAuth()} />
-          </UiV2Card>
+            <UiButton variant="primary" label="Войти" onclick={() => requireAuth()} />
+          </UiCard>
         {:else if loadState === 'loading'}
           <div class="feed-page__list" aria-busy="true">
             {#each Array.from({ length: 3 }) as _, i (i)}
-              <UiV2FeedPostSkeleton count={3} />
+              <FeedPostSkeleton count={3} />
             {/each}
           </div>
         {:else if loadState === 'error'}
-          <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void reload()} />
+          <UiRetryOverlay message={errorMsg} onRetry={() => void reload()} />
         {:else}
           <div class="feed-managed">
             <div class="feed-managed__intro">
@@ -4020,28 +4016,28 @@
               </div>
               <div class="feed-managed__actions">
                 {#if managedBlog}
-                  <UiV2Button
+                  <UiButton
                     variant="primary"
                     label={createBusy ? 'Создание…' : 'Создать канал'}
                     disabled={createBusy}
                     onclick={openChannelCreate}
                   >
                     {#snippet icon()}{@html iconPlus(16)}{/snippet}
-                  </UiV2Button>
+                  </UiButton>
                 {:else}
-                  <UiV2Button
+                  <UiButton
                     variant="primary"
                     label={createBusy ? 'Проверка…' : 'Создать блог'}
                     disabled={createBusy}
                     onclick={openBlogCreate}
                   >
                     {#snippet icon()}{@html iconPlus(16)}{/snippet}
-                  </UiV2Button>
+                  </UiButton>
                 {/if}
               </div>
             </div>
             {#if visibleManaged.length === 0}
-              <UiV2Card title={listFilterNeedle ? 'Ничего не найдено' : 'Нет управляемых каналов'}>
+              <UiCard title={listFilterNeedle ? 'Ничего не найдено' : 'Нет управляемых каналов'}>
                 <p class="feed-page__hint">
                   {#if listFilterNeedle}
                     По запросу «{listFilterQuery.trim()}» каналов нет. Попробуйте другое слово.
@@ -4050,14 +4046,14 @@
                   {/if}
                 </p>
                 {#if !listFilterNeedle && !managedBlog}
-                  <UiV2Button
+                  <UiButton
                     variant="primary"
                     label={createBusy ? 'Проверка…' : 'Создать блог'}
                     disabled={createBusy}
                     onclick={openBlogCreate}
                   />
                 {/if}
-              </UiV2Card>
+              </UiCard>
             {:else}
               <ul class="feed-managed__list">
                 {#each visibleManaged as ch (ch.id)}
@@ -4120,7 +4116,7 @@
             onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
           />
           {#if moreBusy && moreArticles.length === 0}
-            <UiV2FeedPostSkeleton count={2} />
+            <FeedPostSkeleton count={2} />
           {:else if moreArticles.length > 0}
             <h2 class="feed-post-view__more-title">{moreFromTitle}</h2>
             {#each moreArticles as article (article.id)}
@@ -4144,7 +4140,7 @@
         </div>
         {#if moreHasMore}
           {#if moreBusy && moreArticles.length > 0}
-            <UiV2FeedPostSkeleton count={1} />
+            <FeedPostSkeleton count={1} />
           {/if}
           <div
             class="feed-page__sentinel"
@@ -4234,10 +4230,10 @@
             </div>
           </div>
         {:else if searchLoadState === 'error' && searchArticles.length === 0 && searchChannels.length === 0}
-          <UiV2ContentRetryOverlay message={searchError} onRetry={() => void reload()} />
+          <UiRetryOverlay message={searchError} onRetry={() => void reload()} />
         {:else if (searchLoadState === 'loading' || searchLoadState === 'idle') && searchArticles.length === 0 && searchChannels.length === 0 && searchBlogs.length === 0 && searchTags.length === 0}
           <div class="feed-page__list" aria-busy="true">
-            <UiV2FeedPostSkeleton count={4} />
+            <FeedPostSkeleton count={4} />
           </div>
         {:else if searchLoadState === 'empty'}
           <div class="feed-search-panel feed-search-panel--empty">
@@ -4495,7 +4491,7 @@
           {#if searchHasMore && (searchFilter === 'all' || searchFilter === 'articles')}
             {#if searchBusy}
               <div class="feed-page__list" aria-busy="true">
-                <UiV2FeedPostSkeleton count={1} />
+                <FeedPostSkeleton count={1} />
               </div>
             {/if}
             <div
@@ -4511,7 +4507,7 @@
         {/if}
       {:else if tab === 'history'}
         {#if historyItems.length === 0}
-          <UiV2Card title={listFilterNeedle ? 'Ничего не найдено' : 'История пуста'}>
+          <UiCard title={listFilterNeedle ? 'Ничего не найдено' : 'История пуста'}>
             <p class="feed-page__hint">
               {#if listFilterNeedle}
                 По запросу «{listFilterQuery.trim()}» в истории нет записей.
@@ -4519,7 +4515,7 @@
                 Открывайте каналы и записи — они появятся здесь.
               {/if}
             </p>
-          </UiV2Card>
+          </UiCard>
         {:else}
           <div class="feed-history">
             {#each historyGroups as group (group.key)}
@@ -4551,7 +4547,7 @@
             onEdit={(article) => void openComposer(null, null, null, { editArticle: article })}
                       />
                     {:else if busy}
-                      <UiV2FeedPostSkeleton count={1} />
+                      <FeedPostSkeleton count={1} />
                     {:else}
                       <FeedHistoryMoment
                         title={item.title}
@@ -4582,32 +4578,28 @@
           {/if}
         {/if}
       {:else if loadState === 'need-auth'}
-        <UiV2Card title="Нужен вход">
+        <UiCard title="Нужен вход">
           <p class="feed-page__hint">
             Войдите в аккаунт Anixart, чтобы видеть статьи каналов, на которые вы подписаны.
           </p>
-          <UiV2Button variant="primary" label="Войти" onclick={() => requireAuth()} />
-        </UiV2Card>
+          <UiButton variant="primary" label="Войти" onclick={() => requireAuth()} />
+        </UiCard>
       {:else if loadState === 'loading'}
         <div class="feed-page__list" aria-busy="true">
-          <UiV2FeedPostSkeleton count={4} />
+          <FeedPostSkeleton count={4} />
         </div>
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void reload()} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void reload()} />
       {:else if loadState === 'empty'}
-        <UiV2Card title={tab === 'my' ? 'Ой, а подписок-то нет!' : 'Похоже, нет ни одной записи'}>
+        <UiCard title={tab === 'my' ? 'Ой, а подписок-то нет!' : 'Похоже, нет ни одной записи'}>
           <p class="feed-page__hint">
             {#if tab === 'my'}
               Подпишитесь на каналы в Anixart — тогда их записи появятся здесь.
-            {:else if tab === 'history'}
-              Открывайте каналы и записи — они появятся здесь.
-            {:else if tab === 'drafts'}
-              Если закрыть редактор с незаконченным текстом, запись появится здесь.
             {:else}
               В свежей ленте пока пусто. Загляните позже.
             {/if}
           </p>
-        </UiV2Card>
+        </UiCard>
       {:else}
         {@render newPostsPill(tab === 'my' ? 'my' : 'latest')}
         <div class="feed-page__list">
@@ -4633,7 +4625,7 @@
         {#if hasMore}
           {#if loadingMore}
             <div class="feed-page__list" aria-busy="true">
-              <UiV2FeedPostSkeleton count={1} />
+              <FeedPostSkeleton count={1} />
             </div>
           {/if}
           <div
@@ -4745,7 +4737,7 @@
     x={dockManagedX}
     y={dockManagedY}
     anchorEl={dockManagedAnchor}
-    channels={managed}
+    channels={managedFeedChannels}
     loading={managedBusy}
     hasBlog={!!managedBlog}
     createBusy={createBusy}
@@ -4756,7 +4748,7 @@
     onCreateBlog={openBlogCreate}
   />
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={dockDateMenuOpen}
     x={dockDateMenuX}
     y={dockDateMenuY}

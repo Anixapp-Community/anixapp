@@ -1,15 +1,15 @@
-import type { UiV2FeedPostLastComment } from '../components/uikit-v2/UiV2FeedPost.svelte';
-import type { UiV2CommentNode } from '../components/uikit-v2/UiV2CommentThread.svelte';
+import type { UiFeedPostLastComment } from '../components/feed/types';
+import type { UiCommentNode } from '../components/comments/types';
 import { channelAvatarUrl } from './feed-article';
 import { articlePlainText } from './article-block-format';
 import { resolveJacksonRefs } from './jackson-refs';
 
-const cache = new Map<number, UiV2FeedPostLastComment | null>();
-const inflight = new Map<number, Promise<UiV2FeedPostLastComment | null>>();
+const cache = new Map<number, UiFeedPostLastComment | null>();
+const inflight = new Map<number, Promise<UiFeedPostLastComment | null>>();
 
 export function mapArticleCommentToTop(
   raw: unknown,
-): UiV2FeedPostLastComment | null {
+): UiFeedPostLastComment | null {
   if (!raw || typeof raw !== 'object') return null;
   const rec = raw as Record<string, unknown>;
   if (rec.is_deleted === true || rec.isDeleted === true) return null;
@@ -31,9 +31,9 @@ export function mapArticleCommentToTop(
 }
 
 /** Превью для свёрнутого блока комментариев из узла треда. */
-export function uiV2NodeToFeedLastComment(
-  node: UiV2CommentNode | null | undefined,
-): UiV2FeedPostLastComment | null {
+export function uiNodeToFeedLastComment(
+  node: UiCommentNode | null | undefined,
+): UiFeedPostLastComment | null {
   if (!node || node.isDeleted) return null;
   const text = articlePlainText(String(node.message ?? '').replace(/<br\s*\/?>/gi, '\n'));
   if (!text) return null;
@@ -49,7 +49,7 @@ export function uiV2NodeToFeedLastComment(
 
 export function setArticleTopCommentCache(
   articleId: number,
-  comment: UiV2FeedPostLastComment | null,
+  comment: UiFeedPostLastComment | null,
 ): void {
   if (!(articleId > 0)) return;
   cache.set(articleId, comment);
@@ -63,7 +63,7 @@ export function clearArticleTopCommentCache(articleId: number): void {
 
 export async function loadArticleTopComment(
   articleId: number,
-): Promise<UiV2FeedPostLastComment | null> {
+): Promise<UiFeedPostLastComment | null> {
   if (!(articleId > 0)) return null;
   if (cache.has(articleId)) return cache.get(articleId) ?? null;
   const pending = inflight.get(articleId);
@@ -83,7 +83,7 @@ export async function loadArticleTopComment(
           : [];
       const mapped = list
         .map(mapArticleCommentToTop)
-        .find((item): item is UiV2FeedPostLastComment => item != null);
+        .find((item): item is UiFeedPostLastComment => item != null);
       cache.set(articleId, mapped ?? null);
       return mapped ?? null;
     } catch {

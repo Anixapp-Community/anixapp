@@ -3,6 +3,8 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../actions/portal';
+  import { getCssZoom } from '../platform/tv';
+  import { uiDuration } from '../utils/ui-motion';
   import { navigate } from '../stores/navigation';
   import { shortcutLabel } from '../utils/platform';
   import { getPath, getSearchParams } from '../router';
@@ -13,9 +15,9 @@
     iconLayoutGrid,
     iconUsers,
     iconArrowRight,
-  } from './icons';
-  import { shellIconSearch, shellIconSliders } from './shell-icons';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  } from './uikit-v3/icons';
+  import { shellIconSearch, shellIconSliders } from './uikit-v3/icons';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
   import { titlebarSearchFilterAction } from '../stores/titlebar-page-dock';
   import {
     addSearchHistory,
@@ -91,12 +93,29 @@
   function positionDrop() {
     if (!wrapEl) return;
     const rect = wrapEl.getBoundingClientRect();
-    const width = Math.max(rect.width, 400);
-    const maxLeft = document.documentElement.clientWidth - width - 8;
-    dropWidth = width;
-    dropLeft = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, maxLeft));
-    dropTop = rect.bottom + 6;
+    const zoom = getCssZoom();
+    const viewport = window.visualViewport;
+    const start = (viewport?.offsetLeft ?? 0) / zoom + 8;
+    const available = Math.max(0, (viewport?.width ?? window.innerWidth) / zoom - 16);
+    dropWidth = Math.min(available, Math.max(rect.width / zoom, 400));
+    const centered = (rect.left + rect.width / 2) / zoom - dropWidth / 2;
+    dropLeft = Math.max(start, Math.min(centered, start + available - dropWidth));
+    dropTop = rect.bottom / zoom + 6;
   }
+
+  $effect(() => {
+    if (!wrapEl || !showDrop) return;
+    const observer = new ResizeObserver(positionDrop);
+    observer.observe(wrapEl);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', positionDrop);
+    viewport?.addEventListener('scroll', positionDrop);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener('resize', positionDrop);
+      viewport?.removeEventListener('scroll', positionDrop);
+    };
+  });
 
   function openDrop() {
     recent = getSearchHistory();
@@ -157,10 +176,10 @@
     closeDrop();
   }
 
-  function scheduleSearch(event?: InputEvent) {
+  function scheduleSearch(event?: Event) {
     clearTimeout(searchTimer);
     clearTimeout(historyTimer);
-    if (event?.isComposing) return;
+    if (event instanceof InputEvent && event.isComposing) return;
     searchTimer = setTimeout(() => {
       if (getPath() !== '/search') return;
       const params = getSearchParams();
@@ -178,7 +197,7 @@
     }, LIVE_SEARCH_HISTORY_DELAY);
   }
 
-  function onInput(event: InputEvent) {
+  function onInput(event: Event) {
     activeIndex = -1;
     if (!open) openDrop();
     scheduleSearch(event);
@@ -240,9 +259,11 @@
 
   onMount(() => {
     syncFromRoute();
-    const onOpen = (e: Event) => {
+    const onOpen = async (e: Event) => {
       const q = (e as CustomEvent<{ q?: string }>).detail?.q;
       if (typeof q === 'string' && q) query = q;
+      // Родитель сначала показывает строку и снимает inert с островка.
+      await tick();
       inputEl?.focus();
       inputEl?.select();
     };
@@ -297,6 +318,7 @@
       aria-autocomplete="list"
       aria-expanded={showDrop}
       aria-controls={showDrop ? "titlebar-search-drop" : undefined}
+      aria-activedescendant={showDrop && options[activeIndex] ? `titlebar-search-option-${activeIndex}` : undefined}
       bind:this={inputEl}
       bind:value={query}
       onfocus={onFocus}
@@ -323,7 +345,7 @@
     {#if $titlebarSearchFilterAction}
       {@const filterAct = $titlebarSearchFilterAction}
       <span class="titlebar-island__sep" aria-hidden="true"></span>
-      <UiV2Tooltip text={filterAct.label || 'Фильтры'}>
+      <UiTooltip text={filterAct.label || 'Фильтры'}>
         <button
           type="button"
           class="titlebar-island__filter-btn"
@@ -338,7 +360,7 @@
             <span class="titlebar-island__filter-dot" aria-hidden="true"></span>
           {/if}
         </button>
-      </UiV2Tooltip>
+      </UiTooltip>
     {/if}
   </form>
 </div>
@@ -350,11 +372,13 @@
     role="listbox"
     aria-label="Подсказки поиска"
     tabindex="-1"
-    style="top:{dropTop}px; left:{dropLeft}px; width:{dropWidth}px;"
+    style:--drop-top={`${dropTop}px`}
+    style:left={`${dropLeft}px`}
+    style:width={`${dropWidth}px`}
     bind:this={dropEl}
     use:portal={{ lock: false }}
     onmousedown={keepFocus}
-    transition:fly={{ y: -4, duration: 140, easing: cubicOut }}
+    transition:fly={{ y: -4, duration: uiDuration(140), easing: cubicOut }}
   >
     {#if scopeOptions.length}
       <section class="titlebar-island__group" aria-label="Где искать">
@@ -366,6 +390,8 @@
               type="button"
               class="titlebar-island__row"
               class:titlebar-island__row--active={activeIndex === i}
+              id={`titlebar-search-option-${i}`}
+              tabindex="-1"
               role="option"
               aria-selected={activeIndex === i}
               data-active={activeIndex === i}
@@ -391,6 +417,8 @@
                 type="button"
                 class="titlebar-island__chip"
                 class:titlebar-island__chip--active={activeIndex === i}
+                id={`titlebar-search-option-${i}`}
+                tabindex="-1"
                 role="option"
                 aria-selected={activeIndex === i}
                 data-active={activeIndex === i}
@@ -426,6 +454,8 @@
               <button
                 type="button"
                 class="titlebar-island__row-main"
+                id={`titlebar-search-option-${i}`}
+                tabindex="-1"
                 role="option"
                 aria-selected={activeIndex === i}
                 onclick={() => choose(opt)}

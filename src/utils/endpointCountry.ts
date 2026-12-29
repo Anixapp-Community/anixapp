@@ -40,5 +40,5 @@ export function endpointFlagCode(countryCode?: string | null): string | null {
 export function endpointFlagIconHtml(countryCode?: string | null): string | undefined {
   const code = endpointFlagCode(countryCode);
   if (!code) return undefined;
-  return `<span class="fi fi-${code} uiv2-endpoint-flag" aria-hidden="true"></span>`;
+  return `<span class="fi fi-${code} ui-endpoint-flag" aria-hidden="true"></span>`;
 }

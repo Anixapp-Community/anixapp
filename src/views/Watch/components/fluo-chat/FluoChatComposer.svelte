@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { iconArrowUp, iconLock, iconSmile } from '../../../../components/icons';
+  import { iconArrowUp, iconLock, iconSmile } from '../../../../components/uikit-v3/icons';
 
   type Props = {
     value: string;

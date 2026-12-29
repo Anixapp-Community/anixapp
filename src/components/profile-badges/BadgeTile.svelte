@@ -1,6 +1,6 @@
 <script lang="ts">
   import UserBadge from '../UserBadge.svelte';
-  import { iconCheck, iconPin } from '../icons';
+  import { iconCheck, iconPin } from '../uikit-v3/icons';
   import type { ApiBadge } from '../../types/api';
   import { badgeImage, badgeRarity, badgeSubtitle } from '../../utils/badge-collection';
 
@@ -75,12 +75,12 @@
     gap: 0.3rem;
     min-width: 0;
     padding: 0.75rem 0.45rem 0.65rem;
-    border: 1px solid color-mix(in srgb, var(--badge-rarity) var(--badge-border-mix), var(--uiv2-border-subtle));
-    border-radius: 14px;
+    border: none;
+    border-radius: var(--ui-radius-lg);
     background:
       radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--badge-rarity) calc(var(--badge-bg-mix) * 2), transparent), transparent 70%),
-      var(--uiv2-surface-subtle);
-    color: var(--uikit-v2-text);
+      var(--ui-surface-subtle);
+    color: var(--ui-text);
     font: inherit;
     text-align: center;
     cursor: pointer;
@@ -90,8 +90,8 @@
       transform 0.16s ease;
 
     &:hover:not(:disabled) {
-      border-color: color-mix(in srgb, var(--badge-rarity) calc(var(--badge-border-mix) + 18%), var(--uiv2-border-subtle));
-      background-color: var(--uiv2-hover-bg);
+      border-color: color-mix(in srgb, var(--badge-rarity) calc(var(--badge-border-mix) + 18%), var(--ui-border-subtle));
+      background-color: var(--ui-hover-bg);
     }
 
     &:active:not(:disabled) {
@@ -99,7 +99,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent);
+      outline: 2px solid var(--ui-accent);
       outline-offset: 2px;
     }
 
@@ -134,13 +134,13 @@
   }
 
   .badge-tile--selected {
-    border-color: var(--uikit-v2-accent);
-    box-shadow: 0 0 0 1px var(--uikit-v2-accent) inset;
+    border-color: var(--ui-accent);
+    box-shadow: none;
   }
 
   .badge-tile--compact {
     padding: 0.6rem;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
   }
 
   .badge-tile__icon {
@@ -163,8 +163,8 @@
 
   .badge-tile__img--empty {
     display: block;
-    border-radius: 50%;
-    background: var(--uiv2-surface-raised);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-raised);
   }
 
   .badge-tile--hidden .badge-tile__icon :global(.badge-tile__img) {
@@ -178,22 +178,22 @@
     place-items: center;
     width: 1.2rem;
     height: 1.2rem;
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--uiv2-panel-bg);
+    border-radius: var(--ui-radius-xs);
+    box-shadow: none;
   }
 
   .badge-tile__mark--check {
     right: -0.2rem;
     bottom: -0.1rem;
-    background: var(--uikit-v2-accent);
-    color: var(--uiv2-chrome-on-accent-fg);
+    background: var(--ui-accent);
+    color: var(--ui-chrome-on-accent-fg);
   }
 
   .badge-tile__mark--pin {
     top: -0.15rem;
     right: -0.2rem;
-    background: var(--uiv2-chrome-bg);
-    color: var(--uiv2-fg-soft);
+    background: var(--ui-chrome-bg);
+    color: var(--ui-fg-soft);
   }
 
   .badge-tile__name {
@@ -209,7 +209,7 @@
     overflow-wrap: anywhere;
 
     .badge-tile--hidden & {
-      color: var(--uiv2-fg-muted);
+      color: var(--ui-fg-muted);
       font-style: italic;
     }
   }
@@ -217,7 +217,7 @@
   .badge-tile__sub {
     max-width: 100%;
     overflow: hidden;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.68rem;
     line-height: 1.2;
     text-overflow: ellipsis;

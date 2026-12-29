@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2OutlinedField from '../uikit-v2/UiV2OutlinedField.svelte';
-  import UiV2Select, { type UiV2SelectOption } from '../uikit-v2/UiV2Select.svelte';
-  import UiV2PillField from '../uikit-v2/UiV2PillField.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
-  import UiV2Toggle from '../uikit-v2/UiV2Toggle.svelte';
-  import UiV2SettingsRow from '../uikit-v2/UiV2SettingsRow.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiInput from '../uikit-v3/UiInput.svelte';
+  import UiSelect, { type UiSelectOption } from '../uikit-v3/UiSelect.svelte';
+  import UiSearchField from '../uikit-v3/UiSearchField.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
+  import UiToggle from '../uikit-v3/UiToggle.svelte';
+  import UiSettingsRow from '../uikit-v3/UiSettingsRow.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import { showToast } from '../../stores/toast';
   import { openProfilePanel } from '../../stores/profile-panel';
@@ -20,7 +21,7 @@
     pageableContent,
     type DirectoryPerson,
   } from '../../utils/feed-directory';
-  import { iconBan, iconChevronLeft, iconChevronRight, iconUsers, iconX } from '../icons';
+  import { iconBan, iconChevronLeft, iconChevronRight, iconUsers, iconX } from '../uikit-v3/icons';
 
   type Props = {
     open: boolean;
@@ -45,7 +46,7 @@
   const DESC_MAX = 1000;
   const DAY_SEC = 86_400;
 
-  const durationOptions: UiV2SelectOption[] = [
+  const durationOptions: UiSelectOption[] = [
     { value: '1', label: '1 день' },
     { value: '7', label: '7 дней' },
     { value: '30', label: '30 дней' },
@@ -485,7 +486,7 @@
       class="channel-create-modal__backdrop"
       aria-label="Закрыть"
       onclick={() => { if (!saving) onClose(); }}
-      transition:fade={{ duration: 180 }}
+      transition:fade={{ duration: uiDuration(180) }}
     ></button>
 
     <div
@@ -516,9 +517,9 @@
         </button>
       </header>
 
-      <UiV2ScrollArea class="channel-settings__scroll" fade viewportClass="channel-create-modal__body channel-settings__body">
+      <UiScrollArea class="channel-settings__scroll" fade viewportClass="channel-create-modal__body channel-settings__body">
         {#if view === 'main'}
-          <div class="uiv2-settings">
+          <div class="ui-settings">
             {#if isCreator}
               <div class="channel-settings__media">
                 <div
@@ -527,7 +528,7 @@
                   style={cover ? `background-image:url('${cover}')` : undefined}
                 >
                   <div class="channel-settings__cover-actions">
-                    <UiV2Button
+                    <UiButton
                       variant="chrome"
                       size="sm"
                       label={mediaBusy === 'cover' ? 'Загрузка…' : cover ? 'Заменить обложку' : 'Загрузить обложку'}
@@ -535,7 +536,7 @@
                       onclick={() => pickImage('cover')}
                     />
                     {#if cover}
-                      <UiV2Button
+                      <UiButton
                         variant="chrome"
                         size="sm"
                         label="Удалить"
@@ -570,9 +571,9 @@
 
             {#if canModerate}
 
-              <section class="uiv2-settings__block">
-                <div class="uiv2-settings__group uiv2-settings__group--pad">
-                  <UiV2OutlinedField
+              <section class="ui-settings__block">
+                <div class="ui-settings__group ui-settings__group--pad">
+                  <UiInput
                     label="Название"
                     bind:value={title}
                     maxlength={TITLE_MAX}
@@ -580,7 +581,7 @@
                     hint={`${title.trim().length}/${TITLE_MAX} · минимум ${TITLE_MIN}`}
                     error={title.length > 0 && !titleOk}
                   />
-                  <UiV2OutlinedField
+                  <UiInput
                     label="Описание"
                     bind:value={description}
                     maxlength={DESC_MAX}
@@ -594,25 +595,25 @@
                 </div>
               </section>
 
-              <section class="uiv2-settings__block">
-                <h3 class="uiv2-settings__title">Разрешения</h3>
-                <div class="uiv2-settings__group">
-                  <UiV2SettingsRow title="Разрешить комментирование">
-                    <UiV2Toggle
+              <section class="ui-settings__block">
+                <h3 class="ui-settings__title">Разрешения</h3>
+                <div class="ui-settings__group">
+                  <UiSettingsRow title="Разрешить комментирование">
+                    <UiToggle
                       label="Разрешить комментирование"
                       checked={commenting}
                       disabled={saving}
                       onChange={(next) => { commenting = next; }}
                     />
-                  </UiV2SettingsRow>
-                  <UiV2SettingsRow title="Разрешить предлагать записи">
-                    <UiV2Toggle
+                  </UiSettingsRow>
+                  <UiSettingsRow title="Разрешить предлагать записи">
+                    <UiToggle
                       label="Разрешить предлагать записи"
                       checked={suggestions}
                       disabled={saving}
                       onChange={(next) => { suggestions = next; }}
                     />
-                  </UiV2SettingsRow>
+                  </UiSettingsRow>
                 </div>
               </section>
 
@@ -620,9 +621,9 @@
                 <p class="channel-create-modal__hint" role="alert">{formHint}</p>
               {/if}
 
-              <section class="uiv2-settings__block">
-                <h3 class="uiv2-settings__title">Управление</h3>
-                <div class="uiv2-settings__group">
+              <section class="ui-settings__block">
+                <h3 class="ui-settings__title">Управление</h3>
+                <div class="ui-settings__group">
                   {#if isCreator}
                     {@render navRow(iconUsers(18), 'Управление администраторами', 'admins')}
                   {/if}
@@ -632,7 +633,7 @@
             {/if}
           </div>
         {:else}
-          <UiV2PillField
+          <UiSearchField
             class="channel-settings__pick"
             label={view === 'admins' ? 'Найти подписчика' : 'Найти подписчика для блокировки'}
             type="search"
@@ -643,25 +644,25 @@
           />
 
           {#if blockTarget}
-            <div class="uiv2-settings__group uiv2-settings__group--pad">
+            <div class="ui-settings__group ui-settings__group--pad">
               {@render personInfo(blockTarget, 'Блокировка в канале')}
-              <UiV2OutlinedField label="Причина" bind:value={blockReason} maxlength={200} />
-              <UiV2SettingsRow title="Показывать причину">
-                <UiV2Toggle
+              <UiInput label="Причина" bind:value={blockReason} maxlength={200} />
+              <UiSettingsRow title="Показывать причину">
+                <UiToggle
                   label="Показывать причину"
                   checked={blockShowReason}
                   onChange={(next) => { blockShowReason = next; }}
                 />
-              </UiV2SettingsRow>
-              <UiV2Select
+              </UiSettingsRow>
+              <UiSelect
                 ariaLabel="Срок блокировки"
                 options={durationOptions}
                 value={blockDuration}
                 onChange={(v) => { blockDuration = v; }}
               />
               <div class="channel-settings__block-actions">
-                <UiV2Button variant="ghost" size="sm" label="Отмена" onclick={() => { blockTarget = null; }} />
-                <UiV2Button
+                <UiButton variant="ghost" size="sm" label="Отмена" onclick={() => { blockTarget = null; }} />
+                <UiButton
                   variant="primary"
                   size="sm"
                   label={busyProfileId === blockTarget.id ? 'Блокировка…' : 'Заблокировать'}
@@ -671,7 +672,7 @@
               </div>
             </div>
           {:else if pickQuery.trim()}
-            <div class="uiv2-settings__group">
+            <div class="ui-settings__group">
               {#if pickBusy && pickResults.length === 0}
                 <p class="channel-settings__empty">Поиск…</p>
               {:else if pickResults.length === 0}
@@ -682,7 +683,7 @@
                 <div class="channel-settings__row">
                   {@render personInfo(person)}
                   {#if view === 'admins'}
-                    <UiV2Button
+                    <UiButton
                       variant={isAdmin ? 'ghost' : 'primary'}
                       size="sm"
                       label={isAdmin ? 'Уже администратор' : 'Назначить'}
@@ -690,7 +691,7 @@
                       onclick={() => void setEditor(person, true)}
                     />
                   {:else}
-                    <UiV2Button
+                    <UiButton
                       variant="chrome"
                       size="sm"
                       label="Заблокировать"
@@ -712,11 +713,11 @@
             {:else if editors.length === 0}
               <p class="channel-settings__empty">Администраторов нет. Найдите подписчика, чтобы назначить.</p>
             {:else}
-              <div class="uiv2-settings__group">
+              <div class="ui-settings__group">
                 {#each editors as person (person.id)}
                   <div class="channel-settings__row">
                     {@render personInfo(person, 'Администратор')}
-                    <UiV2Button
+                    <UiButton
                       variant="ghost"
                       size="sm"
                       label={busyProfileId === person.id ? '…' : 'Снять'}
@@ -738,11 +739,11 @@
             {:else if blocks.length === 0}
               <p class="channel-settings__empty">В канале никто не заблокирован.</p>
             {:else}
-              <div class="uiv2-settings__group">
+              <div class="ui-settings__group">
                 {#each blocks as person (person.id)}
                   <div class="channel-settings__row">
                     {@render personInfo(person, person.reason ? `${blockTerm(person)} · ${person.reason}` : blockTerm(person))}
-                    <UiV2Button
+                    <UiButton
                       variant="chrome"
                       size="sm"
                       label={busyProfileId === person.id ? '…' : 'Разблокировать'}
@@ -755,11 +756,11 @@
             {/if}
           {/if}
         {/if}
-      </UiV2ScrollArea>
+      </UiScrollArea>
 
       {#if view === 'main' && canModerate}
         <footer class="channel-create-modal__foot">
-          <UiV2Button
+          <UiButton
             label={saving ? 'Сохранение…' : 'Сохранить'}
             variant="primary"
             block

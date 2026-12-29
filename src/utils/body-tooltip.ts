@@ -1,6 +1,6 @@
 /**
- * Global UiKit V2 tooltips for leftover `title` / `data-tooltip` attributes.
- * Skips elements already wrapped in UiV2Tooltip.
+ * Global UIKit v3 tooltips for leftover `title` / `data-tooltip` attributes.
+ * Skips elements already wrapped in UiTooltip.
  */
 
 const GAP = 10;
@@ -17,13 +17,13 @@ function ensureTip(): HTMLElement {
   if (tipEl && textEl && document.body.contains(tipEl)) return tipEl;
 
   const tip = document.createElement('div');
-  tip.className = 'uiv2-tooltip uiv2-tooltip--body';
+  tip.className = 'ui-tooltip ui-tooltip--body';
   tip.setAttribute('role', 'tooltip');
   tip.setAttribute('aria-hidden', 'true');
   tip.style.display = 'none';
 
   const text = document.createElement('span');
-  text.className = 'uiv2-tooltip__text';
+  text.className = 'ui-tooltip__text';
   tip.appendChild(text);
   document.body.appendChild(tip);
 
@@ -63,7 +63,7 @@ function show(text: string, anchor: DOMRect): void {
   // Trigger CSS scale-in on next frame
   requestAnimationFrame(() => {
     if (tipEl === tip && activeEl) {
-      tip.classList.add('uiv2-tooltip--visible');
+      tip.classList.add('ui-tooltip--visible');
     }
   });
 }
@@ -71,12 +71,12 @@ function show(text: string, anchor: DOMRect): void {
 function hide(): void {
   if (!tipEl) return;
   const tip = tipEl;
-  tip.classList.remove('uiv2-tooltip--visible');
+  tip.classList.remove('ui-tooltip--visible');
   tip.setAttribute('aria-hidden', 'true');
   if (hideTimer !== null) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
     hideTimer = null;
-    if (!tip.classList.contains('uiv2-tooltip--visible')) {
+    if (!tip.classList.contains('ui-tooltip--visible')) {
       tip.style.display = 'none';
       if (textEl) textEl.textContent = '';
     }
@@ -85,8 +85,8 @@ function hide(): void {
 
 function shouldSkip(el: Element): boolean {
   return Boolean(
-    el.closest('.uiv2-tooltip__trigger')
-    || el.closest('.uiv2-tooltip')
+    el.closest('.ui-tooltip__trigger')
+    || el.closest('.ui-tooltip')
     || el.closest('.al-img-preview')
     || el.closest('.al-json__link--img'),
   );

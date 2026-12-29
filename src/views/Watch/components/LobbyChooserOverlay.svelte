@@ -64,7 +64,7 @@
     if (e.key === 'Escape') onClose();
     if (e.key !== 'Tab' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
 
-    // UiV2Select mounts the listbox outside the dialog's tab order.
+    // UiSelect mounts the listbox outside the dialog's tab order.
     const options = Array.from(document.querySelectorAll<HTMLButtonElement>('.lobby-create-options:not([inert]) [role="option"]:enabled'));
     if (!options.length) return;
     e.preventDefault();

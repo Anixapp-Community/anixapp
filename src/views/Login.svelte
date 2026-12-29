@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, onMount } from 'svelte';
-  import UiV2OutlinedField from '../components/uikit-v2/UiV2OutlinedField.svelte';
+  import UiInput from '../components/uikit-v3/UiInput.svelte';
   import OAuthBrandIcon from '../components/OAuthBrandIcon.svelte';
   import AuthCoverGrid from '../components/AuthCoverGrid.svelte';
   import type { AuthCodeResult, OAuthSignInResult } from '../types/api';
@@ -10,10 +10,11 @@
     iconMail,
     iconQrCode,
     iconRefreshCw,
-  } from '../components/icons';
+  } from '../components/uikit-v3/icons';
   import ConnectionBanner from '../components/ConnectionBanner.svelte';
   import TopSnowfall from '../components/TopSnowfall.svelte';
-  import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
+  import { motionRestricted, uiAppearance } from '../stores/ui-appearance';
+  import UiTooltip from '../components/uikit-v3/UiTooltip.svelte';
   import AnixappTermsModal, { isAnixappAboutHidden } from '../components/AnixappTermsModal.svelte';
   import { isTvMode } from '../platform/tv';
   import { setInputMode } from '../stores/input-mode';
@@ -232,7 +233,7 @@
           return;
         }
         const firstControl = tvSubpanelEl?.querySelector<HTMLElement>(
-          '.uiv2-outlined-field__ime-hit, button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"])',
+          '.ui-input-field__ime-hit, button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"])',
         );
         if (firstControl) {
           focusElement(firstControl, { block: 'nearest' });
@@ -992,7 +993,7 @@
 </script>
 
 <svelte:window onkeydown={onGlobalKeydown} />
-<TopSnowfall />
+{#if $uiAppearance.motion && !$motionRestricted}<TopSnowfall />{/if}
 
 {#snippet authSubPanels()}
   {#if !hasApi}
@@ -1002,7 +1003,7 @@
       <div class="auth-panel">
         {#if panel === 'signin'}
           <form class="auth-form" onsubmit={handleSignIn}>
-            <UiV2OutlinedField
+            <UiInput
               label="Почта или никнейм"
               bind:value={login}
               autocomplete="username"
@@ -1011,7 +1012,7 @@
               disabled={busy}
               tvImeLock={tv}
             />
-            <UiV2OutlinedField
+            <UiInput
               label="Пароль"
               type="password"
               bind:value={password}
@@ -1118,7 +1119,7 @@
 
         {:else if panel === 'register'}
           <form class="auth-form" onsubmit={handleRegister}>
-            <UiV2OutlinedField
+            <UiInput
               label="Никнейм"
               bind:value={regLogin}
               autocomplete="username"
@@ -1151,7 +1152,7 @@
                 {/each}
               </div>
             {/if}
-            <UiV2OutlinedField
+            <UiInput
               label="Почта"
               type="email"
               bind:value={regEmail}
@@ -1160,7 +1161,7 @@
               disabled={busy}
               tvImeLock={tv}
             />
-            <UiV2OutlinedField
+            <UiInput
               label="Пароль"
               type="password"
               bind:value={regPassword}
@@ -1171,7 +1172,7 @@
               tvImeLock={tv}
               revealable
             />
-            <UiV2OutlinedField
+            <UiInput
               label="Повторите пароль"
               type="password"
               bind:value={regPassword2}
@@ -1231,7 +1232,7 @@
             {#if infoText}
               <p class="auth-form__info" role="status">{infoText}</p>
             {/if}
-            <UiV2OutlinedField
+            <UiInput
               label="Код из письма"
               bind:value={regCode}
               inputmode="numeric"
@@ -1268,7 +1269,7 @@
 
         {:else if panel === 'forgot'}
           <form class="auth-form" onsubmit={handleForgot}>
-            <UiV2OutlinedField
+            <UiInput
               label="Email или никнейм"
               bind:value={restoreData}
               autocomplete="username"
@@ -1278,7 +1279,7 @@
               disabled={busy}
               tvImeLock={tv}
             />
-            <UiV2OutlinedField
+            <UiInput
               label="Новый пароль"
               type="password"
               bind:value={restorePassword}
@@ -1289,7 +1290,7 @@
               tvImeLock={tv}
               revealable
             />
-            <UiV2OutlinedField
+            <UiInput
               label="Повторите пароль"
               type="password"
               bind:value={restorePassword2}
@@ -1319,7 +1320,7 @@
             {#if infoText}
               <p class="auth-form__info" role="status">{infoText}</p>
             {/if}
-            <UiV2OutlinedField
+            <UiInput
               label="Код из письма"
               bind:value={restoreCode}
               inputmode="numeric"
@@ -1351,7 +1352,7 @@
 
         {:else if panel === 'oauthSignup'}
           <form class="auth-form" onsubmit={handleOAuthSignUp}>
-            <UiV2OutlinedField
+            <UiInput
               label="Никнейм"
               bind:value={signupLogin}
               autocomplete="username"
@@ -1384,7 +1385,7 @@
                 {/each}
               </div>
             {/if}
-            <UiV2OutlinedField
+            <UiInput
               label="Почта"
               type="email"
               bind:value={signupEmail}
@@ -1423,7 +1424,7 @@
                 <span>Открыть окно {providerLabel[webOAuthProvider]} ещё раз</span>
               </button>
             </div>
-            <UiV2OutlinedField
+            <UiInput
               label="Ссылка после авторизации"
               type="url"
               bind:value={webOAuthUrlInput}
@@ -1658,15 +1659,15 @@
         <ConnectionBanner onRetry={onConnectionRetry} />
         {#if hasWindowApi && !isCompactMobile}
           <div class="titlebar__controls">
-            <UiV2Tooltip text="Свернуть">
+            <UiTooltip text="Свернуть">
               <button
                 type="button"
                 class="titlebar__btn titlebar__btn--min"
                 aria-label="Свернуть"
                 onclick={() => window.electron?.window?.minimize?.()}
               ></button>
-            </UiV2Tooltip>
-            <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+            </UiTooltip>
+            <UiTooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
               <button
                 type="button"
                 class="titlebar__btn titlebar__btn--max"
@@ -1674,15 +1675,15 @@
                 aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
                 onclick={() => window.electron?.window?.maximize?.()}
               ></button>
-            </UiV2Tooltip>
-            <UiV2Tooltip text="Закрыть">
+            </UiTooltip>
+            <UiTooltip text="Закрыть">
               <button
                 type="button"
                 class="titlebar__btn titlebar__btn--close"
                 aria-label="Закрыть"
                 onclick={() => window.electron?.window?.close?.()}
               ></button>
-            </UiV2Tooltip>
+            </UiTooltip>
           </div>
         {/if}
       </div>

@@ -15,9 +15,9 @@
   height: 2.15rem;
   padding: 0 1rem;
   border: 0;
-  border-radius: 8px;
-  background: var(--uikit-v2-accent, #{$color-accent});
-  color: var(--uiv2-chrome-on-accent-fg, #fff);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-accent, #{$color-accent});
+  color: var(--ui-chrome-on-accent-fg, #fff);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 650;
@@ -27,8 +27,8 @@
 
   &:hover,
   &:focus-visible {
-    background: var(--uikit-v2-accent-hover, #{$color-accent-hover});
-    color: var(--uiv2-chrome-on-accent-fg, #fff);
+    background: var(--ui-accent-hover, #{$color-accent-hover});
+    color: var(--ui-chrome-on-accent-fg, #fff);
     outline: none;
   }
 
@@ -112,9 +112,9 @@
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 88%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 88%, transparent);
   font: inherit;
   font-size: 0.92rem;
   font-weight: 550;
@@ -128,14 +128,14 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
+    color: var(--ui-text, #{$color-text});
     font-weight: 650;
     opacity: 1;
     filter: none;
@@ -171,8 +171,8 @@
   flex: 0 0 auto;
   min-width: 1.25rem;
   padding: 0.08rem 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   font-size: 0.7rem;
   font-weight: 700;
   text-align: center;
@@ -217,10 +217,10 @@
   width: 1.15rem;
   height: 1.15rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
   background-size: cover;
   background-position: center;
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--uikit-v2-bg, #121212) 92%, #000);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ui-canvas, #121212) 92%, #000);
   margin-left: -0.38rem;
 
   &:first-child {
@@ -228,7 +228,7 @@
   }
 
   &--channel {
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
   }
 
   &--empty {
@@ -244,7 +244,7 @@
     height: 0.38rem;
     border-radius: 50%;
     background: #e53935;
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--uikit-v2-bg, #121212) 92%, #000);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ui-canvas, #121212) 92%, #000);
     pointer-events: none;
   }
 }
@@ -258,9 +258,9 @@
   height: 1.7rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 48%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 48%, transparent);
   cursor: pointer;
   transition:
     background 0.16s ease,
@@ -279,8 +279,8 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 }
@@ -288,7 +288,7 @@
 .feed-side__group .feed-side__topics {
   margin-top: 0.1rem;
   padding-left: 0.35rem;
-  border-left: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
   margin-left: 1.15rem;
 }
 
@@ -306,14 +306,14 @@
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-side__empty {
   margin: 0;
   padding: 0.35rem 0.7rem 0.35rem 1.5rem;
   font-size: 0.8rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-side__topics {
@@ -345,9 +345,9 @@
   width: 100%;
   padding: 0.4rem 1.85rem 0.4rem 0.65rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 86%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 86%, transparent);
   font: inherit;
   font-size: 0.84rem;
   text-align: left;
@@ -360,14 +360,14 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 11%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 11%, transparent);
+    color: var(--ui-text, #{$color-text});
     font-weight: 600;
     opacity: 1;
     filter: none;
@@ -398,9 +398,9 @@
   height: 1.45rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 55%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 55%, transparent);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -412,13 +412,13 @@
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
     outline: none;
   }
 
   &--on {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
     opacity: 1;
     pointer-events: auto;
 
@@ -442,12 +442,12 @@
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -463,12 +463,12 @@
     height: 0.42rem;
     border-radius: 50%;
     background: #e53935;
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--uikit-v2-bg, #121212) 92%, #000);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ui-canvas, #121212) 92%, #000);
     pointer-events: none;
   }
 
   &--post {
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 28%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ui-text, #{$color-text}) 28%, transparent);
   }
 }
 
@@ -479,11 +479,11 @@
   flex: 0 0 auto;
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
 
   &--all {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 }
 
@@ -506,7 +506,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.55rem 0.15rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-compose-prompt__avatar {
@@ -514,7 +514,7 @@
   width: 2.15rem;
   height: 2.15rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
@@ -529,9 +529,9 @@
   height: 2.15rem;
   padding: 0 1rem;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 55%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 55%, transparent);
   font: inherit;
   font-size: 0.92rem;
   text-align: left;
@@ -540,8 +540,8 @@
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 78%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
+    color: color-mix(in srgb, var(--ui-text, #{$color-text}) 78%, transparent);
     outline: none;
   }
 
@@ -559,7 +559,7 @@
   margin: 0;
   padding: 0.7rem 0.15rem;
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -569,7 +569,7 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 4%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 4%, transparent);
     outline: none;
   }
 }
@@ -582,9 +582,9 @@
   min-width: 2.15rem;
   height: 2.15rem;
   padding: 0 0.4rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
+  color: var(--ui-text, #{$color-text});
   font-size: 0.85rem;
   font-weight: 600;
   line-height: 1;
@@ -594,7 +594,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: 0.95rem;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 88%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 88%, transparent);
 }
 
 .feed-sug-modal {
@@ -629,12 +629,11 @@
   height: min(46rem, 100%);
   max-height: min(46rem, 100%);
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 18px;
-  background: var(--uiv2-panel-bg, var(--uiv2-surface, #{$color-surface}));
+  border: none;
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-panel-bg);
   box-shadow:
-    0 18px 48px color-mix(in srgb, #000 42%, transparent),
-    0 0 0 1px color-mix(in srgb, #fff 4%, transparent);
+    0 18px 48px color-mix(in srgb, #000 42%, transparent);
   pointer-events: auto;
 }
 
@@ -646,7 +645,7 @@
   gap: 0.55rem;
   min-height: 3.15rem;
   padding: 0.55rem 0.7rem 0.55rem 1rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-sug-modal__heading {
@@ -665,7 +664,7 @@
   line-height: 1.2;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-sug-modal__sub {
@@ -675,7 +674,7 @@
   line-height: 1.25;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-sug-modal__tools {
@@ -694,15 +693,15 @@
   height: 2.15rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xl);
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     outline: none;
   }
 
@@ -732,8 +731,8 @@
 .feed-sug-modal__card {
   margin: 0;
   border: 0;
-  border-radius: 16px;
-  background: var(--uiv2-surface, #{$color-surface});
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
   overflow: hidden;
 }
 
@@ -744,7 +743,7 @@
   padding: 0;
   color: inherit;
 
-  :global(.uiv2-feed-post) {
+  :global(.ui-feed-post) {
     pointer-events: none;
     border: 0;
     border-radius: 0;
@@ -770,7 +769,7 @@
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-sug-modal__author-name {
@@ -779,7 +778,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -799,7 +798,7 @@
   padding: 0.15rem 0;
   border: 0;
   background: transparent;
-  color: var(--uiv2-danger-fg, var(--uikit-v2-danger, #{$color-error}));
+  color: var(--ui-danger-fg, var(--ui-danger, #{$color-error}));
   font: inherit;
   font-size: 0.88rem;
   line-height: 1.3;
@@ -807,7 +806,7 @@
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    color: var(--uiv2-popup-danger-hover-fg, color-mix(in srgb, var(--uikit-v2-danger, #{$color-error}) 88%, #fff));
+    color: var(--ui-popup-danger-hover-fg, color-mix(in srgb, var(--ui-danger, #{$color-error}) 88%, #fff));
     outline: none;
   }
 
@@ -832,24 +831,24 @@
   text-align: center;
   font-size: 0.9rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-sug-modal__retry {
   display: block;
   margin: 0 auto;
   padding: 0.45rem 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border: none;
+  border-radius: var(--ui-radius-xl);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.88rem;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
     outline: none;
   }
 }
@@ -874,9 +873,9 @@
   gap: 0.65rem;
   min-width: 0;
   padding: 0.45rem 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 88%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 88%, transparent);
 }
 
 .feed-channel-bar__actions {
@@ -894,16 +893,16 @@
   gap: 0.65rem;
   min-width: 0;
   padding: 0.45rem 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 88%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 88%, transparent);
   color: inherit;
   text-align: left;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    border-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 26%, transparent);
+    border-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 26%, transparent);
     outline: none;
   }
 }
@@ -913,12 +912,12 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -943,7 +942,7 @@
 
 .feed-channel-bar__sub {
   font-size: 0.75rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 /* ───────────────────────── Редактор записи ─────────────────────────
@@ -951,11 +950,11 @@
    лист по центру, строка состояния. Телефон (--page): экран как в Anixart. */
 
 .feed-composer {
-  --fc-text: var(--uikit-v2-text, #{$color-text});
-  --fc-muted: var(--uiv2-fg-muted, #{$color-text-muted});
-  --fc-accent: var(--uikit-v2-accent, #{$color-accent});
-  --fc-surface: var(--uiv2-bg, #{$color-bg});
-  --fc-chrome: var(--uiv2-surface-subtle, color-mix(in srgb, var(--fc-text) 4%, var(--fc-surface)));
+  --fc-text: var(--ui-text, #{$color-text});
+  --fc-muted: var(--ui-fg-muted, #{$color-text-muted});
+  --fc-accent: var(--ui-accent, #{$color-accent});
+  --fc-surface: var(--ui-canvas);
+  --fc-chrome: var(--ui-surface-subtle, color-mix(in srgb, var(--fc-text) 4%, var(--fc-surface)));
   --fc-line: color-mix(in srgb, var(--fc-text) 8%, transparent);
   --fc-hover: color-mix(in srgb, var(--fc-text) 8%, transparent);
   --fc-active: color-mix(in srgb, var(--fc-text) 13%, transparent);
@@ -978,7 +977,7 @@
   overflow: hidden;
   background: var(--fc-surface);
   color: var(--fc-text);
-  box-shadow: 0 0 0 1px var(--fc-line);
+  box-shadow: none;
 }
 
 .feed-composer--window {
@@ -1008,7 +1007,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--uiv2-bg, #{$color-bg});
+  background: var(--ui-canvas);
 }
 
 .composer-win__titlebar {
@@ -1025,8 +1024,8 @@
   height: 44px;
   min-height: 44px;
   padding: 0 10px 0 14px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 2.5%, var(--uiv2-bg, #{$color-bg}));
-  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 2.5%, var(--ui-canvas));
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
 
   .titlebar__drag {
     display: flex;
@@ -1045,7 +1044,7 @@
     width: 20px;
     height: 20px;
     flex-shrink: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     overflow: hidden;
   }
 
@@ -1063,7 +1062,7 @@
     font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 
   .titlebar__space {
@@ -1074,8 +1073,8 @@
     height: 30px;
     padding: 2px;
     gap: 2px;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 5%, transparent);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1083,7 +1082,7 @@
   .titlebar__btn {
     width: 30px;
     height: 26px;
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
   }
 }
 
@@ -1092,7 +1091,7 @@
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .composer-win .feed-composer {
@@ -1146,7 +1145,7 @@
   flex: 0 0 auto;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   color: color-mix(in srgb, var(--fc-text) 78%, transparent);
 }
 
@@ -1177,7 +1176,7 @@
   }
 
   &--channel {
-    border-radius: 28%;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -1195,7 +1194,7 @@
   background-position: center;
 
   &.is-channel {
-    border-radius: 28%;
+    border-radius: var(--ui-radius-sm);
   }
 }
 
@@ -1223,9 +1222,9 @@
   min-width: 0;
   max-width: 100%;
   padding: 0.32rem 0.75rem 0.32rem 0.35rem;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   background: var(--fc-chrome);
-  border: 1px solid var(--fc-line);
+  border: none;
   text-align: left;
   transition: background-color 0.14s ease, border-color 0.14s ease;
 
@@ -1282,16 +1281,16 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.2rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: var(--fc-chrome);
-  border: 1px solid var(--fc-line);
+  border: none;
 }
 
 .feed-composer__step {
   gap: 0.42rem;
   height: 1.85rem;
   padding: 0 0.75rem 0 0.3rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   color: var(--fc-muted);
   font-size: 0.8rem;
   font-weight: 600;
@@ -1315,7 +1314,7 @@
   justify-content: center;
   width: 1.3rem;
   height: 1.3rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: var(--fc-active);
   font-size: 0.7rem;
   font-weight: 700;
@@ -1351,12 +1350,12 @@
   min-height: 2.75rem;
   margin: 0.75rem 1.15rem 0;
   padding: 0.3rem 0.45rem;
-  border: 1px solid var(--fc-line);
-  border-radius: 14px;
+  border: none;
+  border-radius: var(--ui-radius-lg);
   background: var(--fc-chrome);
   user-select: none;
 
-  .uiv2-tooltip__trigger {
+  .ui-tooltip__trigger {
     display: inline-flex;
   }
 }
@@ -1377,7 +1376,7 @@
 .feed-composer__tool {
   min-width: 2rem;
   height: 2rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   color: color-mix(in srgb, var(--fc-text) 80%, transparent);
   transition: background-color 0.12s ease, color 0.12s ease;
 
@@ -1391,7 +1390,7 @@
   gap: 0.38rem;
   height: 2rem;
   padding: 0 0.65rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   font-size: 0.81rem;
   font-weight: 600;
   color: color-mix(in srgb, var(--fc-text) 80%, transparent);
@@ -1403,9 +1402,9 @@
   min-width: 9.75rem;
   height: 2rem;
   padding: 0 0.55rem 0 0.65rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: var(--fc-field);
-  border: 1px solid transparent;
+  border: none;
   font-size: 0.82rem;
   font-weight: 600;
   justify-content: flex-start;
@@ -1444,7 +1443,7 @@
   align-items: center;
   gap: 0.1rem;
   padding: 0.15rem;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: var(--fc-field);
 }
 
@@ -1452,7 +1451,7 @@
   gap: 0.3rem;
   height: 1.75rem;
   padding: 0 0.7rem;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   color: var(--fc-muted);
   font-size: 0.78rem;
   font-weight: 650;
@@ -1494,8 +1493,8 @@
   position: relative;
   min-width: 0;
   padding: 0.6rem 0.85rem;
-  border-radius: 12px;
-  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  border: none;
   background: transparent;
   transition: background-color 0.14s ease, border-color 0.14s ease;
 
@@ -1521,7 +1520,7 @@
   left: -2rem;
   width: 1.6rem;
   height: 1.75rem;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-sm);
   color: var(--fc-muted);
   opacity: 0;
   cursor: grab;
@@ -1612,8 +1611,8 @@
   min-height: min(70vh, 36rem);
   margin: 0;
   padding: 0.85rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--fc-text) 14%, transparent);
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, var(--fc-surface) 88%, #000);
   color: var(--fc-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -1652,7 +1651,7 @@
 .feed-composer__media-item {
   position: relative;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: var(--fc-hover);
 
   &.is-solo img {
@@ -1697,7 +1696,7 @@
   width: 100%;
   height: 5px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, #000 58%, transparent);
 
   span {
@@ -1758,14 +1757,14 @@
   height: 1.85rem;
   margin: 0;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   line-height: 0;
 }
 
 .feed-composer__media-pill {
   gap: 0.28rem;
   padding: 0 0.7rem 0 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   font-size: 0.78rem;
   font-weight: 600;
 }
@@ -1777,8 +1776,8 @@
   justify-content: center;
   gap: 0.4rem;
   aspect-ratio: 1;
-  border: 1px dashed color-mix(in srgb, var(--fc-text) 22%, transparent);
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   color: color-mix(in srgb, var(--fc-text) 62%, transparent);
   background: transparent;
   font: inherit;
@@ -1800,7 +1799,7 @@
 /* всплывающее форматирование выделения (ПК) и окно ссылки */
 .feed-composer__inline,
 .feed-composer__link {
-  background: color-mix(in srgb, var(--uiv2-surface, #1c1c1e) 94%, #000);
+  background: color-mix(in srgb, var(--ui-surface-1) 94%, #000);
   box-shadow: 0 10px 28px color-mix(in srgb, #000 40%, transparent);
 }
 
@@ -1810,7 +1809,7 @@
   display: flex;
   gap: 0.1rem;
   padding: 0.28rem;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   transform: translate(-50%, calc(-100% - 10px));
 }
 
@@ -1821,7 +1820,7 @@
   z-index: 5;
   width: min(28rem, calc(100% - 2rem));
   padding: 0.6rem 0.6rem 0.55rem;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   transform: translateX(-50%);
 }
 
@@ -1844,7 +1843,7 @@
   height: 2.2rem;
   padding: 0 0.7rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: var(--fc-hover);
   color: inherit;
   font: inherit;
@@ -1896,8 +1895,8 @@
   gap: 0.5rem;
   margin: 0 0 0.9rem;
   padding: 0.58rem 0.85rem;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--fc-accent) 22%, transparent);
+  border-radius: var(--ui-radius-md);
+  border: none;
   background: color-mix(in srgb, var(--fc-accent) 8%, transparent);
   font-size: 0.84rem;
   font-weight: 500;
@@ -1967,8 +1966,8 @@
   align-items: center;
   gap: 1rem;
   padding: 0.85rem 1rem;
-  border-radius: 16px;
-  background: var(--uiv2-card-bg, var(--fc-field));
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card-bg, var(--fc-field));
 }
 
 .feed-composer__section-label {
@@ -1980,8 +1979,8 @@
 
 .feed-composer__preview-card {
   overflow: hidden;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--uikit-v2-bg, #121212) 65%, transparent);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-canvas, #121212) 65%, transparent);
 }
 
 @media (max-width: 760px) {
@@ -2085,7 +2084,7 @@
   flex: 0 0 auto;
   width: 56px;
   height: 56px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   color: var(--fc-text);
 
   &:hover:not(:disabled),
@@ -2138,10 +2137,10 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-md);
   background: var(--fc-text);
   color: var(--fc-surface);
-  box-shadow: 0 0 0 2px var(--fc-surface);
+  box-shadow: none;
 }
 
 .feed-composer__appbar-title {
@@ -2211,7 +2210,6 @@
   border-radius: calc(var(--dock-btn) * 0.45);
   background: var(--m-surface-sheet, color-mix(in srgb, var(--fc-text) 9%, var(--fc-surface)));
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--fc-text) 5%, transparent),
     0 8px 22px color-mix(in srgb, #000 38%, transparent);
 }
 
@@ -2296,7 +2294,7 @@
   .feed-composer__link-input {
     height: var(--m-field-h, 50px);
     padding: 0 0.9rem;
-    border: 1px solid var(--m-outline, var(--fc-line));
+    border: none;
     border-radius: var(--m-radius-xs, 4px);
     background: transparent;
     font-size: 16px;
@@ -2432,8 +2430,8 @@
 
   &:focus-visible .feed-subs__avatar {
     box-shadow:
-      0 0 0 2px var(--uikit-v2-bg, #{$color-bg}),
-      0 0 0 4px var(--uikit-v2-accent, #{$color-accent});
+      0 0 0 2px var(--ui-canvas, #{$color-bg}),
+      0 0 0 4px var(--ui-accent, #{$color-accent});
   }
 }
 
@@ -2450,14 +2448,14 @@
   height: 4.75rem;
   overflow: hidden;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, var(--uikit-v2-bg, #{$color-bg}));
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, var(--ui-canvas, #{$color-bg}));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 8%, transparent);
 
   &--channel {
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
 
     :global(.user-avatar) {
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
   }
 
@@ -2475,7 +2473,7 @@
   height: 0.62rem;
   border-radius: 50%;
   background: #e35454;
-  box-shadow: 0 0 0 2px var(--uikit-v2-bg, #{$color-bg});
+  box-shadow: 0 0 0 2px var(--ui-canvas, #{$color-bg});
   pointer-events: none;
 }
 
@@ -2488,11 +2486,11 @@
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-subs__item--dimmed .feed-subs__name {
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-subs__pin {
@@ -2507,11 +2505,11 @@
   height: 1.45rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 78%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 78%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px color-mix(in srgb, #fff 10%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 78%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 78%, transparent);
+  backdrop-filter: blur(var(--ui-blur));
+  box-shadow: none;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -2523,21 +2521,21 @@
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 92%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 92%, transparent);
     outline: none;
   }
 
   &:focus-visible {
     box-shadow:
-      0 0 0 2px var(--uikit-v2-bg, #{$color-bg}),
-      0 0 0 4px var(--uikit-v2-accent, #{$color-accent});
+      0 0 0 2px var(--ui-canvas, #{$color-bg}),
+      0 0 0 4px var(--ui-accent, #{$color-accent});
   }
 
   &--on {
-    color: var(--uikit-v2-accent, #{$color-accent});
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 22%, var(--uikit-v2-bg, #{$color-bg}));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 45%, transparent);
+    color: var(--ui-accent, #{$color-accent});
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 22%, var(--ui-canvas, #{$color-bg}));
+    box-shadow: none;
   }
 
   :global(svg) {
@@ -2571,25 +2569,25 @@
   height: 2.15rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 88%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 88%, transparent);
+  color: var(--ui-text, #{$color-text});
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  backdrop-filter: blur(var(--ui-blur));
+  box-shadow: none;
   transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, transparent);
+    background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 96%, transparent);
     outline: none;
   }
 
   &:focus-visible {
     box-shadow:
-      0 0 0 2px var(--uikit-v2-bg, #{$color-bg}),
-      0 0 0 4px var(--uikit-v2-accent, #{$color-accent});
+      0 0 0 2px var(--ui-canvas, #{$color-bg}),
+      0 0 0 4px var(--ui-accent, #{$color-accent});
   }
 
   &:active {
@@ -2629,11 +2627,11 @@
       padding-left: 0.35rem;
       background: linear-gradient(
         to right,
-        var(--uikit-v2-bg, #{$color-bg}) 0%,
-        var(--uikit-v2-bg, #{$color-bg}) 22%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 88%, transparent) 42%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 52%, transparent) 68%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 18%, transparent) 86%,
+        var(--ui-canvas, #{$color-bg}) 0%,
+        var(--ui-canvas, #{$color-bg}) 22%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 88%, transparent) 42%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 52%, transparent) 68%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 18%, transparent) 86%,
         transparent 100%
       );
     }
@@ -2644,11 +2642,11 @@
       padding-right: 0.35rem;
       background: linear-gradient(
         to left,
-        var(--uikit-v2-bg, #{$color-bg}) 0%,
-        var(--uikit-v2-bg, #{$color-bg}) 22%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 88%, transparent) 42%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 52%, transparent) 68%,
-        color-mix(in srgb, var(--uikit-v2-bg, #{$color-bg}) 18%, transparent) 86%,
+        var(--ui-canvas, #{$color-bg}) 0%,
+        var(--ui-canvas, #{$color-bg}) 22%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 88%, transparent) 42%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 52%, transparent) 68%,
+        color-mix(in srgb, var(--ui-canvas, #{$color-bg}) 18%, transparent) 86%,
         transparent 100%
       );
     }
@@ -2666,19 +2664,19 @@
 .feed-subs__skel-card,
 .feed-subs__skel-name {
   display: block;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-subs__skel-card {
   width: 4.75rem;
   height: 4.75rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-lg);
 }
 
 .feed-subs__skel-name {
   width: 3.2rem;
   height: 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
 }
 
 
@@ -2705,18 +2703,17 @@
   width: 100%;
   min-height: var(--feed-search-field-h);
   padding: 0 1rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 88%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 88%, transparent);
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent),
     0 1px 0 color-mix(in srgb, #fff 4%, transparent) inset;
   transition: box-shadow 0.18s ease, background 0.18s ease;
 
   &:focus-within {
-    background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, transparent);
+    background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 96%, transparent);
     box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 42%, transparent),
-      0 0 0 3px color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 14%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--ui-accent, #{$color-accent}) 42%, transparent),
+      0 0 0 3px color-mix(in srgb, var(--ui-accent, #{$color-accent}) 14%, transparent);
   }
 
   &--compact {
@@ -2734,7 +2731,7 @@
 .feed-page__search-icon {
   display: inline-flex;
   flex-shrink: 0;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   opacity: 0.85;
   line-height: 0;
 
@@ -2750,7 +2747,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.9rem;
   font-weight: 500;
@@ -2762,7 +2759,7 @@
   }
 
   &::placeholder {
-    color: color-mix(in srgb, var(--uiv2-fg-muted, #{$color-text-muted}) 88%, transparent);
+    color: color-mix(in srgb, var(--ui-fg-muted, #{$color-text-muted}) 88%, transparent);
     font-weight: 500;
   }
 }
@@ -2776,16 +2773,16 @@
   padding: 0;
   flex-shrink: 0;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 16%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 16%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 }
@@ -2817,14 +2814,14 @@
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
     outline: none;
   }
 
@@ -2840,7 +2837,7 @@
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 
   &--sr {
     position: absolute;
@@ -2860,7 +2857,7 @@
   padding: 0.15rem 0.15rem 0;
   font-size: 1.05rem;
   font-weight: 750;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-page__toolbar {
@@ -2883,24 +2880,24 @@
   padding: 0.35rem 0.45rem;
   border: 0;
   background: transparent;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
   font: inherit;
   font-size: 0.95rem;
   font-weight: 650;
   letter-spacing: 0.01em;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-accent-hover, #{$color-accent-hover});
+    color: var(--ui-accent-hover, #{$color-accent-hover});
     outline: none;
   }
 
   &:focus-visible {
     box-shadow:
-      0 0 0 2px var(--uikit-v2-bg, #{$color-bg}),
-      0 0 0 4px var(--uikit-v2-accent, #{$color-accent});
+      0 0 0 2px var(--ui-canvas, #{$color-bg}),
+      0 0 0 4px var(--ui-accent, #{$color-accent});
   }
 }
 
@@ -2914,8 +2911,8 @@
   }
 }
 
-.uiv2-select__option-icon .feed-popular-icon,
-.uiv2-select__value-leading .feed-popular-icon {
+.ui-select__option-icon .feed-popular-icon,
+.ui-select__value-leading .feed-popular-icon {
   color: #ffaf64;
 }
 
@@ -2929,7 +2926,7 @@
   margin: 0 0 0.85rem;
   font-size: 0.875rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-page__list {
@@ -2962,8 +2959,8 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
-  background: var(--uikit-v2-bg, #121212);
+  color: var(--ui-fg-muted, #{$color-text-muted});
+  background: var(--ui-canvas, #121212);
 }
 
 .feed-history__item {
@@ -2978,7 +2975,7 @@
   padding-left: 0.15rem;
   font-size: 0.75rem;
   line-height: 1.3;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-history-moment {
@@ -2987,9 +2984,9 @@
   gap: 0.75rem;
   width: 100%;
   padding: 0.8rem 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 92%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 92%, transparent);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -3000,7 +2997,7 @@
 
   &:hover,
   &:focus-visible {
-    border-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 28%, transparent);
+    border-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 28%, transparent);
     outline: none;
   }
 }
@@ -3010,12 +3007,12 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -3023,7 +3020,7 @@
   }
 
   &--post {
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 28%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ui-text, #{$color-text}) 28%, transparent);
   }
 }
 
@@ -3037,7 +3034,7 @@
 .feed-history-moment__title {
   font-size: 0.95rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3046,7 +3043,7 @@
 .feed-history-moment__sub {
   font-size: 0.8rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-search-section {
@@ -3061,7 +3058,7 @@
   font-size: 0.92rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-search-tags {
@@ -3073,9 +3070,9 @@
 .feed-search-tag {
   padding: 0.32rem 0.7rem;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.8rem;
   font-weight: 550;
@@ -3083,7 +3080,7 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
     outline: none;
   }
 }
@@ -3109,14 +3106,14 @@
   width: 5.5rem;
   padding: 0.35rem 0.25rem 0.45rem;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   background: transparent;
   color: inherit;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     outline: none;
   }
 }
@@ -3125,7 +3122,7 @@
   width: 3.1rem;
   height: 3.1rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
@@ -3150,7 +3147,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.64rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   text-align: center;
 }
 
@@ -3181,28 +3178,28 @@
   margin: 0;
   font-size: 0.95rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-article-comments__count {
   font-size: 0.82rem;
   font-weight: 500;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-article-comments__close {
   flex: 0 0 auto;
   padding: 0.2rem 0.45rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font-size: 0.8rem;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 }
@@ -3214,7 +3211,7 @@
 .feed-article-comments__empty {
   margin: 0.35rem 0 0;
   font-size: 0.84rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-page__more {
@@ -3231,7 +3228,7 @@
   margin: 0.25rem 0 0.5rem;
   text-align: center;
   font-size: 0.82rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-aside {
@@ -3256,15 +3253,15 @@
 .feed-group__hero {
   overflow: hidden;
   border: 0;
-  border-radius: 16px;
-  background: var(--uiv2-surface, #{$color-surface});
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
 }
 
 .feed-group__cover {
   display: block;
   width: 100%;
   height: 6.5rem;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
   background-size: cover;
   background-position: center;
 
@@ -3291,13 +3288,13 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
-  box-shadow: 0 0 0 3px var(--uiv2-surface, #{$color-surface});
+  box-shadow: 0 0 0 3px var(--ui-surface-1);
 
   &--channel {
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
   }
 
   &--empty {
@@ -3353,7 +3350,7 @@
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-group__title {
@@ -3372,7 +3369,7 @@
   margin: 0.35rem 0 0;
   font-size: 0.78rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-group__actions {
@@ -3400,9 +3397,9 @@
   height: 1.9rem;
   padding: 0 0.7rem;
   border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
-  color: var(--uiv2-fg-soft, #{$color-text-muted});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
+  color: var(--ui-fg-soft, #{$color-text-muted});
   font: inherit;
   font-size: 0.76rem;
   font-weight: 650;
@@ -3413,8 +3410,8 @@
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 11%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 11%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 
@@ -3428,12 +3425,12 @@
   }
 
   &--accent {
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 15%, transparent);
-    color: var(--uikit-v2-accent, #{$color-accent});
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 15%, transparent);
+    color: var(--ui-accent, #{$color-accent});
 
     &:hover:not(:disabled),
     &:focus-visible:not(:disabled) {
-      background: var(--uikit-v2-accent, #{$color-accent});
+      background: var(--ui-accent, #{$color-accent});
       color: #fff;
     }
   }
@@ -3448,8 +3445,8 @@
 .feed-group__card {
   padding: 0.85rem 0.9rem;
   border: 0;
-  border-radius: 16px;
-  background: var(--uiv2-surface, #{$color-surface});
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-1);
 }
 
 .feed-group__card-title-row {
@@ -3481,7 +3478,7 @@
 
     &:hover,
     &:focus-visible {
-      color: var(--uikit-v2-text, #{$color-text});
+      color: var(--ui-text, #{$color-text});
       outline: none;
     }
   }
@@ -3493,12 +3490,12 @@
   justify-content: center;
   min-width: 1.5rem;
   padding: 0.1rem 0.4rem;
-  border-radius: 6px;
-  background: var(--uiv2-surface-raised, color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent));
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-raised, color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent));
   font-size: 0.72rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-group__all {
@@ -3507,7 +3504,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
@@ -3525,7 +3522,7 @@
   margin: 0.45rem 0 0;
   font-size: 0.88rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 
   &--clamp {
     display: -webkit-box;
@@ -3536,7 +3533,7 @@
   }
 
   &--muted {
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 }
 
@@ -3545,7 +3542,7 @@
   padding: 0;
   list-style: none;
   font-size: 0.78rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 
   li {
     margin: 0.14rem 0;
@@ -3561,7 +3558,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
@@ -3606,13 +3603,13 @@
 
   &:hover .feed-group__person-name,
   &:focus-visible .feed-group__person-name {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   &:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, #{$color-accent});
+    outline: 2px solid var(--ui-accent, #{$color-accent});
     outline-offset: 3px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
   }
 }
 
@@ -3634,7 +3631,7 @@
   font-size: 0.76rem;
   line-height: 1.2;
   text-align: center;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-user__avatar-btn {
@@ -3659,7 +3656,7 @@
   height: 0.72rem;
   border-radius: 50%;
   background: #3ba55d;
-  box-shadow: 0 0 0 2px var(--uiv2-surface, #{$color-surface});
+  box-shadow: 0 0 0 2px var(--ui-surface-1);
 }
 
 .feed-user__kicker--online {
@@ -3704,20 +3701,20 @@
   display: inline-flex;
   align-items: center;
   padding: 0.14rem 0.48rem;
-  border: 1px solid color-mix(in srgb, var(--role-c, var(--uikit-v2-text, #{$color-text})) 55%, transparent);
-  border-radius: 999px;
+  border: none;
+  border-radius: var(--ui-radius-sm);
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.3;
-  color: var(--role-c, var(--uiv2-fg-muted, #{$color-text-muted}));
-  background: color-mix(in srgb, var(--role-c, var(--uikit-v2-text, #{$color-text})) 12%, transparent);
+  color: var(--role-c, var(--ui-fg-muted, #{$color-text-muted}));
+  background: color-mix(in srgb, var(--role-c, var(--ui-text, #{$color-text})) 12%, transparent);
 }
 
 .feed-user__friend-hint {
   margin: 0.5rem 0 0;
   font-size: 0.78rem;
   font-weight: 550;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
 }
 
 .feed-user__actions {
@@ -3772,12 +3769,11 @@
   height: min(42rem, 100%);
   max-height: min(42rem, 100%);
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 18px;
-  background: var(--uiv2-panel-bg, var(--uiv2-surface, #{$color-surface}));
+  border: none;
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-panel-bg);
   box-shadow:
-    0 18px 48px color-mix(in srgb, #000 42%, transparent),
-    0 0 0 1px color-mix(in srgb, #fff 4%, transparent);
+    0 18px 48px color-mix(in srgb, #000 42%, transparent);
   pointer-events: auto;
 }
 
@@ -3789,7 +3785,7 @@
   gap: 0.55rem;
   min-height: 3.15rem;
   padding: 0.55rem 0.7rem 0.55rem 1rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-dir-modal__title {
@@ -3804,7 +3800,7 @@
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-dir-modal__tabs {
@@ -3824,18 +3820,18 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font: inherit;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 
   &--on {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 }
 
@@ -3849,13 +3845,13 @@
 .feed-dir-modal__chip {
   flex: 0 0 auto;
   padding: 0.28rem 0.65rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   font-size: 0.8rem;
   font-weight: 650;
 
   &--on {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 16%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 16%, transparent);
   }
 }
 
@@ -3881,21 +3877,21 @@
   height: 2.15rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xl);
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     outline: none;
   }
 
   &--on {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
   }
 
   :global(svg) {
@@ -3911,13 +3907,13 @@
   min-width: 0;
   min-height: 2.15rem;
   padding: 0 0.7rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-xl);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-dir-modal__search-icon {
   flex: 0 0 auto;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   line-height: 0;
 }
 
@@ -3942,20 +3938,20 @@
   height: 0;
   overflow: hidden;
 
-  .uiv2-scroll-area__viewport {
+  .ui-scroll-area__viewport {
     flex: 1 1 auto;
     min-height: 0;
     height: 100%;
   }
 
-  > .uiv2-scroll-area__v-track {
+  > .ui-scroll-area__v-track {
     top: 0.55rem;
     right: 0.28rem;
     bottom: 0.55rem;
   }
 
-  &.uiv2-scroll-area--v-visible > .uiv2-scroll-area__v-track,
-  &:hover > .uiv2-scroll-area__v-track {
+  &.ui-scroll-area--v-visible > .ui-scroll-area__v-track,
+  &:hover > .ui-scroll-area__v-track {
     opacity: 1;
   }
 }
@@ -3989,18 +3985,18 @@
   min-width: 0;
   padding: 0.1rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: none;
   color: inherit;
   cursor: pointer;
 
   &:hover .feed-dir-modal__name,
   &:focus-visible .feed-dir-modal__name {
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   &:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, #{$color-accent});
+    outline: 2px solid var(--ui-accent, #{$color-accent});
     outline-offset: 2px;
   }
 }
@@ -4013,10 +4009,10 @@
   border-radius: 50%;
 
   &--channel {
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
 
     .user-avatar {
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
   }
 
@@ -4035,7 +4031,7 @@
   font-size: 0.74rem;
   line-height: 1.25;
   text-align: center;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-dir-modal__empty,
@@ -4044,7 +4040,7 @@
   font-size: 0.88rem;
   line-height: 1.4;
   text-align: center;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-dir-modal__retry {
@@ -4053,7 +4049,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -4077,9 +4073,9 @@
   display: block;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent) 0%,
-    color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent) 50%,
-    color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent) 100%
+    color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent) 0%,
+    color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent) 50%,
+    color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent) 100%
   );
   background-size: 200% 100%;
   animation: feed-dir-skel 1.15s ease-in-out infinite;
@@ -4094,7 +4090,7 @@
 .feed-dir-modal__skel-name {
   width: 3.4rem;
   height: 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xl);
 }
 
 @keyframes feed-dir-skel {
@@ -4130,8 +4126,8 @@
   min-width: 0;
   padding: 0.85rem 0.8rem 0.95rem;
   border: 0;
-  border-radius: 20px;
-  background: var(--uiv2-surface, #{$color-surface});
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-1);
 }
 
 .feed-aside-more__title {
@@ -4139,14 +4135,14 @@
   padding: 0 0.15rem;
   font-size: 0.95rem;
   font-weight: 750;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-aside-more__hint {
   margin: 0;
   padding: 0.25rem 0.15rem 0.1rem;
   font-size: 0.82rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-aside-more__list {
@@ -4165,7 +4161,7 @@
   width: 100%;
   padding: 0.45rem 0.35rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -4173,12 +4169,12 @@
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     outline: none;
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
   }
 }
 
@@ -4187,12 +4183,12 @@
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -4210,7 +4206,7 @@
 .feed-aside-more__name {
   font-size: 0.82rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4219,7 +4215,7 @@
 .feed-aside-more__preview {
   font-size: 0.78rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -4304,7 +4300,7 @@
   margin: 0 0 0.25rem;
   font-size: 0.95rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-managed__hint {
@@ -4342,9 +4338,9 @@
   flex: 1 1 auto;
   min-width: 0;
   padding: 0.7rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 94%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 94%, transparent);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -4354,8 +4350,8 @@
 
   &:hover,
   &:focus-visible {
-    border-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 22%, transparent);
-    background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 100%, transparent);
+    border-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 22%, transparent);
+    background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 100%, transparent);
     outline: none;
   }
 
@@ -4373,10 +4369,10 @@
   overflow: hidden;
 
   &--channel {
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
 
     .user-avatar {
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
     }
   }
 
@@ -4404,14 +4400,14 @@
 
 .feed-managed__sub {
   font-size: 0.75rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-managed__chevron {
   flex: 0 0 auto;
   display: inline-flex;
   opacity: 0.28;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   transition: opacity 0.16s ease;
 }
 
@@ -4423,10 +4419,10 @@
   width: 2.65rem;
   min-height: 100%;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 94%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 94%, transparent);
+  color: var(--ui-text, #{$color-text});
   cursor: pointer;
   transition:
     border-color 0.16s ease,
@@ -4435,9 +4431,9 @@
 
   &:hover,
   &:focus-visible {
-    border-color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 45%, transparent);
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 12%, transparent);
-    color: var(--uikit-v2-accent, #{$color-accent});
+    border-color: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 45%, transparent);
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 12%, transparent);
+    color: var(--ui-accent, #{$color-accent});
     outline: none;
   }
 }
@@ -4472,12 +4468,12 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
   background-size: cover;
   background-position: center;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &--empty {
@@ -4500,9 +4496,9 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.85rem 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--uiv2-surface, #{$color-surface}) 88%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-surface-1) 88%, transparent);
 }
 
 .feed-drafts__body {
@@ -4526,7 +4522,7 @@
 .feed-drafts__meta {
   margin: 0;
   font-size: 0.75rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-drafts__actions {
@@ -4555,8 +4551,8 @@
 .article-page__main {
   padding-bottom: 0.35rem;
   border: 0;
-  border-radius: 20px;
-  background: var(--uiv2-surface, #{$color-surface});
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-1);
   overflow: hidden;
 }
 
@@ -4584,8 +4580,8 @@
 
 .article-page__skel {
   min-height: 12rem;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   grid-column: 1 / -1;
 }
 
@@ -4621,8 +4617,8 @@
 .article-page__quote {
   margin: 0;
   padding: 0.65rem 0.85rem;
-  border-left: 3px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 35%, transparent);
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  border-left: 3px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 35%, transparent);
+  color: var(--ui-fg-muted, #{$color-text-muted});
 
   cite {
     display: block;
@@ -4638,7 +4634,7 @@
   gap: 0.35rem;
   margin-top: 0.35rem;
   font-size: 0.84rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .article-page__signed-name {
@@ -4647,12 +4643,12 @@
   background: none;
   font: inherit;
   font-weight: 600;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-accent, #{$color-accent});
+    color: var(--ui-accent, #{$color-accent});
     outline: none;
     text-decoration: underline;
     text-underline-offset: 0.15em;
@@ -4679,8 +4675,8 @@
     width: 100%;
     max-height: 28rem;
     object-fit: contain;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   }
 }
 
@@ -4689,8 +4685,8 @@
   gap: 0.75rem;
   width: 100%;
   padding: 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 10px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -4700,7 +4696,7 @@
     width: 5.5rem;
     height: 5.5rem;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     flex: 0 0 auto;
   }
 }
@@ -4715,7 +4711,7 @@
 
 .article-page__embed-site {
   font-size: 0.72rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .article-page__foot {
@@ -4724,7 +4720,7 @@
   gap: 0.85rem;
   margin-top: 1.25rem;
   padding-top: 0.85rem;
-  border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
 }
 
 
@@ -4756,9 +4752,9 @@
   width: min(100%, 420px);
   max-height: min(100%, 88vh, 640px);
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, #000);
+  border-radius: var(--ui-radius-lg);
+  border: none;
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 96%, #000);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 
@@ -4772,14 +4768,14 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 999px;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-xl);
+  color: var(--ui-fg-muted, #{$color-text-muted});
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--uiv2-fg-strong, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
+    color: var(--ui-fg-strong, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
   }
 
   &:disabled {
@@ -4807,7 +4803,7 @@
 .blog-create-modal__hero-glow {
   position: absolute;
   inset: 12%;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-xl);
   background:
     radial-gradient(circle at 35% 30%, color-mix(in srgb, #{$color-accent} 55%, #fff), transparent 55%),
     radial-gradient(circle at 70% 70%, color-mix(in srgb, #{$color-accent} 35%, transparent), transparent 60%);
@@ -4821,7 +4817,7 @@
   place-items: center;
   width: 112px;
   height: 112px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-xl);
   font-size: 2.6rem;
   line-height: 1;
   color: #fff;
@@ -4832,7 +4828,7 @@
 .blog-create-modal__loading {
   margin: 0.5rem 0 1rem;
   text-align: center;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font-size: 0.9rem;
 }
 
@@ -4851,12 +4847,12 @@
 .blog-create-modal__level-current {
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .blog-create-modal__level-min {
   padding: 0.15rem 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   font-size: 0.8rem;
   font-weight: 600;
   color: #fff;
@@ -4867,8 +4863,8 @@
   position: relative;
   height: 10px;
   overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
+  border-radius: var(--ui-radius-xl);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
 }
 
 .blog-create-modal__bar-fill {
@@ -4895,7 +4891,7 @@
   flex: 0 0 2px;
   width: 2px;
   height: 4px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 34%, transparent);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 34%, transparent);
 }
 
 .blog-create-modal__hint {
@@ -4909,7 +4905,7 @@
   font: inherit;
   font-size: 0.82rem;
   line-height: 1.4;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
 }
 
@@ -4917,7 +4913,7 @@
   display: inline;
   text-decoration: underline;
   text-underline-offset: 2px;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .blog-create-modal__title {
@@ -4926,7 +4922,7 @@
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1.25;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .blog-create-modal__features {
@@ -4962,14 +4958,14 @@
   margin: 0;
   font-size: 0.92rem;
   font-weight: 700;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .blog-create-modal__feature-desc {
   margin: 0.15rem 0 0;
   font-size: 0.88rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .blog-create-modal__actions {
@@ -5005,9 +5001,9 @@
   max-height: min(80vh, 560px);
   overflow: auto;
   padding: 1.25rem 1.35rem 1.15rem;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, #000);
+  border-radius: var(--ui-radius-lg);
+  border: none;
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 96%, #000);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
@@ -5015,19 +5011,19 @@
   margin: 0 0 0.85rem;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .blog-create-help__body {
   margin: 0 0 0.75rem;
   font-size: 0.9rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   white-space: pre-wrap;
 }
 
 /* ——— Channel create ——— */
-.uiv2-choice-sheet:has(.pp-media) {
+.ui-choice-sheet:has(.pp-media) {
   z-index: 12500;
   -webkit-app-region: no-drag;
 
@@ -5064,9 +5060,9 @@
   width: min(100%, 440px);
   max-height: min(100%, 88vh, 640px);
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, #000);
+  border-radius: var(--ui-radius-lg);
+  border: none;
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 96%, #000);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 
@@ -5082,7 +5078,7 @@
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .channel-create-modal__close {
@@ -5091,14 +5087,14 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 999px;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-xl);
+  color: var(--ui-fg-muted, #{$color-text-muted});
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--uiv2-fg-strong, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
+    color: var(--ui-fg-strong, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
   }
 
   &:disabled {
@@ -5132,14 +5128,14 @@
   display: block;
   font-size: 0.92rem;
   font-weight: 650;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .channel-create-modal__check-desc {
   display: block;
   margin-top: 0.1rem;
   font-size: 0.82rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .channel-create-modal__body--profile {
@@ -5158,7 +5154,7 @@
   width: 100%;
   aspect-ratio: 3.1 / 1;
   min-height: 118px;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
   background-position: center;
   background-size: cover;
   flex-shrink: 0;
@@ -5166,8 +5162,8 @@
   &--empty {
     background-image: linear-gradient(
       145deg,
-      color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 24%, transparent) 0%,
-      color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5%, transparent) 100%
+      color-mix(in srgb, var(--ui-accent, #{$color-accent}) 24%, transparent) 0%,
+      color-mix(in srgb, var(--ui-text, #{$color-text}) 5%, transparent) 100%
     );
   }
 }
@@ -5189,10 +5185,10 @@
   height: 30px;
   padding: 0 0.72rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, #000 58%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   color: #fff;
   font: inherit;
   font-size: 0.78rem;
@@ -5227,8 +5223,8 @@
   gap: 1rem;
   margin-top: -1rem;
   padding: 0 1.05rem 1.15rem;
-  border-radius: 1rem 1rem 0 0;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 56%, var(--uiv2-bg, #{$color-bg}));
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 56%, var(--ui-canvas));
 }
 
 .channel-create__identity {
@@ -5246,16 +5242,16 @@
   padding: 0;
   flex-shrink: 0;
   border: 0;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, var(--uiv2-bg, #{$color-bg}));
+  border-radius: var(--ui-radius-xl);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, var(--ui-canvas));
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
   cursor: pointer;
   overflow: visible;
   transition: transform 0.14s ease, background-color 0.14s ease;
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 13%, var(--uiv2-bg, #{$color-bg}));
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 13%, var(--ui-canvas));
     transform: translateY(-1px);
   }
 
@@ -5266,7 +5262,7 @@
   .user-avatar {
     width: 100%;
     height: 100%;
-    border-radius: 22px;
+    border-radius: var(--ui-radius-xl);
     overflow: hidden;
   }
 }
@@ -5276,8 +5272,8 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  border-radius: 22px;
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 82%, transparent);
+  border-radius: var(--ui-radius-xl);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 82%, transparent);
 
   svg {
     width: 62%;
@@ -5296,7 +5292,7 @@
   height: 24px;
   border: 0;
   border-radius: 50%;
-  background: var(--uikit-v2-accent, #{$color-accent});
+  background: var(--ui-accent, #{$color-accent});
   color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
@@ -5316,16 +5312,16 @@
   font-size: 1.08rem;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 
   &.is-empty {
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 }
 
 .channel-create__preview-sub {
   font-size: 0.78rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .channel-create__sections {
@@ -5340,53 +5336,53 @@
   gap: 0.75rem;
 }
 
-.channel-create__field .uiv2-outlined-field {
+.channel-create__field .ui-input-field {
   border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
   box-shadow: none;
   margin-bottom: 0;
   transition: background-color 0.14s ease;
 
-  &:hover:not(.uiv2-outlined-field--disabled) {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8.5%, transparent);
+  &:hover:not(.ui-input-field--disabled) {
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8.5%, transparent);
   }
 
-  &.uiv2-outlined-field--focused {
+  &.ui-input-field--focused {
     border: 0;
     box-shadow: none;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
   }
 
-  &.uiv2-outlined-field--error {
+  &.ui-input-field--error {
     border: 0;
     background: color-mix(in srgb, #{$color-error} 12%, transparent);
   }
 
-  .uiv2-outlined-field__input {
+  .ui-input-field__input {
     border: 0;
     background: transparent;
     padding: 1.25rem 0.9rem 0.5rem;
     min-height: 3.1rem;
   }
 
-  .uiv2-outlined-field__input--area {
+  .ui-input-field__input--area {
     padding: 1.35rem 0.9rem 0.6rem;
     min-height: 5.5rem;
   }
 
-  .uiv2-outlined-field__label {
+  .ui-input-field__label {
     background: transparent !important;
     top: 50%;
     transform: translateY(-50%);
   }
 
-  &.uiv2-outlined-field--multiline .uiv2-outlined-field__label {
+  &.ui-input-field--multiline .ui-input-field__label {
     top: 1.05rem;
     transform: translateY(0);
   }
 
-  &.uiv2-outlined-field--floated .uiv2-outlined-field__label {
+  &.ui-input-field--floated .ui-input-field__label {
     top: 0.48rem;
     transform: translateY(0);
     font-size: 0.7rem;
@@ -5421,15 +5417,15 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    background: var(--m-bg, var(--uiv2-bg, #{$color-bg}));
+    background: var(--m-bg, var(--ui-canvas));
   }
 
   .channel-create-modal__head {
     height: calc(56px + var(--safe-top, 0px));
     min-height: calc(56px + var(--safe-top, 0px));
     padding: var(--safe-top, 0px) 0.75rem 0;
-    background: var(--m-bg, var(--uiv2-bg, #{$color-bg}));
-    border-bottom: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: var(--m-bg, var(--ui-canvas));
+    border-bottom: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     justify-content: flex-start;
     gap: 0.5rem;
     -webkit-app-region: no-drag;
@@ -5444,14 +5440,14 @@
   }
 
   .channel-create__sheet {
-    background: var(--m-bg, var(--uiv2-bg, #{$color-bg}));
+    background: var(--m-bg, var(--ui-canvas));
     padding: 0 0.9rem 1.25rem;
   }
 
   .channel-create-modal__foot {
     padding: 0.65rem 0.9rem calc(0.85rem + var(--safe-bottom, 0px));
-    background: var(--m-bg, var(--uiv2-bg, #{$color-bg}));
-    border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: var(--m-bg, var(--ui-canvas));
+    border-top: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   }
 }
 
@@ -5470,8 +5466,8 @@ html.mobile-mode {
   width: 100%;
   height: 42px;
   border: 0;
-  border-radius: 10px;
-  background: var(--uikit-v2-accent, #{$color-accent});
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-accent, #{$color-accent});
   color: #fff;
   font: inherit;
   font-size: 0.92rem;
@@ -5497,10 +5493,10 @@ html.mobile-mode {
   margin: 0 0.2rem;
   font-size: 0.78rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 
   a {
-    color: var(--uiv2-accent, #{$color-accent});
+    color: var(--ui-accent, #{$color-accent});
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
@@ -5551,18 +5547,18 @@ html.mobile-mode {
   padding: 0.85rem 1rem;
   border: 0;
   background: none;
-  color: var(--uikit-v2-text);
+  color: var(--ui-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: background 0.12s ease;
 
   & + & {
-    border-top: 1px solid var(--uiv2-border-subtle);
+    border-top: 1px solid var(--ui-border-subtle);
   }
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 5%, transparent);
   }
 }
 
@@ -5570,7 +5566,7 @@ html.mobile-mode {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .channel-settings__nav-label {
@@ -5584,7 +5580,7 @@ html.mobile-mode {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .channel-settings__scroll {
@@ -5596,7 +5592,7 @@ html.mobile-mode {
 }
 
 // Описание растёт под текст — скроллится только модалка, без нативного скролла в поле.
-.channel-settings__desc .uiv2-outlined-field__input--area {
+.channel-settings__desc .ui-input-field__input--area {
   field-sizing: content;
   resize: none;
   overflow: hidden;
@@ -5610,16 +5606,16 @@ html.mobile-mode {
 .channel-settings__cover {
   position: relative;
   height: 8.5rem;
-  border-radius: 20px;
-  background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
+  border-radius: var(--ui-radius-xl);
+  background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
   background-position: center;
   background-size: cover;
 
   &--empty {
     background-image: linear-gradient(
       135deg,
-      color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 22%, transparent),
-      color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent)
+      color-mix(in srgb, var(--ui-accent, #{$color-accent}) 22%, transparent),
+      color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent)
     );
   }
 }
@@ -5640,9 +5636,9 @@ html.mobile-mode {
   height: 4.5rem;
   padding: 0;
   overflow: hidden;
-  border: 3px solid color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 96%, #000);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   cursor: pointer;
 
   .user-avatar {
@@ -5688,14 +5684,14 @@ html.mobile-mode {
   margin: 0.25rem 0;
   font-size: 0.86rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
-.channel-settings .uiv2-settings__group--pad > .uiv2-settings__row {
+.channel-settings .ui-settings__group--pad > .ui-settings__row {
   padding: 0;
 }
 
-.uiv2-settings__group > .channel-settings__empty {
+.ui-settings__group > .channel-settings__empty {
   margin: 0;
   padding: 0.85rem 1rem;
 }
@@ -5707,7 +5703,7 @@ html.mobile-mode {
   padding: 0.6rem 0.75rem 0.6rem 1rem;
 
   & + & {
-    border-top: 1px solid var(--uiv2-border-subtle);
+    border-top: 1px solid var(--ui-border-subtle);
   }
 }
 
@@ -5750,7 +5746,7 @@ html.mobile-mode {
   white-space: nowrap;
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
 }
 
 .channel-settings__person-sub {
@@ -5758,7 +5754,7 @@ html.mobile-mode {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.78rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 // Pill-поле по умолчанию flex: 1 — в колонке тела модалки оно растягивалось на всю высоту
@@ -5826,7 +5822,7 @@ html.mobile-mode {
 .feed-composer__appbar-btn--narrow {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-md);
 }
 
 .feed-composer__appbar-who {
@@ -5861,8 +5857,8 @@ html.mobile-mode {
   min-width: 0;
   padding: 0.9rem 1rem;
   border: 0;
-  border-radius: 18px;
-  background: var(--uiv2-surface-subtle, var(--uiv2-surface, #{$color-surface}));
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-subtle);
 
   &--hint {
     flex-direction: row;
@@ -5895,23 +5891,23 @@ html.mobile-mode {
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-search-panel__count {
   font-size: 0.78rem;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-search-panel__action {
   flex: 0 0 auto;
   padding: 0.2rem 0.5rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
@@ -5920,8 +5916,8 @@ html.mobile-mode {
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 }
@@ -5929,7 +5925,7 @@ html.mobile-mode {
 .feed-search-panel__hint-ico {
   display: inline-flex;
   flex: 0 0 auto;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   opacity: 0.8;
   line-height: 0;
 }
@@ -5938,21 +5934,21 @@ html.mobile-mode {
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.4;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-search-panel__empty-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-search-panel__empty-text {
   margin: 0;
   font-size: 0.85rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-search-chips {
@@ -5965,13 +5961,13 @@ html.mobile-mode {
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
   overflow: hidden;
   transition: background-color 0.14s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 11%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 11%, transparent);
   }
 }
 
@@ -5983,7 +5979,7 @@ html.mobile-mode {
   padding: 0.32rem 0.45rem 0.32rem 0.55rem;
   border: 0;
   background: transparent;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.8rem;
   font-weight: 500;
@@ -6000,7 +5996,7 @@ html.mobile-mode {
 .feed-search-chip__ico {
   display: inline-flex;
   flex: 0 0 auto;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   opacity: 0.8;
   line-height: 0;
 }
@@ -6014,14 +6010,14 @@ html.mobile-mode {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
   transition: color 0.14s ease, background-color 0.14s ease;
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-text, #{$color-text});
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    color: var(--ui-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
     outline: none;
   }
 }
@@ -6044,9 +6040,9 @@ html.mobile-mode {
   width: 100%;
   padding: 0.4rem 0.55rem;
   border: 0;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 4.5%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 4.5%, transparent);
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -6054,7 +6050,7 @@ html.mobile-mode {
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
     outline: none;
   }
 }
@@ -6067,10 +6063,10 @@ html.mobile-mode {
   overflow: hidden;
 
   &--channel {
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
 
     .user-avatar {
-      border-radius: 7px;
+      border-radius: var(--ui-radius-sm);
     }
   }
 
@@ -6097,8 +6093,8 @@ html.mobile-mode {
   gap: 0.25rem;
   padding: 0.3rem;
   border: 0;
-  border-radius: 12px;
-  background: var(--uiv2-surface-subtle, var(--uiv2-surface, #{$color-surface}));
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-subtle);
   overflow-x: auto;
   scrollbar-width: none;
 
@@ -6114,9 +6110,9 @@ html.mobile-mode {
   flex: 0 0 auto;
   padding: 0.38rem 0.72rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -6125,14 +6121,14 @@ html.mobile-mode {
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
+    color: var(--ui-text, #{$color-text});
     outline: none;
   }
 
   &--active {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
+    color: var(--ui-text, #{$color-text});
   }
 }
 
@@ -6159,12 +6155,12 @@ html.mobile-mode {
   gap: 0.35rem;
   min-width: 0;
   padding: 0.4rem 0.45rem 0.4rem 0.4rem;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 4.5%, transparent);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 4.5%, transparent);
   transition: background-color 0.14s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   }
 }
 
@@ -6191,10 +6187,10 @@ html.mobile-mode {
   overflow: hidden;
 
   &--channel {
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
 
     .user-avatar {
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
     }
   }
 
@@ -6221,7 +6217,7 @@ html.mobile-mode {
   max-width: 100%;
   font-size: 0.86rem;
   font-weight: 650;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-search-channel__name-text {
@@ -6244,7 +6240,7 @@ html.mobile-mode {
 
 .feed-search-channel__subs {
   font-size: 0.73rem;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   font-variant-numeric: tabular-nums;
 }
 
@@ -6257,27 +6253,27 @@ html.mobile-mode {
   height: 1.85rem;
   padding: 0;
   border: 0;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
+  color: var(--ui-text, #{$color-text});
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease;
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    background: var(--uikit-v2-accent, #{$color-accent});
+    background: var(--ui-accent, #{$color-accent});
     color: #fff;
     outline: none;
   }
 
   &--on {
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
-    color: var(--uikit-v2-accent, #{$color-accent});
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 18%, transparent);
+    color: var(--ui-accent, #{$color-accent});
 
     &:hover:not(:disabled),
     &:focus-visible:not(:disabled) {
-      background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 28%, transparent);
-      color: var(--uikit-v2-accent, #{$color-accent});
+      background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 28%, transparent);
+      color: var(--ui-accent, #{$color-accent});
     }
   }
 
@@ -6330,7 +6326,7 @@ html:not(.mobile-mode):not(.tv-mode) {
         top: var(--feed-search-sticky-top);
         max-height: calc(100vh - var(--page-top-inset, 56px) - 1.5rem);
         scrollbar-width: thin;
-        scrollbar-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 16%, transparent) transparent;
+        scrollbar-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 16%, transparent) transparent;
 
         &::-webkit-scrollbar {
           width: 5px;
@@ -6341,8 +6337,8 @@ html:not(.mobile-mode):not(.tv-mode) {
         }
 
         &::-webkit-scrollbar-thumb {
-          border-radius: 999px;
-          background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 16%, transparent);
+          border-radius: var(--ui-radius-xs);
+          background: color-mix(in srgb, var(--ui-text, #{$color-text}) 16%, transparent);
         }
       }
 
@@ -6424,14 +6420,14 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 0.45rem;
     min-height: 2.35rem;
     padding: 0.38rem 0.75rem;
-    border-radius: 14px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-tri__col-icon {
     display: inline-flex;
     flex: 0 0 auto;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
     line-height: 0;
   }
 
@@ -6440,7 +6436,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     font-size: 0.88rem;
     font-weight: 700;
     letter-spacing: -0.01em;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   .feed-tri__col-filter {
@@ -6451,9 +6447,9 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 1.65rem;
     padding: 0 0.5rem;
     border: 0;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
-    color: var(--uiv2-fg-soft, #{$color-text-muted});
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
+    color: var(--ui-fg-soft, #{$color-text-muted});
     font: inherit;
     font-size: 0.73rem;
     font-weight: 600;
@@ -6462,14 +6458,14 @@ html:not(.mobile-mode):not(.tv-mode) {
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-      color: var(--uikit-v2-text, #{$color-text});
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
+      color: var(--ui-text, #{$color-text});
       outline: none;
     }
 
     &--active {
-      background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
-      color: var(--uikit-v2-accent, #{$color-accent});
+      background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 18%, transparent);
+      color: var(--ui-accent, #{$color-accent});
     }
   }
 
@@ -6501,8 +6497,8 @@ html:not(.mobile-mode):not(.tv-mode) {
     max-height: inherit;
     padding: 0.75rem 0.6rem 0.65rem;
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
     overflow: hidden;
   }
 
@@ -6511,7 +6507,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    --uiv2-scroll-fade-size: 1.25rem;
+    --ui-scroll-fade-size: 1.25rem;
   }
 
   .feed-channels-rail__viewport {
@@ -6534,22 +6530,22 @@ html:not(.mobile-mode):not(.tv-mode) {
     margin: 0;
     font-size: 0.88rem;
     font-weight: 700;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   .feed-channels-rail__count {
     font-size: 0.74rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 
   .feed-channels-rail__all {
     padding: 0.16rem 0.45rem;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: transparent;
-    color: var(--uikit-v2-accent, #{$color-accent});
+    color: var(--ui-accent, #{$color-accent});
     font: inherit;
     font-size: 0.76rem;
     font-weight: 650;
@@ -6558,7 +6554,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 14%, transparent);
+      background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 14%, transparent);
       outline: none;
     }
   }
@@ -6570,14 +6566,14 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 1.95rem;
     margin: 0 0.2rem;
     padding: 0 0.5rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
   }
 
   .feed-channels-rail__search-ico {
     display: inline-flex;
     flex: 0 0 auto;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
     opacity: 0.75;
     line-height: 0;
   }
@@ -6589,7 +6585,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
     font: inherit;
     font-size: 0.78rem;
     outline: none;
@@ -6599,7 +6595,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     }
 
     &::placeholder {
-      color: var(--uiv2-fg-muted, #{$color-text-muted});
+      color: var(--ui-fg-muted, #{$color-text-muted});
     }
   }
 
@@ -6611,13 +6607,13 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 1.25rem;
     padding: 0;
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
     background: transparent;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
     cursor: pointer;
 
     &:hover {
-      color: var(--uikit-v2-text, #{$color-text});
+      color: var(--ui-text, #{$color-text});
     }
   }
 
@@ -6648,9 +6644,9 @@ html:not(.mobile-mode):not(.tv-mode) {
     width: 100%;
     padding: 0.34rem 1.75rem 0.34rem 0.36rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
-    color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 88%, transparent);
+    color: color-mix(in srgb, var(--ui-text, #{$color-text}) 88%, transparent);
     font: inherit;
     font-size: 0.8rem;
     font-weight: 550;
@@ -6660,14 +6656,14 @@ html:not(.mobile-mode):not(.tv-mode) {
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-      color: var(--uikit-v2-text, #{$color-text});
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+      color: var(--ui-text, #{$color-text});
       outline: none;
     }
 
     &--active {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-      color: var(--uikit-v2-text, #{$color-text});
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 12%, transparent);
+      color: var(--ui-text, #{$color-text});
       font-weight: 650;
     }
   }
@@ -6683,15 +6679,15 @@ html:not(.mobile-mode):not(.tv-mode) {
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
 
     &--channel {
-      border-radius: 7px;
+      border-radius: var(--ui-radius-sm);
 
       .user-avatar {
-        border-radius: 7px;
+        border-radius: var(--ui-radius-sm);
       }
     }
 
@@ -6733,9 +6729,9 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 1.35rem;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: transparent;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
     cursor: pointer;
     opacity: 0;
     pointer-events: none;
@@ -6743,15 +6739,15 @@ html:not(.mobile-mode):not(.tv-mode) {
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
-      color: var(--uikit-v2-text, #{$color-text});
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
+      color: var(--ui-text, #{$color-text});
       outline: none;
     }
 
     &--on {
       opacity: 1;
       pointer-events: auto;
-      color: var(--uikit-v2-accent, #{$color-accent});
+      color: var(--ui-accent, #{$color-accent});
     }
   }
 
@@ -6764,7 +6760,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-channels-rail__empty {
     margin: 0.4rem 0.3rem;
     font-size: 0.78rem;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 
   .feed-channels-rail__skel {
@@ -6777,16 +6773,16 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-channels-rail__skel-av {
     width: 1.8rem;
     height: 1.8rem;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     flex-shrink: 0;
   }
 
   .feed-channels-rail__skel-line {
     flex: 1;
     height: 0.72rem;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   }
 
   /* ── Горизонтальная лента «Каналы» в Моей ленте (как на телефоне + кастомный Jog-Wheel скролл) ── */
@@ -6800,8 +6796,8 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 0.65rem;
     padding: 0.72rem 0 0.78rem;
     border: 0;
-    border-radius: 18px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
     min-width: 0;
 
     .feed-channels-rail__empty {
@@ -6825,14 +6821,14 @@ html:not(.mobile-mode):not(.tv-mode) {
     margin: 0;
     font-size: 0.88rem;
     font-weight: 700;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   .feed-channels-strip__count {
     font-size: 0.74rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 
   .feed-channels-strip__nav {
@@ -6843,7 +6839,7 @@ html:not(.mobile-mode):not(.tv-mode) {
       display: none;
     }
 
-    .uiv2-carousel-jog {
+    .ui-carousel-jog {
       top: -2.05rem;
     }
   }
@@ -6889,16 +6885,16 @@ html:not(.mobile-mode):not(.tv-mode) {
     width: 4.55rem;
     padding: 0.15rem 0.1rem;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
-    color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 88%, transparent);
+    color: color-mix(in srgb, var(--ui-text, #{$color-text}) 88%, transparent);
     font: inherit;
     cursor: pointer;
     transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s ease;
 
     &:hover,
     &:focus-visible {
-      color: var(--uikit-v2-text, #{$color-text});
+      color: var(--ui-text, #{$color-text});
       outline: none;
 
       .feed-channels-strip__av {
@@ -6907,10 +6903,10 @@ html:not(.mobile-mode):not(.tv-mode) {
     }
 
     &--active {
-      color: var(--uikit-v2-accent, #{$color-accent});
+      color: var(--ui-accent, #{$color-accent});
 
       .feed-channels-strip__av {
-        box-shadow: 0 0 0 2px var(--uikit-v2-accent, #{$color-accent});
+        box-shadow: none;
       }
     }
   }
@@ -6926,16 +6922,16 @@ html:not(.mobile-mode):not(.tv-mode) {
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
     transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
 
     &--channel {
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
 
       .user-avatar {
-        border-radius: 14px;
+        border-radius: var(--ui-radius-lg);
       }
     }
 
@@ -6995,15 +6991,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-channels-strip__skel-av {
     width: 3.55rem;
     height: 3.55rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
   }
 
   .feed-channels-strip__skel-lbl {
     width: 3.2rem;
     height: 0.68rem;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
   }
 
   /* ── Широкая шапка открытой группы ── */
@@ -7015,15 +7011,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-group-hero {
     overflow: hidden;
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-group-hero__banner {
     position: relative;
     width: 100%;
     height: 11.25rem;
-    background-color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background-color: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     background-size: cover;
     background-position: center;
 
@@ -7038,8 +7034,8 @@ html:not(.mobile-mode):not(.tv-mode) {
     &--empty {
       height: 5.5rem;
       background-image:
-        radial-gradient(90% 140% at 15% 0%, color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 28%, transparent), transparent 65%),
-        linear-gradient(135deg, color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent), transparent);
+        radial-gradient(90% 140% at 15% 0%, color-mix(in srgb, var(--ui-accent, #{$color-accent}) 28%, transparent), transparent 65%),
+        linear-gradient(135deg, color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent), transparent);
 
       &::after {
         display: none;
@@ -7072,7 +7068,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 5.25rem;
     margin-top: -3.15rem;
     border-radius: 50%;
-    background-color: var(--uiv2-surface-raised, #{$color-surface-hover});
+    background-color: var(--ui-surface-raised, #{$color-surface-hover});
     background-size: cover;
     background-position: center;
     box-shadow:
@@ -7080,7 +7076,7 @@ html:not(.mobile-mode):not(.tv-mode) {
       0 8px 24px rgba(0, 0, 0, 0.36);
 
     &--channel {
-      border-radius: 16px;
+      border-radius: var(--ui-radius-lg);
     }
 
     &--empty {
@@ -7109,7 +7105,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     font-weight: 750;
     line-height: 1.2;
     letter-spacing: -0.02em;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -7122,7 +7118,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 0.35rem;
     margin: 0;
     font-size: 0.82rem;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
     font-variant-numeric: tabular-nums;
   }
 
@@ -7137,28 +7133,28 @@ html:not(.mobile-mode):not(.tv-mode) {
     flex-shrink: 0;
     padding: 0;
 
-    .uiv2-btn {
+    .ui-btn {
       height: 2.15rem;
       min-height: 2.15rem;
       padding: 0 0.85rem;
       gap: 0.38rem;
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm);
       font-size: 0.82rem;
       font-weight: 600;
       box-shadow: none;
 
-      &.uiv2-btn--chrome {
-        background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
-        color: var(--uikit-v2-text, #{$color-text});
+      &.ui-btn--chrome {
+        background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
+        color: var(--ui-text, #{$color-text});
 
         &:hover:not(:disabled) {
-          background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 15%, transparent);
+          background: color-mix(in srgb, var(--ui-text, #{$color-text}) 15%, transparent);
         }
       }
 
-      &.uiv2-btn--primary {
-        background: var(--uikit-v2-accent, #{$color-accent});
+      &.ui-btn--primary {
+        background: var(--ui-accent, #{$color-accent});
         color: #fff;
 
         &:hover:not(:disabled) {
@@ -7176,15 +7172,15 @@ html:not(.mobile-mode):not(.tv-mode) {
     height: 2.15rem;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
+    color: var(--ui-text, #{$color-text});
     cursor: pointer;
     transition: background-color 0.14s ease;
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 15%, transparent);
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 15%, transparent);
       outline: none;
     }
   }
@@ -7193,7 +7189,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     margin: 0;
     font-size: 1rem;
     font-weight: 750;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   .feed-group__stat-grid {
@@ -7208,20 +7204,20 @@ html:not(.mobile-mode):not(.tv-mode) {
     flex-direction: column;
     gap: 0.08rem;
     padding: 0.5rem 0.65rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 5%, transparent);
   }
 
   .feed-group__stat-val {
     font-size: 1rem;
     font-weight: 750;
     font-variant-numeric: tabular-nums;
-    color: var(--uikit-v2-text, #{$color-text});
+    color: var(--ui-text, #{$color-text});
   }
 
   .feed-group__stat-lbl {
     font-size: 0.72rem;
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 
   .feed-main {
@@ -7232,14 +7228,14 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 0.65rem;
     padding: 0.58rem 0.7rem;
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-compose-prompt__avatar {
     width: 2.1rem;
     height: 2.1rem;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .feed-compose-prompt__field {
@@ -7249,13 +7245,13 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 0.6rem;
     height: 2.25rem;
     padding: 0 0.35rem 0 0.8rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5.5%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 5.5%, transparent);
     font-size: 0.88rem;
 
     &:hover:not(:disabled),
     &:focus-visible:not(:disabled) {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
     }
   }
 
@@ -7266,9 +7262,9 @@ html:not(.mobile-mode):not(.tv-mode) {
     flex: 0 0 auto;
     height: 1.65rem;
     padding: 0 0.6rem;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 9%, transparent);
-    color: var(--uikit-v2-text, #{$color-text});
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 9%, transparent);
+    color: var(--ui-text, #{$color-text});
     font-size: 0.76rem;
     font-weight: 600;
     line-height: 1;
@@ -7276,32 +7272,32 @@ html:not(.mobile-mode):not(.tv-mode) {
   }
 
   .feed-compose-prompt__field:hover:not(:disabled) .feed-compose-prompt__cta {
-    background: var(--uikit-v2-accent, #{$color-accent});
+    background: var(--ui-accent, #{$color-accent});
     color: #fff;
   }
 
   .feed-suggestions-nav {
     padding: 0.65rem 0.85rem;
     border: 0;
-    border-radius: 16px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle);
 
     &:hover,
     &:focus-visible {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
   }
 
   .feed-suggestions-nav__badge {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .feed-subs {
     margin: 0;
     padding: 0.25rem 0.6rem;
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-subs__fade {
@@ -7313,7 +7309,7 @@ html:not(.mobile-mode):not(.tv-mode) {
     width: 2rem;
     height: 2rem;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(12, 12, 14, 0.78);
     color: #fff;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
@@ -7325,15 +7321,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   }
 
   .feed-subs__pin {
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
     box-shadow: none;
   }
 
   .feed-channel-bar {
     padding: 0.6rem 0.75rem;
     border: 0;
-    border-radius: 18px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-channel-bar__info,
@@ -7344,27 +7340,27 @@ html:not(.mobile-mode):not(.tv-mode) {
     background: transparent;
   }
 
-  .feed-channel-bar__actions .uiv2-btn {
+  .feed-channel-bar__actions .ui-btn {
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .feed-page__body {
     gap: 0.65rem;
 
-    > .uiv2-card {
+    > .ui-card {
       border: 0;
-      border-radius: 20px;
-      background: var(--uiv2-surface-subtle);
+      border-radius: var(--ui-radius-xl);
+      background: var(--ui-surface-subtle);
     }
   }
 
   .feed-article-card {
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
     overflow: clip;
 
-    > .uiv2-feed-post {
+    > .ui-feed-post {
       background: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
@@ -7376,8 +7372,8 @@ html:not(.mobile-mode):not(.tv-mode) {
     gap: 3px;
 
     > .feed-article-card,
-    > .uiv2-feed-post--skeleton {
-      border-radius: 6px;
+    > .ui-feed-post--skeleton {
+      border-radius: var(--ui-radius-xs);
     }
 
     > .feed-article-card {
@@ -7388,20 +7384,20 @@ html:not(.mobile-mode):not(.tv-mode) {
     }
 
     > .feed-article-card:first-child,
-    > .uiv2-feed-post--skeleton:first-child {
-      border-top-left-radius: 20px;
-      border-top-right-radius: 20px;
+    > .ui-feed-post--skeleton:first-child {
+      border-top-left-radius: var(--ui-radius-xl);
+      border-top-right-radius: var(--ui-radius-xl);
     }
 
     > .feed-article-card:last-child,
-    > .uiv2-feed-post--skeleton:last-child {
-      border-bottom-left-radius: 20px;
-      border-bottom-right-radius: 20px;
+    > .ui-feed-post--skeleton:last-child {
+      border-bottom-left-radius: var(--ui-radius-xl);
+      border-bottom-right-radius: var(--ui-radius-xl);
     }
 
     &--post-view {
       > .feed-article-card:first-child {
-        border-radius: 20px;
+        border-radius: var(--ui-radius-xl);
       }
 
       .feed-post-view__more-title {
@@ -7410,8 +7406,8 @@ html:not(.mobile-mode):not(.tv-mode) {
       }
 
       .feed-post-view__more-title + .feed-article-card {
-        border-top-left-radius: 20px;
-        border-top-right-radius: 20px;
+        border-top-left-radius: var(--ui-radius-xl);
+        border-top-right-radius: var(--ui-radius-xl);
       }
     }
   }
@@ -7423,11 +7419,11 @@ html:not(.mobile-mode):not(.tv-mode) {
   /* ── Единый документ режима чтения поста + встроенные комментарии ── */
   .feed-article-card--reading {
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
     overflow: clip;
 
-    > .uiv2-feed-post {
+    > .ui-feed-post {
       background: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
@@ -7437,9 +7433,9 @@ html:not(.mobile-mode):not(.tv-mode) {
     > .feed-article-comments {
       margin-top: 0;
       padding: 1rem 1.45rem 1.3rem;
-      border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+      border-top: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
       border-radius: 0;
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 2%, transparent);
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 2%, transparent);
     }
   }
 
@@ -7451,9 +7447,9 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-article-card:not(.feed-article-card--reading) .feed-article-comments {
     margin-top: 0;
     padding: 0.9rem 1.05rem 1.05rem;
-    border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
     border-radius: 0;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 2.2%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 2.2%, transparent);
   }
 
   .feed-article-comments__head {
@@ -7468,15 +7464,15 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   .feed-article-comments__close {
     padding: 0.22rem 0.56rem;
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
     font-size: 0.78rem;
     font-weight: 600;
     transition: background-color 0.14s ease, color 0.14s ease;
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-      color: var(--uikit-v2-text, #{$color-text});
+      background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+      color: var(--ui-text, #{$color-text});
       outline: none;
     }
   }
@@ -7487,14 +7483,14 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   .feed-search-tag {
     padding: 0.28rem 0.6rem;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
     transition: background-color 0.14s ease, color 0.14s ease;
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 20%, transparent);
-      color: var(--uikit-v2-accent, #{$color-accent});
+      background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 20%, transparent);
+      color: var(--ui-accent, #{$color-accent});
     }
   }
 
@@ -7505,13 +7501,13 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-managed__intro {
     padding: 0.9rem 1rem;
     border: 0;
-    border-radius: 18px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
-  .feed-managed__actions .uiv2-btn {
+  .feed-managed__actions .ui-btn {
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .feed-managed__list {
@@ -7527,32 +7523,32 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-managed__item,
   .feed-managed__write {
     border: 0;
-    border-radius: 6px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-subtle);
 
     &:hover,
     &:focus-visible {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
   }
 
   .feed-managed__row:first-child {
     .feed-managed__item {
-      border-top-left-radius: 20px;
+      border-top-left-radius: var(--ui-radius-xl);
     }
 
     .feed-managed__write {
-      border-top-right-radius: 20px;
+      border-top-right-radius: var(--ui-radius-xl);
     }
   }
 
   .feed-managed__row:last-child {
     .feed-managed__item {
-      border-bottom-left-radius: 20px;
+      border-bottom-left-radius: var(--ui-radius-xl);
     }
 
     .feed-managed__write {
-      border-bottom-right-radius: 20px;
+      border-bottom-right-radius: var(--ui-radius-xl);
     }
   }
 
@@ -7562,25 +7558,25 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   .feed-drafts__item {
     border: 0;
-    border-radius: 6px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-subtle);
     content-visibility: auto;
     contain-intrinsic-size: auto 74px;
 
     &:first-child {
-      border-top-left-radius: 20px;
-      border-top-right-radius: 20px;
+      border-top-left-radius: var(--ui-radius-xl);
+      border-top-right-radius: var(--ui-radius-xl);
     }
 
     &:last-child {
-      border-bottom-left-radius: 20px;
-      border-bottom-right-radius: 20px;
+      border-bottom-left-radius: var(--ui-radius-xl);
+      border-bottom-right-radius: var(--ui-radius-xl);
     }
   }
 
-  .feed-drafts__actions .uiv2-btn {
+  .feed-drafts__actions .ui-btn {
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .feed-history__day {
@@ -7589,20 +7585,20 @@ html:not(.mobile-mode):not(.tv-mode) {
     z-index: auto;
     align-self: flex-start;
     padding: 0.28rem 0.68rem;
-    border-radius: 8px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-subtle);
   }
 
   .feed-history-moment {
     border: 0;
-    border-radius: 16px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle);
     content-visibility: auto;
     contain-intrinsic-size: auto 72px;
 
     &:hover,
     &:focus-visible {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
   }
 
@@ -7611,21 +7607,21 @@ html:not(.mobile-mode):not(.tv-mode) {
   .feed-aside-more,
   .article-page__main {
     border: 0;
-    border-radius: 20px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xl);
+    background: var(--ui-surface-subtle);
   }
 
-  .feed-group__actions .uiv2-btn {
+  .feed-group__actions .ui-btn {
     height: 2.15rem;
     min-height: 2.15rem;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     box-shadow: none;
   }
 
   .feed-group__more-info,
   .feed-group__all {
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
   }
 
   .layout--custom-bg-active {
@@ -7650,11 +7646,11 @@ html:not(.mobile-mode):not(.tv-mode) {
     .feed-history__day,
     .feed-search-panel,
     .feed-search-filters,
-    .feed-page__body > .uiv2-card,
+    .feed-page__body > .ui-card,
     .article-page__main {
       background: color-mix(in srgb, $color-bg 82%, transparent);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(var(--ui-blur));
+      -webkit-backdrop-filter: blur(var(--ui-blur));
     }
 
     .feed-managed__item:hover,
@@ -7676,15 +7672,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   max-width: calc(100vw - 24px);
   max-height: min(440px, calc(100vh - 76px));
   padding: 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 12%, transparent);
-  border-radius: 16px;
+  border: none;
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, $color-bg 90%, transparent);
-  backdrop-filter: blur(22px) saturate(135%);
-  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   box-shadow:
     0 18px 46px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+    inset 0 1px 0 color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
+  color: var(--ui-text, #{$color-text});
   -webkit-app-region: no-drag;
 }
 
@@ -7706,14 +7702,14 @@ html:not(.mobile-mode):not(.tv-mode) {
 .feed-managed-pop__title {
   font-size: 0.86rem;
   font-weight: 700;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .feed-managed-pop__count {
   font-size: 0.74rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-managed-pop__create {
@@ -7723,9 +7719,9 @@ html:not(.mobile-mode):not(.tv-mode) {
   height: 1.72rem;
   padding: 0 0.56rem;
   border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
-  color: var(--uikit-v2-accent, #{$color-accent});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 18%, transparent);
+  color: var(--ui-accent, #{$color-accent});
   font: inherit;
   font-size: 0.74rem;
   font-weight: 650;
@@ -7734,7 +7730,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    background: var(--uikit-v2-accent, #{$color-accent});
+    background: var(--ui-accent, #{$color-accent});
     color: #fff;
     outline: none;
   }
@@ -7751,13 +7747,13 @@ html:not(.mobile-mode):not(.tv-mode) {
   gap: 0.4rem;
   height: 1.95rem;
   padding: 0 0.55rem;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
 }
 
 .feed-managed-pop__search-ic {
   display: inline-flex;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   flex: 0 0 auto;
 }
 
@@ -7766,13 +7762,13 @@ html:not(.mobile-mode):not(.tv-mode) {
   min-width: 0;
   border: 0;
   background: transparent;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.8rem;
   outline: none;
 
   &::placeholder {
-    color: var(--uiv2-fg-muted, #{$color-text-muted});
+    color: var(--ui-fg-muted, #{$color-text-muted});
   }
 }
 
@@ -7808,7 +7804,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   min-width: 0;
   padding: 0.42rem 0.5rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -7818,7 +7814,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
     outline: none;
   }
 }
@@ -7827,15 +7823,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   flex: 0 0 auto;
   width: 2.15rem;
   height: 2.15rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 10%, transparent);
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
 
     .user-avatar {
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm);
     }
   }
 
@@ -7859,7 +7855,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   font-size: 0.84rem;
   font-weight: 650;
   line-height: 1.25;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7868,7 +7864,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 .feed-managed-pop__sub {
   font-size: 0.72rem;
   line-height: 1.2;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7883,16 +7879,16 @@ html:not(.mobile-mode):not(.tv-mode) {
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
+  color: var(--ui-fg-muted, #{$color-text-muted});
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 20%, transparent);
-    color: var(--uikit-v2-accent, #{$color-accent});
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 20%, transparent);
+    color: var(--ui-accent, #{$color-accent});
     outline: none;
   }
 }
@@ -7901,7 +7897,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   margin: 0.35rem 0.25rem;
   font-size: 0.8rem;
   line-height: 1.4;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .feed-managed-pop__skel-list {
@@ -7921,8 +7917,8 @@ html:not(.mobile-mode):not(.tv-mode) {
 .feed-managed-pop__skel-av {
   width: 2.15rem;
   height: 2.15rem;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
   flex: 0 0 auto;
 }
 
@@ -7936,18 +7932,18 @@ html:not(.mobile-mode):not(.tv-mode) {
 .feed-managed-pop__skel-l1 {
   width: 62%;
   height: 0.72rem;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
 }
 
 .feed-managed-pop__skel-l2 {
   width: 38%;
   height: 0.6rem;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 6%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 6%, transparent);
 }
 
-/* ── Desktop V2: все модалки ленты открываются справа в стиле боковых панелей ── */
+/* ── Островки: все модалки ленты открываются справа в стиле боковых панелей ── */
 html:not(.mobile-mode):not(.tv-mode) {
   .channel-create-modal,
   .blog-create-modal,
@@ -7973,10 +7969,10 @@ html:not(.mobile-mode):not(.tv-mode) {
     max-height: 100%;
     border: 0;
     border-left: 1px solid color-mix(in srgb, #{$color-text} 9%, transparent);
-    border-radius: 18px 0 0 18px;
+    border-radius: var(--ui-radius-xl) 0 0 var(--ui-radius-xl);
     background: color-mix(in srgb, #{$color-surface} 62%, #{$color-bg});
-    backdrop-filter: blur(28px) saturate(1.25);
-    -webkit-backdrop-filter: blur(28px) saturate(1.25);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
     box-shadow: -20px 0 48px rgba(0, 0, 0, 0.52);
   }
 
@@ -8013,8 +8009,8 @@ html:not(.mobile-mode):not(.tv-mode) {
   .channel-create-modal__foot {
     flex: 0 0 auto;
 
-    .uiv2-btn {
-      border-radius: 10px;
+    .ui-btn {
+      border-radius: var(--ui-radius-md);
     }
   }
 
@@ -8030,17 +8026,17 @@ html:not(.mobile-mode):not(.tv-mode) {
   .channel-settings__nav,
   .channel-settings__person-row,
   .channel-settings__block-row {
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
   }
 
   .feed-sug-modal__card {
     border: 0;
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 5%, transparent);
+    border-radius: var(--ui-radius-lg);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 5%, transparent);
     overflow: hidden;
   }
 
-  .feed-sug-modal__item .uiv2-feed-post {
+  .feed-sug-modal__item .ui-feed-post {
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

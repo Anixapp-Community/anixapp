@@ -143,7 +143,7 @@ export function linkifyHashtags(escapedText: string): string {
   return escapedText.replace(HASHTAG_RE, (full, tag: string, offset: number) => {
     if (isEpisodeNumberHash(tag, full, offset, escapedText)) return full;
     const href = `/feed?q=${encodeURIComponent(tag)}`;
-    return `<a href="${escapeAttr(href)}" class="uiv2-hashtag" data-hashtag="${escapeAttr(tag)}">#${escapeText(tag)}</a>`;
+    return `<a href="${escapeAttr(href)}" class="ui-hashtag" data-hashtag="${escapeAttr(tag)}">#${escapeText(tag)}</a>`;
   });
 }
 
@@ -169,7 +169,7 @@ export function linkifyUrls(escapedText: string): string {
 
     const href = sanitizeHref(url);
     if (href && url) {
-      out += `<a href="${escapeAttr(href)}" class="uiv2-ext-link-inline" rel="noopener noreferrer">${url}</a>`;
+      out += `<a href="${escapeAttr(href)}" class="ui-ext-link-inline" rel="noopener noreferrer">${url}</a>`;
       out += trailing;
     } else {
       out += match[0];
@@ -251,7 +251,7 @@ export function sanitizeArticleHtml(raw: string): string {
         const rawHref = hrefMatch?.[2] ?? hrefMatch?.[3] ?? hrefMatch?.[4] ?? '';
         const href = sanitizeHref(decodeHtmlEntities(rawHref));
         if (!href) continue;
-        out += `<a href="${escapeAttr(href)}" class="uiv2-ext-link-inline" rel="noopener noreferrer">`;
+        out += `<a href="${escapeAttr(href)}" class="ui-ext-link-inline" rel="noopener noreferrer">`;
         openStack.push('a');
         continue;
       }

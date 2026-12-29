@@ -1,5 +1,5 @@
 .lobby-create-portal .fluo-create-modal-overlay,
-.uiv2-select__overlay:has(.lobby-create-options) {
+.ui-select__overlay:has(.lobby-create-options) {
   --edge: clamp(6px, 2.5dvh, 20px);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: calc(var(--edge) + var(--safe-top, env(safe-area-inset-top)))
@@ -11,15 +11,14 @@
 
 // The Fluo catalogue uses the same form, outside the player's portal.
 .lobby-create-portal {
-  --uiv2-fg-strong: var(--watch-ink);
-  --uiv2-fg-muted: var(--watch-muted);
-  --uikit-v2-danger: var(--watch-danger);
-  --uiv2-card-bg: var(--watch-raised);
-  --uiv2-hover-bg: var(--watch-hover);
-  --uiv2-ghost-fg: var(--watch-ink);
-  --uiv2-chrome-shadow: none;
-  --settings-radius: 12px;
-  --settings-selected-border: var(--watch-active);
+  --ui-fg-strong: var(--watch-ink);
+  --ui-fg-muted: var(--watch-muted);
+  --ui-danger: var(--watch-danger);
+  --ui-card-bg: var(--watch-raised);
+  --ui-hover-bg: var(--watch-hover);
+  --ui-ghost-fg: var(--watch-ink);
+  --ui-chrome-shadow: none;
+  --settings-radius: var(--ui-radius-md);
 
   .fluo-create-modal-overlay { background: var(--watch-overlay); }
 
@@ -32,7 +31,7 @@
     min-height: 0;
     color: var(--watch-ink);
     background: var(--watch-panel);
-    border: 1px solid var(--watch-line);
+    border: 0;
     border-radius: var(--watch-radius);
     box-shadow: var(--watch-shadow);
   }
@@ -61,42 +60,39 @@
   }
 
   .fluo-create-modal__foot {
-    --uiv2-chrome-on-accent-fg: var(--watch-on-accent);
+    --ui-chrome-on-accent-fg: var(--watch-on-accent);
     border-top: 1px solid var(--watch-line);
     padding: calc(var(--inset) / 2) var(--inset);
-    .uiv2-btn {
+    .ui-btn {
       min-height: 42px;
       backdrop-filter: none;
     }
   }
 
-  .uiv2-outlined-wrap { margin: 0; }
-  .uiv2-outlined-field {
-    --uiv2-field-text: var(--watch-ink);
-    --uiv2-field-muted: var(--watch-muted);
-    --uiv2-field-notch: var(--watch-panel);
+  .ui-input-wrap { margin: 0; }
+  .ui-input-field {
+    --ui-field-text: var(--watch-ink);
+    --ui-field-muted: var(--watch-muted);
     border-radius: var(--settings-radius);
-    border-color: var(--watch-line);
     background: var(--watch-base);
 
-    &:focus-within { border-color: var(--watch-active); box-shadow: none; }
+    &:focus-within { outline: 2px solid var(--watch-active); outline-offset: -2px; }
   }
-  .uiv2-outlined-field__reveal { width: 40px; height: 40px; }
+  .ui-input-field__reveal { width: 40px; height: 40px; }
 
-  .uiv2-select.uiv2-select--row {
-    &:not(.uiv2-select--open, :focus-within) { --settings-row-border: var(--watch-line); }
-    .uiv2-select__trigger {
+  .ui-select.ui-select--row {
+    .ui-select__trigger {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 4px 12px;
       color: var(--watch-ink);
     }
-    .uiv2-select__row-label { font-size: 0.78rem; color: var(--watch-muted); }
-    .uiv2-select__row-copy + .uiv2-select__value { max-width: none; gap: 3px; }
-    .uiv2-select__value-label { font-weight: 600; }
-    .uiv2-select__value-desc { white-space: normal; line-height: 1.35; }
-    .uiv2-select__chevron { grid-area: 1 / 2 / span 2; color: var(--watch-muted); }
-    &.uiv2-select--open .uiv2-select__chevron { color: var(--watch-active); }
+    .ui-select__row-label { font-size: 0.78rem; color: var(--watch-muted); }
+    .ui-select__row-copy + .ui-select__value { max-width: none; gap: 3px; }
+    .ui-select__value-label { font-weight: 600; }
+    .ui-select__value-desc { white-space: normal; line-height: 1.35; }
+    .ui-select__chevron { grid-area: 1 / 2 / span 2; color: var(--watch-muted); }
+    &.ui-select--open .ui-select__chevron { color: var(--watch-active); }
   }
 
   @media (min-width: 700px) and (max-height: 600px) {
@@ -107,9 +103,9 @@
 
   @media (max-height: 430px) {
     // Keep descriptions in the list, but leave space for the next field.
-    .uiv2-select.uiv2-select--row {
-      .uiv2-select__trigger { min-height: 44px; padding-block: 5px; row-gap: 0; }
-      .uiv2-select__value-desc { display: none; }
+    .ui-select.ui-select--row {
+      .ui-select__trigger { min-height: 44px; padding-block: 5px; row-gap: 0; }
+      .ui-select__value-desc { display: none; }
     }
   }
 
@@ -119,29 +115,29 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .uiv2-select__chevron, .uiv2-outlined-field__label, .uiv2-btn { transition: none; }
-    .uiv2-btn:active:not(:disabled) { transform: none; }
+    .ui-select__chevron, .ui-input-field__label, .ui-btn { transition: none; }
+    .ui-btn:active:not(:disabled) { transform: none; }
   }
 }
 
-.uiv2-select__panel.lobby-create-options {
-  --uikit-v2-text: var(--watch-ink);
-  --uikit-v2-elevated: var(--watch-panel);
-  --uiv2-fg-soft: var(--watch-ink);
-  --uiv2-fg-muted: var(--watch-muted);
-  --uiv2-hover-bg: var(--watch-hover);
-  border: 1px solid var(--watch-line);
+.ui-select__panel.lobby-create-options {
+  --ui-text: var(--watch-ink);
+  --ui-surface-2: var(--watch-panel);
+  --ui-fg-soft: var(--watch-ink);
+  --ui-fg-muted: var(--watch-muted);
+  --ui-hover-bg: var(--watch-hover);
+  border: 0;
   border-radius: var(--watch-radius);
   background: var(--watch-panel);
   color: var(--watch-ink);
   box-shadow: var(--watch-shadow);
 
-  .uiv2-select__option { min-height: 42px; border-radius: 12px; }
-  .uiv2-select__option--selected { color: var(--watch-active); background: var(--watch-tint); }
-  .uiv2-select__option-check { color: var(--watch-active); }
+  .ui-select__option { min-height: 42px; border-radius: var(--ui-radius-md); }
+  .ui-select__option--selected { color: var(--watch-active); background: var(--watch-tint); }
+  .ui-select__option-check { color: var(--watch-active); }
 }
 
-.uiv2-select__overlay:has(.lobby-create-options) {
+.ui-select__overlay:has(.lobby-create-options) {
   // Outside taps close the list; they mustn't submit the form behind it.
   pointer-events: auto !important;
   @media (max-height: 320px) {
@@ -165,7 +161,7 @@
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   cursor: pointer;
   color: var(--watch-muted);
   background: transparent;
@@ -178,7 +174,6 @@
 
 // The chat grid owns the safe insets and moves this track below small videos.
 .watch-lobby-log {
-  --fc-border: var(--watch-line);
   grid-area: 1 / 3;
   display: grid;
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -233,8 +228,8 @@
   min-width: 40px;
   min-height: 40px;
   padding: 0 7px;
-  border: 1px solid var(--watch-line);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
   color: var(--watch-muted);
   background: transparent;
   font: inherit;
@@ -245,7 +240,6 @@
   &[aria-pressed='true'] {
     color: var(--watch-active);
     background: var(--watch-tint);
-    border-color: color-mix(in srgb, currentColor 32%, transparent);
     font-weight: 700;
   }
   @media (hover: hover) {
@@ -261,9 +255,9 @@
   padding-inline: 12px;
   color: var(--watch-muted);
   background: var(--watch-base);
-  border: 1px solid var(--watch-line);
-  border-radius: 12px;
-  &:focus-within { border-color: var(--watch-active); }
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  &:focus-within { outline: 2px solid var(--watch-active); outline-offset: -2px; }
 
   input {
     flex: 1;
@@ -281,7 +275,7 @@
 
 .watch-lobby-log__list {
   background: var(--watch-base);
-  .uiv2-scroll-area__viewport {
+  .ui-scroll-area__viewport {
     padding: 10px 12px;
     &:focus-visible { box-shadow: inset 0 0 0 2px var(--watch-active); }
   }
@@ -317,12 +311,12 @@
 }
 
 .watch-lobby-log__footer {
-  --uiv2-ghost-fg: var(--watch-ink);
-  --uiv2-hover-bg: var(--watch-hover);
-  --uiv2-chrome-shadow: none;
+  --ui-ghost-fg: var(--watch-ink);
+  --ui-hover-bg: var(--watch-hover);
+  --ui-chrome-shadow: none;
   padding: 8px 12px;
   border-top: 1px solid var(--watch-line);
-  .uiv2-btn {
+  .ui-btn {
     min-height: 40px;
     width: 100%;
     backdrop-filter: none;
@@ -353,15 +347,15 @@
   }
   .watch-lobby-log__filters { flex: none; overflow: visible; }
   .watch-lobby-log__search { flex: 1 0 200px; }
-  .watch-lobby-log__list .uiv2-scroll-area__viewport { padding-block: 2px; }
+  .watch-lobby-log__list .ui-scroll-area__viewport { padding-block: 2px; }
   .watch-lobby-log__row { padding-block: 4px; }
 }
 
 @container room-log ((max-height: 290px) and (max-width: 360px)) or (max-height: 160px) {
-  .watch-lobby-log__footer .uiv2-btn {
+  .watch-lobby-log__footer .ui-btn {
     width: 40px;
     padding-inline: 0;
-    .uiv2-btn__label { position: absolute; clip-path: inset(50%); }
+    .ui-btn__label { position: absolute; clip-path: inset(50%); }
   }
 }
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import { uiv2CustomScroll } from '../../../actions/uiv2CustomScroll';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiChip from '../../../components/uikit-v3/UiChip.svelte';
+  import { uiCustomScroll } from '../../../actions/uiCustomScroll';
 
   type DiagEntry = {
     id: string;
@@ -120,7 +121,7 @@
 
   function resolveViewport(): HTMLElement | null {
     if (viewport) return viewport;
-    return listRoot?.querySelector<HTMLElement>('[data-uiv2-scroll], .uiv2-scroll-area__viewport') ?? null;
+    return listRoot?.querySelector<HTMLElement>('[data-ui-scroll], .ui-scroll-area__viewport') ?? null;
   }
 
   function scrollToBottomNow() {
@@ -325,20 +326,20 @@
 <section class="diag-live" aria-label="Отладка">
   <div class="diag-live__bar">
     <div class="diag-live__actions">
-      <UiV2Button
+      <UiButton
         label={paused ? 'Продолжить' : 'Пауза'}
         size="sm"
         variant="chrome"
         onclick={() => { paused = !paused; }}
       />
-      <UiV2Button
+      <UiButton
         label="Очистить"
         size="sm"
         variant="ghost"
         disabled={busy}
         onclick={() => { void clearAll(); }}
       />
-      <UiV2Button
+      <UiButton
         label={busy ? '…' : 'ZIP'}
         title="Сохранить ZIP"
         size="sm"
@@ -358,14 +359,13 @@
       />
     </label>
 
-    <button
-      type="button"
-      class="diag-live__chip diag-live__chip--toggle"
-      class:diag-live__chip--on={autoScroll}
-      aria-pressed={autoScroll}
+    <UiChip
+      label="Авто"
+      class="diag-live__chip"
+      active={autoScroll}
       title={autoScroll ? 'Автопрокрутка включена' : 'Автопрокрутка выключена'}
       onclick={toggleAutoScroll}
-    >Авто</button>
+    />
 
     {#if stats}
       <div class="diag-live__stats" aria-live="polite">
@@ -390,15 +390,15 @@
         { id: 'main', label: 'Main' },
         { id: 'system', label: 'System' },
       ] as c (c.id)}
-        <button
-          type="button"
+        <UiChip
+          label={c.label}
           class="diag-live__chip"
-          class:diag-live__chip--on={channel === c.id}
+          active={channel === c.id}
           onclick={() => {
             channel = c.id as ChannelFilter;
             if (c.id !== 'all' && c.id !== 'network') resource = 'all';
           }}
-        >{c.label}</button>
+        />
       {/each}
     </div>
     <div class="diag-live__chips" role="group" aria-label="Уровень">
@@ -409,14 +409,12 @@
         { id: 'info', label: 'INFO' },
         { id: 'debug', label: 'DBG' },
       ] as l (l.id)}
-        <button
-          type="button"
-          class="diag-live__chip diag-live__chip--level"
-          class:diag-live__chip--on={level === l.id}
-          class:diag-live__chip--err={l.id === 'error'}
-          class:diag-live__chip--warn={l.id === 'warn'}
+        <UiChip
+          label={l.label}
+          class="diag-live__chip diag-live__chip--{l.id}"
+          active={level === l.id}
           onclick={() => { level = l.id as LevelFilter; }}
-        >{l.label}</button>
+        />
       {/each}
     </div>
   </div>
@@ -427,15 +425,15 @@
         {#if i === 1}
           <span class="diag-live__netbar-sep" aria-hidden="true"></span>
         {/if}
-        <button
-          type="button"
-          class="diag-live__netchip"
-          class:diag-live__netchip--on={resource === r.id}
+        <UiChip
+          label={r.label}
+          class="diag-live__chip"
+          active={resource === r.id}
           onclick={() => {
             resource = r.id;
             if (r.id !== 'all' && channel !== 'network') channel = 'network';
           }}
-        >{r.label}</button>
+        />
       {/each}
     </div>
   {/if}
@@ -461,11 +459,11 @@
   </p>
 
   <div
-    class="diag-live__list uiv2-scroll-area uiv2-scroll-area--y"
+    class="diag-live__list ui-scroll-area ui-scroll-area--y"
     bind:this={listRoot}
-    use:uiv2CustomScroll={{ axis: 'y' }}
+    use:uiCustomScroll={{ axis: 'y' }}
   >
-    <div class="uiv2-scroll-area__viewport" data-uiv2-scroll bind:this={viewport}>
+    <div class="ui-scroll-area__viewport" data-ui-scroll bind:this={viewport}>
       {#if filtered.length === 0}
         <div class="diag-live__empty">
           <p>Логов пока нет</p>
@@ -493,8 +491,8 @@
         {/each}
       {/if}
     </div>
-    <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-      <div class="uiv2-scroll-area__v-thumb"></div>
+    <div class="ui-scroll-area__v-track" aria-hidden="true">
+      <div class="ui-scroll-area__v-thumb"></div>
     </div>
   </div>
 </section>

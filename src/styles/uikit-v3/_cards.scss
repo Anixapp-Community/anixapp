@@ -1,0 +1,370 @@
+@use '../variables' as *;
+
+.ui-card {
+  margin: 0;
+  padding: 0.75rem 0.85rem 0.65rem;
+  border-radius: var(--ui-radius-lg);
+  border: 0;
+  background: var(--ui-card-bg);
+  font-family: $font-sans;
+  color: $color-text;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+
+  &--spaced {
+    margin-top: 0.85rem;
+  }
+}
+
+.ui-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  min-width: 0;
+  margin-bottom: 0.45rem;
+}
+
+.ui-card__title {
+  margin: 0;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 300;
+  line-height: 1.2;
+  color: var(--ui-fg-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-rendering: geometricPrecision;
+}
+
+.ui-card__pill {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--ui-radius-xs);
+  border: 0;
+  background: var(--ui-surface-raised);
+  color: var(--ui-fg-soft);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-card__body {
+  min-width: 0;
+}
+
+// ── Choice Sheet: выбор одной опции (радио) ──────────────────────────────────
+
+.ui-ext-link {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  pointer-events: none;
+}
+
+.ui-ext-link__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: var(--ui-overlay);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ui-ext-link__panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.9rem;
+  width: min(100%, 44rem);
+  padding: 1.1rem;
+  border-radius: var(--ui-radius-xl);
+  border: none;
+  background: var(--ui-panel-bg);
+  box-shadow: var(--ui-panel-shadow);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+// Иллюстрация-«уведомляшка» слева: аниме-рука + мягкая подложка
+
+.ui-ext-link__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 20rem;
+  object-fit: contain;
+  align-self: end;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 22px color-mix(in srgb, #000 45%, transparent));
+}
+
+.ui-ext-link__content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.75rem 0.6rem 0.5rem;
+}
+
+.ui-ext-link__title {
+  margin: 0 0 0.6rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--ui-text, #{$color-text});
+}
+
+.ui-ext-link__lead {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--ui-fg-muted, #{$color-text-muted});
+}
+
+.ui-ext-link__host {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  word-break: break-word;
+  color: var(--ui-text, #{$color-text});
+}
+
+.ui-ext-link__url {
+  margin: 0 0 1.15rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  word-break: break-all;
+  color: var(--ui-fg-muted, #{$color-text-muted});
+}
+
+.ui-ext-link__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: auto;
+}
+
+// Узкие экраны: картинка уходит наверх, текст — под ней
+
+@media (max-width: 30rem) {
+  .ui-ext-link__panel {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    gap: 0.5rem;
+    padding: 1rem 0.95rem 0.85rem;
+  }
+
+  .ui-ext-link__art {
+    height: 9.5rem;
+    max-height: 9.5rem;
+    object-position: center top;
+  }
+
+  .ui-ext-link__content {
+    width: 100%;
+    padding: 0;
+  }
+}
+
+.ui-choice-sheet {
+  position: fixed;
+  inset: 0 0 var(--shell-bottom, 0px) 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  pointer-events: none;
+}
+
+.ui-choice-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: var(--ui-overlay);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ui-choice-sheet__panel {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 20.5rem);
+  padding: 1.15rem 0.85rem 0.85rem;
+  border-radius: var(--ui-radius-xl);
+  border: none;
+  background: var(--ui-panel-bg);
+  box-shadow: var(--ui-panel-shadow);
+  pointer-events: auto;
+
+  .ui-btn--block {
+    margin-top: 0.35rem;
+  }
+}
+
+.ui-choice-sheet__panel--form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: min(100%, 24.5rem);
+  max-height: min(100%, 90vh, 42rem);
+  overflow: auto;
+  padding: 1.15rem 1rem 1rem;
+
+  .ui-choice-sheet__summary {
+    padding: 0;
+  }
+
+  .ui-choice-sheet__title {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+}
+
+.ui-choice-sheet__summary {
+  overflow-y: auto;
+  max-height: 60dvh;
+  margin: 0 0 0.75rem;
+  padding: 0 0.55rem; /* как у заголовка */
+  color: var(--ui-fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  text-wrap: pretty;
+  scrollbar-width: none;
+}
+
+.ui-choice-sheet__title {
+  margin: 0 0 0.75rem;
+  padding: 0 0.55rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ui-text);
+}
+
+.ui-choice-sheet__list {
+  list-style: none;
+  margin: 0;
+  padding: 0.15rem 0 0.35rem;
+}
+
+.ui-choice-sheet__option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.78rem 0.65rem;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:has(.ui-choice-sheet__description) {
+    align-items: flex-start;
+
+    .ui-choice-sheet__radio {
+      margin-top: 0.15rem;
+    }
+  }
+
+  &:hover {
+    background: var(--ui-hover-subtle);
+  }
+
+  &--on {
+    background: var(--ui-choice-on-bg);
+
+    .ui-choice-sheet__radio {
+      border-color: var(--ui-accent);
+      background:
+        radial-gradient(circle at center, var(--ui-choice-radio-dot) 0 38%, transparent 40%),
+        transparent;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
+    outline-offset: 1px;
+  }
+}
+
+.ui-choice-sheet__radio {
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: var(--ui-radius-sm);
+  border: none;
+  background: transparent;
+}
+
+.ui-choice-sheet__label {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.ui-choice-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.ui-choice-sheet__description {
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 62%, transparent);
+}
+
+// Предупреждение под пунктом: серия не отметится просмотренной
+
+.ui-choice-sheet__warning {
+  margin-top: 0.35rem;
+  padding: 0.4rem 0.55rem;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-choice-warning-bg, transparent);
+  color: var(--ui-choice-warning-fg, inherit);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.ui-choice-sheet__footer {
+  margin: 0.35rem 0.55rem 0.6rem;
+  padding-top: 0.6rem;
+}

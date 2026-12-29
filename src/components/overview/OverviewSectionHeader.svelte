@@ -1,5 +1,5 @@
 <script lang="ts">
-  import UiV2SectionHeader from '../uikit-v2/UiV2SectionHeader.svelte';
+  import UiSectionHeader from '../uikit-v3/UiSectionHeader.svelte';
 
   interface Props {
     title: string;
@@ -11,4 +11,4 @@
   let { title, subtitle = '', showAllLabel = 'Показать всё', onShowAll }: Props = $props();
 </script>
 
-<UiV2SectionHeader {title} {subtitle} moreLabel={showAllLabel} {onShowAll} />
+<UiSectionHeader {title} {subtitle} moreLabel={showAllLabel} {onShowAll} />

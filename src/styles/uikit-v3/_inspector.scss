@@ -1,0 +1,34 @@
+:root[data-ukv3-debug='1'] [data-ukv3] {
+  outline: 2px solid #facc15 !important;
+  outline-offset: -1px !important;
+  box-shadow: inset 0 0 0 100vmax rgba(250, 204, 21, 0.16) !important;
+}
+
+.ukv3-inspector {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+  color: #221e09;
+
+  span, strong {
+    position: absolute;
+    top: 0;
+    padding: 1px 3px;
+    border-radius: 3px;
+    background: #facc15;
+    font: 800 9px/1.2 var(--ui-mono);
+  }
+  span { left: 0; }
+  strong {
+    z-index: 1;
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    right: calc(10px + env(safe-area-inset-right));
+    padding: 6px 10px;
+    border-radius: var(--ui-radius-sm);
+    font-size: 12px;
+  }
+}

@@ -6,9 +6,9 @@
    * «Скрыть» прячет карточку до следующего просмотра.
    */
   import { onDestroy, onMount, untrack } from 'svelte';
-  import UiV2Card from './uikit-v2/UiV2Card.svelte';
+  import UiCard from './uikit-v3/UiCard.svelte';
   import PosterImage from './PosterImage.svelte';
-  import { iconPlay, iconX } from './icons';
+  import { iconPlay, iconX } from './uikit-v3/icons';
   import { isAuthenticated } from '../stores/auth';
   import { isTvMode } from '../platform/tv';
   import { navigate } from '../stores/navigation';
@@ -199,7 +199,7 @@
       </div>
     </button>
   {:else}
-    <UiV2Card label="Продолжить просмотр" class="home-continue">
+    <UiCard label="Продолжить просмотр" class="home-continue">
       <div class="home-continue__row">
         <button
           type="button"
@@ -233,20 +233,20 @@
         <div class="home-continue__actions">
           <button
             type="button"
-            class="uiv2-btn uiv2-btn--md uiv2-btn--primary"
+            class="ui-btn ui-btn--md ui-btn--primary"
             disabled={opening}
             onclick={() => void watch()}
             aria-label="Смотреть"
           >
             <span class="home-continue__play-icon" aria-hidden="true">{@html iconPlay(20)}</span>
-            <span class="uiv2-btn__label">{opening ? 'Открываю…' : 'Смотреть'}</span>
+            <span class="ui-btn__label">{opening ? 'Открываю…' : 'Смотреть'}</span>
           </button>
           <button type="button" class="home-continue__dismiss" aria-label="Скрыть" onclick={dismiss}>
             {@html iconX(16)}
           </button>
         </div>
       </div>
-    </UiV2Card>
+    </UiCard>
   {/if}
 {/if}
 
@@ -261,8 +261,8 @@
     padding: 0.85rem 1rem;
     margin: 0 0 1rem;
     border: 0;
-    border-radius: 16px;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
     color: inherit;
     font: inherit;
     text-align: left;
@@ -284,8 +284,8 @@
     aspect-ratio: 2 / 3;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: var(--uiv2-hover-bg);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-hover-bg);
     cursor: pointer;
 
     :global(img),
@@ -310,7 +310,7 @@
 
   .home-continue__kicker {
     font-size: 0.75rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .home-continue__title {
@@ -318,7 +318,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font: inherit;
     font-weight: 600;
     text-align: left;
@@ -334,7 +334,7 @@
   .home-continue__sub {
     overflow: hidden;
     font-size: 0.82rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -351,21 +351,21 @@
     flex: none;
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .home-continue__bar {
     overflow: hidden;
     flex: 1 1 auto;
     height: 3px;
-    border-radius: 999px;
-    background: var(--uiv2-hover-bg);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-hover-bg);
 
     > span {
       display: block;
       height: 100%;
       border-radius: inherit;
-      background: var(--uikit-v2-accent, #e65454);
+      background: var(--ui-accent, #e65454);
     }
   }
 
@@ -388,14 +388,14 @@
     height: 2rem;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     cursor: pointer;
 
     &:hover {
-      background: var(--uiv2-hover-bg);
-      color: var(--uiv2-fg-strong);
+      background: var(--ui-hover-bg);
+      color: var(--ui-fg-strong);
     }
   }
 
@@ -403,7 +403,7 @@
     :global(.home-continue) {
       margin: 0 0 0.75rem;
       padding: 0.65rem 0.72rem;
-      border-radius: 14px;
+      border-radius: var(--ui-radius-lg);
     }
 
     .home-continue__row {
@@ -419,7 +419,7 @@
       grid-row: 1 / span 2;
       align-self: center;
       width: 4.1rem;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
     }
 
     .home-continue__meta {
@@ -461,10 +461,10 @@
       gap: 0.35rem;
     }
 
-    .home-continue__actions :global(.uiv2-btn) {
+    .home-continue__actions :global(.ui-btn) {
       height: 29px;
       padding: 0 0.78rem;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       font-size: 0.78rem;
       gap: 0.28rem;
     }

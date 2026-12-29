@@ -1,5 +1,5 @@
 import { canDownloadTitles } from '../platform/downloads';
-import * as Icons from '../components/icons';
+import * as Icons from '../components/uikit-v3/icons';
 
 export type SidebarNavId =
   | 'home'

@@ -28,10 +28,10 @@
   align-items: center;
   gap: 0.34rem;
   padding: 0.32rem 0.56rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: rgba(12, 14, 18, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   color: rgba(255, 255, 255, 0.92);
   font-size: 0.72rem;
   font-weight: 600;
@@ -54,7 +54,7 @@
 .collections-spotlight__pill-ic {
   display: inline-flex;
   align-items: center;
-  color: var(--uikit-v2-accent, #{$color-accent});
+  color: var(--ui-accent, #{$color-accent});
 }
 
 .collections-spotlight__pill-dot {
@@ -74,7 +74,7 @@
   min-width: 0;
   font-size: 0.8rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .collections-spotlight__author {
@@ -83,7 +83,7 @@
   gap: 0.34rem;
   flex-shrink: 0;
   font-weight: 550;
-  color: var(--uiv2-fg-soft, #{$color-text});
+  color: var(--ui-fg-soft, #{$color-text});
 
   &--clickable {
     padding: 0;
@@ -95,7 +95,7 @@
 
     &:hover,
     &:focus-visible {
-      color: var(--uikit-v2-text, #{$color-text});
+      color: var(--ui-text, #{$color-text});
       outline: none;
       text-decoration: underline;
       text-underline-offset: 2px;
@@ -124,11 +124,11 @@
 }
 
 .collections-spotlight__btn--fav-on {
-  background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 18%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 76%, var(--uikit-v2-text, #fff));
+  background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 18%, transparent);
+  color: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 76%, var(--ui-text, #fff));
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 26%, transparent);
+    background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 26%, transparent);
   }
 }
 
@@ -143,7 +143,7 @@
 .collections-spotlight__item-meta {
   font-size: 0.7rem;
   line-height: 1.2;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -163,7 +163,7 @@
 .collections-spotlight-skel__main,
 .collections-spotlight-skel__head,
 .collections-spotlight-skel__row {
-  background: var(--uiv2-surface-subtle);
+  background: var(--ui-surface-subtle);
 }
 
 .layout--custom-bg-active {
@@ -171,8 +171,8 @@
   .collections-spotlight-skel__head,
   .collections-spotlight-skel__row {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
   }
 }
 
@@ -181,24 +181,24 @@
   flex-direction: column;
   gap: 0.65rem;
   padding: 0.6rem 0.6rem 0.72rem;
-  border-radius: 20px 6px 6px 20px;
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl);
 
   @media (max-width: 820px) {
-    border-radius: 20px;
+    border-radius: var(--ui-radius-xl);
   }
 }
 
 .collections-spotlight-skel__media {
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 14px;
-  background: var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06));
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-skeleton-base, rgba(255, 255, 255, 0.06));
 }
 
 .collections-spotlight-skel__bar {
   height: 2.1rem;
-  border-radius: 10px;
-  background: var(--uiv2-skeleton-base, rgba(255, 255, 255, 0.06));
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-skeleton-base, rgba(255, 255, 255, 0.06));
 }
 
 .collections-spotlight-skel__rail {
@@ -213,16 +213,16 @@
 
 .collections-spotlight-skel__head {
   height: 2.65rem;
-  border-radius: 6px 20px 6px 6px;
+  border-radius: var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
 }
 
 .collections-spotlight-skel__row {
   flex: 1;
   min-height: 3.4rem;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
 
   &:last-child {
-    border-radius: 6px 6px 20px 6px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xs);
   }
 }
 
@@ -232,22 +232,22 @@
   margin: 0 0 1.55rem;
 }
 
-.collections-hub__section .uiv2-section-head,
-.collections-page--mine > .uiv2-section-head {
+.collections-hub__section .ui-section-head,
+.collections-page--mine > .ui-section-head {
   margin-bottom: 0.7rem;
 }
 
 // Стрелки карусели — в цветах темы: стандартная тёмная плашка в светлой теме прячет шеврон
 .collections-hub__section .release-page__carousel-arrow {
-  background: color-mix(in srgb, var(--uikit-v2-bg) 78%, transparent);
-  border: 1px solid var(--uiv2-border-subtle);
-  color: var(--uikit-v2-text);
+  background: color-mix(in srgb, var(--ui-canvas) 78%, transparent);
+  border: none;
+  color: var(--ui-text);
   box-shadow: 0 8px 22px color-mix(in srgb, #000 14%, transparent);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--ui-blur));
 
   &:hover {
-    background: var(--uiv2-surface-raised);
-    color: var(--uikit-v2-text);
+    background: var(--ui-surface-raised);
+    color: var(--ui-text);
   }
 }
 
@@ -262,19 +262,19 @@
 }
 
 // В карусели подпись всегда занимает две строки — метаданные соседних карточек на одной линии
-.collections-hub__rail-item--wide .uiv2-collection__caption-title {
+.collections-hub__rail-item--wide .ui-collection__caption-title {
   min-height: 2.6em;
 }
 
-.uiv2-collection--poster .collections-hub__create-tile.uiv2-collection__media--poster {
+.ui-collection--poster .collections-hub__create-tile.ui-collection__media--poster {
   width: 100%;
-  color: var(--uikit-v2-text);
-  background: color-mix(in srgb, var(--uikit-v2-text) 6%, var(--uikit-v2-bg));
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-text) 6%, var(--ui-canvas));
   backdrop-filter: none;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 9%, var(--uikit-v2-bg));
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 20%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 9%, var(--ui-canvas));
+    border-color: color-mix(in srgb, var(--ui-text) 20%, transparent);
   }
 }
 
@@ -300,14 +300,14 @@
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.25;
-  color: var(--uiv2-fg-strong, #{$color-text});
+  color: var(--ui-fg-strong, #{$color-text});
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .collections-hub__total {
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font-size: 0.8rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -322,10 +322,10 @@
   gap: 0.4rem;
   height: 2.1rem;
   padding: 0 0.7rem;
-  border: 1px solid var(--uiv2-border-subtle);
-  border-radius: 999px;
-  background: var(--uiv2-surface-subtle);
-  color: var(--uiv2-fg-soft);
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-fg-soft);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
@@ -338,13 +338,13 @@
     border-color 0.15s ease;
 
   &:hover {
-    background: var(--uiv2-surface-raised);
-    color: var(--uikit-v2-text);
-    border-color: var(--uiv2-border-strong);
+    background: var(--ui-surface-raised);
+    color: var(--ui-text);
+    border-color: var(--ui-border-strong);
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
     outline-offset: 2px;
   }
 }
@@ -373,7 +373,7 @@
   align-items: start;
 }
 
-.collections-page--mine > .uiv2-section-head + .collections-hub__grid {
+.collections-page--mine > .ui-section-head + .collections-hub__grid {
   padding-top: 0.15rem;
 }
 
@@ -395,11 +395,11 @@
 html:not(.mobile-mode):not(.tv-mode) {
   .collections-hub__section .release-page__carousel-arrow {
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, $color-bg 82%, transparent);
     box-shadow: 0 8px 22px color-mix(in srgb, #000 22%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
 
     &:hover {
       background: color-mix(in srgb, $color-text 8%, color-mix(in srgb, $color-bg 84%, transparent));
@@ -411,50 +411,50 @@ html:not(.mobile-mode):not(.tv-mode) {
     align-self: stretch;
   }
 
-  .collections-hub__rail-item--wide .uiv2-collection__caption-title {
+  .collections-hub__rail-item--wide .ui-collection__caption-title {
     min-height: 0;
   }
 
   .collections-hub__create-card {
-    .collections-hub__create-tile.uiv2-collection__media--poster {
+    .collections-hub__create-tile.ui-collection__media--poster {
       flex: 1;
       height: 100%;
       aspect-ratio: auto;
       min-height: 9.5rem;
       border: 0;
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+      border-radius: var(--ui-radius-md);
+      background: color-mix(in srgb, var(--ui-text) 5%, transparent);
       box-shadow: none;
       transition: background-color 0.16s ease;
 
       &:hover {
-        background: color-mix(in srgb, var(--uikit-v2-text) 9%, transparent);
+        background: color-mix(in srgb, var(--ui-text) 9%, transparent);
       }
     }
 
-    &[data-seg-bl] .collections-hub__create-tile.uiv2-collection__media--poster {
-      border-bottom-left-radius: 13px !important;
+    &[data-seg-bl] .collections-hub__create-tile.ui-collection__media--poster {
+      border-bottom-left-radius: var(--ui-radius-lg) !important;
     }
 
-    &[data-seg-br] .collections-hub__create-tile.uiv2-collection__media--poster {
-      border-bottom-right-radius: 13px !important;
+    &[data-seg-br] .collections-hub__create-tile.ui-collection__media--poster {
+      border-bottom-right-radius: var(--ui-radius-lg) !important;
     }
   }
 
   .collections-hub__sort {
     border: 0;
-    border-radius: 8px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-subtle);
 
     &:hover {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
   }
 
   .layout--custom-bg-active .collections-hub__sort {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
 
     &:hover {
       background: color-mix(in srgb, $color-text 6%, color-mix(in srgb, $color-bg 82%, transparent));
@@ -525,20 +525,20 @@ html:not(.mobile-mode):not(.tv-mode) {
   flex-direction: column;
   gap: 0.85rem;
 
-  .uiv2-card {
+  .ui-card {
     padding: 0.85rem;
   }
 
-  .uiv2-card__head {
+  .ui-card__head {
     margin-bottom: 0.7rem;
   }
 
-  .uiv2-skeleton.collection-editor__cover-skeleton {
+  .ui-skeleton.collection-editor__cover-skeleton {
     display: block;
     height: 26rem;
   }
 
-  .uiv2-skeleton.collection-editor__rows-skeleton {
+  .ui-skeleton.collection-editor__rows-skeleton {
     display: block;
     height: 18rem;
   }
@@ -546,7 +546,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 
 .collection-editor__error p {
   margin: 0 0 0.75rem;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .collection-editor__cover {
@@ -558,8 +558,8 @@ html:not(.mobile-mode):not(.tv-mode) {
   margin-bottom: 0.95rem;
   padding: 0.75rem;
   overflow: hidden;
-  border-radius: 14px;
-  background: var(--uiv2-surface-raised);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-raised);
 
   img {
     position: absolute;
@@ -569,13 +569,13 @@ html:not(.mobile-mode):not(.tv-mode) {
     object-fit: cover;
   }
 
-  .uiv2-btn {
+  .ui-btn {
     position: relative;
   }
 
   &--empty {
     align-items: center;
-    outline: 1px dashed var(--uiv2-border-subtle);
+    outline: 1px dashed var(--ui-border-subtle);
     outline-offset: -1px;
   }
 }
@@ -583,7 +583,7 @@ html:not(.mobile-mode):not(.tv-mode) {
 .collection-editor__field {
   margin-bottom: 0.75rem;
 
-  .uiv2-outlined-wrap {
+  .ui-input-wrap {
     margin-bottom: 0.25rem;
   }
 
@@ -596,7 +596,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   display: block;
   text-align: right;
   font-size: 0.72rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -604,14 +604,14 @@ html:not(.mobile-mode):not(.tv-mode) {
   margin: 0.15rem 0 0.1rem;
   font-size: 0.78rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .collection-editor__rules-link {
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--uikit-v2-accent);
+  color: var(--ui-accent);
   text-decoration: underline;
   font: inherit;
   cursor: pointer;
@@ -630,7 +630,7 @@ html:not(.mobile-mode):not(.tv-mode) {
   padding: 2rem 1rem 1.25rem;
   text-align: center;
   font-size: 0.85rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 // Строки тайтлов и перетаскивание
@@ -652,13 +652,13 @@ html:not(.mobile-mode):not(.tv-mode) {
   gap: 0.7rem;
   align-items: center;
   padding: 0.45rem 0.5rem 0.45rem 0.25rem;
-  border-radius: 14px;
-  background: var(--uiv2-card-bg);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-card-bg);
   cursor: grab;
   transition: background-color 0.16s ease;
 
   &:hover {
-    background: var(--uiv2-surface-raised);
+    background: var(--ui-surface-raised);
   }
 
   @media (hover: none) {
@@ -673,8 +673,8 @@ html:not(.mobile-mode):not(.tv-mode) {
 
 .collection-editor__rows--active .collection-editor__row--dragged {
   z-index: 3;
-  background: var(--uikit-v2-bg, #111);
-  outline: 1px solid color-mix(in srgb, var(--uikit-v2-accent) 55%, transparent);
+  background: var(--ui-canvas, #111);
+  outline: 1px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
   cursor: grabbing;
   transition: none;
@@ -693,9 +693,9 @@ html:not(.mobile-mode):not(.tv-mode) {
   left: 0;
   z-index: 0;
   box-sizing: border-box;
-  border: 1.5px dashed color-mix(in srgb, var(--uikit-v2-accent) 60%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--uikit-v2-accent) 9%, transparent);
+  border: none;
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-accent) 9%, transparent);
   transition:
     top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
     height 0.2s ease;
@@ -717,20 +717,20 @@ body.collection-editor--grabbing {
   height: 2.75rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   cursor: grab;
   touch-action: none;
   transition: color 0.16s ease;
 
   .collection-editor__row:hover &,
   &:focus-visible {
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent);
+    outline: 2px solid var(--ui-accent);
     outline-offset: -2px;
   }
 }
@@ -740,8 +740,8 @@ body.collection-editor--grabbing {
   width: 3.5rem;
   aspect-ratio: 2 / 3;
   overflow: hidden;
-  border-radius: 8px;
-  background: var(--uiv2-surface-raised);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-raised);
 
   img {
     display: block;
@@ -758,8 +758,8 @@ body.collection-editor--grabbing {
   left: 0.2rem;
   padding: 0.1rem 0.2rem;
   overflow: hidden;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--uikit-v2-accent) 85%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent) 85%, transparent);
   color: #fff;
   font-size: 0.58rem;
   font-weight: 600;
@@ -786,7 +786,7 @@ body.collection-editor--grabbing {
 .collection-editor__row-meta {
   margin: 0 0 0.2rem;
   font-size: 0.76rem;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .collection-editor__row-desc {
@@ -795,17 +795,17 @@ body.collection-editor--grabbing {
   overflow: hidden;
   font-size: 0.76rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.uiv2-round-btn.collection-editor__row-remove:hover {
+.ui-icon-btn.collection-editor__row-remove:hover {
   color: var(--color-error, #e5484d);
 }
 
 // Поиск тайтлов для коллекции
-.collection-search .uiv2-pill-field {
+.collection-search .ui-search-field {
   display: flex;
   width: 100%;
 }
@@ -819,9 +819,9 @@ body.collection-editor--grabbing {
   padding: 0.3rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 14px;
-  background: var(--uiv2-surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--uiv2-border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-subtle);
+  box-shadow: none;
 }
 
 .collection-search__row {
@@ -832,9 +832,9 @@ body.collection-editor--grabbing {
   width: 100%;
   padding: 0.35rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uikit-v2-text);
+  color: var(--ui-text);
   font: inherit;
   text-align: left;
 
@@ -843,11 +843,11 @@ body.collection-editor--grabbing {
     transition: background-color 0.16s ease;
 
     &:hover:not(:disabled) {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent);
+      outline: 2px solid var(--ui-accent);
       outline-offset: -2px;
     }
 
@@ -863,8 +863,8 @@ body.collection-editor--grabbing {
     width: 2.25rem;
     aspect-ratio: 2 / 3;
     overflow: hidden;
-    border-radius: 6px;
-    background: var(--uiv2-surface-raised);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-raised);
   }
 
   img {
@@ -874,13 +874,13 @@ body.collection-editor--grabbing {
     object-fit: cover;
   }
 
-  .uiv2-skeleton.collection-search__line {
+  .ui-skeleton.collection-search__line {
     display: block;
     width: 60%;
     height: 0.8rem;
   }
 
-  .uiv2-skeleton.collection-search__line--short {
+  .ui-skeleton.collection-search__line--short {
     width: 35%;
   }
 }
@@ -905,7 +905,7 @@ body.collection-editor--grabbing {
 .collection-search__meta {
   overflow: hidden;
   font-size: 0.74rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -917,17 +917,17 @@ body.collection-editor--grabbing {
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
-  border-radius: 999px;
-  background: var(--uiv2-surface-raised);
-  color: var(--uiv2-fg-soft);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-raised);
+  color: var(--ui-fg-soft);
   transition:
     background-color 0.16s ease,
     color 0.16s ease;
 }
 
 .collection-search__row--added .collection-search__mark {
-  background: color-mix(in srgb, var(--uikit-v2-accent) 18%, transparent);
-  color: var(--uikit-v2-accent);
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  color: var(--ui-accent);
 }
 
 .collection-search__empty {
@@ -938,7 +938,7 @@ body.collection-editor--grabbing {
   margin: 0;
   padding: 1.1rem 0.5rem;
   font-size: 0.82rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   text-align: center;
 
   p {
@@ -973,8 +973,8 @@ body.collection-editor--grabbing {
   gap: 0.5rem;
   margin-bottom: 1rem;
   padding: 0.55rem 0.85rem;
-  border: 1px solid color-mix(in srgb, $color-border 85%, transparent);
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: $color-surface-hover;
 }
 
@@ -1051,7 +1051,7 @@ body.collection-editor--grabbing {
   margin: 0;
 }
 
-.view-collections-list .bm-tools__search .uiv2-pill-field {
-  background: var(--uiv2-chrome-bg);
-  box-shadow: var(--uiv2-chrome-shadow);
+.view-collections-list .bm-tools__search .ui-search-field {
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
 }

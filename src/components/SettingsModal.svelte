@@ -14,8 +14,8 @@
   import UpdatePage from '../views/Settings/pages/UpdatePage.svelte';
   import DebugPage from '../views/Settings/pages/DebugPage.svelte';
   import DeveloperPage from '../views/Settings/pages/DeveloperPage.svelte';
-  import UiV2BackBar from './uikit-v2/UiV2BackBar.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
+  import UiBackBar from './uikit-v3/UiBackBar.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
   import SidebarPanelResizeHandle from './SidebarPanelResizeHandle.svelte';
   import {
     iconX,
@@ -34,7 +34,7 @@
     iconLink,
     iconInfo,
     iconChevronRight,
-  } from './icons';
+  } from './uikit-v3/icons';
   import { navigate } from '../stores/navigation';
   import { openSupportModal } from '../stores/support-promo';
   import { getSettingsPanelWidthPx, setSettingsPanelWidthPx } from '../prefs';
@@ -116,11 +116,10 @@
     },
   ];
 
-  const isDev = import.meta.env.DEV;
   const PANEL_ANIM_MS = 340;
   const groups: { title: string; rows: MenuRow[] }[] = [
     ...MENU_GROUPS,
-    ...(isDev ? [{ title: 'Разработчик', rows: [{ tab: 'developer', title: 'Разработчик', sub: 'Мосты и UI Kit', icon: iconCodeXml }] }] : []),
+    { title: 'Разработчик', rows: [{ tab: 'developer', title: 'Разработчик', sub: 'UIKit v3 и инспектор', icon: iconCodeXml }] },
   ];
   const sections = groups.flatMap((group) => group.rows);
   function resolveTab(value: string | null): SettingsTab | 'menu' {
@@ -230,16 +229,16 @@
   >
     <header class="profile-panel__chrome">
       <div class="profile-panel__close">
-        <UiV2RoundButton label="Закрыть" onclick={close}>
+        <UiIconButton label="Закрыть" onclick={close}>
           {@html iconX(17)}
-        </UiV2RoundButton>
+        </UiIconButton>
       </div>
     </header>
 
     <Page scrollId="settings-panel" extraClass="profile-panel__page" noPadding>
       <div class="profile-panel__edit-view" bind:this={view}>
         <header class="profile-panel__friends-head">
-          <UiV2BackBar segments={backSegments} onBack={onHeadBack} />
+          <UiBackBar segments={backSegments} onBack={onHeadBack} />
         </header>
 
         {#if screen === 'menu'}
@@ -273,7 +272,11 @@
         {:else}
           {@const Content = pages[screen]}
           <div class="settings-panel__page" class:settings-panel__page--fill={screen === 'debug'}>
-            <Content />
+            {#if screen === 'developer'}
+              <DeveloperPage onClose={close} />
+            {:else}
+              <Content />
+            {/if}
           </div>
         {/if}
       </div>

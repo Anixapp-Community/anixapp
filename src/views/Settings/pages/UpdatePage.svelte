@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
   import { onMount, tick } from 'svelte';
   import { fade } from 'svelte/transition';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2Select, { type UiV2SelectOption } from '../../../components/uikit-v2/UiV2Select.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiSelect, { type UiSelectOption } from '../../../components/uikit-v3/UiSelect.svelte';
   import {
     setUpdateChannel, platformDisplayLabel, type AppReleaseInfo, type UpdateChannel,
   } from '../../../services/update-checker';
@@ -35,11 +36,11 @@
     ?? releases.find(r => r.isCurrent)
     ?? null);
   const selectedKey = $derived(selected ? releaseKey(selected) : null);
-  const channelOptions: UiV2SelectOption[] = [
+  const channelOptions: UiSelectOption[] = [
     { value: 'stable', label: 'Stable', desc: 'Релизы GitHub anixapp' },
     { value: 'beta', label: 'Beta', desc: `Сборки для ${platformDisplayLabel()} с anixapp.com` },
   ];
-  const versionOptions = $derived.by((): UiV2SelectOption[] =>
+  const versionOptions = $derived.by((): UiSelectOption[] =>
     releases.map((r) => {
       const unavailable = !r.hasAsset;
       const platform = r.platformLabel || 'этой ОС';
@@ -219,7 +220,7 @@
 
     <header class="upd__hero" aria-live="polite">
       {#key `${hero.tone}:${hero.title}`}
-        <div class="upd__hero-swap" in:fade={{ duration: 240 }}>
+        <div class="upd__hero-swap" in:fade={{ duration: uiDuration(240) }}>
           <h2 class="upd__title">{hero.title}</h2>
           <p class="upd__subtitle">{hero.subtitle}</p>
         </div>
@@ -237,7 +238,7 @@
           {/each}
         </div>
       {:else}
-        <UiV2Select
+        <UiSelect
           label="Канал"
           options={channelOptions}
           value={channel}
@@ -251,7 +252,7 @@
       {#if checking && !releases.length}
         <p class="upd__panel-status">Загрузка версий…</p>
       {:else if releases.length}
-        <UiV2Select
+        <UiSelect
           label="Сборка"
           listPlacement={tv ? 'inline' : undefined}
           onChange={selectBuild}
@@ -273,16 +274,16 @@
 
     <div class="upd__actions" bind:this={actionsEl}>
       {#if ready}
-        <UiV2Button label={installLabel()} size="md" variant="primary" block onclick={() => void installUpdate()} />
+        <UiButton label={installLabel()} size="md" variant="primary" block onclick={() => void installUpdate()} />
       {:else}
         {#if canDownload}
-          <UiV2Button
+          <UiButton
             label={busy ? 'Обновление…' : selected?.isOlder ? 'Откатить' : 'Обновить'}
             size="md" variant="primary" block disabled={busy || checking}
             onclick={() => void startDownload()}
           />
         {/if}
-        <UiV2Button
+        <UiButton
           label={checking ? 'Проверка…' : 'Проверить обновления'}
           size="md" variant={canDownload ? 'chrome' : 'primary'} block disabled={busy || checking}
           onclick={runUpdateCheck}
@@ -350,7 +351,7 @@
     font-weight: 750;
     letter-spacing: -0.03em;
     line-height: 1.2;
-    color: var(--uikit-v2-text, #fff);
+    color: var(--ui-text, #fff);
     transition: color 0.28s ease;
   }
 
@@ -358,21 +359,21 @@
     margin: 0;
     font-size: 0.92rem;
     line-height: 1.45;
-    color: var(--uikit-v2-muted, #9ca3af);
+    color: var(--ui-muted, #9ca3af);
     transition: color 0.28s ease;
   }
 
   .upd[data-tone='error'] .upd__subtitle {
-    color: color-mix(in srgb, #f87171 85%, var(--uikit-v2-muted, #9ca3af));
+    color: color-mix(in srgb, #f87171 85%, var(--ui-muted, #9ca3af));
   }
 
   .upd[data-tone='checking'] .upd__subtitle {
-    color: color-mix(in srgb, var(--upd-accent) 55%, var(--uikit-v2-muted, #9ca3af));
+    color: color-mix(in srgb, var(--upd-accent) 55%, var(--ui-muted, #9ca3af));
   }
 
   .upd[data-tone='update'] .upd__subtitle,
   .upd[data-tone='ready'] .upd__subtitle {
-    color: color-mix(in srgb, var(--upd-accent) 40%, var(--uikit-v2-muted, #9ca3af));
+    color: color-mix(in srgb, var(--upd-accent) 40%, var(--ui-muted, #9ca3af));
   }
 
   .upd__channels {
@@ -384,15 +385,15 @@
     flex: 1;
     color: inherit;
     font: inherit;
-    border-radius: 0.6rem;
-    border: 1px solid transparent;
+    border-radius: var(--ui-radius-md);
+    border: none;
     padding: 0.75rem;
-    background: var(--uiv2-chrome-bg);
+    background: var(--ui-chrome-bg);
   }
 
   .upd__channels button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 28%, var(--uiv2-chrome-bg));
-    border-color: var(--uikit-v2-accent);
+    background: color-mix(in srgb, var(--ui-accent) 28%, var(--ui-chrome-bg));
+    border-color: var(--ui-accent);
   }
 
   .upd__channels button:focus {
@@ -415,7 +416,7 @@
     margin: 0;
     font-size: 0.82rem;
     line-height: 1.4;
-    color: var(--uikit-v2-muted, #9ca3af);
+    color: var(--ui-muted, #9ca3af);
   }
 
   .upd__progress {
@@ -424,8 +425,8 @@
 
   .upd__bar {
     height: 0.35rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 12%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text, #fff) 12%, transparent);
     overflow: hidden;
   }
 
@@ -451,7 +452,7 @@
     padding-top: 1.25rem;
     font-size: 0.75rem;
     letter-spacing: 0.01em;
-    color: color-mix(in srgb, var(--uikit-v2-muted, #9ca3af) 80%, transparent);
+    color: color-mix(in srgb, var(--ui-muted, #9ca3af) 80%, transparent);
   }
 
 </style>

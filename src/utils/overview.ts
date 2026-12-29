@@ -3,7 +3,7 @@ import { resolveCdnAssetUrl } from './posterUrl';
 import { formatCommentTimestamp } from './comment';
 import { resolveJacksonEntity } from './jackson-refs';
 import type { ReleaseCardData } from '../types/release';
-import type { CollectionCardData } from '../components/CollectionCard.svelte';
+import type { CollectionCardData } from '../components/collections/types';
 import { mapCollectionCard } from './collection';
 import { mapCardData } from '../views/Release/_utils';
 import { formatReleaseEpisodes } from './release-card';

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, tick, untrack, setContext } from 'svelte';
-  import { UIV2_BACK_BAR_AVATAR } from './uikit-v2/UiV2BackBar.svelte';
+  import { UI_BACK_BAR_AVATAR } from './uikit-v3/UiBackBar.svelte';
   import Page from './Page.svelte';
   import AnimatedMediaOverlay from './AnimatedMediaOverlay.svelte';
   import {
@@ -14,7 +14,7 @@
     iconChevronDown,
     iconUser,
     iconVerifiedSeal,
-  } from './icons';
+  } from './uikit-v3/icons';
   import { get } from 'svelte/store';
   import {
     openProfilePanel,
@@ -46,7 +46,7 @@
   import ProfilePanelRoleView from './ProfilePanelRoleView.svelte';
   import { badgeNameByUrl, rememberBadgeName } from '../utils/badge';
   import BadgeTip from './BadgeTip.svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
   import { isSupportBadge, onSupportBadgeActivate } from '../stores/support-promo';
   import {
     hasProfilePrivacyRestrictions,
@@ -63,8 +63,8 @@
   import ProfileSocialSheet from './ProfileSocialSheet.svelte';
   import ProfilePanelMoreSheet, { type ProfileMoreAction } from './ProfilePanelMoreSheet.svelte';
   import { openFeedMediaLightbox } from '../utils/feed-media-lightbox';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
   import { showToast } from '../stores/toast';
   import { accountBan, isAccountBanActive } from '../stores/account-ban';
   import type { FeedChannel } from '../types/feed';
@@ -126,7 +126,7 @@
   const login = $derived(String(profile?.login ?? 'Профиль'));
   const avatarUrl = $derived(profile?.avatar ? posterUrl(String(profile.avatar)) : '');
   // Шапки внутренних экранов (друзья, значки, редактор …) показывают аватарку профиля рядом со стрелкой
-  setContext(UIV2_BACK_BAR_AVATAR, () => avatarUrl);
+  setContext(UI_BACK_BAR_AVATAR, () => avatarUrl);
   /** Anixart 11+: анимированный аватар (видео) */
   const avatarAnimation = $derived(
     typeof profile?.avatar_animation === 'string' ? String(profile.avatar_animation) : '',
@@ -1055,14 +1055,14 @@
                       <h2 class="profile-panel__name">
                         <span class="profile-panel__name-text">{login}</span>
                         {#if profile.is_verified}
-                          <UiV2Tooltip text="Подтверждён" placement="top" class="badge-tip-trigger">
+                          <UiTooltip text="Подтверждён" placement="top" class="badge-tip-trigger">
                             <span
                               class="profile-panel__verified profile-panel__badge-hit"
                               role="button"
                               tabindex="0"
                               aria-label="Подтверждён"
                             >{@html iconVerifiedSeal(18)}</span>
-                          </UiV2Tooltip>
+                          </UiTooltip>
                         {/if}
                         {#if badge?.image_url}
                           {@const badgeTitle = badge.name || badgeNameByUrl(badge.image_url) || 'Значок Anixart'}
@@ -1227,7 +1227,7 @@
                   <div class="profile-panel__cta" data-pp-flip>
                     {#if isMyProfile || friendButton.action !== 'none'}
                       <span class="profile-panel__cta-primary">
-                        <UiV2Button
+                        <UiButton
                           label={friendBusy ? '…' : primaryLabel}
                           size="lg"
                           block
@@ -1238,7 +1238,7 @@
                       </span>
                     {:else if friendButton.disabled}
                       <span class="profile-panel__cta-primary">
-                        <UiV2Button
+                        <UiButton
                           label={friendButton.label}
                           size="lg"
                           block
@@ -1249,18 +1249,18 @@
                       </span>
                     {/if}
                     {#if !isMyProfile && blogChannelId && blogSubscribed}
-                      <UiV2RoundButton
+                      <UiIconButton
                         label={blogNotificationsEnabled ? 'Отключить уведомления о записях' : 'Включить уведомления о записях'}
                         size="lg"
                         title={blogNotificationsEnabled ? 'Уведомления о новых записях включены' : 'Уведомления о новых записях отключены'}
                         disabled={blogNotifBusy}
-                        class={!blogNotificationsEnabled ? 'uiv2-round-btn--muted' : ''}
+                        class={!blogNotificationsEnabled ? 'ui-icon-btn--muted' : ''}
                         onclick={() => void toggleBlogNotifications()}
                       >
                         {@html blogNotificationsEnabled ? iconBellFilled(18) : iconBellPlus(18)}
-                      </UiV2RoundButton>
+                      </UiIconButton>
                     {/if}
-                    <UiV2RoundButton
+                    <UiIconButton
                       label="Ещё"
                       size="lg"
                       title="Ещё"
@@ -1269,24 +1269,24 @@
                       onclick={onMoreClick}
                     >
                       {@html iconMoreHorizontal(18)}
-                    </UiV2RoundButton>
+                    </UiIconButton>
                   </div>
 
                   {#if isMyProfile || profileSocialLinks.length}
                     <div class="profile-panel__social-row" data-pp-flip aria-label="Социальные сети">
                       {#each profileSocialLinks as link (link.id)}
-                        <UiV2RoundButton
+                        <UiIconButton
                           label={link.label}
                           title={link.label}
                           size="lg"
-                          class={`uiv2-round-btn--social uiv2-round-btn--social-${link.id}`}
+                          class={`ui-icon-btn--social ui-icon-btn--social-${link.id}`}
                           onclick={() => void onOwnSocialClick(link)}
                         >
                           {@html SOCIAL_ICONS[link.id]}
-                        </UiV2RoundButton>
+                        </UiIconButton>
                       {/each}
                       {#if isMyProfile}
-                        <UiV2RoundButton
+                        <UiIconButton
                           label="Добавить соцсети"
                           title="Добавить соцсети"
                           size="lg"
@@ -1294,7 +1294,7 @@
                           onclick={() => openEditView('social')}
                         >
                           {@html iconPlus(18)}
-                        </UiV2RoundButton>
+                        </UiIconButton>
                       {/if}
                     </div>
                   {/if}

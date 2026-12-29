@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Кнопка «Фильтры» в полосе вкладок. Меню с подменю на ПК, шторка снизу на телефоне и планшете (см. UiV2PopupMenu). */
+  /** Кнопка «Фильтры» в полосе вкладок. Меню с подменю на ПК, шторка снизу на телефоне и планшете (см. UiPopupMenu). */
   import {
     iconArrowUpDown,
     iconCalendar,
@@ -8,8 +8,8 @@
     iconSlidersHorizontal,
     iconSun,
     iconTags,
-  } from './icons';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  } from './uikit-v3/icons';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
 
   export interface PopularFilterRow {
     id: 'sort' | 'year' | 'season' | 'genre' | 'status';
@@ -39,8 +39,8 @@
   let open = $state(false);
   let triggerEl = $state<HTMLButtonElement | null>(null);
 
-  const items = $derived.by((): UiV2PopupMenuItem[] => {
-    const menu: UiV2PopupMenuItem[] = rows.map((row) => ({
+  const items = $derived.by((): UiPopupMenuItem[] => {
+    const menu: UiPopupMenuItem[] = rows.map((row) => ({
       id: row.id,
       label: row.label,
       icon: ROW_ICONS[row.id],
@@ -72,7 +72,7 @@
 <button
   bind:this={triggerEl}
   type="button"
-  class="uiv2-tabs__tool-btn popular-filters-btn"
+  class="ui-tabs__tool-btn popular-filters-btn"
   class:popular-filters-btn--on={open || count > 0}
   aria-haspopup="menu"
   aria-expanded={open}
@@ -83,7 +83,7 @@
   {#if count > 0}<span class="popular-filters-btn__count" aria-hidden="true">{count}</span>{/if}
 </button>
 
-<UiV2PopupMenu
+<UiPopupMenu
   {open}
   x={0}
   y={0}

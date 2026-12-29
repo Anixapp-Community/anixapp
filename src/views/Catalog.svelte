@@ -1,6 +1,6 @@
 <script lang="ts">
   import ReleaseCardsGrid from '../components/ReleaseCardsGrid.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { onMount } from 'svelte';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
@@ -19,10 +19,10 @@
 
     if (loadState !== 'error') loadState = 'loading';
     try {
-      const data = await window.anixApi.discover.recommendations(0) as any;
+      const data = await window.anixApi.discover.recommendations(0);
       const content = (data?.content ?? []) as Record<string, unknown>[];
       if (content.length > 0) {
-        items = content.map(mapReleaseRawToCard);
+        items = content.map((raw) => mapReleaseRawToCard(raw));
         loadState = 'ready';
         return;
       }
@@ -48,7 +48,7 @@
     {#if loadState === 'loading'}
       <div class="catalog-loading">Загрузка…</div>
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadCatalog()} />
+      <UiRetryOverlay message={errorMsg} onRetry={() => void loadCatalog()} />
     {:else if loadState === 'empty'}
       <p class="feed-empty">Нет записей в каталоге.</p>
     {:else}

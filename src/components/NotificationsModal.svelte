@@ -14,6 +14,7 @@
   import { openSettingsModal } from '../stores/modals';
   import { isTvMode } from '../platform/tv';
   import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
   import TabPeek from './TabPeek.svelte';
   import { tabNeighbors } from '../utils/tab-prefetch.svelte';
@@ -30,12 +31,12 @@
     iconListChecks,
     iconGift,
     iconAward,
-  } from './icons';
+  } from './uikit-v3/icons';
   import { installUpdate, updatePercent, updateTransfer } from '../stores/app-updates';
   import Page from './Page.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Tabs, { type UiV2TabItem } from './uikit-v2/UiV2Tabs.svelte';
-  import UiV2IslandTabs, { type UiV2IslandTabItem } from './uikit-v2/UiV2IslandTabs.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
+  import UiTabs, { type UiTabItem } from './uikit-v3/UiTabs.svelte';
+  import UiIslandTabs, { type UiIslandTabItem } from './uikit-v3/UiIslandTabs.svelte';
   import {
     parseNotification,
     notificationFilterId,
@@ -118,7 +119,7 @@
     if (scroller) scroller.scrollTop = 0;
   }
 
-  const filterTabs = $derived.by((): UiV2TabItem[] =>
+  const filterTabs = $derived.by((): UiTabItem[] =>
     FILTERS.map((f) => ({
       id: f.id,
       label: f.label,
@@ -126,7 +127,7 @@
     })),
   );
 
-  const islandFilterTabs = $derived.by((): UiV2IslandTabItem[] =>
+  const islandFilterTabs = $derived.by((): UiIslandTabItem[] =>
     FILTERS.map((f) => ({
       id: f.id,
       label: f.label,
@@ -368,28 +369,28 @@
       {/if}
       <h2 class="notifications-modal__heading">Уведомления</h2>
       <div class="notifications-modal__header-actions">
-        <UiV2RoundButton
+        <UiIconButton
           label="Пометить как прочитанное"
           size={drawer ? 'md' : 'sm'}
           disabled={markBusy || !hasUnread}
           onclick={() => { void handleMarkRead(); }}
         >
           {@html iconListChecks(drawer ? 17 : 16)}
-        </UiV2RoundButton>
-        <UiV2RoundButton label="Настройки уведомлений" size={drawer ? 'md' : 'sm'} onclick={openNotificationSettings}>
+        </UiIconButton>
+        <UiIconButton label="Настройки уведомлений" size={drawer ? 'md' : 'sm'} onclick={openNotificationSettings}>
           {@html iconSettings(drawer ? 17 : 16)}
-        </UiV2RoundButton>
+        </UiIconButton>
         {#if !page}
-          <UiV2RoundButton label="Закрыть" size={drawer ? 'md' : 'sm'} onclick={close}>
+          <UiIconButton label="Закрыть" size={drawer ? 'md' : 'sm'} onclick={close}>
             {@html iconX(drawer ? 17 : 16)}
-          </UiV2RoundButton>
+          </UiIconButton>
         {/if}
       </div>
     </header>
 
     {#if useIslandTabs && loadState === 'loaded'}
       <div class="notifications-drawer__tabs-wrap">
-        <UiV2IslandTabs
+        <UiIslandTabs
           tabs={islandFilterTabs}
           activeId={filter}
           ariaLabel="Категории уведомлений"
@@ -497,11 +498,11 @@
           <div class="notifications-modal__list notifications-modal__list--skeleton" aria-busy="true" aria-label="Загрузка уведомлений">
             {#each Array(6) as _, i (i)}
               <div class="notifications-modal__skel" aria-hidden="true">
-                <span class="notifications-modal__skel-avatar uiv2-skeleton uiv2-skeleton--full"></span>
+                <span class="notifications-modal__skel-avatar ui-skeleton ui-skeleton--full"></span>
                 <div class="notifications-modal__skel-main">
-                  <span class="notifications-modal__skel-line uiv2-skeleton uiv2-skeleton--sm" style="width:{i % 2 === 0 ? '92%' : '78%'}"></span>
-                  <span class="notifications-modal__skel-line uiv2-skeleton uiv2-skeleton--sm" style="width:{i % 3 === 0 ? '64%' : '54%'}"></span>
-                  <span class="notifications-modal__skel-time uiv2-skeleton uiv2-skeleton--sm"></span>
+                  <span class="notifications-modal__skel-line ui-skeleton ui-skeleton--sm" style="width:{i % 2 === 0 ? '92%' : '78%'}"></span>
+                  <span class="notifications-modal__skel-line ui-skeleton ui-skeleton--sm" style="width:{i % 3 === 0 ? '64%' : '54%'}"></span>
+                  <span class="notifications-modal__skel-time ui-skeleton ui-skeleton--sm"></span>
                 </div>
               </div>
             {/each}
@@ -517,15 +518,15 @@
           <p class="notifications-modal__state notifications-modal__state--error">Ошибка: {errorMsg}</p>
         {:else if loadState === 'loaded'}
           {#if !useIslandTabs}
-            <UiV2Tabs
-              class="uiv2-tabs--static notifications-modal__tabs"
+            <UiTabs
+              class="ui-tabs--static notifications-modal__tabs"
               tabs={filterTabs}
               activeId={filter} swipe={tabSwipe}
               onChange={(id) => selectFilter(id as NotificationFilterId)}
             />
           {/if}
 
-          <div use:swipeTabs={{ onSwipe: swipeToFilter, enabled: page && isMobileMode(), activeId: filter, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
+          <div use:swipeTabs={{ onSwipe: swipeToFilter, enabled: page && $mobileViewport, activeId: filter, onSwipeProgress: (dir, progress, ms) => (tabSwipe = dir ? { dir, progress, ms } : null) }}>
             {@render notificationRows(filteredNotifications)}
             {#if page}
               {#if peekFilters.prev}<TabPeek dir={-1}>{@render notificationRows(notificationsFor(peekFilters.prev))}</TabPeek>{/if}
@@ -538,11 +539,11 @@
 {/snippet}
 
 {#if page}
-  <section class="notifications-page uikit-v2" aria-label="Уведомления">
+  <section class="notifications-page uikit-v3" aria-label="Уведомления">
     {@render content()}
   </section>
 {:else if drawer}
-  <section class="notifications-drawer uikit-v2" aria-label="Уведомления">
+  <section class="notifications-drawer uikit-v3" aria-label="Уведомления">
     {@render content()}
   </section>
 {:else}
@@ -554,7 +555,7 @@
     tabindex="-1"
     onclick={handleOverlayClick}
   >
-    <div class="notifications-modal-panel uikit-v2">
+    <div class="notifications-modal-panel uikit-v3">
       {@render content()}
     </div>
   </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -7,19 +8,13 @@
   import { showToast } from '../../stores/toast';
   import { handleUserProfileClick } from '../../stores/user-profile';
   import { notifyBookmarksChanged } from '../../utils/favorites-events';
-  import { copyTextToClipboard } from '../../utils/release-menu-v2';
-  import type { CollectionCardData } from '../CollectionCard.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
-  import {
-    iconBookmark,
-    iconChevronLeft,
-    iconChevronRight,
-    iconCopy,
-    iconExternalLink,
-    iconFlame,
-    iconMessageCircle,
-    iconMoreHorizontal,
-  } from '../icons';
+  import { copyTextToClipboard } from '../../utils/release-menu';
+  import type { CollectionCardData } from './CollectionCard.svelte';
+  import UiBadge from '../uikit-v3/UiBadge.svelte';
+  import UiIcon from '../uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
+  import { iconBookmark, iconCopy, iconExternalLink } from '../uikit-v3/icons';
 
   interface Props {
     items: CollectionCardData[];
@@ -160,7 +155,7 @@
     menuOpen = true;
   }
 
-  const menuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const menuItems = $derived.by((): UiPopupMenuItem[] => {
     const it = menuItem;
     if (!it) return [];
     const fav = isFav(it);
@@ -366,28 +361,28 @@
           </span>
         {/key}
 
-        <span class="collections-spotlight__pill collections-spotlight__pill--tag" aria-hidden="true">
-          <span class="collections-spotlight__pill-ic">{@html iconFlame(13)}</span>
+        <UiBadge class="collections-spotlight__pill collections-spotlight__pill--tag" aria-hidden="true">
+          <span class="collections-spotlight__pill-ic"><UiIcon name="flame" size={13} /></span>
           <span>{badgeLabel}</span>
-        </span>
+        </UiBadge>
 
-        <span class="collections-spotlight__pill collections-spotlight__pill--stats" aria-hidden="true">
+        <UiBadge class="collections-spotlight__pill collections-spotlight__pill--stats" aria-hidden="true">
           <span>{releaseCountLabel(releaseCount)}</span>
           {#if favCountOf(activeItem) > 0}
             <span class="collections-spotlight__pill-dot">·</span>
             <span class="collections-spotlight__pill-stat">
-              {@html iconBookmark(12)}
+              <UiIcon name="bookmark" size={12} />
               {formatCompact(favCountOf(activeItem))}
             </span>
           {/if}
           {#if (activeItem.commentCount ?? 0) > 0}
             <span class="collections-spotlight__pill-dot">·</span>
             <span class="collections-spotlight__pill-stat">
-              {@html iconMessageCircle(12)}
+              <UiIcon name="message-circle" size={12} />
               {formatCompact(activeItem.commentCount)}
             </span>
           {/if}
-        </span>
+        </UiBadge>
       </button>
 
       <div class="overview-spotlight__caption">
@@ -444,18 +439,20 @@
             aria-pressed={activeFav}
             onclick={() => toggleFavorite(activeItem)}
           >
-            <span class="overview-spotlight__btn-icon" aria-hidden="true">{@html iconBookmark(14)}</span>
+            <span class="overview-spotlight__btn-icon" aria-hidden="true"><UiIcon name="bookmark" size={14} active={activeFav} /></span>
             <span>{activeFav ? 'В избранном' : 'В избранное'}</span>
           </button>
-          <button
-            type="button"
+          <UiIconButton
+            size="sm"
             class="overview-spotlight__btn overview-spotlight__btn--icon"
-            aria-label="Действия с коллекцией"
+            label="Действия с коллекцией"
+            ariaHaspopup="menu"
+            ariaExpanded={menuOpen && menuItem?.id === activeItem.id}
             title="Действия"
             onclick={openMoreMenu}
           >
-            {@html iconMoreHorizontal(15)}
-          </button>
+            <UiIcon name="more-horizontal" size={15} />
+          </UiIconButton>
         </div>
       </div>
     </div>
@@ -465,22 +462,22 @@
         <div class="overview-spotlight__rail-head">
           <span class="overview-spotlight__counter">{counterText}</span>
           <div class="overview-spotlight__nav">
-            <button
-              type="button"
+            <UiIconButton
+              size="sm"
               class="overview-spotlight__nav-btn"
-              aria-label="Предыдущая коллекция"
+              label="Предыдущая коллекция"
               onclick={() => step(-1)}
             >
-              {@html iconChevronLeft(15)}
-            </button>
-            <button
-              type="button"
+              <UiIcon name="chevron-left" size={15} />
+            </UiIconButton>
+            <UiIconButton
+              size="sm"
               class="overview-spotlight__nav-btn"
-              aria-label="Следующая коллекция"
+              label="Следующая коллекция"
               onclick={() => step(1)}
             >
-              {@html iconChevronRight(15)}
-            </button>
+              <UiIcon name="chevron-right" size={15} />
+            </UiIconButton>
           </div>
         </div>
 
@@ -493,7 +490,7 @@
               aria-selected={isCurrent}
               class="overview-spotlight__qitem"
               class:overview-spotlight__qitem--active={isCurrent}
-              animate:flip={{ duration: 360, easing: cubicOut }}
+              animate:flip={{ duration: uiDuration(360), easing: cubicOut }}
               onclick={() => goTo(entry.index)}
               oncontextmenu={(e) => openContextMenu(entry.item, e)}
             >
@@ -523,7 +520,7 @@
     {/if}
   </section>
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={menuOpen}
     x={menuX}
     y={menuY}

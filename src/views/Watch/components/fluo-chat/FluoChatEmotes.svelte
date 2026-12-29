@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconSearch, iconX, iconStar, iconClock, iconArrowLeft, iconFlame } from '../../../../components/icons';
+  import { iconSearch, iconX, iconStar, iconClock, iconArrowLeft, iconFlame } from '../../../../components/uikit-v3/icons';
   import { FLUO_EMOTE_CATEGORIES, FLUO_EMOTES } from './chat-prefs';
   import { focusPanel } from './chat-actions';
   import type { Favorite7tvItem, FavoriteGifItem, FluoChatPrefs } from './chat-prefs';

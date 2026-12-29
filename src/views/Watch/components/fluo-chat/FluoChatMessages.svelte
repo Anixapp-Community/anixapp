@@ -3,7 +3,7 @@
   import type { LobbyChatMessage, LobbyRole } from '../../_types';
   import type { FluoChatPrefs } from './chat-prefs';
   import { atChatEnd, continuesGroup } from './chat-model';
-  import { iconArrowDown, iconMessageCircle } from '../../../../components/icons';
+  import { iconArrowDown, iconMessageCircle } from '../../../../components/uikit-v3/icons';
   import FluoChatMessage from './FluoChatMessage.svelte';
 
   type Props = {

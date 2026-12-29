@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -9,20 +10,20 @@
   import type { OverviewBanner } from '../../utils/overview';
   import { parseBannerReleaseId } from '../../utils/heroPlayback';
   import AnimatedMediaOverlay from '../AnimatedMediaOverlay.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import {
     buildReleaseDefaultMenuItems,
     copyTextToClipboard,
     releasePublicUrl,
     type ReleaseMenuListStatus,
-  } from '../../utils/release-menu-v2';
+  } from '../../utils/release-menu';
   import { notifyFavoritesChanged } from '../../utils/favorites-events';
   import { applyReleaseListStatus } from '../../utils/release-list-status';
   import {
     releaseListStatusOverrides,
     resolveReleaseListStatus,
   } from '../../stores/release-list-status';
-  import { iconChevronLeft, iconChevronRight, iconMoreHorizontal, iconPlay } from '../icons';
+  import { iconChevronLeft, iconChevronRight, iconMoreHorizontal, iconPlay } from '../uikit-v3/icons';
   import { requestOpenExternal } from '../../utils/external-link';
 
   interface Props {
@@ -141,7 +142,7 @@
 
   const menuReleaseId = $derived(menuBanner ? parseBannerReleaseId(menuBanner) : null);
 
-  const menuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const menuItems = $derived.by((): UiPopupMenuItem[] => {
     if (!menuBanner || !menuReleaseId) return [];
     const listStatus = resolveReleaseListStatus(
       $releaseListStatusOverrides,
@@ -552,7 +553,7 @@
               class:overview-spotlight__qitem--active={isCurrent}
               class:overview-spotlight__qitem--menu-open={menuOpen && menuBanner?.id === entry.banner.id}
               aria-current={isCurrent ? 'true' : undefined}
-              animate:flip={{ duration: 320, easing: cubicOut }}
+              animate:flip={{ duration: uiDuration(320), easing: cubicOut }}
               onclick={() => goTo(entry.index)}
               oncontextmenu={(e) => onBannerContextMenu(entry.banner, e)}
             >
@@ -579,7 +580,7 @@
     {/if}
   </div>
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={menuOpen}
     x={menuX}
     y={menuY}

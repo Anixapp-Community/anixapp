@@ -1,6 +1,6 @@
 @use 'variables' as *;
 
-// ——— Правая панель комментариев (uikit-v2) ———
+// ——— Правая панель комментариев (uikit-v3) ———
 // Открывается с «Показать всё» на странице тайтла/коллекции вместо отдельной страницы.
 
 .comments-panel {
@@ -11,7 +11,7 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  color: var(--uikit-v2-text);
+  color: var(--ui-text);
   background: transparent;
   // Subpixel AA на Windows (ClearType)
   -webkit-font-smoothing: subpixel-antialiased;
@@ -37,7 +37,7 @@
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.015em;
-  color: var(--uikit-v2-text);
+  color: var(--ui-text);
 }
 
 // Название тайтла — целиком, переносом строк: без обрезки и без тултипа.
@@ -46,7 +46,7 @@
   font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   overflow-wrap: break-word;
 }
 
@@ -73,7 +73,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   white-space: nowrap;
 }
 
@@ -85,18 +85,18 @@
   min-height: 1.9rem !important;
   padding: 0 0.62rem !important;
   border: 0 !important;
-  border-radius: 8px !important;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 7%, transparent) !important;
+  border-radius: var(--ui-radius-sm) !important;
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 7%, transparent) !important;
   box-shadow: none !important;
   font-size: 0.78rem !important;
   font-weight: 600;
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 13%, transparent) !important;
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 13%, transparent) !important;
   }
 
-  .uiv2-btn__label {
+  .ui-btn__label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -129,7 +129,7 @@
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.45;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .comments-panel {
@@ -162,14 +162,14 @@
   }
 
   // В узкой панели лишний воздух у аватара только мешает
-  .uiv2-comment {
-    --uiv2-avatar-size: 2.15rem;
-    --uiv2-thread-col-gap: 0.58rem;
+  .ui-comment {
+    --ui-avatar-size: 2.15rem;
+    --ui-thread-col-gap: 0.58rem;
     padding: 0.65rem 0;
 
     &--nested {
-      --uiv2-avatar-size: 1.85rem;
-      --uiv2-thread-col-gap: 0.48rem;
+      --ui-avatar-size: 1.85rem;
+      --ui-thread-col-gap: 0.48rem;
       padding: 0.45rem 0;
     }
   }

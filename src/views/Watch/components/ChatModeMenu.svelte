@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { iconLobbyExpand, iconMessageCircle, iconMessageSquareX } from '../../../components/icons';
+  import { iconLobbyExpand, iconMessageCircle, iconMessageSquareX } from '../../../components/uikit-v3/icons';
   import { isChatMode, type ChatMode } from '../_chatMode';
 
   export const chatOptions = {
@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
 
   interface Props {
     anchor: HTMLElement;
@@ -20,12 +20,12 @@
   }
 
   let { anchor, mode, onselect, onclose }: Props = $props();
-  const items = $derived<UiV2PopupMenuItem[]>(Object.entries(chatOptions).map(([id, { label, icon }]) => ({
+  const items = $derived<UiPopupMenuItem[]>(Object.entries(chatOptions).map(([id, { label, icon }]) => ({
     id, label, icon, type: 'radio', keepOpen: false, checked: id === mode,
   })));
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open dropdown x={0} y={0}
   mediaMenu="chat"
   title="Режим чата"

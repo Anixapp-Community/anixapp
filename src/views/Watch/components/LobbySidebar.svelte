@@ -10,7 +10,7 @@
     iconBan,
     iconEyeOff,
     iconX,
-  } from '../../../components/icons';
+  } from '../../../components/uikit-v3/icons';
   import { chatBack, fitChatViewport, focusPanel } from './fluo-chat/chat-actions';
   import { ChatReadState, composerEnter, createTypingSignal, participantRole, typingLabel } from './fluo-chat/chat-model';
   import FluoChatMenu, { type ChatMenuItem } from './fluo-chat/FluoChatMenu.svelte';
@@ -608,6 +608,7 @@
   use:chatBack={panelBack}
   onkeydown={handlePanelKey}
   class="watch-lobby-sidebar fc-root"
+  data-ukv3="LobbySidebar"
   class:fc-root--resizing={resizing}
   style:--fc-width={`${prefs.width}px`}
   aria-label="Чат комнаты"

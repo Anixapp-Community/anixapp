@@ -68,14 +68,14 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.25;
-  color: var(--uikit-v2-text);
+  color: var(--ui-text);
 }
 
 .discover-hero__subtitle {
   margin: 0.25rem 0 0;
   font-size: 0.875rem;
   line-height: 1.35;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .discover-hero__actions {
@@ -89,7 +89,7 @@
 .discover-hero__foot {
   min-width: 0;
 
-  .uiv2-tabs {
+  .ui-tabs {
     position: relative;
     top: auto;
     z-index: auto;
@@ -120,8 +120,8 @@
   padding: 0.75rem 0 0.5rem;
   background: linear-gradient(
     to bottom,
-    var(--uikit-v2-bg) 0%,
-    color-mix(in srgb, var(--uikit-v2-bg) 88%, transparent) 100%
+    var(--ui-canvas) 0%,
+    color-mix(in srgb, var(--ui-canvas) 88%, transparent) 100%
   );
   opacity: 0;
   pointer-events: none;
@@ -138,10 +138,10 @@
     // Промежуточные точки: прозрачность спадает по кривой, поэтому не видно, где фейд заканчивается
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--uikit-v2-bg) 88%, transparent) 0%,
-      color-mix(in srgb, var(--uikit-v2-bg) 70%, transparent) 25%,
-      color-mix(in srgb, var(--uikit-v2-bg) 44%, transparent) 50%,
-      color-mix(in srgb, var(--uikit-v2-bg) 18%, transparent) 75%,
+      color-mix(in srgb, var(--ui-canvas) 88%, transparent) 0%,
+      color-mix(in srgb, var(--ui-canvas) 70%, transparent) 25%,
+      color-mix(in srgb, var(--ui-canvas) 44%, transparent) 50%,
+      color-mix(in srgb, var(--ui-canvas) 18%, transparent) 75%,
       transparent 100%
     );
     pointer-events: none;
@@ -168,19 +168,19 @@
   margin: clamp(3rem, 22vh, 14rem) auto 2rem;
   padding: 2rem 1.75rem;
   border: 0;
-  border-radius: 20px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-subtle);
   text-align: center;
 
-  .uiv2-btn {
+  .ui-btn {
     margin-top: 0.75rem;
   }
 }
 
 .layout--custom-bg-active .discover-empty {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
 }
 
 .discover-empty__icon {
@@ -190,9 +190,9 @@
   width: 3rem;
   height: 3rem;
   margin-bottom: 0.25rem;
-  border-radius: 14px;
-  color: var(--uiv2-fg-soft);
-  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+  border-radius: var(--ui-radius-lg);
+  color: var(--ui-fg-soft);
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
 }
 
 .discover-empty__title {
@@ -200,7 +200,7 @@
   font-size: 1.05rem;
   font-weight: 650;
   line-height: 1.25;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
 }
 
 .discover-empty__text {
@@ -208,13 +208,13 @@
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.4;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 // ——— Popular (TopFragment) ———
 
 // Чья статистика: переключатель из двух сегментов справа от заголовка
-.popular-source__tabs.uiv2-tabs {
+.popular-source__tabs.ui-tabs {
   position: relative;
   top: auto;
   z-index: auto;
@@ -226,18 +226,18 @@
     display: none;
   }
 
-  .uiv2-tabs__nav {
+  .ui-tabs__nav {
     flex: 0 1 auto;
   }
 
   // Два сегмента одной ширины: подсветка у любого края стоит на одинаковом отступе
-  .uiv2-tabs__scroll {
+  .ui-tabs__scroll {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
   }
 
-  .uiv2-tabs__tab {
+  .ui-tabs__tab {
     justify-content: center;
     padding: 0 0.75rem;
   }
@@ -245,11 +245,11 @@
 
 // Место кнопки фильтров сжимается вместе с зазором, поэтому капсула вкладок едет за ней.
 // Зазор — отступ самого места: у полосы и её края своих нет, иначе без кнопки оставалась бы пустота
-.popular-main-tabs .uiv2-tabs__row {
+.popular-main-tabs .ui-tabs__row {
   gap: 0;
 }
 
-.popular-main-tabs .uiv2-tabs__side--left {
+.popular-main-tabs .ui-tabs__side--left {
   padding-right: 0;
 }
 
@@ -284,7 +284,7 @@
   position: relative;
 
   &--on {
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
   }
 }
 
@@ -299,8 +299,8 @@
   height: 1rem;
   padding: 0 0.25rem;
   box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--uikit-v2-accent);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-accent);
   color: #fff;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -309,45 +309,45 @@
 }
 
 // Чип-селект без подписи, по ширине значения (сортировка тайтлов в редакторе коллекции)
-.uiv2-select.popular-chip {
+.ui-select.popular-chip {
   display: inline-block;
   width: auto;
 
-  .uiv2-select__field {
-    border: 1px solid color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+  .ui-select__field {
+    border: none;
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
   }
 
-  &:not(.uiv2-select--disabled):hover .uiv2-select__field {
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
-    background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+  &:not(.ui-select--disabled):hover .ui-select__field {
+    border-color: color-mix(in srgb, var(--ui-text) 16%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
   }
 
-  &.uiv2-select--open .uiv2-select__field {
-    border-color: color-mix(in srgb, var(--uikit-v2-text) 24%, transparent);
+  &.ui-select--open .ui-select__field {
+    border-color: color-mix(in srgb, var(--ui-text) 24%, transparent);
     box-shadow: none;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
   }
 
-  .uiv2-select__trigger {
+  .ui-select__trigger {
     gap: 0.25rem;
     min-height: 2.25rem;
     padding: 0 0.5rem 0 0.875rem;
     font-size: 0.875rem;
   }
 
-  .uiv2-select__value-label {
+  .ui-select__value-label {
     font-weight: 500;
     letter-spacing: 0;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
   }
 
-  .uiv2-select__value-desc {
+  .ui-select__value-desc {
     display: none;
   }
 
-  .uiv2-select__chevron {
+  .ui-select__chevron {
     width: 1.25rem;
     height: 1.25rem;
     background: none;
@@ -375,9 +375,9 @@
   height: 1.75rem;
   padding: 0 0.55rem 0 0.7rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--uiv2-surface-subtle);
-  color: var(--uiv2-fg-strong);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-fg-strong);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 500;
@@ -386,7 +386,7 @@
   transition: background-color 0.15s ease;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 }
 
@@ -394,7 +394,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   line-height: 0;
 }
 
@@ -402,9 +402,9 @@
   height: 1.75rem;
   padding: 0 0.6rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 500;
@@ -412,15 +412,15 @@
   transition: color 0.15s ease, background-color 0.15s ease;
 
   &:hover {
-    color: var(--uiv2-fg-strong);
-    background: var(--uiv2-hover-bg);
+    color: var(--ui-fg-strong);
+    background: var(--ui-hover-bg);
   }
 }
 
 .layout--custom-bg-active .popular-active-filters__chip {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
 
   &:hover {
     background: color-mix(in srgb, $color-text 7%, color-mix(in srgb, $color-bg 82%, transparent));
@@ -454,15 +454,15 @@
   margin: 0 auto;
   padding: 2rem 1.75rem;
   border: 0;
-  border-radius: 20px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-subtle);
   text-align: center;
 }
 
 .layout--custom-bg-active .search-state-card {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
 }
 
 .search-state-card__icon {
@@ -472,9 +472,9 @@
   width: 3rem;
   height: 3rem;
   margin-bottom: 0.25rem;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-  color: var(--uiv2-fg-soft);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-fg-soft);
 }
 
 .search-state-card__title {
@@ -482,7 +482,7 @@
   font-size: 1.05rem;
   font-weight: 650;
   line-height: 1.25;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
 }
 
 .search-state-card__text {
@@ -490,7 +490,7 @@
   max-width: 21rem;
   font-size: 0.84rem;
   line-height: 1.4;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .search-state-card__cta {
@@ -501,9 +501,9 @@
   margin-top: 0.7rem;
   padding: 0 1rem;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-accent) 18%, transparent);
-  color: var(--uikit-v2-accent);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  color: var(--ui-accent);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -512,7 +512,7 @@
   transition: background-color 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 26%, transparent);
+    background: color-mix(in srgb, var(--ui-accent) 26%, transparent);
   }
 }
 
@@ -534,9 +534,9 @@
   height: 1.85rem;
   padding: 0 0.75rem;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-  color: var(--uiv2-fg-soft);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-fg-soft);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 500;
@@ -545,17 +545,17 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 13%, transparent);
-    color: var(--uiv2-fg-strong);
+    background: color-mix(in srgb, var(--ui-text) 13%, transparent);
+    color: var(--ui-fg-strong);
   }
 
   &--muted {
     background: transparent;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
 
     &:hover {
-      background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-      color: var(--uiv2-fg-strong);
+      background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+      color: var(--ui-fg-strong);
     }
   }
 }
@@ -569,11 +569,11 @@
   gap: 0.15rem;
   padding: 0.35rem;
   border: 0;
-  border-radius: 13px;
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, var(--color-bg) 88%, transparent);
-  box-shadow: var(--uiv2-popup-shadow, 0 14px 36px rgba(0, 0, 0, 0.36));
-  backdrop-filter: blur(24px) saturate(1.2);
-  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: var(--ui-popup-shadow, 0 14px 36px rgba(0, 0, 0, 0.36));
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   overflow: visible;
   transform-origin: top center;
   transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -591,7 +591,7 @@
 
 .search-smart-drop__drum-viewport {
   max-height: 13.75rem;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   overflow-y: auto;
   scrollbar-width: none;
   scroll-behavior: smooth;
@@ -626,15 +626,15 @@
   margin-top: 0.1rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
-    color: var(--uiv2-fg-strong);
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    color: var(--ui-fg-strong);
   }
 }
 
@@ -668,9 +668,9 @@
   margin-top: 0.18rem;
   padding: 0 0.55rem;
   border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
-  color: var(--uiv2-fg-muted);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.72rem;
   font-weight: 550;
@@ -678,8 +678,8 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
-    color: var(--uiv2-fg-strong);
+    background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+    color: var(--ui-fg-strong);
   }
 }
 
@@ -701,7 +701,7 @@
   & + & {
     margin-top: 0.25rem;
     padding-top: 0.32rem;
-    border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--ui-text) 7%, transparent);
   }
 }
 
@@ -716,15 +716,15 @@
   font-size: 0.72rem;
   font-weight: 650;
   letter-spacing: 0.01em;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .search-smart-drop__clear-all {
   padding: 0.15rem 0.45rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.72rem;
   font-weight: 550;
@@ -732,16 +732,16 @@
   transition: color 0.14s ease, background-color 0.14s ease;
 
   &:hover {
-    color: var(--uiv2-fg-strong);
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    color: var(--ui-fg-strong);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
   }
 }
 
 .search-smart-drop__spinner {
   width: 0.75rem;
   height: 0.75rem;
-  border: 2px solid color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
-  border-top-color: var(--uikit-v2-accent);
+  border: 2px solid color-mix(in srgb, var(--ui-text) 16%, transparent);
+  border-top-color: var(--ui-accent);
   border-radius: 50%;
   animation: search-smart-spin 0.7s linear infinite;
 }
@@ -763,13 +763,13 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.32rem 0.45rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   cursor: pointer;
   transition: background-color 0.14s ease;
 
   &--active,
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
 
     .search-smart-drop__del,
     .search-smart-drop__fill {
@@ -785,9 +785,9 @@
   flex-shrink: 0;
   width: 1.45rem;
   height: 1.45rem;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
-  color: var(--uiv2-fg-muted);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-fg-muted);
   line-height: 0;
 }
 
@@ -803,7 +803,7 @@
   font-size: 0.82rem;
   font-weight: 550;
   line-height: 1.28;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -812,64 +812,64 @@
   font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.28;
-  color: color-mix(in srgb, var(--uiv2-fg-strong) 76%, transparent);
+  color: color-mix(in srgb, var(--ui-fg-strong) 76%, transparent);
   white-space: normal;
   overflow-wrap: break-word;
   transition: color 0.14s ease;
 
   .search-smart-drop__row--active &,
   .search-smart-drop__row:hover & {
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
   }
 }
 
 .search-smart-drop__hit {
-  background: color-mix(in srgb, var(--uikit-v2-accent) 18%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-accent) 78%, var(--uiv2-fg-strong));
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  color: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-fg-strong));
   font-weight: inherit;
   line-height: inherit;
   vertical-align: baseline;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-xs);
   padding: 0;
   margin: 0;
   transition: background-color 0.14s ease, color 0.14s ease;
 
   .search-smart-drop__row--active &,
   .search-smart-drop__row:hover & {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 26%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-accent) 68%, #fff);
+    background: color-mix(in srgb, var(--ui-accent) 26%, transparent);
+    color: color-mix(in srgb, var(--ui-accent) 68%, #fff);
   }
 
   &--fuzzy {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 10%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-accent) 48%, var(--uiv2-fg-strong));
+    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+    color: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-fg-strong));
 
     .search-smart-drop__row--active &,
     .search-smart-drop__row:hover & {
-      background: color-mix(in srgb, var(--uikit-v2-accent) 16%, transparent);
-      color: color-mix(in srgb, var(--uikit-v2-accent) 60%, #fff);
+      background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+      color: color-mix(in srgb, var(--ui-accent) 60%, #fff);
     }
   }
 }
 
 .search-smart-drop__ico--keyfix {
-  background: color-mix(in srgb, var(--uikit-v2-accent) 14%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-accent) 85%, var(--uiv2-fg-strong));
+  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--ui-accent) 85%, var(--ui-fg-strong));
 }
 
 .search-smart-drop__tag {
   flex-shrink: 0;
   padding: 0.12rem 0.45rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-  color: var(--uiv2-fg-muted);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-fg-muted);
   font-size: 0.68rem;
   font-weight: 550;
   line-height: 1.2;
 
   &--keyfix {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 16%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-accent) 85%, var(--uiv2-fg-strong));
+    background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+    color: color-mix(in srgb, var(--ui-accent) 85%, var(--ui-fg-strong));
     font-weight: 650;
     letter-spacing: 0.02em;
   }
@@ -882,9 +882,9 @@
   flex-shrink: 0;
   height: 1.1rem;
   padding: 0 0.32rem;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
-  color: var(--uiv2-fg-muted);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.62rem;
   font-weight: 650;
@@ -897,7 +897,7 @@
   gap: 0.28rem;
   font-size: 0.74rem;
   line-height: 1.2;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -922,16 +922,16 @@
 
 .search-smart-drop__pills-ic {
   display: inline-flex;
-  color: var(--uikit-v2-accent);
+  color: var(--ui-accent);
   line-height: 0;
   margin-right: 0.05rem;
 }
 
 .search-smart-drop__pill {
   padding: 0.1rem 0.42rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uikit-v2-accent) 14%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-accent) 88%, var(--uiv2-fg-strong));
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--ui-accent) 88%, var(--ui-fg-strong));
   font-size: 0.68rem;
   font-weight: 550;
   line-height: 1.25;
@@ -951,16 +951,16 @@
   height: 1.4rem;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
-    color: var(--uiv2-fg-strong);
+    background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+    color: var(--ui-fg-strong);
   }
 }
 
@@ -968,9 +968,9 @@
   flex-shrink: 0;
   width: 2rem;
   height: 2.75rem;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
-  background: var(--uiv2-surface-raised);
+  background: var(--ui-surface-raised);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -994,7 +994,7 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background: var(--uiv2-surface-raised);
+  background: var(--ui-surface-raised);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1014,20 +1014,20 @@
   bottom: 0;
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: #4ade80;
-  box-shadow: 0 0 0 2px var(--uiv2-popup-bg);
+  box-shadow: none;
 }
 
 .search-smart-drop__thumb-ic {
   display: inline-flex;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   line-height: 0;
 }
 
 .search-smart-drop__arrow {
   display: inline-flex;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   line-height: 0;
   flex-shrink: 0;
 }
@@ -1046,9 +1046,9 @@
   height: 1.75rem;
   padding: 0 0.65rem;
   border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-  color: var(--uiv2-fg-soft);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-fg-soft);
   font: inherit;
   font-size: 0.76rem;
   font-weight: 500;
@@ -1057,8 +1057,8 @@
   transition: background-color 0.14s ease, color 0.14s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-accent) 18%, transparent);
-    color: var(--uikit-v2-accent);
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
   }
 }
 

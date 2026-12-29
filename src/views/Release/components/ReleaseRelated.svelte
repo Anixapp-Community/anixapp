@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isMobileMode } from '../../../platform/mobile';
   import { navigate } from '../../../stores/navigation';
-  import { iconChevronRight } from '../../../components/icons';
+  import { iconChevronRight } from '../../../components/uikit-v3/icons';
   import RelatedReleaseRow from '../../../components/RelatedReleaseRow.svelte';
   import type { ReleaseCardData } from '../../../types/release';
 

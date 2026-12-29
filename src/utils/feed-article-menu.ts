@@ -1,4 +1,4 @@
-import type { UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
+import type { UiPopupMenuItem } from '../components/uikit-v3/types';
 import type { FeedArticle } from '../types/feed';
 import {
   iconCopy,
@@ -10,7 +10,7 @@ import {
   iconShare,
   iconTrash2,
   iconTriangleAlert,
-} from '../components/icons';
+} from '../components/uikit-v3/icons';
 import { articleHeadline, articlePreviewText } from './feed-article';
 
 export type FeedArticleReportReason = {
@@ -29,12 +29,6 @@ export type FeedArticleMenuOptions = {
   privilegeLevel?: number;
   reportReasons?: FeedArticleReportReason[];
 };
-
-function channelFlag(channel: FeedArticle['channel'], key: string): boolean {
-  if (!channel || typeof channel !== 'object') return false;
-  const rec = channel as Record<string, unknown>;
-  return !!rec[key];
-}
 
 export function articlePlainPreview(article: FeedArticle, maxLen = 150): string {
   const headline = articleHeadline(article).trim();
@@ -61,18 +55,18 @@ export function articleShareText(article: FeedArticle, baseUrl: string): string 
 export function buildFeedArticleMenuItems(
   article: FeedArticle,
   options: FeedArticleMenuOptions = {},
-): UiV2PopupMenuItem[] {
+): UiPopupMenuItem[] {
   const pinAvailable = options.pinAvailable ?? false;
   const muteAvailable = options.muteAvailable ?? true;
   const reportReasons = options.reportReasons ?? [];
 
   const channel = article.channel;
-  const isAdmin = channelFlag(channel, 'is_administrator_or_higher');
-  const isCreator = channelFlag(channel, 'is_creator');
-  const isPinned = !!(article as FeedArticle & { is_pinned?: boolean }).is_pinned;
-  const isMuted = !!(article as FeedArticle & { is_muted?: boolean }).is_muted;
+  const isAdmin = !!channel?.is_administrator_or_higher;
+  const isCreator = !!channel?.is_creator;
+  const isPinned = !!article.is_pinned;
+  const isMuted = !!article.is_muted;
 
-  const items: UiV2PopupMenuItem[] = [];
+  const items: UiPopupMenuItem[] = [];
 
   if (pinAvailable && isAdmin && !isPinned) {
     items.push({ id: 'pin', label: 'Закрепить', icon: iconPin(16) });
@@ -118,7 +112,7 @@ export function buildFeedArticleMenuItems(
   }
 
   if (!isCreator) {
-    const reportItem: UiV2PopupMenuItem = {
+    const reportItem: UiPopupMenuItem = {
       id: 'report',
       label: 'Пожаловаться',
       icon: iconTriangleAlert(16),
@@ -183,8 +177,7 @@ export async function ensureFeedArticleMenuSession(force = false): Promise<void>
       const reasons = await api.report?.articleReasons?.();
       if (Array.isArray(reasons)) {
         sessionReportReasons = reasons
-          .map((row) => {
-            const rec = row as FeedArticleReportReason;
+          .map((rec) => {
             const id = Number(rec.id);
             if (!Number.isFinite(id) || id <= 0) return null;
             return {
@@ -194,7 +187,7 @@ export async function ensureFeedArticleMenuSession(force = false): Promise<void>
               text: rec.text,
             } satisfies FeedArticleReportReason;
           })
-          .filter((x): x is FeedArticleReportReason => x != null);
+          .filter((x) => x != null);
       }
     } catch {
       // Меню без жалоб / модерации — не блокируем карточку.

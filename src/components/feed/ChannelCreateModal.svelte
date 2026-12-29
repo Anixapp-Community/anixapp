@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { requestOpenExternal } from '../../utils/external-link';
   import { portal } from '../../actions/portal';
-  import UiV2OutlinedField from '../uikit-v2/UiV2OutlinedField.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
-  import UiV2SettingsRow from '../uikit-v2/UiV2SettingsRow.svelte';
-  import UiV2Toggle from '../uikit-v2/UiV2Toggle.svelte';
+  import UiInput from '../uikit-v3/UiInput.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
+  import UiSettingsRow from '../uikit-v3/UiSettingsRow.svelte';
+  import UiToggle from '../uikit-v3/UiToggle.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import ProfileMediaEditSheet from '../profile-media/ProfileMediaEditSheet.svelte';
   import { showToast } from '../../stores/toast';
-  import { iconX, iconImage, iconChevronLeft } from '../icons';
+  import { iconX, iconImage, iconChevronLeft } from '../uikit-v3/icons';
 
   type Props = {
     open: boolean;
@@ -176,7 +177,7 @@
       aria-label="Закрыть"
       disabled={busy}
       onclick={() => { if (!busy) onClose(); }}
-      transition:fade={{ duration: 180 }}
+      transition:fade={{ duration: uiDuration(180) }}
     ></button>
 
     <div
@@ -205,7 +206,7 @@
         </button>
       </header>
 
-      <UiV2ScrollArea class="channel-settings__scroll" fade viewportClass="channel-create-modal__body channel-create-modal__body--profile">
+      <UiScrollArea class="channel-settings__scroll" fade viewportClass="channel-create-modal__body channel-create-modal__body--profile">
         <div class="channel-create__hero">
           <div
             class="channel-create__banner"
@@ -269,10 +270,10 @@
               </div>
             </div>
 
-            <div class="uiv2-settings channel-create__sections">
-              <section class="uiv2-settings__block">
+            <div class="ui-settings channel-create__sections">
+              <section class="ui-settings__block">
                 <div class="channel-create__fields-card">
-                  <UiV2OutlinedField
+                  <UiInput
                     label="Название канала"
                     bind:value={title}
                     maxlength={TITLE_MAX}
@@ -281,7 +282,7 @@
                     hint={`От ${TITLE_MIN} до ${TITLE_MAX} символов · ${titleLen}/${TITLE_MAX}`}
                     error={title.length > 0 && !titleOk}
                   />
-                  <UiV2OutlinedField
+                  <UiInput
                     label="Описание"
                     bind:value={description}
                     maxlength={DESC_MAX}
@@ -295,31 +296,31 @@
                 </div>
               </section>
 
-              <section class="uiv2-settings__block">
-                <h3 class="uiv2-settings__title">Разрешения</h3>
-                <div class="uiv2-settings__group">
-                  <UiV2SettingsRow
+              <section class="ui-settings__block">
+                <h3 class="ui-settings__title">Разрешения</h3>
+                <div class="ui-settings__group">
+                  <UiSettingsRow
                     title="Комментарии"
                     desc="Подписчики смогут комментировать записи"
                   >
-                    <UiV2Toggle
+                    <UiToggle
                       label="Комментарии"
                       checked={commenting}
                       disabled={busy}
                       onChange={(next) => { commenting = next; }}
                     />
-                  </UiV2SettingsRow>
-                  <UiV2SettingsRow
+                  </UiSettingsRow>
+                  <UiSettingsRow
                     title="Предложение записей"
                     desc="Подписчики смогут предлагать записи"
                   >
-                    <UiV2Toggle
+                    <UiToggle
                       label="Предложение записей"
                       checked={suggestions}
                       disabled={busy}
                       onChange={(next) => { suggestions = next; }}
                     />
-                  </UiV2SettingsRow>
+                  </UiSettingsRow>
                 </div>
               </section>
 
@@ -341,7 +342,7 @@
             </div>
           </div>
         </div>
-      </UiV2ScrollArea>
+      </UiScrollArea>
 
       <footer class="channel-create-modal__foot">
         <button

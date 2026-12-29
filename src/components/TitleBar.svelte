@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
@@ -9,15 +9,12 @@
     shellIconForward,
     shellIconRefresh,
     shellIconBell,
-    shellIconCalendar,
-    shellIconTv,
     shellIconUser,
-    shellIconSettings,
     shellIconSearch,
     shellIconComments,
     shellIconCollectionAdd,
     shellIconStatus,
-  } from './shell-icons';
+  } from './uikit-v3/icons';
   import {
     iconChevronDown,
     iconChevronLeft,
@@ -28,10 +25,11 @@
     iconShuffle,
     iconSparkles,
     iconX,
-  } from './icons';
+  } from './uikit-v3/icons';
   import UserAvatar from './UserAvatar.svelte';
   import { isMac, shortcutLabel } from '../utils/platform';
-  import { uiScrollBehavior, getCssZoom, isTvMode } from '../platform/tv';
+  import { getCssZoom, isTvMode } from '../platform/tv';
+  import { uiDuration, uiMotionEnabled } from '../utils/ui-motion';
   import { isAuthenticated } from '../stores/auth';
   import { goBack, goForward, refreshCurrentPage } from '../stores/navigation';
   import { notificationUnreadCount, refreshNotificationUnreadCount } from '../stores/notifications';
@@ -44,83 +42,63 @@
   import { startNotificationSoundListener } from '../utils/notification-sound';
   import ConnectionBanner from './ConnectionBanner.svelte';
   import TitleBarSearchIsland from './TitleBarSearchIsland.svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiIcon from './uikit-v3/UiIcon.svelte';
+  import UiIslandBar, { scrollIsland } from './uikit-v3/UiIslandBar.svelte';
+  import UiIslandTabs from './uikit-v3/UiIslandTabs.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import TitleInfoTrigger from './TitleInfoTrigger.svelte';
   import { titlebarReleaseActions } from '../stores/titlebar-release-actions';
   import { titlebarCollectionActions } from '../stores/titlebar-collection-actions';
-  import { titlebarPageDock } from '../stores/titlebar-page-dock';
+  import { titlebarPageDock, type TitleBarPageDockAction } from '../stores/titlebar-page-dock';
   import { titlebarMediaDock } from '../stores/titlebar-media-dock';
   import AccountBanBadge from './AccountBanBadge.svelte';
   import { refreshAccountBan, resetAccountBan } from '../stores/account-ban';
   import { computeTitlebarZoneColors, type TitlebarZoneColors } from '../utils/titlebar-luminance';
 
-  const hasWindowApi = typeof (window as any).electron?.window !== 'undefined';
-  const showMobileWinBar = $derived(mobileLayout && hasWindowApi && !isMac);
-  const previewSearchShortcut = $derived(
-    shortcutLabel('Ctrl+K'),
-  );
+  const hasWindowApi = typeof window.electron?.window !== 'undefined';
+  const previewSearchShortcut = shortcutLabel('Ctrl+K');
 
   interface Props {
     mobileLayout?: boolean;
+    mobileMenuOpen?: boolean;
     appLogoSrc?: string;
     currentPath?: string;
     profileOpen?: boolean;
     onHome?: () => void;
-    onSearch?: () => void;
     onSearchUsers?: () => void;
     searchActive?: boolean;
     onMobileMenu?: () => void;
     onNotifications?: () => void;
     notificationsOpen?: boolean;
-    onSchedule?: () => void;
-    scheduleOpen?: boolean;
-    onSettings?: () => void;
-    settingsOpen?: boolean;
-    onProfile?: (event: MouseEvent) => void;
     onConnectionRetry?: () => void | Promise<void>;
   }
 
   let {
     mobileLayout = false,
+    mobileMenuOpen = false,
     appLogoSrc = '',
     currentPath = '/',
     profileOpen = false,
     onHome,
-    onSearch,
     onSearchUsers,
     searchActive = false,
     onMobileMenu,
     onNotifications,
     notificationsOpen = false,
-    onSchedule,
-    scheduleOpen = false,
-    onSettings,
-    settingsOpen = false,
-    onProfile,
     onConnectionRetry,
   }: Props = $props();
+  const showMobileWinBar = $derived(mobileLayout && hasWindowApi && !isMac);
 
   let avatarUrl: string | null = $state(null);
   let hasUnreadNotifications = $state(false);
   const unreadCount = $derived($notificationUnreadCount);
-  let appVersion = $state('');
   let minimizeToTray = $state(false);
   let isMaximized = $state(false);
 
   function syncAvatarFromGlobalProfile() {
     const profile = (window as any).__anixProfile;
     avatarUrl = profile?.avatar ? resolveCdnAssetUrl(profile.avatar) : null;
-  }
-
-  async function loadAppVersion() {
-    try {
-      const versions = await window.electron?.getVersions?.();
-      const v = versions?.app || (await window.electron?.getAppVersion?.());
-      if (v) appVersion = String(v).replace(/^v/i, '');
-    } catch {
-      // ignore
-    }
   }
 
   async function loadWindowBehavior() {
@@ -143,7 +121,6 @@
   onMount(() => {
     syncAvatarFromGlobalProfile();
     void refreshAccountBan();
-    void loadAppVersion();
     void loadWindowBehavior();
     void loadWindowState();
 
@@ -211,7 +188,6 @@
   let pageDockSearchExpanded = $state(false);
   let scrolledSearchExpanded = $state(false);
   let titlebarEl = $state<HTMLDivElement | null>(null);
-  let lastScrollTop = 0;
 
   const mediaDock = $derived($titlebarMediaDock);
   const releaseActions = $derived($titlebarReleaseActions);
@@ -221,6 +197,9 @@
   const showReleaseDock = $derived(!mediaDock && !!releaseActions && !releaseSearchExpanded);
   const showCollectionDock = $derived(!mediaDock && !releaseActions && !!collectionActions && !releaseSearchExpanded);
   const showPageDock = $derived(!mediaDock && !releaseActions && !collectionActions && !!pageDock && !pageDockSearchExpanded);
+  const islandMode = $derived(
+    showMediaDock ? 'media' : showReleaseDock ? 'release' : showCollectionDock ? 'collection' : showPageDock ? 'page' : 'search'
+  );
   const mobileSearchExpanded = $derived(
     mobileLayout
     && (
@@ -283,24 +262,14 @@
       || (!releaseActions && !collectionActions && !pageDock && searchHidden && !searchFocused && !scrolledSearchExpanded)
     )
   );
-  const islandMode = $derived<'media' | 'release' | 'collection' | 'page' | 'search'>(
-    showMediaDock && mediaDock
-      ? 'media'
-      : showReleaseDock && releaseActions
-        ? 'release'
-        : showCollectionDock && collectionActions
-          ? 'collection'
-          : showPageDock && pageDock
-            ? 'page'
-            : 'search'
-  );
   const islandHidden = $derived(
-    islandMode === 'search'
+    (isTvMode() && !searchActive && (islandMode === 'search' || islandMode === 'page'))
+    || (islandMode === 'search'
     && !releaseSearchExpanded
     && !pageDockSearchExpanded
     && !scrolledSearchExpanded
     && searchHidden
-    && !searchFocused
+    && !searchFocused)
   );
   let spaceEl = $state<HTMLDivElement | null>(null);
   let leftZoneEl = $state<HTMLDivElement | null>(null);
@@ -324,36 +293,24 @@
     const cs = getComputedStyle(container);
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const gap = parseFloat(cs.columnGap || cs.gap) || 0;
-    const kids = Array.from(container.children) as HTMLElement[];
+    const kids = Array.from(container.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains('ui-island-tabs__indicator'),
+    );
     let total = padX + Math.max(0, kids.length - 1) * gap;
     for (const kid of kids) {
       const kcs = getComputedStyle(kid);
       const marginX = (parseFloat(kcs.marginLeft) || 0) + (parseFloat(kcs.marginRight) || 0);
       total += marginX;
-      if (kid.classList.contains('titlebar__page-tabs')) {
-        const tcs = getComputedStyle(kid);
-        const tPad = (parseFloat(tcs.paddingLeft) || 0) + (parseFloat(tcs.paddingRight) || 0);
-        const tGap = parseFloat(tcs.columnGap || tcs.gap) || 0;
-        const items = Array.from(kid.children).filter(
-          (el): el is HTMLElement =>
-            el instanceof HTMLElement && !el.classList.contains('titlebar__page-tabs-indicator'),
-        );
-        total += tPad + Math.max(0, items.length - 1) * tGap;
-        for (const item of items) {
-          const ics = getComputedStyle(item);
-          const imX = (parseFloat(ics.marginLeft) || 0) + (parseFloat(ics.marginRight) || 0);
-          total += imX + elWidth(item);
-        }
-      } else {
-        total += elWidth(kid);
-      }
+      const track = kid.classList.contains('titlebar__page-tabs')
+        ? kid.querySelector<HTMLElement>('.ui-island-tabs__track') : null;
+      total += track ? measureChildrenNaturalWidth(track) : elWidth(kid);
     }
     return Math.ceil(total);
   }
 
   function measureIslandWidth() {
     const space = spaceEl;
-    if (!space) return;
+    if (!space || mobileLayout) return;
     const avail = Math.max(120, Math.floor(space.clientWidth));
     let next: number | null = null;
     if (islandMode === 'search') {
@@ -386,7 +343,7 @@
     }
     if (next != null) {
       if (next !== islandWidth) islandWidth = next;
-      if (!islandAnimated) {
+      if (uiMotionEnabled() && !islandAnimated) {
         requestAnimationFrame(() => {
           islandAnimated = true;
         });
@@ -412,6 +369,7 @@
   }
 
   $effect(() => {
+    void mobileLayout;
     void islandMode;
     void mediaDock;
     void releaseActions;
@@ -424,13 +382,7 @@
     void tick().then(() => {
       measureIslandWidth();
       scheduleLuminanceUpdate();
-      requestAnimationFrame(() => {
-        measureIslandWidth();
-        if (showPageDock && !pageDock?.search?.open) {
-          syncPageTabIndicator(false);
-          updatePageTabsFade();
-        }
-      });
+      requestAnimationFrame(measureIslandWidth);
     });
   });
 
@@ -440,10 +392,6 @@
     const ro = new ResizeObserver(() => {
       measureIslandWidth();
       scheduleLuminanceUpdate();
-      if (showPageDock) {
-        syncPageTabIndicator(false);
-        updatePageTabsFade();
-      }
     });
     ro.observe(space);
     return () => ro.disconnect();
@@ -498,45 +446,15 @@
       mo.disconnect();
     };
   });
-  const searchShortcut = shortcutLabel('Ctrl+K');
   let statusMenuOpen = $state(false);
   let statusBtnEl = $state<HTMLButtonElement | null>(null);
-  let pageTabsEl = $state<HTMLDivElement | null>(null);
   let pageSearchInputEl = $state<HTMLInputElement | null>(null);
-  let pageTabIndicator = $state<{ left: number; width: number; ready: boolean }>({ left: 0, width: 0, ready: false });
-  let pageTabsFadeLeft = $state(false);
-  let pageTabsFadeRight = $state(false);
-  let lastPageTabBadges = $state<Record<string, string | number>>({});
 
   $effect(() => {
-    const tabs = pageDock?.tabs;
-    const prev = untrack(() => lastPageTabBadges);
-    if (!tabs) {
-      if (Object.keys(prev).length > 0) lastPageTabBadges = {};
-      return;
-    }
-    let changed = false;
-    const next = { ...prev };
-    for (const tab of tabs) {
-      if (tab.badge != null && tab.badge !== '' && next[tab.id] !== tab.badge) {
-        next[tab.id] = tab.badge;
-        changed = true;
-      }
-    }
-    if (changed) lastPageTabBadges = next;
-  });
-
-  $effect(() => {
-    const el = pageTabsEl;
-    const _tabs = pageDock?.tabs;
-    void _tabs;
-    if (!el || !showPageDock || pageDockSearchOpen) return;
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      syncPageTabIndicator(false);
-      measureIslandWidth();
-    });
-    for (const btn of el.querySelectorAll<HTMLElement>('.titlebar__page-tab-item')) {
+    if (mobileLayout || !pagePaneEl || !showPageDock || pageDockSearchOpen || !pageDock?.tabs?.length) return;
+    // Счётчики меняют естественную ширину полосы; индикатором управляет UiIslandTabs.
+    const ro = new ResizeObserver(measureIslandWidth);
+    for (const btn of pagePaneEl.querySelectorAll<HTMLElement>('.ui-island-tabs__item')) {
       ro.observe(btn);
     }
     return () => ro.disconnect();
@@ -571,79 +489,16 @@
     e.stopPropagation();
     if (!search) return;
     if (search.value) search.onClear();
-    search.onOpenChange(false);
+    closePageSearch();
   }
 
-  function updatePageTabsFade() {
-    const el = pageTabsEl;
-    if (!el) {
-      pageTabsFadeLeft = false;
-      pageTabsFadeRight = false;
-      return;
-    }
-    const overflows = el.scrollWidth > el.clientWidth + 4;
-    if (!overflows) {
-      pageTabsFadeLeft = false;
-      pageTabsFadeRight = false;
-      return;
-    }
-    pageTabsFadeLeft = el.scrollLeft > 4;
-    pageTabsFadeRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
-  }
-
-  $effect(() => {
-    const el = pageTabsEl;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      updatePageTabsFade();
-      syncPageTabIndicator(false);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
-
-  function syncPageTabIndicator(scrollActiveIntoView = false) {
-    const el = pageTabsEl;
-    if (!el) return;
-    const activeBtn = el.querySelector<HTMLButtonElement>('.titlebar__page-tab-item--active');
-    if (!activeBtn) {
-      pageTabIndicator = { left: 0, width: 0, ready: false };
-      return;
-    }
-    pageTabIndicator = {
-      left: activeBtn.offsetLeft,
-      width: activeBtn.offsetWidth,
-      ready: true,
-    };
-    if (scrollActiveIntoView) {
-      const targetLeft = activeBtn.offsetLeft - (el.clientWidth - activeBtn.offsetWidth) / 2;
-      el.scrollTo({ left: Math.max(0, targetLeft), behavior: uiScrollBehavior() });
-    }
-    updatePageTabsFade();
-  }
-
-  $effect(() => {
-    const _tabs = pageDock?.tabs;
-    const _active = pageDock?.activeTabId;
-    const _show = showPageDock;
-    const _searchOpen = pageDockSearchOpen;
-    void _tabs;
-    void _active;
-    if (!_show || _searchOpen) return;
-    void tick().then(() => {
-      syncPageTabIndicator(true);
-      requestAnimationFrame(() => syncPageTabIndicator(false));
-    });
-  });
-
-  function handlePageTabsWheel(e: WheelEvent) {
-    const el = pageTabsEl;
-    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (delta === 0) return;
-    e.preventDefault();
-    el.scrollLeft += delta;
-    updatePageTabsFade();
+  async function closePageSearch() {
+    pageDock?.search?.onOpenChange(false);
+    await tick();
+    const trigger = titlebarEl?.querySelector<HTMLButtonElement>(
+      '.titlebar__mobile-query-pill, [data-action-id="search-trigger"], [data-action-id="search"]',
+    );
+    trigger?.focus({ preventScroll: true });
   }
 
   const STATUS_COLORS: Record<string, string> = {
@@ -664,7 +519,7 @@
     return releaseActions.statusOptions.find((o) => o.value === current)?.label ?? 'Не в списке';
   });
 
-  const releaseStatusMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const releaseStatusMenuItems = $derived.by((): UiPopupMenuItem[] => {
     if (!releaseActions) return [];
     const current = releaseActions.currentStatus ?? '';
     return releaseActions.statusOptions.map((opt) => ({
@@ -726,7 +581,6 @@
       if (el.closest('.schedule-panel-shell, [role="dialog"]')) return;
       if (el.id !== 'content' && !(el.hasAttribute('data-page-scroll') && el.closest('.content-panel'))) return;
       const top = el.scrollTop;
-      lastScrollTop = top;
       if (top <= 28) {
         searchHidden = false;
         scrolledSearchExpanded = false;
@@ -738,7 +592,6 @@
     const resetSearchVisibility = () => {
       searchHidden = false;
       scrolledSearchExpanded = false;
-      lastScrollTop = 0;
     };
 
     // В Electron на Windows -webkit-app-region: drag перехватывает pointermove (HTCAPTION),
@@ -791,13 +644,15 @@
     };
 
     const onOpenSearchIsland = () => {
-      if (releaseActions) {
+      if (releaseActions || collectionActions) {
         releaseSearchExpanded = true;
       } else if (pageDock?.hideCompactSearch && pageDock.search) {
+        pageDockSearchExpanded = false;
         pageDock.search.onOpenChange(true);
+        void tick().then(() => pageSearchInputEl?.focus());
       } else if (pageDock) {
         pageDockSearchExpanded = true;
-      } else if (searchHidden) {
+      } else if (mobileLayout || searchHidden) {
         scrolledSearchExpanded = true;
       }
     };
@@ -857,16 +712,42 @@
 
 </script>
 
+{#snippet pageAction(action: TitleBarPageDockAction)}
+  <UiTooltip text={action.label} disabled={!!action.ariaExpanded}>
+    <button
+      type="button"
+      class="titlebar__release-btn titlebar__page-action"
+      class:titlebar__release-btn--active={!!action.active}
+      class:titlebar__release-btn--dot={!!action.accentDot}
+      class:titlebar__release-btn--badge={action.badge != null && action.badge !== ''}
+      class:titlebar__release-btn--text={!!action.text}
+      data-action-id={action.id}
+      aria-label={action.label}
+      aria-haspopup={action.ariaHaspopup}
+      aria-expanded={action.ariaExpanded}
+      disabled={!!action.disabled}
+      onclick={(e) => action.onClick(e, e.currentTarget)}
+    >
+      <span class="titlebar__release-btn-icon" aria-hidden="true">{@html action.icon}</span>
+      {#if action.text}
+        <span class="titlebar__release-btn-text">{action.text}</span>
+      {/if}
+      {#if action.badge != null && action.badge !== ''}
+        <span class="titlebar__release-btn-badge" aria-hidden="true">{action.badge}</span>
+      {/if}
+    </button>
+  </UiTooltip>
+{/snippet}
+
 {#snippet navButtons()}
-  <div
+  <UiIslandBar bare
     class="titlebar__nav"
     id="titlebar-nav"
-    role="group"
-    aria-label="Навигация"
+    ariaLabel="Навигация"
     onpointerenter={onInteractiveEnter}
     onpointerleave={onInteractiveLeave}
   >
-    <UiV2Tooltip text="Назад">
+    <UiTooltip text="Назад">
       <button
         type="button"
         class="titlebar__nav-btn"
@@ -876,8 +757,8 @@
       >
         {@html shellIconBack(19)}
       </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Вперёд">
+    </UiTooltip>
+    <UiTooltip text="Вперёд">
       <button
         type="button"
         class="titlebar__nav-btn"
@@ -887,8 +768,8 @@
       >
         {@html shellIconForward(19)}
       </button>
-    </UiV2Tooltip>
-    <UiV2Tooltip text="Обновить (F5)">
+    </UiTooltip>
+    <UiTooltip text="Обновить (F5)">
       <button
         type="button"
         class="titlebar__nav-btn"
@@ -899,26 +780,26 @@
       >
         {@html shellIconRefresh(18)}
       </button>
-    </UiV2Tooltip>
-  </div>
+    </UiTooltip>
+  </UiIslandBar>
 {/snippet}
 
 {#snippet compactSearchBtn(flyX: number)}
   {#if showCompactSearchBtn}
-    <UiV2Tooltip text={`Поиск (${previewSearchShortcut})`}>
+    <UiTooltip text={`Поиск (${previewSearchShortcut})`}>
       <button
         type="button"
         class="titlebar__search-btn"
         aria-label="Поиск"
-        in:fly={{ x: flyX, duration: 240, easing: cubicOut }}
-        out:fly={{ x: flyX, duration: 170, easing: cubicOut }}
+        in:fly={{ x: flyX, duration: uiDuration(240), easing: cubicOut }}
+        out:fly={{ x: flyX, duration: uiDuration(170), easing: cubicOut }}
         onpointerenter={onInteractiveEnter}
         onpointerleave={onInteractiveLeave}
         onclick={() => void expandReleaseSearch()}
       >
-        {@html shellIconSearch(16)}
+        <UiIcon name="search" size={16} />
       </button>
-    </UiV2Tooltip>
+    </UiTooltip>
   {/if}
 {/snippet}
 
@@ -946,7 +827,7 @@
   style:--titlebar-pill-bg-right={zoneColors?.right}
   role="banner"
 >
-  {#if hasWindowApi}
+  {#if hasWindowApi && !mobileLayout}
     <div class="titlebar__drag-surface" aria-hidden="true"></div>
     <span class="titlebar__grab-pill" aria-hidden="true"></span>
   {/if}
@@ -981,7 +862,7 @@
   {/if}
 
   {#if mobileLayout}
-    <div class="titlebar__mobile-top">
+    <div class="titlebar__mobile-top" inert={mobileSearchExpanded}>
       <a
         href="#/"
         class="titlebar__mobile-logo"
@@ -989,7 +870,7 @@
         onclick={(e) => {
           e.preventDefault();
           onHome?.();
-          (e.currentTarget as HTMLElement).blur();
+          if (e.detail) e.currentTarget.blur();
         }}
       >
         {#if appLogoSrc}
@@ -1005,7 +886,7 @@
           aria-label={mobileQueryPillInfo.text}
           onclick={handleMobileQueryPillClick}
         >
-          <span class="titlebar__mobile-query-icon" aria-hidden="true">{@html shellIconSearch(16)}</span>
+          <span class="titlebar__mobile-query-icon" aria-hidden="true"><UiIcon name="search" size={16} /></span>
           <span class="titlebar__mobile-query-text">{mobileQueryPillInfo.text}</span>
         </button>
       {/if}
@@ -1018,10 +899,8 @@
           class="titlebar__mobile-icon-btn"
           class:titlebar__mobile-icon-btn--active={notificationsOpen}
           aria-label={hasUnreadNotifications ? `Уведомления (${unreadCount})` : 'Уведомления'}
-          onclick={(e) => {
-            onNotifications?.();
-            (e.currentTarget as HTMLElement).blur();
-          }}
+          aria-expanded={notificationsOpen}
+          onclick={() => onNotifications?.()}
         >
           {@html shellIconBell(19, notificationsOpen)}
           {#if unreadCount > 0}
@@ -1035,10 +914,9 @@
           type="button"
           class="titlebar__mobile-avatar-btn"
           aria-label="Меню профиля"
-          onclick={(e) => {
-            onMobileMenu?.();
-            (e.currentTarget as HTMLElement).blur();
-          }}
+          aria-haspopup="dialog"
+          aria-expanded={mobileMenuOpen}
+          onclick={() => onMobileMenu?.()}
         >
           <span
             class="titlebar__mobile-avatar {avatarUrl ? 'titlebar__mobile-avatar--image' : ''}"
@@ -1061,15 +939,16 @@
 
   <!-- Прозрачная середина: единый динамический островок (поиск ↔ вкладки страницы ↔ действия релиза) -->
   <div class="titlebar__space" bind:this={spaceEl}>
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      bind:this={islandEl}
-      class="titlebar__dynamic-island"
-      class:titlebar__dynamic-island--animated={islandAnimated}
-      class:titlebar__dynamic-island--hidden={islandHidden || (isTvMode() && islandMode !== 'media' && islandMode !== 'release' && islandMode !== 'collection' && !searchActive)}
-      class:titlebar__dynamic-island--focused={islandMode === 'search' && searchFocused}
-      class:titlebar__dynamic-island--search={islandMode === 'search'}
-      style:width={!mobileLayout && islandWidth != null ? `${islandWidth}px` : undefined}
+    <UiIslandBar bare
+      bind:ref={islandEl}
+      inert={islandHidden}
+      class={['titlebar__dynamic-island', {
+        'titlebar__dynamic-island--animated': islandAnimated,
+        'titlebar__dynamic-island--hidden': islandHidden,
+        'titlebar__dynamic-island--focused': islandMode === 'search' && searchFocused,
+        'titlebar__dynamic-island--search': islandMode === 'search',
+      }]}
+      style={!mobileLayout && islandWidth != null ? `width: ${islandWidth}px` : undefined}
       onpointerenter={onInteractiveEnter}
       onpointerleave={onInteractiveLeave}
     >
@@ -1077,13 +956,14 @@
         <div
           bind:this={mediaPaneEl}
           class="titlebar__island-pane titlebar__release-dock titlebar__media-dock"
+          onwheel={scrollIsland}
           role="group"
           aria-label="Управление предпросмотром"
-          in:fade={{ duration: 160, delay: 30 }}
-          out:fade={{ duration: 110 }}
+          in:fade={{ duration: uiDuration(160), delay: uiDuration(30) }}
+          out:fade={{ duration: uiDuration(110) }}
         >
           {#if mediaDock.total > 1}
-            <UiV2Tooltip text="Предыдущее (← или колёсико)">
+            <UiTooltip text="Предыдущее (← или колёсико)">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1092,9 +972,9 @@
               >
                 <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronLeft(16)}</span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             <span class="titlebar__media-count">{mediaDock.index + 1} / {mediaDock.total}</span>
-            <UiV2Tooltip text="Следующее (→ или колёсико)">
+            <UiTooltip text="Следующее (→ или колёсико)">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1103,12 +983,12 @@
               >
                 <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconChevronRight(16)}</span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             <span class="titlebar__release-sep" aria-hidden="true"></span>
           {/if}
 
           {#if mediaDock.canZoom}
-            <UiV2Tooltip text="Уменьшить (Ctrl + колёсико)">
+            <UiTooltip text="Уменьшить (Ctrl + колёсико)">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1118,8 +998,8 @@
               >
                 <span class="titlebar__media-sign" aria-hidden="true">−</span>
               </button>
-            </UiV2Tooltip>
-            <UiV2Tooltip text="Сбросить масштаб (0)">
+            </UiTooltip>
+            <UiTooltip text="Сбросить масштаб (0)">
               <button
                 type="button"
                 class="titlebar__media-zoom"
@@ -1129,8 +1009,8 @@
               >
                 {mediaDock.zoomPct}%
               </button>
-            </UiV2Tooltip>
-            <UiV2Tooltip text="Увеличить (Ctrl + колёсико)">
+            </UiTooltip>
+            <UiTooltip text="Увеличить (Ctrl + колёсико)">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1140,12 +1020,12 @@
               >
                 <span class="titlebar__media-sign" aria-hidden="true">+</span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             <span class="titlebar__release-sep" aria-hidden="true"></span>
           {/if}
 
           {#if mediaDock.canUpscale}
-            <UiV2Tooltip text="Anime4K улучшение" disabled={mediaDock.upscaleOpen}>
+            <UiTooltip text="Anime4K улучшение" disabled={mediaDock.upscaleOpen}>
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1158,9 +1038,9 @@
               >
                 <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconSparkles(16)}</span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             {#if mediaDock.upscaleActive}
-              <UiV2Tooltip
+              <UiTooltip
                 text={mediaDock.upscaleShowing ? 'Показать оригинал (Пробел)' : 'Показать Anime4K (Пробел)'}
               >
                 <button
@@ -1172,11 +1052,11 @@
                 >
                   {mediaDock.upscaleShowing ? 'Anime4K' : 'Оригинал'}
                 </button>
-              </UiV2Tooltip>
+              </UiTooltip>
             {/if}
           {/if}
 
-          <UiV2Tooltip
+          <UiTooltip
             text={mediaDock.upscaleActive ? 'Сохранить (оригинал / Anime4K)' : 'Сохранить как…'}
             disabled={mediaDock.downloadMenuOpen}
           >
@@ -1192,9 +1072,9 @@
             >
               <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconDownload(16)}</span>
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
-          <UiV2Tooltip text="Скопировать ссылку">
+          <UiTooltip text="Скопировать ссылку">
             <button
               type="button"
               class="titlebar__release-btn"
@@ -1204,11 +1084,11 @@
             >
               <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconCopy(16)}</span>
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
           <span class="titlebar__release-sep" aria-hidden="true"></span>
 
-          <UiV2Tooltip text="Закрыть (Esc)">
+          <UiTooltip text="Закрыть (Esc)">
             <button
               type="button"
               class="titlebar__release-btn titlebar__media-close"
@@ -1217,16 +1097,17 @@
             >
               <span class="titlebar__release-btn-icon" aria-hidden="true">{@html iconX(16)}</span>
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
         </div>
       {:else if islandMode === 'release' && releaseActions}
         <div
           bind:this={releasePaneEl}
           class="titlebar__island-pane titlebar__release-dock"
+          onwheel={scrollIsland}
           role="group"
           aria-label="Действия с релизом"
-          in:fade={{ duration: 200, delay: 45 }}
-          out:fade={{ duration: 120 }}
+          in:fade={{ duration: uiDuration(200), delay: uiDuration(45) }}
+          out:fade={{ duration: uiDuration(120) }}
         >
           <button
             bind:this={statusBtnEl}
@@ -1247,7 +1128,7 @@
             <span class="titlebar__release-status-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
           </button>
 
-          <UiV2PopupMenu
+          <UiPopupMenu
             open={statusMenuOpen}
             dropdown
             anchor={statusBtnEl}
@@ -1259,7 +1140,7 @@
 
           <span class="titlebar__release-sep" aria-hidden="true"></span>
 
-          <UiV2Tooltip text={releaseActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
+          <UiTooltip text={releaseActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
             <button
               type="button"
               class="titlebar__release-btn titlebar__release-btn--fav"
@@ -1273,9 +1154,9 @@
                 <span class="titlebar__release-btn-label">{releaseActions.favLabel}</span>
               {/if}
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
-          <UiV2Tooltip text="Комментарии">
+          <UiTooltip text="Комментарии">
             <button
               type="button"
               class="titlebar__release-btn"
@@ -1288,10 +1169,10 @@
                 <span class="titlebar__release-btn-label">{releaseActions.commentsLabel}</span>
               {/if}
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
           {#if releaseActions.showNotify}
-            <UiV2Tooltip text={releaseActions.notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}>
+            <UiTooltip text={releaseActions.notifyEnabled ? 'Уведомления о сериях включены' : 'Уведомления о сериях'}>
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1303,11 +1184,11 @@
                   {@html shellIconBell(16, releaseActions.notifyEnabled)}
                 </span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
           {/if}
 
           {#if releaseActions.onAddToCollection}
-            <UiV2Tooltip text="Добавить в коллекцию">
+            <UiTooltip text="Добавить в коллекцию">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1318,11 +1199,11 @@
                   {@html shellIconCollectionAdd(16)}
                 </span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
           {/if}
 
           {#if releaseActions.canShuffle && releaseActions.onShuffle}
-            <UiV2Tooltip text="Следующий случайный релиз">
+            <UiTooltip text="Следующий случайный релиз">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1334,7 +1215,7 @@
                   {@html iconShuffle(16)}
                 </span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
           {/if}
 
           <div class="titlebar__release-more">
@@ -1350,13 +1231,14 @@
         <div
           bind:this={collectionPaneEl}
           class="titlebar__island-pane titlebar__release-dock titlebar__collection-dock"
+          onwheel={scrollIsland}
           role="group"
           aria-label="Действия с коллекцией"
-          in:fade={{ duration: 200, delay: 45 }}
-          out:fade={{ duration: 120 }}
+          in:fade={{ duration: uiDuration(200), delay: uiDuration(45) }}
+          out:fade={{ duration: uiDuration(120) }}
         >
           {#if collectionActions.authorName}
-            <UiV2Tooltip text="Автор коллекции">
+            <UiTooltip text="Автор коллекции">
               <button
                 type="button"
                 class="titlebar__release-btn titlebar__collection-author"
@@ -1372,11 +1254,11 @@
                   {collectionActions.authorName}
                 </span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             <span class="titlebar__release-sep" aria-hidden="true"></span>
           {/if}
 
-          <UiV2Tooltip text={collectionActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
+          <UiTooltip text={collectionActions.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
             <button
               type="button"
               class="titlebar__release-btn titlebar__release-btn--fav"
@@ -1390,9 +1272,9 @@
                 <span class="titlebar__release-btn-label">{collectionActions.favLabel}</span>
               {/if}
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
-          <UiV2Tooltip text="Комментарии">
+          <UiTooltip text="Комментарии">
             <button
               type="button"
               class="titlebar__release-btn"
@@ -1405,10 +1287,10 @@
                 <span class="titlebar__release-btn-label">{collectionActions.commentsLabel}</span>
               {/if}
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
 
           {#if collectionActions.canRandom}
-            <UiV2Tooltip text="Случайный релиз">
+            <UiTooltip text="Случайный релиз">
               <button
                 type="button"
                 class="titlebar__release-btn"
@@ -1419,10 +1301,10 @@
                   {@html iconShuffle(16)}
                 </span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
           {/if}
 
-          <UiV2Tooltip text="Ещё">
+          <UiTooltip text="Ещё">
             <button
               type="button"
               class="titlebar__release-btn"
@@ -1435,17 +1317,18 @@
                 {@html iconMoreHorizontal(16)}
               </span>
             </button>
-          </UiV2Tooltip>
+          </UiTooltip>
         </div>
       {:else if islandMode === 'page' && pageDock}
         <div
           bind:this={pagePaneEl}
           class="titlebar__island-pane titlebar__release-dock titlebar__page-dock"
+          onwheel={scrollIsland}
           class:titlebar__page-dock--search={pageDockSearchOpen}
           role="group"
           aria-label={pageDock.pageTitle}
-          in:fade={{ duration: 200, delay: 45 }}
-          out:fade={{ duration: 120 }}
+          in:fade={{ duration: uiDuration(200), delay: uiDuration(45) }}
+          out:fade={{ duration: uiDuration(120) }}
         >
           {#if pageDockSearchOpen && pageDock.search}
             {@const curVal = pageDock.search.value}
@@ -1454,16 +1337,16 @@
             {@const isPrefixGhost = !!curVal && !!ghost && !ghostTag && ghost.toLocaleLowerCase('ru-RU').startsWith(curVal.toLocaleLowerCase('ru-RU')) && ghost.length > curVal.length}
             {@const isFixGhost = !!curVal && !!ghost && !isPrefixGhost && ghost.toLocaleLowerCase('ru-RU') !== curVal.toLocaleLowerCase('ru-RU')}
             {@const showFixPreviewText = isFixGhost && (!!ghostTag || curVal.length <= 14)}
-            <UiV2Tooltip text="К вкладкам (Esc)">
+            <UiTooltip text="К вкладкам (Esc)">
               <button
                 type="button"
                 class="titlebar__release-btn"
                 aria-label="Закрыть поиск по списку"
-                onclick={() => pageDock.search?.onOpenChange(false)}
+                onclick={closePageSearch}
               >
                 <span class="titlebar__release-btn-icon" aria-hidden="true">{@html shellIconBack(16)}</span>
               </button>
-            </UiV2Tooltip>
+            </UiTooltip>
             <span class="titlebar__release-sep" aria-hidden="true"></span>
             <label class="titlebar__page-search">
               <span class="titlebar__page-search-icon" aria-hidden="true">{@html shellIconSearch(15)}</span>
@@ -1518,34 +1401,12 @@
             {#if pageDockSearchRightActions.length > 0}
               <span class="titlebar__release-sep" aria-hidden="true"></span>
               {#each pageDockSearchRightActions as act (act.id)}
-                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
-                  <button
-                    type="button"
-                    class="titlebar__release-btn"
-                    class:titlebar__release-btn--active={!!act.active}
-                    class:titlebar__release-btn--dot={!!act.accentDot}
-                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
-                    class:titlebar__release-btn--text={!!act.text}
-                    aria-label={act.label}
-                    aria-haspopup={act.ariaHaspopup}
-                    aria-expanded={act.ariaExpanded}
-                    disabled={!!act.disabled}
-                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
-                  >
-                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
-                    {#if act.text}
-                      <span class="titlebar__release-btn-text">{act.text}</span>
-                    {/if}
-                    {#if act.badge != null && act.badge !== ''}
-                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
-                    {/if}
-                  </button>
-                </UiV2Tooltip>
+                {@render pageAction(act)}
               {/each}
             {/if}
           {:else}
             {#if pageDock.profile}
-              <UiV2Tooltip text={pageDock.profile.title ?? pageDock.profile.label}>
+              <UiTooltip text={pageDock.profile.title ?? pageDock.profile.label}>
                 <button
                   type="button"
                   class="titlebar__page-profile"
@@ -1558,7 +1419,7 @@
                   ></span>
                   <span class="titlebar__page-profile-name">{pageDock.profile.label}</span>
                 </button>
-              </UiV2Tooltip>
+              </UiTooltip>
               <span class="titlebar__release-sep" aria-hidden="true"></span>
             {/if}
 
@@ -1567,87 +1428,20 @@
               : pageDockLeftActions}
             {#if visibleLeftActions.length > 0}
               {#each visibleLeftActions as act (act.id)}
-                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
-                  <button
-                    type="button"
-                    class="titlebar__release-btn"
-                    class:titlebar__release-btn--active={!!act.active}
-                    class:titlebar__release-btn--dot={!!act.accentDot}
-                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
-                    class:titlebar__release-btn--text={!!act.text}
-                    aria-label={act.label}
-                    aria-haspopup={act.ariaHaspopup}
-                    aria-expanded={act.ariaExpanded}
-                    disabled={!!act.disabled}
-                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
-                  >
-                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
-                    {#if act.text}
-                      <span class="titlebar__release-btn-text">{act.text}</span>
-                    {/if}
-                    {#if act.badge != null && act.badge !== ''}
-                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
-                    {/if}
-                  </button>
-                </UiV2Tooltip>
+                {@render pageAction(act)}
               {/each}
               <span class="titlebar__release-sep" aria-hidden="true"></span>
             {/if}
 
             {#if pageDock.tabs && pageDock.tabs.length > 0}
-              <div
-                bind:this={pageTabsEl}
+              <UiIslandTabs
                 class="titlebar__page-tabs"
-                class:titlebar__page-tabs--fade-left={pageTabsFadeLeft}
-                class:titlebar__page-tabs--fade-right={pageTabsFadeRight}
-                role="tablist"
-                aria-label={pageDock.pageTitle}
-                onscroll={updatePageTabsFade}
-                onwheel={handlePageTabsWheel}
-              >
-                {#if pageTabIndicator.ready}
-                  <span
-                    class="titlebar__page-tabs-indicator"
-                    style={`transform:translate3d(${pageTabIndicator.left}px, 0, 0);width:${pageTabIndicator.width}px;`}
-                    aria-hidden="true"
-                  ></span>
-                {/if}
-                {#each pageDock.tabs as tab (tab.id)}
-                  {@const isOn = tab.id === pageDock.activeTabId}
-                  {@const hasBadge = tab.badge != null && tab.badge !== ''}
-                  {@const shownBadge = hasBadge ? tab.badge : lastPageTabBadges[tab.id]}
-                  {#if tab.dividerBefore}
-                    <span class="titlebar__page-tab-sep" aria-hidden="true"></span>
-                  {/if}
-                  <button
-                    type="button"
-                    role="tab"
-                    class="titlebar__page-tab-item"
-                    class:titlebar__page-tab-item--active={isOn}
-                    aria-selected={isOn}
-                    onclick={() => pageDock.onSelectTab?.(tab.id)}
-                    oncontextmenu={(e) => {
-                      if (pageDock.onTabContextMenu) {
-                        e.preventDefault();
-                        pageDock.onTabContextMenu(tab.id, e);
-                      }
-                    }}
-                  >
-                    <span class="titlebar__page-tab-content">
-                      <span class="titlebar__page-tab-label">{tab.label}</span>
-                      {#if shownBadge != null && shownBadge !== ''}
-                        <span
-                          class="titlebar__page-tab-badge"
-                          class:titlebar__page-tab-badge--visible={hasBadge}
-                          aria-hidden={!hasBadge}
-                        >
-                          <span class="titlebar__page-tab-badge-inner">{shownBadge}</span>
-                        </span>
-                      {/if}
-                    </span>
-                  </button>
-                {/each}
-              </div>
+                ariaLabel={pageDock.pageTitle}
+                tabs={pageDock.tabs}
+                activeId={pageDock.activeTabId ?? ''}
+                onChange={(id) => pageDock?.onSelectTab?.(id)}
+                onTabContextMenu={pageDock.onTabContextMenu}
+              />
             {:else if pageDock.loading}
               <span class="titlebar__page-loading" role="status" aria-live="polite">
                 <span class="titlebar__page-spinner" aria-hidden="true"></span>
@@ -1669,29 +1463,7 @@
             {#if visibleRightActions.length > 0}
               <span class="titlebar__release-sep" aria-hidden="true"></span>
               {#each visibleRightActions as act (act.id)}
-                <UiV2Tooltip text={act.label} disabled={!!act.ariaExpanded}>
-                  <button
-                    type="button"
-                    class="titlebar__release-btn"
-                    class:titlebar__release-btn--active={!!act.active}
-                    class:titlebar__release-btn--dot={!!act.accentDot}
-                    class:titlebar__release-btn--badge={act.badge != null && act.badge !== ''}
-                    class:titlebar__release-btn--text={!!act.text}
-                    aria-label={act.label}
-                    aria-haspopup={act.ariaHaspopup}
-                    aria-expanded={act.ariaExpanded}
-                    disabled={!!act.disabled}
-                    onclick={(e) => act.onClick(e, e.currentTarget as HTMLButtonElement)}
-                  >
-                    <span class="titlebar__release-btn-icon" aria-hidden="true">{@html act.icon}</span>
-                    {#if act.text}
-                      <span class="titlebar__release-btn-text">{act.text}</span>
-                    {/if}
-                    {#if act.badge != null && act.badge !== ''}
-                      <span class="titlebar__release-btn-badge" aria-hidden="true">{act.badge}</span>
-                    {/if}
-                  </button>
-                </UiV2Tooltip>
+                {@render pageAction(act)}
               {/each}
             {/if}
           {/if}
@@ -1700,8 +1472,8 @@
         <div
           class="titlebar__island-pane titlebar__search-slot"
           role="search"
-          in:fade={{ duration: 200, delay: 45 }}
-          out:fade={{ duration: 120 }}
+          in:fade={{ duration: uiDuration(200), delay: uiDuration(45) }}
+          out:fade={{ duration: uiDuration(120) }}
           onfocusin={() => {
             searchFocused = true;
             if (searchHidden && !pageDock) scrolledSearchExpanded = true;
@@ -1729,7 +1501,7 @@
           <TitleBarSearchIsland />
         </div>
       {/if}
-    </div>
+    </UiIslandBar>
   </div>
 
   {#if !mobileLayout}
@@ -1750,16 +1522,16 @@
         {@render navButtons()}
       </div>
     {:else if hasWindowApi}
-      <div class="titlebar__controls" bind:this={rightZoneEl}>
-        <UiV2Tooltip text="Свернуть">
+      <UiIslandBar bare class="titlebar__controls" bind:ref={rightZoneEl}>
+        <UiTooltip text="Свернуть">
           <button
             type="button"
             class="titlebar__btn titlebar__btn--min"
             aria-label="Свернуть"
             onclick={handleMinimize}
           ></button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
+        </UiTooltip>
+        <UiTooltip text={isMaximized ? 'Восстановить' : 'Развернуть'}>
           <button
             type="button"
             class="titlebar__btn titlebar__btn--max"
@@ -1767,16 +1539,16 @@
             aria-label={isMaximized ? 'Восстановить' : 'Развернуть'}
             onclick={handleMaximize}
           ></button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
+        </UiTooltip>
+        <UiTooltip text={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}>
           <button
             type="button"
             class="titlebar__btn titlebar__btn--close"
             aria-label={minimizeToTray ? 'Свернуть в трей' : 'Закрыть'}
             onclick={handleClose}
           ></button>
-        </UiV2Tooltip>
-      </div>
+        </UiTooltip>
+      </UiIslandBar>
     {/if}
   </div>
   {/if}

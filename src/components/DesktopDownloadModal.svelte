@@ -20,8 +20,8 @@
     type ResolvedSource,
     type QueueDownloadItem,
   } from '../utils/download-queue-client';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import { iconX, iconCheck, iconDownload } from './icons';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import { iconX, iconCheck, iconDownload } from './uikit-v3/icons';
 
   interface Props {
     initialPosition?: number;
@@ -378,15 +378,15 @@
           Выберите серии
         {/if}
       </div>
-      <UiV2Button label={busy ? 'Прервать' : 'Отмена'} variant="ghost" onclick={close} />
-      <UiV2Button
+      <UiButton label={busy ? 'Прервать' : 'Отмена'} variant="ghost" onclick={close} />
+      <UiButton
         label={busy ? 'Подготовка…' : 'Скачать'}
         variant="primary"
         disabled={!canQueue || !!busy || qualityLoading || selectedList.length === 0}
         onclick={() => void confirm()}
       >
         {#snippet icon()}{@html iconDownload(16)}{/snippet}
-      </UiV2Button>
+      </UiButton>
     </footer>
   </div>
 </div>
@@ -414,7 +414,7 @@
     border: 0;
     padding: 0;
     background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(6px);
+    backdrop-filter: var(--ui-backdrop);
     cursor: pointer;
   }
 
@@ -426,8 +426,8 @@
     flex-direction: column;
     overflow: hidden;
     background: color-mix(in srgb, #{$color-surface} 94%, black);
-    border: 1px solid color-mix(in srgb, #{$color-border} 82%, transparent);
-    border-radius: 22px;
+    border: none;
+    border-radius: var(--ui-radius-xl);
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.68);
     animation: dl-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -475,7 +475,7 @@
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-xl);
     background: var(--dl-card);
     color: $color-text-muted;
     cursor: pointer;
@@ -546,7 +546,7 @@
     min-height: 2rem;
     padding: 0 0.85rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: var(--dl-card);
     color: color-mix(in srgb, #{$color-text} 80%, transparent);
     font: inherit;
@@ -580,8 +580,8 @@
       max-width: 6rem;
       min-width: 3.75rem;
       padding: 0.45rem;
-      border: 1px solid $color-border;
-      border-radius: 0.6rem;
+      border: none;
+      border-radius: var(--ui-radius-md);
       color: $color-text;
       background: $color-surface;
       font: inherit;
@@ -602,7 +602,7 @@
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
     background: var(--dl-card);
     color: $color-text-muted;
     font: inherit;
@@ -619,7 +619,7 @@
 
     &--on {
       background: color-mix(in srgb, #{$color-accent} 22%, transparent);
-      box-shadow: inset 0 0 0 2px $color-accent;
+      box-shadow: none;
       color: $color-text;
 
       &:hover:not(:disabled) {
@@ -653,7 +653,7 @@
     justify-content: center;
     width: 1rem;
     height: 1rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-xs);
 
     &--disk {
       background: color-mix(in srgb, #{$color-success} 22%, transparent);
@@ -687,7 +687,7 @@
     gap: 0.15rem;
     padding: 0.65rem 0.4rem;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
     background: var(--dl-card);
     color: $color-text;
     font: inherit;
@@ -709,7 +709,7 @@
 
     &--on {
       background: var(--dl-card-hover);
-      box-shadow: inset 0 0 0 2px color-mix(in srgb, #{$color-text} 90%, transparent);
+      box-shadow: none;
     }
 
     &:disabled {

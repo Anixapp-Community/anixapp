@@ -1,8 +1,8 @@
 <script lang="ts">
   /** Сортировка комментариев пилюлей с подписью — как фильтры в закладках/каталоге. */
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
-  import { iconArrowUpDown, iconChevronDown } from '../icons';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
+  import { iconArrowUpDown, iconChevronDown } from '../uikit-v3/icons';
   import { COMMENT_SORT_OPTIONS, type CommentSort } from '../../types/comment';
 
   interface Props {
@@ -20,7 +20,7 @@
     COMMENT_SORT_OPTIONS.find((option) => option.value === sort)?.label ?? 'Сначала новые',
   );
 
-  const items = $derived<UiV2PopupMenuItem[]>(
+  const items = $derived<UiPopupMenuItem[]>(
     COMMENT_SORT_OPTIONS.map((option) => ({
       id: String(option.value),
       label: option.label,
@@ -36,7 +36,7 @@
   }
 </script>
 
-<UiV2Button
+<UiButton
   size="md"
   variant="chrome"
   {label}
@@ -48,9 +48,9 @@
 >
   {#snippet icon()}{@html iconArrowUpDown(16)}{/snippet}
   {#snippet trailing()}{@html iconChevronDown(14)}{/snippet}
-</UiV2Button>
+</UiButton>
 
-<UiV2PopupMenu
+<UiPopupMenu
   {open}
   x={0}
   y={0}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { untrack, onDestroy, tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
@@ -6,7 +7,7 @@
   import AppBadges from '../AppBadges.svelte';
   import { infiniteScroll } from '../../actions/infiniteScroll';
   import UserAvatar from '../UserAvatar.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
   import { openProfilePanel } from '../../stores/profile-panel';
   import { channelAvatarUrl, formatCompactCount } from '../../utils/feed-article';
   import {
@@ -21,7 +22,7 @@
     type DirectoryPerson,
   } from '../../utils/feed-directory';
   import type { FeedChannel } from '../../types/feed';
-  import { iconSearch, iconVerifiedSeal, iconX } from '../icons';
+  import { iconSearch, iconVerifiedSeal, iconX } from '../uikit-v3/icons';
 
   type Kind = 'subscribers' | 'subscriptions';
   type LoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -216,7 +217,7 @@
   }
 
   function bindViewport() {
-    viewportEl = panelEl?.querySelector<HTMLElement>('[data-uiv2-scroll]') ?? null;
+    viewportEl = panelEl?.querySelector<HTMLElement>('[data-ui-scroll]') ?? null;
   }
 
   async function fillViewportIfNeeded() {
@@ -269,7 +270,7 @@
       class="feed-dir-modal__backdrop"
       aria-label="Закрыть"
       onclick={onClose}
-      transition:fade={{ duration: 160 }}
+      transition:fade={{ duration: uiDuration(160) }}
     ></button>
 
     <div
@@ -322,7 +323,7 @@
         </div>
       </header>
 
-      <UiV2ScrollArea
+      <UiScrollArea
         class="feed-dir-modal__scroll"
         viewportClass="feed-dir-modal__body"
         padding="1rem 0.85rem 1.15rem"
@@ -362,7 +363,7 @@
                     {person.login}
                     <AppBadges userId={person.id} size="xs" />
                     {#if person.verified}
-                      <span class="uiv2-feed-post__verified uiv2-feed-post__verified--xs" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
+                      <span class="ui-feed-post__verified ui-feed-post__verified--xs" title="Подтверждён" aria-hidden="true">{@html iconVerifiedSeal(14)}</span>
                     {/if}
                   </span>
                 </button>
@@ -422,7 +423,7 @@
             }}
           ></div>
         {/if}
-      </UiV2ScrollArea>
+      </UiScrollArea>
     </div>
   </div>
 {/if}

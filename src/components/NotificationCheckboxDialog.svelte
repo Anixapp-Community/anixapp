@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import UiV2ScrollArea from './uikit-v2/UiV2ScrollArea.svelte';
-  import { iconSearch } from './icons';
+  import UiScrollArea from './uikit-v3/UiScrollArea.svelte';
+  import { iconSearch } from './uikit-v3/icons';
 
   interface Option {
     id: number;
@@ -77,7 +77,7 @@
     onclick={handleOverlayClick}
   >
     <div
-      class="notif-check-dialog uikit-v2"
+      class="notif-check-dialog uikit-v3"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -99,7 +99,7 @@
           />
         </label>
       {/if}
-      <UiV2ScrollArea class="notif-check-dialog__scroll" padding="0.25rem 0.35rem 0.5rem">
+      <UiScrollArea class="notif-check-dialog__scroll" padding="0.25rem 0.35rem 0.5rem">
         <div class="notif-check-dialog__list">
           {#each filteredOptions as opt (opt.id)}
             <label class="notif-check-dialog__row">
@@ -115,7 +115,7 @@
             <p class="notif-check-dialog__empty">Ничего не найдено</p>
           {/each}
         </div>
-      </UiV2ScrollArea>
+      </UiScrollArea>
       <div class="notif-check-dialog__actions">
         <button type="button" class="notif-check-dialog__btn" disabled={busy} onclick={onClose}>
           Отмена

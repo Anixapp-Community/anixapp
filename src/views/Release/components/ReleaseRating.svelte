@@ -3,7 +3,7 @@
   import { requireAuth } from '../../../stores/auth';
   import { handleBanCode, handleBanError } from '../../../stores/ban-alert';
   import { resolveCdnAssetUrl } from '../../../utils/posterUrl';
-  import { iconStar } from '../../../components/icons';
+  import { iconStar } from '../../../components/uikit-v3/icons';
   import { notifyVotesChanged } from '../../../utils/favorites-events';
 
   interface Props {

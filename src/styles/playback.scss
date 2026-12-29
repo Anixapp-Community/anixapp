@@ -26,7 +26,7 @@
   display: flex;
   align-items: center;
   padding: var(--player-pad);
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   background: var(--watch-float);
   box-shadow: var(--watch-shadow);
   pointer-events: auto;
@@ -37,49 +37,43 @@
 .watch-page__btns-left:not(:has(button)) { display: none; }
 
 :is(.watch-page__top-bar, .watch-page__loading-top, .watch-page__center-play, .watch-page__bottom-controls) {
-  --uiv2-chrome-bg: transparent;
-  --uiv2-chrome-bg-hover: transparent;
-  --uiv2-chrome-fg: var(--watch-ink);
-  --uiv2-chrome-shadow: none;
+  // The compact player has fixed 40px tracks, independent of the screen-wide touch defaults.
+  --ui-target: var(--player-control);
+  --ui-chrome-bg: transparent;
+  --ui-chrome-bg-hover: transparent;
+  --ui-chrome-fg: var(--watch-ink);
+  --ui-chrome-shadow: none;
 
   button {
     height: var(--player-control);
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-app-region: no-drag;
-    transition: background-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .uiv2-round-btn, .watch-page__vol-btn { width: max(40px, var(--player-control)); }
+  .ui-icon-btn, .watch-page__vol-btn { width: max(40px, var(--player-control)); }
 
   @media (hover: hover) and (pointer: fine) {
-    button { --uiv2-chrome-bg-hover: var(--watch-hover); }
+    button { --ui-chrome-bg-hover: var(--watch-hover); }
     .watch-page__window-close:hover {
-      --uiv2-chrome-bg-hover: color-mix(in srgb, var(--watch-danger) 18%, transparent);
+      --ui-chrome-bg-hover: color-mix(in srgb, var(--watch-danger) 18%, transparent);
       color: var(--watch-danger);
     }
   }
 
   :is([aria-expanded='true'], .watch-page__lobby-btn--on, .watch-page__pin-btn--on, .watch-page__pip-btn--on) {
-    --uiv2-chrome-bg: var(--watch-tint);
-    --uiv2-chrome-bg-hover: color-mix(in srgb, var(--watch-active) 26%, transparent);
-    --uiv2-chrome-fg: var(--watch-active);
+    --ui-chrome-bg: var(--watch-tint);
+    --ui-chrome-bg-hover: color-mix(in srgb, var(--watch-active) 26%, transparent);
+    --ui-chrome-fg: var(--watch-active);
   }
 
   .watch-page__play-btn {
-    --uiv2-chrome-bg: var(--watch-accent);
-    --uiv2-chrome-bg-hover: color-mix(in srgb, var(--watch-accent) 88%, white);
-    --uiv2-chrome-fg: var(--watch-icon-on-accent);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    button:active:not(:disabled) { transform: scale(0.96); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    button:active:not(:disabled) { transform: none; }
+    --ui-chrome-bg: var(--watch-accent);
+    --ui-chrome-bg-hover: color-mix(in srgb, var(--watch-accent) 88%, white);
+    --ui-chrome-fg: var(--watch-icon-on-accent);
   }
 }
 
@@ -153,7 +147,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: var(--watch-float);
   color: var(--watch-ink);
   font-size: 0.8125rem;
@@ -169,9 +163,9 @@
 
 .watch-page__title-row .watch-page__back-btn,
 .watch-page__loading-top-left .watch-page__back-btn {
-  --uiv2-chrome-bg: var(--watch-float);
-  --uiv2-chrome-bg-hover: var(--watch-raised);
-  --uiv2-chrome-shadow: var(--watch-shadow);
+  --ui-chrome-bg: var(--watch-float);
+  --ui-chrome-bg-hover: var(--watch-raised);
+  --ui-chrome-shadow: var(--watch-shadow);
   pointer-events: auto;
 }
 
@@ -203,8 +197,8 @@
   max-width: 100%;
 
   .watch-page__popover-anchor { max-width: min(27cqw, 280px); }
-  .uiv2-btn {
-    --uiv2-btn-icon: 18px;
+  .ui-btn {
+    --ui-btn-icon: 18px;
     width: 100%;
     min-height: 0;
     gap: 7px;
@@ -212,9 +206,9 @@
     font-size: 0.875rem;
   }
 
-  .uiv2-btn__label { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
-  .uiv2-btn__trailing { opacity: 0.65; }
-  [aria-expanded='true'] .uiv2-btn__trailing { transform: rotate(180deg); }
+  .ui-btn__label { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .ui-btn__trailing { opacity: 0.65; }
+  [aria-expanded='true'] .ui-btn__trailing { transform: rotate(180deg); }
 }
 
 // ── Center transport ─────────────────────────────────────────────────────────
@@ -233,6 +227,7 @@
   .watch-page__center-play-btn {
     width: var(--player-center);
     height: var(--player-center);
+    border-radius: var(--ui-radius-md);
     svg { width: 48%; height: 48%; }
   }
 
@@ -244,7 +239,7 @@
 .watch-page__adjacent {
   display: flex;
   &:empty { display: none; }
-  .uiv2-round-btn { width: var(--adjacent-size); height: var(--adjacent-size); }
+  .ui-icon-btn { width: var(--adjacent-size); height: var(--adjacent-size); }
 }
 
 // On desktop the action stays under the mouse when playback resumes. On phones
@@ -252,8 +247,8 @@
 @container player-controls (min-width: 801px) and (min-height: 481px) {
   .watch-page__center-play--hidden { display: none; }
   .watch-page__btns-left .watch-page__play-btn--paused {
-    --uiv2-chrome-bg: var(--watch-tint);
-    --uiv2-chrome-fg: var(--watch-active);
+    --ui-chrome-bg: var(--watch-tint);
+    --ui-chrome-fg: var(--watch-active);
   }
 }
 
@@ -329,7 +324,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   cursor: pointer;
   touch-action: manipulation;
   pointer-events: auto;
@@ -404,7 +399,7 @@
   color: var(--watch-ink);
   background: var(--watch-panel);
   box-shadow: var(--watch-shadow);
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
   pointer-events: none;
   font-size: 0.85rem;
@@ -534,8 +529,8 @@
     width: min(100%, 500px);
     grid-template-columns: repeat(3, minmax(0, 1fr));
     .watch-page__popover-anchor { max-width: none; }
-    .uiv2-btn { gap: 5px; padding-inline: 8px; font-size: 0.8125rem; }
-    .uiv2-btn__trailing { display: none; }
+    .ui-btn { gap: 5px; padding-inline: 8px; font-size: 0.8125rem; }
+    .ui-btn__trailing { display: none; }
   }
 
   .watch-page__center-play {
@@ -561,7 +556,7 @@
     left: 0;
     padding-inline: 12px;
     background: var(--watch-panel);
-    border-radius: 999px;
+    border-radius: var(--ui-radius-md);
     box-shadow: var(--watch-shadow);
     opacity: 0;
     pointer-events: none;
@@ -586,7 +581,7 @@
 
   .watch-page__top-bar { gap: 4px; }
   .watch-page__center-play { --player-center: 44px; }
-  .watch-page__selects .uiv2-btn { --uiv2-btn-icon: 16px; padding-inline: 6px; }
+  .watch-page__selects .ui-btn { --ui-btn-icon: 16px; padding-inline: 6px; }
   .watch-page__skip-go, .watch-page__skip-watch { padding-inline: 10px; }
 }
 
@@ -604,7 +599,7 @@
     grid-template-columns: 40px 40px minmax(0, 1fr);
   }
 
-  .watch-page__selects .watch-page__popover-anchor:not(:last-child) .uiv2-btn__label {
+  .watch-page__selects .watch-page__popover-anchor:not(:last-child) .ui-btn__label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -616,7 +611,7 @@
   .watch-page__selects {
     grid-template-columns: repeat(3, 40px);
     width: auto;
-    .uiv2-btn__label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+    .ui-btn__label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 
   // Keep the title and all media choices reachable in narrow desktop windows.
@@ -627,7 +622,7 @@
     right: 0;
     top: calc(100% + 4px);
     background: var(--watch-panel);
-    border-radius: 999px;
+    border-radius: var(--ui-radius-md);
     box-shadow: var(--watch-shadow);
   }
   .watch-page__window-more[aria-expanded='false'] + .watch-page__window-buttons { display: none; }
@@ -757,7 +752,7 @@
     }
     .watch-page__progress-wrap { grid-area: 1 / 3; height: var(--player-control); }
     .watch-page__btns-right { grid-area: 1 / 4; }
-    .uiv2-round-btn, .watch-page__vol-btn { width: clamp(30px, 9cqw, 32px); }
+    .ui-icon-btn, .watch-page__vol-btn { width: clamp(30px, 9cqw, 32px); }
   }
 }
 
@@ -766,7 +761,7 @@
   --player-control: 54px;
   --player-clearance: 148px;
   .watch-page__title { font-size: 1.6rem; }
-  .watch-page__selects .uiv2-btn { font-size: 1.05rem; padding-inline: 18px; }
+  .watch-page__selects .ui-btn { font-size: 1.05rem; padding-inline: 18px; }
   .watch-page__time-pill, .watch-page__quality { font-size: 1.1rem; }
   .watch-page__btn-row svg { width: 25px; height: 25px; }
 }
@@ -778,8 +773,7 @@
 }
 
 .watch-modal {
-  --wm-accent: var(--uikit-v2-accent, var(--color-accent));
-  .watch-modal__panel { border: 0; background: var(--uikit-v2-surface); }
+  --wm-accent: var(--ui-accent);
   .watch-modal__head { border: none; }
   .watch-modal__variants .watch-modal__variant-list {
     display: grid;
@@ -789,7 +783,7 @@
   }
   .watch-modal__variants .watch-modal__variant-row {
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
     padding: 14px;
     background: color-mix(in srgb, currentColor 6%, transparent);
     box-shadow: none;
@@ -798,11 +792,6 @@
   }
   .watch-modal__variant-source-counts > .watch-modal__variant-source-count--extra { color: var(--wm-accent); }
   .watch-modal__variant-row .watch-modal__quality-badge { background: color-mix(in srgb, currentColor 10%, transparent); }
-  .watch-modal__episode-card, .watch-modal__episode-card .watch-modal__episode-watch,
-  .watch-modal__variant-row.watch-modal__source-card, .watch-modal__filter {
-    border: 0;
-    box-shadow: none;
-  }
   .watch-modal__episode-card--cover .watch-modal__episode-main {
     background: linear-gradient(transparent 25%, rgb(0 0 0 / 88%));
   }
@@ -815,9 +804,9 @@
     height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: var(--wm-accent);
-    color: white;
+    color: var(--ui-on-accent);
     opacity: 0;
     transform: translateY(3px);
     transition: opacity 150ms ease, transform 150ms ease;
@@ -835,7 +824,7 @@
   }
   .watch-modal__episode-card:has(:focus-visible), .watch-modal__variant-row:focus-visible {
     background: var(--wm-accent);
-    color: #fff;
+    color: var(--ui-on-accent);
     box-shadow: 0 5px 24px color-mix(in srgb, var(--wm-accent) 40%, transparent);
     .watch-modal__episode-main { background: color-mix(in srgb, var(--wm-accent) 65%, transparent); }
   }
@@ -851,7 +840,7 @@
     .watch-modal__variant-name { font-size: 1rem; }
     .watch-modal__episodes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .watch-modal__episode-main { padding: 9px; }
-    .watch-modal__episode-card { border-radius: 13px; }
+    .watch-modal__episode-card { border-radius: var(--ui-radius-md); }
     .watch-modal__episode-play { width: 26px; height: 26px; top: 7px; left: 7px; }
     .watch-modal__desk-hint { display: none; }
   }
@@ -880,16 +869,16 @@
     min-height: 44px;
     background: var(--wm-card);
     border: 0;
-    border-radius: 13px;
+    border-radius: var(--ui-radius-md);
     color: inherit;
     font: inherit;
     cursor: pointer;
-    &:focus-visible, &:hover { background: var(--wm-accent); color: white; }
+    &:focus-visible, &:hover { background: var(--wm-accent); color: var(--ui-on-accent); }
   }
   .watch-modal__tv-action {
     padding: 12px 18px;
     font-weight: 650;
-    &--primary { background: var(--wm-accent); color: white; }
+    &--primary { background: var(--wm-accent); color: var(--ui-on-accent); }
     &:disabled { opacity: 0.4; }
   }
   .watch-modal__tv-progress { margin-left: auto; display: grid; gap: 4px; }

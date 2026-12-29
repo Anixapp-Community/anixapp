@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { getSidebarPopoverX } from '../utils/sidebar-popover';
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { iconPlay, iconX } from './icons';
-  import { shellIconPlay } from './shell-icons';
+  import { iconPlay, iconX } from './uikit-v3/icons';
+  import { shellIconPlay } from './uikit-v3/icons';
   import { isAuthenticated } from '../stores/auth';
   import { navigate } from '../stores/navigation';
   import { isPlayerWindowOpen, openWatchModal } from '../stores/modals';
@@ -237,8 +238,8 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="uiv2-sidenav__tab sidebar-continue__btn"
-      class:uiv2-sidenav__tab--active={hoverOpen}
+      class="ui-sidenav__tab sidebar-continue__btn"
+      class:ui-sidenav__tab--active={hoverOpen}
       aria-label={`Продолжить просмотр: ${title}`}
       disabled={opening}
       onpointerenter={scheduleOpen}
@@ -278,8 +279,8 @@
       tabindex="-1"
       onpointerenter={keepOpen}
       onpointerleave={scheduleClose}
-      in:fly={{ x: -6, duration: 180, easing: cubicOut }}
-      out:fade={{ duration: 120 }}
+      in:fly={{ x: -6, duration: uiDuration(180), easing: cubicOut }}
+      out:fade={{ duration: uiDuration(120) }}
     >
       <div class="sidebar-continue__card">
         <button

@@ -3,8 +3,8 @@
   import type { Comment } from "../../../services/announcements";
   import type { ReleaseEmbed } from "../_types";
   import type { ReleaseCardData } from "../../../types/release";
-  import ReleaseCardUiV2 from "../../../components/ReleaseCardUiV2.svelte";
-  import UiV2AnimeCardSkeleton from "../../../components/uikit-v2/UiV2AnimeCardSkeleton.svelte";
+  import ReleaseCard from "../../../components/anime/ReleaseCard.svelte";
+  import AnimeCardSkeleton from "../../../components/anime/AnimeCardSkeleton.svelte";
   import { parseMessage, renderText, timeStr, fullTime, extractPosterUrl } from "../_utils";
   import { resolveCdnAssetUrl } from "../../../utils/posterUrl";
 
@@ -235,9 +235,9 @@
       {:else}
         <div class="dc-row__release-embed">
           {#if embed === "loading"}
-            <UiV2AnimeCardSkeleton variant="vertical" />
-          {:else if embed && embed !== "error"}
-            <ReleaseCardUiV2 data={embedToCardData(embed)} variant="vertical" />
+            <AnimeCardSkeleton variant="vertical" />
+          {:else if embed}
+            <ReleaseCard data={embedToCardData(embed)} variant="vertical" />
           {/if}
         </div>
       {/if}
@@ -331,7 +331,7 @@
         left: 0; top: 0; bottom: 0;
         width: 3px;
         background: $color-accent;
-        border-radius: 0 2px 2px 0;
+        border-radius: 0 var(--ui-radius-xs) var(--ui-radius-xs) 0;
         z-index: 1;
       }
       &:hover { background: color-mix(in srgb, $color-accent 14%, transparent); }
@@ -380,7 +380,7 @@
   .dc-row__quote-av {
     flex-shrink: 0;
     width: 16px; height: 16px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     overflow: hidden;
     display: flex; align-items: center; justify-content: center;
     font-size: 0.55rem; font-weight: 700;
@@ -391,7 +391,7 @@
 
   .dc-row__quote-av-fallback {
     width: 100%; height: 100%;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     display: flex; align-items: center; justify-content: center;
     font-size: 0.55rem; font-weight: 700;
   }
@@ -400,7 +400,7 @@
   .dc-row__quote-media {
     flex-shrink: 0;
     width: 28px; height: 20px;
-    border-radius: 3px;
+    border-radius: var(--ui-radius-xs);
     overflow: hidden;
     display: flex; align-items: center; justify-content: center;
     background: rgba(255,255,255,0.06);
@@ -419,7 +419,7 @@
     color: $color-text-muted;
     background: $color-border;
     padding: 0.06rem 0.28rem;
-    border-radius: 3px;
+    border-radius: var(--ui-radius-xs);
     font-family: $font-mono;
     letter-spacing: 0.04em;
   }
@@ -448,14 +448,14 @@
 
   .dc-row__av-btn {
     background: none; border: none; padding: 0;
-    cursor: pointer; border-radius: 50%;
+    cursor: pointer; border-radius: var(--ui-radius-sm);
     transition: opacity $transition;
     &:hover { opacity: 0.8; }
   }
 
   .dc-row__av {
     width: $av; height: $av;
-    border-radius: 50%; object-fit: cover; display: block;
+    border-radius: var(--ui-radius-sm); object-fit: cover; display: block;
 
     &--fallback {
       display: flex; align-items: center; justify-content: center;
@@ -497,7 +497,7 @@
     display: inline-flex; align-items: center;
     font-size: 0.64rem; font-weight: 700;
     padding: 0.1em 0.55em;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     letter-spacing: 0.03em;
     flex-shrink: 0;
     white-space: nowrap;
@@ -517,7 +517,7 @@
     :global(.dc-mention) {
       color: $color-accent;
       background: color-mix(in srgb, $color-accent 20%, transparent);
-      border-radius: 3px;
+      border-radius: var(--ui-radius-xs);
       padding: 0.05em 0.35em;
       font-weight: 500;
     }
@@ -537,7 +537,7 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     margin: 0.2rem 0;
     max-width: 280px;
@@ -552,7 +552,7 @@
     max-width: 280px;
     max-height: 200px;
     width: auto; height: auto;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     transition: opacity 0.15s;
   }
 
@@ -563,9 +563,9 @@
     letter-spacing: 0.06em;
     color: #fff;
     background: rgba(0,0,0,0.55);
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(var(--ui-blur));
     padding: 0.1rem 0.35rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     pointer-events: none;
     opacity: 0.75;
     transition: opacity 0.15s;
@@ -579,7 +579,7 @@
     font-size: 0.8rem; color: $color-text-muted;
     max-width: 280px;
     background: $color-surface;
-    border: 1px solid $color-border;
+    border: none;
     border-radius: $radius-md;
   }
 
@@ -589,7 +589,7 @@
     position: absolute; top: 0.2rem; right: 0.5rem;
     display: flex; align-items: center; gap: 0.15rem;
     background: $color-surface;
-    border: 1px solid $color-border;
+    border: none;
     border-radius: $radius-md;
     padding: 0.2rem 0.25rem;
     opacity: 0; pointer-events: none;

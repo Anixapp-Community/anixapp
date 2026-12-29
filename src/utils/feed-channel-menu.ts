@@ -1,5 +1,5 @@
-import type { UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-import { iconBell, iconCopy, iconEye, iconEyeOff, iconInfo } from '../components/icons';
+import type { UiPopupMenuItem } from '../components/uikit-v3/types';
+import { iconBell, iconCopy, iconEye, iconEyeOff, iconInfo } from '../components/uikit-v3/icons';
 import type { FeedChannel } from '../types/feed';
 import { showToast } from '../stores/toast';
 import { requireAuth } from '../stores/auth';
@@ -12,8 +12,8 @@ export function channelLinkUrl(channelId: number, baseUrl: string): string {
 export function buildFeedChannelMenuItems(
   channel: FeedChannel,
   reportReasons: FeedArticleReportReason[] = [],
-): UiV2PopupMenuItem[] {
-  const items: UiV2PopupMenuItem[] = [
+): UiPopupMenuItem[] {
+  const items: UiPopupMenuItem[] = [
     { id: 'copy', label: 'Скопировать ссылку', icon: iconCopy(16) },
   ];
 
@@ -34,7 +34,7 @@ export function buildFeedChannelMenuItems(
       icon: muted ? iconEye(16) : iconEyeOff(16),
     });
 
-    const reportItem: UiV2PopupMenuItem = {
+    const reportItem: UiPopupMenuItem = {
       id: 'report',
       label: 'Пожаловаться',
       icon: iconInfo(16),
@@ -79,8 +79,7 @@ export async function ensureChannelReportReasons(force = false): Promise<FeedArt
       const reasons = await api.report.channelReasons();
       if (Array.isArray(reasons)) {
         channelReportReasons = reasons
-          .map((row) => {
-            const rec = row as FeedArticleReportReason;
+          .map((rec) => {
             const id = Number(rec.id);
             if (!Number.isFinite(id) || id <= 0) return null;
             return {
@@ -90,7 +89,7 @@ export async function ensureChannelReportReasons(force = false): Promise<FeedArt
               text: rec.text,
             } satisfies FeedArticleReportReason;
           })
-          .filter((x): x is FeedArticleReportReason => x != null);
+          .filter((x) => x != null);
       }
     } catch {
       channelReportReasons = [];

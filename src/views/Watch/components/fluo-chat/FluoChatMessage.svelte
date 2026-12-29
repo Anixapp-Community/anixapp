@@ -3,7 +3,7 @@
   import {
     iconClock, iconInfo, iconListVideo, iconLogOut, iconMoreVertical, iconPause, iconPlay, iconReply,
     iconSettings, iconShieldCheck, iconSmile, iconStar, iconUserPlus, iconUserX, iconVolumeX,
-  } from '../../../../components/icons';
+  } from '../../../../components/uikit-v3/icons';
 
   const systemIcons: Record<NonNullable<LobbyChatMessage['systemKind']>, string> = {
     join: iconUserPlus(15), leave: iconLogOut(15), kick: iconUserX(15), mute: iconVolumeX(15),

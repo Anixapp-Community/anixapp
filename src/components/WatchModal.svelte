@@ -50,7 +50,7 @@
     iconMoreHorizontal,
     iconPlay,
     iconEyeOff,
-  } from './icons';
+  } from './uikit-v3/icons';
   import {
     episodeDisplayNumber,
     episodeListDisplayNumbers,
@@ -63,14 +63,14 @@
   import { listPlayableDubberSources, NO_EPISODE_PICK_OTHER_DUB, peekDubberSourcesCache, primeDubberSourcesCache, sourcePlayerLabel } from '../utils/dubber-sources';
   import { isCustomSourceId, supportsSourceWebPlayer } from '../../electron/lib/custom-sources.mjs';
   import { checkEpisodeAvailability, sourceAvailabilityLabels, type SourceAvailability } from '../views/Watch/source-availability';
-  import { isTvMode } from '../platform/tv';
+  import { isTvMode, uiScrollBehavior } from '../platform/tv';
   import { releaseMedia, watchReleaseMedia } from '../services/release-media';
   import { fetchWatchProgress, isResumable, type WatchProgress } from '../services/watch-progress';
   import { fmtTime } from '../views/Watch/_utils';
   import { touchLongPress } from '../actions/touchLongPress';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2Tooltip from './uikit-v2/UiV2Tooltip.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import UiTooltip from './uikit-v3/UiTooltip.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
   import { canDownloadTitles } from '../platform/downloads';
   import { downloadsAvailable, episodeKey, listDownloads, onDownloadEvent, playOffline, type DownloadItem } from '../native/anix-downloads';
   import DesktopDownloadModal from './DesktopDownloadModal.svelte';
@@ -707,8 +707,8 @@
 
   /** Редкие действия с сериями в меню. */
   let episodesMenuOpen = $state(false);
-  const episodesMenuItems = $derived.by((): UiV2PopupMenuItem[] => {
-    const items: UiV2PopupMenuItem[] = [];
+  const episodesMenuItems = $derived.by((): UiPopupMenuItem[] => {
+    const items: UiPopupMenuItem[] = [];
     if (showPlayerChoice) {
       items.push({ id: 'player', label: 'Плеер', icon: iconPlay(20), valueText: playerLabel });
     }
@@ -786,7 +786,7 @@
     if (!episodesListEl) return;
     const target = episodesListEl.querySelector<HTMLElement>(`.watch-modal__episode-card[data-position="${position}"]`);
     if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: isTv ? 'auto' : 'smooth' });
+    target.scrollIntoView({ block: 'center', behavior: uiScrollBehavior() });
     target.classList.add('watch-modal__episode-card--highlight');
     window.setTimeout(() => target.classList.remove('watch-modal__episode-card--highlight'), 1200);
   }
@@ -1190,7 +1190,10 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    // Let the player chooser or a nested menu consume the first Escape.
+    if (document.querySelector('dialog[open], .ui-popup-menu, .ui-menu-sheet__panel, .ui-select__panel')) return;
+    close();
   }
 
   onMount(() => {
@@ -1339,7 +1342,7 @@
 
 </script>
 
-<div class="watch-modal watch-modal--desktop" class:watch-modal--tv={isTv} role="dialog" aria-modal="true">
+<div class="watch-modal watch-modal--desktop" data-ukv3="WatchModal" class:watch-modal--tv={isTv} role="dialog" aria-modal="true">
   <button type="button" class="watch-modal__backdrop" aria-label="Закрыть" onclick={close}></button>
 
   <div class="watch-modal__panel">
@@ -1457,7 +1460,7 @@
         {:else if episodesError}
           <div class="watch-modal__loading watch-modal__loading--center">{episodesError}</div>
         {:else}
-          <div class="watch-modal__source-scroll" data-uiv2-scroll>
+          <div class="watch-modal__source-scroll" data-ui-scroll>
           <div class="watch-modal__variant-list watch-modal__source-grid" aria-label="Источники">
             {#each sources as source (source.id)}
               {@const status = sourceAvailability[source.id] ?? 'checking'}
@@ -1489,9 +1492,9 @@
               </button>
               {#if warned}
                 <span class="watch-modal__source-warning">
-                  <UiV2Tooltip text="Alloha ограничивает частоту запросов. Из-за этого возможны сбои воспроизведения.">
+                  <UiTooltip text="Alloha ограничивает частоту запросов. Из-за этого возможны сбои воспроизведения.">
                     <button type="button" aria-label="Alloha ограничивает частоту запросов. Возможны сбои воспроизведения.">!</button>
-                  </UiV2Tooltip>
+                  </UiTooltip>
                 </span>
               {/if}
               </div>
@@ -1551,7 +1554,7 @@
                   {#if nextEpisode && roomPermission !== 'locked'}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
                     <div class="watch-modal__m-primary">
-                      <UiV2Button
+                      <UiButton
                         variant="primary"
                         label="{lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}"
                         onclick={() => handleEpisodePlay(nextEpisode.position)}
@@ -1572,7 +1575,7 @@
                     {@html iconMoreHorizontal(20)}
                   </button>
                 </div>
-                <UiV2PopupMenu
+                <UiPopupMenu
                   sheet
                   open={episodesMenuOpen}
                   x={0}
@@ -1584,26 +1587,26 @@
               {:else}
                 <div class="watch-modal__desk-actions">
                   {#if showPlayerChoice}
-                    <UiV2Button label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
+                    <UiButton label="Плеер" ariaHaspopup="dialog" onclick={() => (desktopChooserSettings = true)} />
                   {/if}
                   {#if nextEpisode && roomPermission !== 'locked'}
                     {@const nextNum = episodeDisplayNumber(nextEpisode, episodes)}
-                    <UiV2Button
+                    <UiButton
                       variant="primary"
                       label="{lastWatchedEpisode || resumeEpisode ? 'Продолжить' : 'Начать'} · {nextNum != null ? `${nextNum} серия` : (nextEpisode.name || 'серия')}{resumeEpisode ? ` · ${fmtTime(resumeEpisode.position_sec)}` : ''}"
                       onclick={() => handleEpisodePlay(nextEpisode.position)}
                     />
                   {/if}
-                  <UiV2Button label="Отметить все" onclick={() => confirmSetAllWatched(true)} disabled={actionBusy !== '' || remainingCount === 0} />
-                  <UiV2Button label="Снять отметки" onclick={() => confirmSetAllWatched(false)} disabled={actionBusy !== '' || watchedCount === 0} />
+                  <UiButton label="Отметить все" onclick={() => confirmSetAllWatched(true)} disabled={actionBusy !== '' || remainingCount === 0} />
+                  <UiButton label="Снять отметки" onclick={() => confirmSetAllWatched(false)} disabled={actionBusy !== '' || watchedCount === 0} />
                   {#if canQueueDownloads}
-                    <UiV2Button label="Скачать" ariaHaspopup="dialog" onclick={() => (desktopDlOpen = true)} disabled={!selectedSource || episodes.length === 0}>
+                    <UiButton label="Скачать" ariaHaspopup="dialog" onclick={() => (desktopDlOpen = true)} disabled={!selectedSource || episodes.length === 0}>
                       {#snippet icon()}{@html downloadIconSvg}{/snippet}
-                    </UiV2Button>
+                    </UiButton>
                   {/if}
                   <div class="watch-modal__desk-end">
                   {#if hasCovers || coversWaiting}
-                    <UiV2Button
+                    <UiButton
                       label={coverBlur ? 'Убрать блюр' : 'Включить блюр'}
                       title={coverBlur ? 'Показать кадры непросмотренных серий' : 'Скрыть кадры непросмотренных серий'}
                       ariaPressed={coverBlur}

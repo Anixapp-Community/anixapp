@@ -13,7 +13,7 @@
     openSettingsModal,
     settingsModalOpen,
   } from '../stores/modals';
-  import { isAuthenticated, requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
+  import { requireAuth, openLoginPrompt, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
   import { showToast } from '../stores/toast';
   import { ensureProfileId } from '../utils/profile';
@@ -41,10 +41,12 @@
   import TvSidebar from '../components/TvSidebar.svelte';
   import ControllerHintsBar from '../components/ControllerHintsBar.svelte';
   import TopSnowfall from '../components/TopSnowfall.svelte';
+  import { isMobileViewport } from '../platform/mobile';
   import { isTvMode } from '../platform/tv';
+  import { motionRestricted, uiAppearance } from '../stores/ui-appearance';
   import Page from '../components/Page.svelte';
-  import UiV2Tooltip from '../components/uikit-v2/UiV2Tooltip.svelte';
-  import UiV2MediaLightbox from '../components/uikit-v2/UiV2MediaLightbox.svelte';
+  import UiTooltip from '../components/uikit-v3/UiTooltip.svelte';
+  import MediaLightbox from '../components/media/MediaLightbox.svelte';
   import AniAiSpaceBg from '../views/AniAI/AniAiSpaceBg.svelte';
   import { feedMediaLightbox } from '../utils/feed-media-lightbox';
   import { initShellIconHover } from '../utils/shell-icon-hover';
@@ -118,31 +120,14 @@
   });
 
   const SCHEDULE_ANIM_MS = 340;
+  const motion = $derived($uiAppearance.motion && !$motionRestricted);
 
-  /** Панель в DOM (для outro-анимации) */
-  let scheduleVisible = $state(false);
-  /** Визуально открыта (CSS-класс --open) */
+  // Svelte оставляет закрывающуюся панель в DOM до конца drawerSlide.
   let scheduleActive = $state(false);
-  let scheduleCloseTimer: ReturnType<typeof setTimeout> | null = null;
-
-  let profileVisible = $state(false);
   let profileActive = $state(false);
-  let profileCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let panelUserId = $state<number | null>(null);
-  let settingsVisible = $state(false);
   let settingsActive = $state(false);
-  let settingsCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  let notificationsVisible = $state(false);
   let notificationsActive = $state(false);
-  let notificationsCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  /** После анимации закрытия профиля открыть расписание */
-  let openScheduleAfterProfileClose = $state(false);
-  /** После анимации закрытия расписания открыть профиль */
-  let openProfileAfterScheduleClose = $state<number | null>(null);
-  let openSettingsAfterProfileClose = $state(false);
-  let openSettingsAfterScheduleClose = $state(false);
-  let openScheduleAfterSettingsClose = $state(false);
-  let openProfileAfterSettingsClose = $state<number | null>(null);
 
   let schedulePanelWidthPx = $state(getSchedulePanelWidthPx());
   let profilePanelWidthPx = $state(getProfilePanelWidthPx());
@@ -155,112 +140,36 @@
   let commentsCloseTimer: ReturnType<typeof setTimeout> | null = null;
   const commentsTarget = $derived($commentsPanelTarget);
 
-  function clearScheduleCloseTimer() {
-    if (scheduleCloseTimer != null) {
-      clearTimeout(scheduleCloseTimer);
-      scheduleCloseTimer = null;
-    }
-  }
-
-  function clearProfileCloseTimer() {
-    if (profileCloseTimer != null) {
-      clearTimeout(profileCloseTimer);
-      profileCloseTimer = null;
-    }
-  }
-
-  function clearSettingsCloseTimer() {
-    if (settingsCloseTimer != null) {
-      clearTimeout(settingsCloseTimer);
-      settingsCloseTimer = null;
-    }
-  }
-
   function clearCommentsCloseTimer() {
     if (commentsCloseTimer != null) {
       clearTimeout(commentsCloseTimer);
       commentsCloseTimer = null;
     }
   }
-
-  function finishScheduleClose() {
-    if (!scheduleActive) scheduleVisible = false;
-    clearScheduleCloseTimer();
-    if (openSettingsAfterScheduleClose) {
-      openSettingsAfterScheduleClose = false;
-      actuallyOpenSettings();
-      return;
-    }
-    const pendingId = openProfileAfterScheduleClose;
-    if (pendingId != null) {
-      openProfileAfterScheduleClose = null;
-      actuallyOpenProfile(pendingId);
-    }
-  }
-
-  function finishProfileClose() {
-    if (!profileActive) {
-      profileVisible = false;
-      panelUserId = null;
-      profilePanelUserId.set(null);
-      resetProfilePanelHistory();
-    }
-    clearProfileCloseTimer();
-    if (openSettingsAfterProfileClose) {
-      openSettingsAfterProfileClose = false;
-      actuallyOpenSettings();
-      return;
-    }
-    if (openScheduleAfterProfileClose) {
-      openScheduleAfterProfileClose = false;
-      actuallyOpenSchedule();
-    }
-  }
-
-  function finishSettingsClose() {
-    if (!settingsActive) settingsVisible = false;
-    clearSettingsCloseTimer();
-    if (openScheduleAfterSettingsClose) {
-      openScheduleAfterSettingsClose = false;
-      actuallyOpenSchedule();
-      return;
-    }
-    const pendingId = openProfileAfterSettingsClose;
-    if (pendingId != null) {
-      openProfileAfterSettingsClose = null;
-      actuallyOpenProfile(pendingId);
-    }
-  }
+  onDestroy(clearCommentsCloseTimer);
 
   function finishCommentsClose() {
     if (!commentsActive) commentsVisible = false;
     clearCommentsCloseTimer();
   }
 
-  function actuallyOpenComments() {
-    if (!commentsTarget) return;
+  function openComments() {
+    if (!commentsTarget || commentsActive) return;
+    if (settingsActive) closeSettings();
+    if (profileActive) closeProfile();
+    if (scheduleActive) closeSchedule();
     clearCommentsCloseTimer();
-    if (commentsVisible && commentsActive) return;
     commentsVisible = true;
-    if (tvMode) {
+    if (!motion) {
       commentsActive = true;
       return;
     }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (!commentsVisible || !get(commentsPanelOpen)) return;
         commentsActive = true;
       });
     });
-  }
-
-  function openComments() {
-    if (!commentsTarget || commentsActive) return;
-    // Комментарии живут в той же правой колонке, что расписание/профиль/настройки:
-    // остальные панели убираем сразу, без обратной анимации.
-    if (settingsVisible) closeSettings(true);
-    if (profileVisible) closeProfile(true);
-    if (scheduleVisible) closeSchedule(true);
-    actuallyOpenComments();
   }
 
   function closeComments(immediate = false) {
@@ -270,26 +179,11 @@
     // иначе эффект `$commentsPanelOpen` тут же откроет её снова.
     if (get(commentsPanelOpen)) commentsPanelOpen.set(false);
     clearCommentsCloseTimer();
-    if (immediate || tvMode) {
+    if (immediate || !motion) {
       commentsVisible = false;
       return;
     }
     commentsCloseTimer = setTimeout(finishCommentsClose, SCHEDULE_ANIM_MS + 50);
-  }
-
-  function actuallyOpenSchedule() {
-    if (scheduleVisible && scheduleActive) return;
-    clearScheduleCloseTimer();
-    scheduleVisible = true;
-    if (tvMode) {
-      scheduleActive = true;
-      return;
-    }
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        scheduleActive = true;
-      });
-    });
   }
 
   /** Команды из меню трея. Аккаунты меняются тем же путём, что в панели профиля. */
@@ -328,49 +222,21 @@
     }
   }
 
-  function closeAllLeftExcept(keep: 'schedule' | 'notifications' | 'profile' | 'settings' | null) {
+  function closeAllLeftExcept(keep: 'schedule' | 'notifications' | 'profile' | 'settings') {
     closeComments(true);
-    if (keep !== 'schedule' && (scheduleActive || scheduleVisible)) {
-      clearScheduleCloseTimer();
-      scheduleActive = false;
-      scheduleVisible = false;
-    }
-    if (keep !== 'notifications' && (notificationsActive || notificationsVisible || get(notificationsModalOpen))) {
-      if (notificationsCloseTimer != null) {
-        clearTimeout(notificationsCloseTimer);
-        notificationsCloseTimer = null;
-      }
-      notificationsActive = false;
-      notificationsVisible = false;
-      if (get(notificationsModalOpen)) closeNotificationsModal();
-    }
-    if (keep !== 'profile' && (profileActive || profileVisible || get(profilePanelOpen))) {
-      clearProfileCloseTimer();
-      profileActive = false;
-      profileVisible = false;
-      panelUserId = null;
-      profilePanelOpen.set(false);
-      profilePanelUserId.set(null);
-      resetProfilePanelHistory();
-    }
-    if (keep !== 'settings' && (settingsActive || settingsVisible || get(settingsModalOpen))) {
-      clearSettingsCloseTimer();
-      settingsActive = false;
-      settingsVisible = false;
-      if (get(settingsModalOpen)) settingsModalOpen.set(false);
-    }
+    if (keep !== 'schedule' && scheduleActive) closeSchedule();
+    if (keep !== 'notifications' && (notificationsActive || get(notificationsModalOpen))) closeNotifications();
+    if (keep !== 'profile' && (profileActive || get(profilePanelOpen))) closeProfile();
+    if (keep !== 'settings' && (settingsActive || get(settingsModalOpen))) closeSettings();
   }
 
   function openSchedule() {
     closeAllLeftExcept('schedule');
-    scheduleVisible = true;
     scheduleActive = true;
   }
 
-  function closeSchedule(_immediate = false) {
-    clearScheduleCloseTimer();
+  function closeSchedule() {
     scheduleActive = false;
-    scheduleVisible = false;
   }
 
   function openProfile(userId: number) {
@@ -378,14 +244,11 @@
     panelUserId = userId;
     profilePanelUserId.set(userId);
     profilePanelOpen.set(true);
-    profileVisible = true;
     profileActive = true;
   }
 
-  function closeProfile(_immediate = false) {
-    clearProfileCloseTimer();
+  function closeProfile() {
     profileActive = false;
-    profileVisible = false;
     panelUserId = null;
     profilePanelOpen.set(false);
     profilePanelUserId.set(null);
@@ -395,14 +258,11 @@
   function openSettings() {
     closeAllLeftExcept('settings');
     if (!get(settingsModalOpen)) settingsModalOpen.set(true);
-    settingsVisible = true;
     settingsActive = true;
   }
 
-  function closeSettings(_immediate = false) {
-    clearSettingsCloseTimer();
+  function closeSettings() {
     settingsActive = false;
-    settingsVisible = false;
     if (get(settingsModalOpen)) settingsModalOpen.set(false);
   }
 
@@ -414,17 +274,11 @@
   function openNotifications() {
     closeAllLeftExcept('notifications');
     if (!get(notificationsModalOpen)) openNotificationsModal();
-    notificationsVisible = true;
     notificationsActive = true;
   }
 
-  function closeNotifications(_immediate = false) {
-    if (notificationsCloseTimer != null) {
-      clearTimeout(notificationsCloseTimer);
-      notificationsCloseTimer = null;
-    }
+  function closeNotifications() {
     notificationsActive = false;
-    notificationsVisible = false;
     if (get(notificationsModalOpen)) closeNotificationsModal();
   }
 
@@ -453,7 +307,7 @@
 
   $effect(() => {
     if ($settingsModalOpen) openSettings();
-    else if (settingsVisible && settingsActive) closeSettings();
+    else if (settingsActive) closeSettings();
   });
 
   const isReleasePage = $derived(/^\/release\/\d+$/.test(currentPath));
@@ -565,7 +419,7 @@
 
   $effect(() => {
     if ($notificationsModalOpen) openNotifications();
-    else if (notificationsVisible && notificationsActive) closeNotifications();
+    else if (notificationsActive) closeNotifications();
   });
 
   // Страховка: при любом уходе со страницы тайтла плавно возвращаем базовые цвета темы и очищаем кнопки шапки
@@ -579,25 +433,17 @@
   // Панель комментариев открывается стором (страница тайтла, «Показать всё», прямой адрес).
   $effect(() => {
     if ($commentsPanelOpen && commentsTarget) openComments();
-    else if (commentsVisible && commentsActive) closeComments();
+    else if (commentsVisible) closeComments();
   });
 
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Профиль закрывается только крестиком или расписанием — Esc только для расписания
-      if (e.key === 'Escape' && mediaPreviewOpen) return;
-      if (e.key === 'Escape' && settingsVisible && settingsActive) {
-        closeSettings();
-      }
-      const hasTopSheet = Boolean(
-        document.querySelector('.uiv2-menu-sheet__panel, .uiv2-popup-menu, .uiv2-lightbox, .uiv2-choice-sheet'),
-      );
-      if (e.key === 'Escape' && scheduleVisible && scheduleActive && !hasTopSheet) closeSchedule();
-      if (e.key === 'Escape' && profileVisible && profileActive) {
-        // Если поверх профиля открыта шторка/попап/модалка — закрываем только её, не сам профиль
-        if (hasTopSheet) {
-          return;
-        }
+      if (e.key !== 'Escape' || e.defaultPrevented || mediaPreviewOpen) return;
+      // Escape обслуживает только верхний слой, не закрывая вместе с ним панель.
+      if (document.querySelector('dialog[open], .ui-menu-sheet__panel, .ui-popup-menu, .ui-select__panel, .ui-media-lightbox, .ui-choice-sheet')) return;
+      if (settingsActive) closeSettings();
+      else if (scheduleActive) closeSchedule();
+      else if (profileActive) {
         if ($profilePanelInnerView !== 'overview') {
           window.dispatchEvent(new CustomEvent('anix:profilePanelInnerBack'));
           return;
@@ -607,9 +453,8 @@
           return;
         }
         closeProfile();
-      }
-      if (e.key === 'Escape' && notificationsVisible && notificationsActive && !hasTopSheet) closeNotifications();
-      if (e.key === 'Escape' && commentsVisible && commentsActive && !hasTopSheet) closeCommentsPanel();
+      } else if (notificationsActive) closeNotifications();
+      else if (commentsVisible && commentsActive) closeCommentsPanel();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -684,7 +529,7 @@
     _node: HTMLElement,
     params: { width: number; duration?: number; easing?: (t: number) => number }
   ) {
-    if (tvMode) return { duration: 0 };
+    if (!motion) return { duration: 0 };
     const { width, duration = 340, easing = quintOut } = params;
     const travel = width + 24;
     return {
@@ -692,9 +537,8 @@
       easing,
       css: (t: number) => {
         const x = -((1 - t) * travel);
-        const shadowAlpha = (0.52 * t).toFixed(3);
         const opacity = t < 0.25 ? (t / 0.25).toFixed(3) : '1';
-        return `transform: translate3d(${x.toFixed(1)}px, 0, 0); box-shadow: 20px 0 48px rgba(0, 0, 0, ${shadowAlpha}); opacity: ${opacity}; --drawer-t: ${t.toFixed(3)};`;
+        return `transform: translate3d(${x.toFixed(1)}px, 0, 0); opacity: ${opacity}; --drawer-t: ${t.toFixed(3)};`;
       },
     };
   }
@@ -715,23 +559,33 @@
   let sidebarPinnedCount = $state(5);
   let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
   const tvMode = isTvMode();
-  const isMobileViewport = $derived(!tvMode && viewportWidth > 0 && viewportWidth <= 640);
-  const isTabletViewport = $derived(!tvMode && viewportWidth > 640 && viewportWidth <= 900);
+  let mobileLayout = $state(isMobileViewport());
+  let coarsePointer = $state(false);
+  const isTabletViewport = $derived(!tvMode && !mobileLayout && viewportWidth > 640 && viewportWidth <= 900);
   let mobileMenuOpen = $state(false);
+  let mobileSectionsOpen = $state(false);
 
   $effect(() => {
-    if (!isMobileViewport && mobileMenuOpen) {
+    if (!mobileLayout && mobileMenuOpen) {
       mobileMenuOpen = false;
     }
   });
 
   $effect(() => {
+    if (tvMode) return;
+    const pointer = window.matchMedia('(pointer: coarse)');
     const onWinResize = () => {
       viewportWidth = window.innerWidth;
+      mobileLayout = isMobileViewport();
+      coarsePointer = pointer.matches;
     };
     onWinResize();
     window.addEventListener('resize', onWinResize);
-    return () => window.removeEventListener('resize', onWinResize);
+    pointer.addEventListener('change', onWinResize);
+    return () => {
+      window.removeEventListener('resize', onWinResize);
+      pointer.removeEventListener('change', onWinResize);
+    };
   });
 
   $effect(() => {
@@ -747,7 +601,7 @@
   });
 
   const sidebarBudget = $derived.by(() => {
-    if (isMobileViewport) {
+    if (mobileLayout) {
       return {
         hiddenBottom: new Set<string>(SIDEBAR_BOTTOM_OVERFLOW_ORDER),
         maxTopPinned: 4,
@@ -756,8 +610,8 @@
     if (sidebarHeight <= 0) {
       return { hiddenBottom: new Set<string>(), maxTopPinned: null as number | null };
     }
-    const SLOT_H = 44;
-    const BASE_H = 228;
+    const SLOT_H = coarsePointer ? 48 : 44;
+    const BASE_H = coarsePointer ? 252 : 228;
     const totalSlots = Math.max(0, Math.floor((sidebarHeight - BASE_H) / SLOT_H));
     const totalDesired = sidebarPinnedCount + SIDEBAR_BOTTOM_OVERFLOW_ORDER.length;
     let overflow = Math.max(0, totalDesired - totalSlots);
@@ -778,7 +632,7 @@
   class="layout"
   class:layout--tv={tvMode}
   class:layout--tv-topbar={tvMode && (currentPath.startsWith('/search') || isReleasePage || currentPath.startsWith('/collection/') || mediaPreviewOpen)}
-  class:layout--mobile={isMobileViewport}
+  class:layout--mobile={mobileLayout}
   class:layout--tablet={isTabletViewport}
   class:layout--release-immersive={isReleasePage}
   class:layout--aniai-space={isAniAiPage}
@@ -805,14 +659,14 @@
           alt=""
           class="layout__custom-bg-img"
           decoding="async"
-          transition:fade={{ duration: 480, easing: cubicOut }}
+          transition:fade={{ duration: motion ? 480 : 0, easing: cubicOut }}
         />
       {/key}
     </div>
   {/if}
 
   {#if isAniAiPage}
-    <div transition:fade={{ duration: 420, easing: cubicOut }}>
+    <div transition:fade={{ duration: motion ? 420 : 0, easing: cubicOut }}>
       <AniAiSpaceBg />
     </div>
   {/if}
@@ -830,7 +684,7 @@
           profileOpen={profileActive}
           onNavigate={closeSchedule}
           onSchedule={() => {
-            if (notificationsActive) closeNotifications(true);
+            if (notificationsActive) closeNotifications();
             toggleSchedule();
           }}
           onNotifications={() => {
@@ -840,12 +694,12 @@
           onSettings={() => openSettingsModal()}
           onProfile={onProfileClick}
         />
-      {:else if isMobileViewport}
-        <MobileArcNav {currentPath} onNavigate={closeSchedule} />
+      {:else if mobileLayout}
+        <MobileArcNav {currentPath} onNavigate={closeSchedule} onExpandedChange={(open) => { mobileSectionsOpen = open; }} />
       {:else}
         <aside class="sidebar" bind:this={sidebarEl} aria-label="Навигация">
           <div class="sidebar__brand">
-            <UiV2Tooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
+            <UiTooltip text={appVersion ? `AnixApp v${appVersion}` : 'AnixApp'} placement="right" class="sidebar__tooltip">
               <a
                 href="#/"
                 class="sidebar__logo-btn"
@@ -854,12 +708,12 @@
                   e.preventDefault();
                   closeSchedule();
                   navigateSidebarTab('/');
-                  (e.currentTarget as HTMLElement).blur();
+                  if (e.detail) e.currentTarget.blur();
                 }}
               >
                 <img src={appLogoSrc} alt="" class="sidebar__logo-img" />
               </a>
-            </UiV2Tooltip>
+            </UiTooltip>
           </div>
 
           <SidebarNavRail
@@ -879,7 +733,7 @@
             settingsOpen={settingsActive}
             hiddenBottomIds={sidebarBudget.hiddenBottom}
             onSchedule={() => {
-              if (notificationsActive) closeNotifications(true);
+              if (notificationsActive) closeNotifications();
               toggleSchedule();
             }}
             onNotifications={() => {
@@ -893,9 +747,10 @@
       {/if}
     </div>
 
-    <main class="layout__main">
+    <main class="layout__main" inert={mobileSectionsOpen}>
       <TitleBar
-        mobileLayout={isMobileViewport}
+        {mobileLayout}
+        {mobileMenuOpen}
         {appLogoSrc}
         {currentPath}
         profileOpen={profileActive}
@@ -904,10 +759,6 @@
         onHome={() => {
           closeSchedule();
           navigateSidebarTab('/');
-        }}
-        onSearch={() => {
-          closeSchedule();
-          navigateSidebarTab('/search');
         }}
         onSearchUsers={() => {
           closeSchedule();
@@ -934,7 +785,7 @@
     </main>
   </div>
 
-  <TopSnowfall />
+  {#if motion}<TopSnowfall />{/if}
   <ControllerHintsBar />
 
   {#if scheduleActive || notificationsActive || (profileActive && panelUserId) || settingsActive}
@@ -942,8 +793,8 @@
       type="button"
       class="schedule-panel-backdrop schedule-panel-backdrop--open schedule-panel-backdrop--from-left"
       aria-label="Закрыть панель"
-      in:fade={{ duration: 300, easing: cubicOut }}
-      out:fade={{ duration: 240, easing: cubicIn }}
+      in:fade={{ duration: motion ? 300 : 0, easing: cubicOut }}
+      out:fade={{ duration: motion ? 240 : 0, easing: cubicIn }}
       onclick={() => {
         if (scheduleActive) closeSchedule();
         else if (notificationsActive) closeNotifications();
@@ -1115,10 +966,10 @@
   {/if}
 
   <MobileAccountDrawer
-    open={mobileMenuOpen && isMobileViewport}
+    open={mobileMenuOpen && mobileLayout}
     onClose={() => { mobileMenuOpen = false; }}
     onSchedule={() => {
-      if (notificationsActive) closeNotifications(true);
+      if (notificationsActive) closeNotifications();
       toggleSchedule();
     }}
     onNotifications={() => {
@@ -1129,5 +980,5 @@
     onSettings={() => openSettingsModal()}
   />
 
-  <UiV2MediaLightbox />
+  <MediaLightbox />
 </div>

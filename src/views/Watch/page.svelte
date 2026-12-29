@@ -76,9 +76,9 @@
   import LobbyChooserOverlay from './components/LobbyChooserOverlay.svelte';
   import NextEpisodePreview from './components/NextEpisodePreview.svelte';
   import { WatchResume } from './_useWatchResume.svelte';
-  import UiV2Button from '../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../../components/uikit-v2/UiV2RoundButton.svelte';
-  import { iconArrowLeft } from '../../components/icons';
+  import UiButton from '../../components/uikit-v3/UiButton.svelte';
+  import UiIconButton from '../../components/uikit-v3/UiIconButton.svelte';
+  import { iconArrowLeft } from '../../components/uikit-v3/icons';
   import { registerPlayerMuteToggle } from './core/player-mute';
   import WindowControls from './components/WindowControls.svelte';
   import type { PlayerChromeProps } from './shells/PlayerChrome.svelte';
@@ -3284,7 +3284,7 @@
   function isInteractiveGestureTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return !!target.closest(`${playerPanelSelector}, button, input, textarea, select, a, [contenteditable], [role="button"],
-      .watch-page__top-bar, .watch-page__bottom-controls, .watch-page__float-panel, .uiv2-ctx-menu, .watch-page__skip-row`);
+      .watch-page__top-bar, .watch-page__bottom-controls, .watch-page__float-panel, .ui-ctx-menu, .watch-page__skip-row`);
   }
 
   function onPlayerWheel(e: WheelEvent) {
@@ -5597,28 +5597,28 @@
               <p class="watch-page__pip-standby-ep">{pipEpisodeLabel} открыта в окне PiP</p>
               <p class="watch-page__pip-standby-note">Видео воспроизводится поверх других окон. Улучшение качества вернётся, когда вы закроете PiP.</p>
               <div class="watch-page__pip-standby-actions">
-                <UiV2Button
+                <UiButton
                   label="Вернуть в окно"
                   size="md"
                   variant="primary"
                   onclick={() => { void exitPip({ osd: true }); }}
                 />
                 {#if pipHidden}
-                  <UiV2Button
+                  <UiButton
                     label="Показать PiP"
                     size="md"
                     variant="chrome"
                     onclick={() => { void showPipWindow(); }}
                   />
                 {:else}
-                  <UiV2Button
+                  <UiButton
                     label="Скрыть PiP"
                     size="md"
                     variant="chrome"
                     onclick={() => { void hidePipWindow(); }}
                   />
                 {/if}
-                <UiV2Button
+                <UiButton
                   label="Полный экран"
                   size="md"
                   variant="chrome"
@@ -5633,14 +5633,14 @@
           <div class="watch-page__loading-top" class:watch-page__loading-top--startup={playerStarting}>
             <div class="watch-page__loading-top-left">
               {#if onback}
-                <UiV2RoundButton
+                <UiIconButton
                   size="sm"
                   label="Назад"
                   class="watch-page__back-btn"
                   onclick={(e) => { e.stopPropagation(); onback(); }}
                 >
                   {@html iconArrowLeft(18)}
-                </UiV2RoundButton>
+                </UiIconButton>
               {/if}
               {#if watchState.title}
                 <h1 class="watch-page__title">{watchState.title}</h1>
@@ -5726,14 +5726,14 @@
             {/if}
           </p>
           <div class="watch-page__player-error-actions">
-            <UiV2Button
+            <UiButton
               label="Попробовать снова"
               size="md"
               variant="chrome"
               onclick={retryCurrentPlayback}
             />
             {#if playbackAlt && !playbackLocked}
-              <UiV2Button
+              <UiButton
                 label={playbackAltLabel(playbackAlt)}
                 size="md"
                 variant="primary"

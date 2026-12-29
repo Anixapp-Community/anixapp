@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { onMount } from 'svelte';
   import { fade, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../actions/portal';
-  import UiV2Button from './uikit-v2/UiV2Button.svelte';
-  import UiV2ScrollArea from './uikit-v2/UiV2ScrollArea.svelte';
-  import { iconBan, iconCheck, iconClock, iconShare, iconTrash2, iconEyeOff, iconUser } from './icons';
+  import UiButton from './uikit-v3/UiButton.svelte';
+  import UiScrollArea from './uikit-v3/UiScrollArea.svelte';
+  import { iconBan, iconCheck, iconClock, iconShare, iconTrash2, iconEyeOff, iconUser } from './uikit-v3/icons';
   import {
     PROFILE_HEALTH_INFO_HTML,
     COMMENT_RULES_URL,
@@ -309,7 +310,7 @@
       {:else if listState === 'error'}
         <p class="pp-health__hint pp-health__hint--err">Не удалось загрузить список</p>
         <div class="pp-health__retry">
-          <UiV2Button
+          <UiButton
             label="Повторить"
             size="md"
             variant="chrome"
@@ -364,7 +365,7 @@
         </ul>
         {#if hasMore}
           <div class="pp-health__retry">
-            <UiV2Button
+            <UiButton
               label={moreBusy ? 'Загрузка…' : 'Показать ещё'}
               size="md"
               variant="chrome"
@@ -385,19 +386,19 @@
       class="pp-health-sheet__backdrop"
       aria-label="Закрыть"
       onclick={() => (infoOpen = false)}
-      transition:fade={{ duration: 160 }}
+      transition:fade={{ duration: uiDuration(160) }}
     ></button>
     <div
       class="pp-health-sheet__panel"
-      transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+      transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
     >
       <h3 id="pp-health-info-title" class="pp-health-sheet__title">Как это работает</h3>
-      <UiV2ScrollArea class="pp-health-sheet__scroll" padding="0 0.2rem 0 0">
+      <UiScrollArea class="pp-health-sheet__scroll" padding="0 0.2rem 0 0">
         <div class="pp-health-sheet__body">
           {@html PROFILE_HEALTH_INFO_HTML}
         </div>
-      </UiV2ScrollArea>
-      <UiV2Button
+      </UiScrollArea>
+      <UiButton
         label="Понятно"
         size="lg"
         block
@@ -419,16 +420,16 @@
       class="pp-health-sheet__backdrop"
       aria-label="Закрыть"
       onclick={closeDetails}
-      transition:fade={{ duration: 160 }}
+      transition:fade={{ duration: uiDuration(160) }}
     ></button>
     <div
       class="pp-health-sheet__panel"
-      transition:scale={{ duration: 220, start: 0.94, easing: cubicOut }}
+      transition:scale={{ duration: uiDuration(220), start: 0.94, easing: cubicOut }}
     >
       <h3 id="pp-health-detail-title" class="pp-health-sheet__title">
         {enforcementDetailTitle(detailItem)}
       </h3>
-      <UiV2ScrollArea class="pp-health-sheet__scroll" padding="0 0.2rem 0 0">
+      <UiScrollArea class="pp-health-sheet__scroll" padding="0 0.2rem 0 0">
         <div class="pp-health-sheet__body">
           {#if detailLoading}
           <p>Загрузка…</p>
@@ -452,16 +453,16 @@
           </p>
         {/if}
         </div>
-      </UiV2ScrollArea>
+      </UiScrollArea>
       {#if needsAction}
         <div class="pp-health-sheet__actions">
-          <UiV2Button
+          <UiButton
             label="Закрыть"
             size="lg"
             variant="chrome"
             onclick={closeDetails}
           />
-          <UiV2Button
+          <UiButton
             label={goLabel}
             size="lg"
             variant="light"
@@ -470,7 +471,7 @@
           />
         </div>
       {:else}
-        <UiV2Button
+        <UiButton
           label="Закрыть"
           size="lg"
           block
@@ -488,19 +489,19 @@
     flex-direction: column;
     gap: 0.85rem;
     padding: 0.5rem 1.1rem 1.5rem;
-    font-family: var(--uikit-v2-font, inherit);
-    color: var(--uikit-v2-text, #fff);
+    font-family: var(--ui-font, inherit);
+    color: var(--ui-text, #fff);
   }
 
   .pp-health__hint {
     margin: 1rem 0;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
     font-size: 0.9rem;
     text-align: center;
   }
 
   .pp-health__hint--err {
-    color: var(--uikit-v2-danger, #e57373);
+    color: var(--ui-danger, #e57373);
   }
 
   .pp-health__retry {
@@ -516,7 +517,7 @@
     flex-direction: column;
     align-items: center;
     padding: 1.25rem 1rem 1.1rem;
-    border-radius: 1.75rem;
+    border-radius: var(--ui-radius-lg);
     background: var(--pp-surface, #1b1b1d);
     text-align: center;
   }
@@ -532,19 +533,19 @@
     height: 1.9rem;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
-    color: var(--pp-fg-soft, var(--uiv2-fg-soft));
+    color: var(--pp-fg-soft, var(--ui-fg-soft));
     cursor: pointer;
     transition: background 0.15s ease;
   }
 
   .pp-health__help:hover {
-    background: var(--uiv2-hover-bg, rgba(255, 255, 255, 0.08));
+    background: var(--ui-hover-bg, rgba(255, 255, 255, 0.08));
   }
 
   .pp-health__help:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent, #8b7bd8) 60%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #8b7bd8) 60%, transparent);
     outline-offset: 2px;
   }
 
@@ -554,8 +555,8 @@
     justify-content: center;
     width: 1.35rem;
     height: 1.35rem;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
+    border: none;
+    border-radius: var(--ui-radius-xs);
     font-size: 0.8rem;
     font-weight: 700;
     line-height: 1;
@@ -569,7 +570,7 @@
     height: 6rem;
     border-radius: 50%;
     background: #232326 center / cover no-repeat;
-    color: color-mix(in srgb, var(--uiv2-fg-soft, #fff) 40%, transparent);
+    color: color-mix(in srgb, var(--ui-fg-soft, #fff) 40%, transparent);
   }
 
   .pp-health__avatar--empty {
@@ -589,7 +590,7 @@
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.2;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__status-icon {
@@ -598,7 +599,7 @@
     justify-content: center;
     width: 1.65rem;
     height: 1.65rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     font-size: 1.05rem;
     font-weight: 700;
     line-height: 1;
@@ -622,7 +623,7 @@
     max-width: 22rem;
     font-size: 0.95rem;
     line-height: 1.35;
-    color: var(--pp-fg-soft, var(--uiv2-fg-soft));
+    color: var(--pp-fg-soft, var(--ui-fg-soft));
   }
 
   .pp-health__tiles {
@@ -642,7 +643,7 @@
     gap: 0.15rem;
     min-width: 0;
     padding: 0.85rem 0.35rem 0.8rem;
-    border-radius: 1rem;
+    border-radius: var(--ui-radius-lg);
     background: rgba(255, 255, 255, 0.06);
   }
 
@@ -650,7 +651,7 @@
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.1;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__tile-value--date {
@@ -661,7 +662,7 @@
   .pp-health__tile-label {
     font-size: 0.82rem;
     font-weight: 400;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
     text-align: center;
   }
 
@@ -672,7 +673,7 @@
     width: 100%;
     margin-top: 0.6rem;
     padding: 0.65rem 0.8rem;
-    border-radius: 0.9rem;
+    border-radius: var(--ui-radius-lg);
     background: rgba(255, 255, 255, 0.045);
     text-align: left;
   }
@@ -683,9 +684,9 @@
     justify-content: center;
     width: 1.8rem;
     height: 1.8rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.06);
-    color: var(--pp-fg-soft, var(--uiv2-fg-soft));
+    color: var(--pp-fg-soft, var(--ui-fg-soft));
     flex-shrink: 0;
   }
 
@@ -698,12 +699,12 @@
   .pp-health__restriction-title {
     font-size: 0.86rem;
     font-weight: 600;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__restriction-until {
     font-size: 0.78rem;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
   }
 
   /* ── История модерации ────────────────────────────────────────── */
@@ -713,7 +714,7 @@
     flex-direction: column;
     gap: 0.85rem;
     padding: 1rem 0.9rem 0.6rem;
-    border-radius: 1.75rem;
+    border-radius: var(--ui-radius-sm);
     background: var(--pp-surface, #1b1b1d);
   }
 
@@ -722,7 +723,7 @@
     font-size: 1.35rem;
     font-weight: 700;
     letter-spacing: -0.01em;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__tabs {
@@ -731,7 +732,7 @@
     justify-content: start;
     gap: 0.25rem;
     padding: 0.3rem;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.06);
   }
 
@@ -739,9 +740,9 @@
     min-height: 2.5rem;
     padding: 0.4rem 1.15rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
     font: inherit;
     font-size: 0.92rem;
     font-weight: 500;
@@ -751,11 +752,11 @@
 
   .pp-health__tab--on {
     background: color-mix(in srgb, #fff 16%, #2b2b30);
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__tab:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent, #8b7bd8) 60%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #8b7bd8) 60%, transparent);
     outline-offset: 2px;
   }
 
@@ -778,8 +779,8 @@
     bottom: -0.3rem;
     left: 1.66rem;
     width: 2px;
-    border-radius: 1px;
-    background: color-mix(in srgb, var(--uiv2-fg-soft, #fff) 10%, transparent);
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-fg-soft, #fff) 10%, transparent);
   }
 
   .pp-health__item--last::before {
@@ -792,7 +793,7 @@
     width: 100%;
     padding: 0.55rem 0.6rem;
     border: 0;
-    border-radius: 0.9rem;
+    border-radius: var(--ui-radius-lg);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -802,11 +803,11 @@
   }
 
   .pp-health__row:hover {
-    background: var(--uiv2-hover-bg, rgba(255, 255, 255, 0.05));
+    background: var(--ui-hover-bg, rgba(255, 255, 255, 0.05));
   }
 
   .pp-health__row:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent, #8b7bd8) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #8b7bd8) 55%, transparent);
     outline-offset: 2px;
   }
 
@@ -820,7 +821,7 @@
     width: 2.2rem;
     height: 2.2rem;
     margin-top: 0.1rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: #f25c5c;
     color: #fff;
   }
@@ -842,7 +843,7 @@
     font-size: 0.98rem;
     font-weight: 700;
     line-height: 1.3;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__item-meta {
@@ -854,12 +855,12 @@
 
   .pp-health__item-date {
     font-size: 0.85rem;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
   }
 
   .pp-health__state {
     padding: 1px 0.5rem;
-    border-radius: 0.35rem;
+    border-radius: var(--ui-radius-xs);
     background: color-mix(in srgb, #f25c5c 24%, transparent);
     color: #ff9c9c;
     font-size: 0.78rem;
@@ -868,8 +869,8 @@
   }
 
   .pp-health__state--revoked {
-    background: color-mix(in srgb, var(--uiv2-fg-soft, #fff) 12%, transparent);
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    background: color-mix(in srgb, var(--ui-fg-soft, #fff) 12%, transparent);
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
   }
 
   .pp-health__reason {
@@ -877,30 +878,30 @@
     width: 100%;
     margin-top: 0.45rem;
     padding: 0.6rem 0.8rem;
-    border-radius: 0.85rem;
+    border-radius: var(--ui-radius-lg);
     background: rgba(255, 255, 255, 0.045);
     font-size: 0.85rem;
     line-height: 1.4;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__reason-label {
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
   }
 
   .pp-health__appeal {
     margin-top: 0.5rem;
     padding: 0.35rem 0.85rem;
-    border-radius: 0.6rem;
-    background: color-mix(in srgb, var(--uikit-v2-accent, #8b7bd8) 20%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-accent, #8b7bd8) 20%, transparent);
     font-size: 0.8rem;
     font-weight: 600;
-    color: color-mix(in srgb, var(--uikit-v2-accent, #8b7bd8) 60%, #fff);
+    color: color-mix(in srgb, var(--ui-accent, #8b7bd8) 60%, #fff);
   }
 
   .pp-health__empty-card {
     padding: 1.5rem 1rem;
-    border-radius: 1rem;
+    border-radius: var(--ui-radius-lg);
     background: rgba(255, 255, 255, 0.045);
     text-align: center;
   }
@@ -909,14 +910,14 @@
     margin: 0;
     font-size: 1rem;
     font-weight: 700;
-    color: var(--uiv2-fg-strong, #fff);
+    color: var(--ui-fg-strong, #fff);
   }
 
   .pp-health__empty-summary {
     margin: 0.35rem 0 0;
     font-size: 0.82rem;
     line-height: 1.4;
-    color: var(--pp-fg-muted, var(--uiv2-fg-muted));
+    color: var(--pp-fg-muted, var(--ui-fg-muted));
   }
 
   /* ── Диалоги ──────────────────────────────────────────────────── */
@@ -941,7 +942,7 @@
     position: absolute;
     inset: 0;
     border: 0;
-    background: var(--uiv2-overlay, rgba(0, 0, 0, 0.62));
+    background: var(--ui-overlay, rgba(0, 0, 0, 0.62));
     cursor: pointer;
   }
 
@@ -954,11 +955,11 @@
     max-height: min(80vh, 40rem);
     overflow: hidden;
     padding: 1.15rem;
-    border-radius: 1rem;
-    border: 1px solid var(--uiv2-panel-border, rgba(255, 255, 255, 0.08));
-    background: var(--uiv2-panel-bg, #1c1c1e);
-    color: var(--uikit-v2-text, #fff);
-    box-shadow: var(--uiv2-panel-shadow, 0 24px 64px rgba(0, 0, 0, 0.55));
+    border-radius: var(--ui-radius-lg);
+    border: none;
+    background: var(--ui-panel-bg, #1c1c1e);
+    color: var(--ui-text, #fff);
+    box-shadow: var(--ui-panel-shadow, 0 24px 64px rgba(0, 0, 0, 0.55));
   }
 
   .pp-health-sheet__title {
@@ -976,7 +977,7 @@
     margin-bottom: 0.35rem;
     font-size: 0.9rem;
     line-height: 1.5;
-    color: var(--uiv2-fg-soft, #d7d7db);
+    color: var(--ui-fg-soft, #d7d7db);
   }
 
   .pp-health-sheet__body :global(p) {
@@ -985,12 +986,12 @@
 
   .pp-health-sheet__content-label {
     margin-top: 0.75rem !important;
-    color: var(--uiv2-fg-muted, #aaa);
+    color: var(--ui-fg-muted, #aaa);
   }
 
   .pp-health-sheet__lead {
     margin: 0 0 0.85rem;
-    color: var(--uikit-v2-text, #fff);
+    color: var(--ui-text, #fff);
     font-size: 0.9rem;
     line-height: 1.45;
   }
@@ -998,7 +999,7 @@
   .pp-health-sheet__sections {
     display: flex;
     flex-direction: column;
-    border-radius: 0.8rem;
+    border-radius: var(--ui-radius-lg);
     background: rgba(255, 255, 255, 0.045);
     overflow: hidden;
   }
@@ -1019,35 +1020,35 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    color: color-mix(in srgb, var(--uiv2-fg-soft, #d7d7db) 55%, transparent);
+    color: color-mix(in srgb, var(--ui-fg-soft, #d7d7db) 55%, transparent);
   }
 
   .pp-health-sheet__section-value {
     font-size: 0.88rem;
     line-height: 1.45;
-    color: var(--uikit-v2-text, #fff);
+    color: var(--ui-text, #fff);
     overflow-wrap: anywhere;
   }
 
   .pp-health-sheet__section-value :global(a) {
-    color: var(--uikit-v2-accent, #8ab4f8);
+    color: var(--ui-accent, #8ab4f8);
   }
 
   .pp-health-sheet__content {
     margin-bottom: 0.6rem;
     font-weight: 600;
-    color: var(--uikit-v2-text, #fff);
+    color: var(--ui-text, #fff);
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
 
   .pp-health-sheet__content :global(a) {
-    color: var(--uikit-v2-accent, #8ab4f8);
+    color: var(--ui-accent, #8ab4f8);
   }
 
   .pp-health-sheet__reason {
     margin-top: 0.5rem;
-    color: var(--uiv2-fg-muted, #aaa);
+    color: var(--ui-fg-muted, #aaa);
     font-size: 0.82rem;
   }
 
@@ -1055,10 +1056,10 @@
     margin-top: 0.75rem;
     margin-bottom: 0.85rem;
     font-size: 0.82rem;
-    color: var(--uiv2-fg-muted, #aaa);
+    color: var(--ui-fg-muted, #aaa);
   }
 
   .pp-health-sheet__tip a {
-    color: var(--uikit-v2-accent, #8ab4f8);
+    color: var(--ui-accent, #8ab4f8);
   }
 </style>

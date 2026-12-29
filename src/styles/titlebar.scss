@@ -2,6 +2,12 @@
 
 .titlebar {
   --titlebar-pill-bg: transparent;
+  --titlebar-pill-shadow: none;
+  --titlebar-left: color-mix(in srgb, var(--titlebar-pill-bg-left, var(--titlebar-pill-bg)) var(--ui-surface-opacity), transparent);
+  --titlebar-center: color-mix(in srgb, var(--titlebar-pill-bg-center, var(--titlebar-pill-bg)) var(--ui-surface-opacity), transparent);
+  --titlebar-right: color-mix(in srgb, var(--titlebar-pill-bg-right, var(--titlebar-pill-bg)) var(--ui-surface-opacity), transparent);
+  --titlebar-target: 30px;
+  --titlebar-dock-height: calc(var(--titlebar-target) + 6px);
   position: absolute;
   top: var(--safe-top, env(safe-area-inset-top, 0px));
   left: var(--safe-left, env(safe-area-inset-left, 0px));
@@ -21,6 +27,15 @@
   -webkit-app-region: drag;
   cursor: default;
   user-select: none;
+
+  :is(button, input, a[href], [role='tablist']) {
+    -webkit-app-region: no-drag;
+    touch-action: manipulation;
+  }
+
+  @media (pointer: coarse) {
+    --titlebar-target: var(--ui-target);
+  }
 
   &--auth {
     z-index: 40;
@@ -53,10 +68,12 @@
 .layout--custom-bg-active:not(.layout--custom-bg-scrolled-past):not(.layout--scrolled) .titlebar,
 .layout--release-immersive:not(.layout--custom-bg-scrolled-past):not(.layout--scrolled) .titlebar {
   --titlebar-pill-bg: var(--shell-dock-bg);
+  --titlebar-pill-shadow: var(--ui-shadow);
 }
 
 .layout.layout--scrolled .titlebar {
   --titlebar-pill-bg: color-mix(in srgb, #{$color-text} 10%, #{$color-bg});
+  --titlebar-pill-shadow: var(--ui-shadow);
 }
 
 // Когда нет фоновой картинки и мы в самом верху страницы, верхние капсулы сливаются с фоном (как левая панель),
@@ -116,8 +133,8 @@
     color-mix(in srgb, $color-bg 26%, transparent) 58%,
     transparent 100%
   );
-  backdrop-filter: blur(26px) saturate(1.25) brightness(0.8);
-  -webkit-backdrop-filter: blur(26px) saturate(1.25) brightness(0.8);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 100%);
   transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -134,7 +151,7 @@
   z-index: 41;
   width: 40px;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-text 30%, transparent);
   pointer-events: none;
   opacity: 0;
@@ -163,7 +180,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
   -webkit-app-region: no-drag;
@@ -180,7 +197,7 @@
   width: 22px;
   height: 22px;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   flex-shrink: 0;
   overflow: hidden;
   display: flex;
@@ -243,14 +260,14 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  height: var(--titlebar-dock-height);
   padding: 3px;
-  border-radius: 11px;
-  background: var(--titlebar-pill-bg-left, var(--titlebar-pill-bg));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border-radius: var(--ui-radius-md);
+  background: var(--titlebar-left);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   border: none;
-  box-shadow: none;
+  box-shadow: var(--titlebar-pill-shadow);
   pointer-events: auto;
   -webkit-app-region: no-drag;
   transition: background-color 0.35s ease;
@@ -260,15 +277,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--titlebar-dock-height);
+  height: var(--titlebar-dock-height);
   padding: 0;
-  border-radius: 11px;
-  background: var(--titlebar-pill-bg-left, var(--titlebar-pill-bg));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border-radius: var(--ui-radius-md);
+  background: var(--titlebar-left);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   border: none;
-  box-shadow: none;
+  box-shadow: var(--titlebar-pill-shadow);
   color: var(--shell-icon);
   cursor: pointer;
   pointer-events: auto;
@@ -276,12 +293,12 @@
   transition: background-color 0.35s ease, color 0.16s ease;
 
   &:hover {
-    background: color-mix(in srgb, $color-text 10%, var(--titlebar-pill-bg-left, var(--titlebar-pill-bg)));
+    background: color-mix(in srgb, $color-text 10%, var(--titlebar-left));
     color: var(--shell-icon-hover);
   }
 
   &:active {
-    background: color-mix(in srgb, $color-text 14%, var(--titlebar-pill-bg-left, var(--titlebar-pill-bg)));
+    background: color-mix(in srgb, $color-text 14%, var(--titlebar-left));
   }
 }
 
@@ -305,16 +322,17 @@
 .titlebar__dynamic-island {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  height: 36px;
+  height: var(--titlebar-dock-height);
   max-width: 100%;
-  border-radius: 11px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
-  background: var(--titlebar-pill-bg-center, var(--titlebar-pill-bg));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  background: var(--titlebar-center);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   border: none;
-  box-shadow: none;
+  box-shadow: var(--titlebar-pill-shadow);
   pointer-events: auto;
   -webkit-app-region: no-drag;
   transition:
@@ -332,7 +350,7 @@
 
   > .titlebar__island-pane {
     grid-area: 1 / 1;
-    height: 36px;
+    height: var(--titlebar-dock-height);
   }
 
   &--focused {
@@ -352,18 +370,22 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  height: var(--titlebar-dock-height);
   width: max-content;
-  max-width: none;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
   padding: 3px;
-  border-radius: 11px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   border: none;
   box-shadow: none;
   pointer-events: auto;
   -webkit-app-region: no-drag;
 
-  .uiv2-tooltip__trigger {
+  .ui-tooltip__trigger {
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
@@ -396,147 +418,26 @@
   min-width: 0;
 }
 
-.titlebar__page-tabs {
-  position: relative;
-  display: flex;
-  align-items: center;
+.titlebar__page-tabs.ui-island-tabs {
   flex: 1 1 auto;
-  gap: 2px;
-  min-width: 0;
-  height: 30px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  &--fade-left:not(&--fade-right) {
-    mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 100%);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 100%);
-  }
-
-  &--fade-right:not(&--fade-left) {
-    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 20px), transparent 100%);
-  }
-
-  &--fade-left.titlebar__page-tabs--fade-right {
-    mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
-  }
-}
-
-.titlebar__page-tabs-indicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 30px;
-  border-radius: 8px;
-  background: color-mix(in srgb, $color-text 13%, transparent);
-  pointer-events: none;
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  z-index: 0;
-}
-
-.titlebar__page-tab-item {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  padding: 0 0.72rem;
-  border: 0;
-  border-radius: 8px;
+  min-width: 4.5rem;
+  padding: 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--shell-icon);
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.16s ease, background 0.16s ease;
-
-  &:hover:not(&--active) {
-    color: var(--shell-icon-hover);
-    background: color-mix(in srgb, $color-text 6%, transparent);
-  }
-
-  &--active {
-    color: var(--shell-icon-active);
-    font-weight: 600;
-  }
-}
-
-.titlebar__page-tab-content {
-  display: inline-flex;
-  align-items: baseline;
-  line-height: 1;
-}
-
-.titlebar__page-tab-label {
-  display: inline-block;
-  line-height: 1;
-}
-
-.titlebar__page-tab-sep {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-  width: 1px;
-  height: 14px;
-  margin: 0 3px;
-  background: color-mix(in srgb, $color-text 13%, transparent);
-}
-
-.titlebar__page-tab-badge {
-  display: inline-grid;
-  grid-template-columns: 0fr;
-  align-items: baseline;
-  margin-left: 0;
-  opacity: 0;
-  transform: translateX(-2px) scale(0.92);
-  font-size: 0.72rem;
-  font-weight: 550;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, $color-text 50%, transparent);
-  pointer-events: none;
-  transition:
-    grid-template-columns 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.16s ease,
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-
-  &--visible {
-    grid-template-columns: 1fr;
-    margin-left: 0.36rem;
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-.titlebar__page-tab-badge-inner {
-  min-width: 0;
-  overflow: clip;
-  white-space: nowrap;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .titlebar__page-profile {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: var(--titlebar-target);
   max-width: 150px;
   padding: 0 9px 0 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon-active);
   font: inherit;
@@ -555,7 +456,7 @@
 .titlebar__page-profile-avatar {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   flex-shrink: 0;
   background: color-mix(in srgb, $color-text 12%, transparent) center / cover no-repeat;
 }
@@ -572,10 +473,10 @@
   align-items: center;
   gap: 6px;
   flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
+  min-width: min(9rem, 50%);
+  height: var(--titlebar-target);
   padding: 0 6px 0 8px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 6%, transparent);
   cursor: text;
 }
@@ -594,7 +495,7 @@
   display: block;
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  height: var(--titlebar-target);
   overflow: hidden;
 }
 
@@ -602,11 +503,11 @@
   position: absolute;
   inset: 0;
   display: block;
-  height: 30px;
+  height: var(--titlebar-target);
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 30px;
+  line-height: var(--titlebar-target);
   letter-spacing: normal;
   white-space: pre;
   overflow: hidden;
@@ -629,7 +530,7 @@
   display: block;
   width: 100%;
   min-width: 0;
-  height: 30px;
+  height: var(--titlebar-target);
   margin: 0;
   padding: 0;
   border: 0;
@@ -638,7 +539,7 @@
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 30px;
+  line-height: var(--titlebar-target);
   letter-spacing: normal;
 
   &::placeholder {
@@ -667,9 +568,9 @@
   align-items: center;
   height: 17px;
   padding: 0 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--uikit-v2-accent, #7fa650) 18%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-accent, #7fa650) 84%, #fff);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent, #7fa650) 18%, transparent);
+  color: color-mix(in srgb, var(--ui-accent, #7fa650) 84%, #fff);
   font-size: 0.62rem;
   font-weight: 650;
   letter-spacing: 0.02em;
@@ -694,7 +595,7 @@
   flex-shrink: 0;
   height: 18px;
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-text 10%, transparent);
   color: var(--shell-icon);
   font: inherit;
@@ -711,11 +612,11 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: var(--titlebar-target);
+  height: var(--titlebar-target);
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   background: transparent;
   color: var(--shell-icon);
   cursor: pointer;
@@ -792,14 +693,15 @@
 .titlebar__release-btn {
   position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  min-width: 30px;
+  height: var(--titlebar-target);
+  min-width: var(--titlebar-target);
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   font: inherit;
@@ -950,7 +852,7 @@
   height: 30px;
   padding: 0 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   font: inherit;
@@ -985,7 +887,7 @@
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 8%, transparent);
   color: var(--shell-icon-active);
   font: inherit;
@@ -1020,13 +922,13 @@
 
   .title-info-trigger,
   button {
-    width: 30px !important;
-    height: 30px !important;
-    min-width: 30px !important;
-    min-height: 30px !important;
+    width: var(--titlebar-target) !important;
+    height: var(--titlebar-target) !important;
+    min-width: var(--titlebar-target) !important;
+    min-height: var(--titlebar-target) !important;
     padding: 0 !important;
     border: 0 !important;
-    border-radius: 8px !important;
+    border-radius: var(--ui-radius-sm) !important;
     background: transparent !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
@@ -1082,11 +984,11 @@
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  height: 36px;
+  height: var(--titlebar-dock-height);
   margin: 0;
   padding: 0 0.45rem 0 0.8rem;
   border: none;
-  border-radius: 11px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   box-shadow: none;
   color: var(--shell-icon);
@@ -1139,7 +1041,7 @@
   font-size: 0.64rem;
   font-family: inherit;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, var(--color-text) 8%, transparent);
   color: var(--shell-icon);
   border: none;
@@ -1160,11 +1062,11 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: var(--titlebar-target);
+  height: var(--titlebar-target);
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   cursor: pointer;
@@ -1190,7 +1092,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--uikit-v2-accent, #{$color-accent});
+  background: var(--ui-accent, #{$color-accent});
   box-shadow: 0 0 0 1.5px color-mix(in srgb, #{$color-bg} 85%, transparent);
 }
 
@@ -1199,17 +1101,17 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: var(--titlebar-target);
+  height: var(--titlebar-target);
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: $color-text-muted;
   cursor: pointer;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
     color: $color-text;
   }
 }
@@ -1217,21 +1119,28 @@
 // Выпадающий список под полем (портал в body)
 .titlebar-island__drop {
   position: fixed;
+  top: var(--drop-top);
   z-index: 12050;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  max-height: min(70vh, 32rem);
+  max-height: min(32rem, var(--ui-viewport-height) + var(--ui-viewport-top) - var(--drop-top) - 8px - var(--safe-bottom, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.4rem;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--uikit-v2-surface, #{$color-surface}) 94%, #{$color-bg});
-  box-shadow: var(--uiv2-popup-shadow);
-  backdrop-filter: blur(28px) saturate(1.25);
-  color: var(--uiv2-popup-fg);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-surface-1, #{$color-surface}) 94%, #{$color-bg});
+  box-shadow: var(--ui-popup-shadow);
+  backdrop-filter: blur(var(--ui-blur));
+  color: var(--ui-popup-fg);
   font-family: $font-sans;
   -webkit-app-region: no-drag;
   scrollbar-width: thin;
+
+  button {
+    min-width: var(--ui-target);
+    min-height: var(--ui-target);
+  }
 }
 
 .titlebar-island__group {
@@ -1240,7 +1149,7 @@
 
   & + & {
     padding-top: 0.25rem;
-    border-top: 1px solid var(--uiv2-border-subtle);
+    border-top: 1px solid var(--ui-border-subtle);
   }
 }
 
@@ -1259,21 +1168,21 @@
   white-space: nowrap;
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .titlebar-island__group-action {
   padding: 0.2rem 0.55rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font: inherit;
   font-size: 0.72rem;
   cursor: pointer;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
     color: $color-text;
   }
 }
@@ -1286,7 +1195,7 @@
   min-height: 2.2rem;
   padding: 0 0.6rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1295,7 +1204,7 @@
   cursor: pointer;
 
   &--active {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
   &--history {
@@ -1323,7 +1232,7 @@
 .titlebar-island__row-icon {
   display: flex;
   flex-shrink: 0;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .titlebar-island__row-text {
@@ -1337,13 +1246,13 @@
 .titlebar-island__row-hint {
   flex-shrink: 0;
   font-size: 0.75rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .titlebar-island__row-go {
   display: flex;
   flex-shrink: 0;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   opacity: 0;
   transition: opacity 0.15s ease;
 
@@ -1361,9 +1270,9 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   cursor: pointer;
   opacity: 0;
 
@@ -1371,8 +1280,12 @@
     opacity: 1;
   }
 
+  @media (pointer: coarse) {
+    opacity: 1;
+  }
+
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
     color: $color-text;
   }
 }
@@ -1388,23 +1301,23 @@
 .titlebar-island__by-label {
   margin-right: 0.15rem;
   font-size: 0.75rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .titlebar-island__chip {
   padding: 0.22rem 0.6rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--uiv2-chrome-bg);
-  color: var(--uiv2-chrome-fg);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-chrome-bg);
+  color: var(--ui-chrome-fg);
   font: inherit;
   font-size: 0.75rem;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 
   &--active {
-    background: var(--uiv2-chrome-active-bg);
-    color: var(--uiv2-chrome-active-fg);
+    background: var(--ui-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
   }
 }
 
@@ -1419,11 +1332,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--titlebar-target);
+  height: var(--titlebar-target);
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   cursor: pointer;
@@ -1461,7 +1374,7 @@
   padding: 0 0.5rem 0 0.625rem;
   border-radius: $radius-md;
   background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  border: 1px solid transparent;
+  border: none;
   color: $color-text-muted;
   cursor: text;
   -webkit-app-region: no-drag;
@@ -1511,7 +1424,7 @@
   border-radius: 3px;
   background: color-mix(in srgb, var(--color-text) 8%, transparent);
   color: $color-text-muted;
-  border: 1px solid color-mix(in srgb, var(--color-text) 6%, transparent);
+  border: none;
   line-height: 1.5;
 }
 
@@ -1544,14 +1457,14 @@
   }
 }
 
-.titlebar__nav .uiv2-tooltip__trigger,
-.titlebar__menu .uiv2-tooltip__trigger,
-.titlebar__controls .uiv2-tooltip__trigger {
+.titlebar__nav .ui-tooltip__trigger,
+.titlebar__menu .ui-tooltip__trigger,
+.titlebar__controls .ui-tooltip__trigger {
   display: inline-flex;
 }
 
-.titlebar__menu-item--update .uiv2-tooltip__trigger,
-.titlebar .uiv2-tooltip__trigger:has(.titlebar__menu-item--update) {
+.titlebar__menu-item--update .ui-tooltip__trigger,
+.titlebar .ui-tooltip__trigger:has(.titlebar__menu-item--update) {
   display: inline-flex;
 }
 
@@ -1564,7 +1477,7 @@
   height: 32px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   cursor: pointer;
@@ -1604,7 +1517,7 @@
 
 .titlebar__menu-item--avatar {
   padding: 0;
-  border-radius: 999px;
+  border-radius: 50%;
 }
 
 .titlebar__menu-item--update {
@@ -1714,9 +1627,9 @@
   color: #fff;
   text-align: center;
   background: #2d2d3a;
-  border: 1px solid rgba(124, 140, 255, 0.5);
+  border: none;
   border-radius: $radius-md;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -1736,7 +1649,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: $color-surface-hover;
   overflow: visible;
 }
@@ -1755,29 +1668,29 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  height: var(--titlebar-dock-height);
   padding: 3px;
   flex-shrink: 0;
-  border-radius: 11px;
-  background: var(--titlebar-pill-bg-right, var(--titlebar-pill-bg));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border-radius: var(--ui-radius-md);
+  background: var(--titlebar-right);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
   border: none;
-  box-shadow: none;
+  box-shadow: var(--titlebar-pill-shadow);
   pointer-events: auto;
   -webkit-app-region: no-drag;
   transition: background-color 0.35s ease;
 }
 
 .titlebar__btn {
-  width: 32px;
-  height: 30px;
+  width: max(32px, var(--titlebar-target));
+  height: var(--titlebar-target);
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: var(--shell-icon);
   cursor: pointer;
@@ -1880,11 +1793,18 @@
 
   .titlebar__nav,
   .titlebar__search-btn {
-    background: var(--titlebar-pill-bg-right, var(--titlebar-pill-bg));
+    background: var(--titlebar-right);
   }
 }
 
-/* ── Адаптив TitleBar: планшет (≤ 900px) и мобилка (≤ 640px) ── */
+:root[data-ui-motion='0'] :is(.titlebar, .titlebar-island__drop) {
+  &, &::before, *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ── Адаптив TitleBar: компактное окно и планшет ── */
 @media (max-width: 900px) {
   .titlebar,
   .titlebar--page-dock {
@@ -1893,16 +1813,18 @@
     padding: 0 10px;
   }
 
-  .titlebar__nav .uiv2-tooltip__trigger:has(#titlebar-forward),
-  .titlebar__nav .uiv2-tooltip__trigger:has(#titlebar-refresh) {
+  .titlebar__nav .ui-tooltip__trigger:has(#titlebar-forward),
+  .titlebar__nav .ui-tooltip__trigger:has(#titlebar-refresh) {
     display: none;
   }
 }
 
-@media (max-width: 640px) {
+// Ориентацию и доступное место определяет Layout, включая телефон в альбоме.
+.layout--mobile {
   .titlebar,
   .titlebar--page-dock,
   .titlebar--mobile {
+    --titlebar-target: 44px;
     top: 0;
     left: 0;
     right: 0;
@@ -1912,7 +1834,9 @@
     gap: 8px;
     height: auto;
     min-height: 0;
-    padding: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px))) 8px 6px;
+    padding: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px)))
+      calc(8px + var(--safe-right, env(safe-area-inset-right, 0px))) 6px
+      calc(8px + var(--safe-left, env(safe-area-inset-left, 0px)));
     background: transparent;
     -webkit-app-region: no-drag;
 
@@ -1937,17 +1861,15 @@
       transition: opacity 0.24s ease;
     }
 
-    .layout--scrolled &,
-    &.titlebar--mobile-searching {
-      &::before {
-        opacity: 1;
-      }
-    }
-
-    > * {
+    > :where(:not(.titlebar__mobile-winbar)) {
       position: relative;
       z-index: 2;
     }
+  }
+
+  &.layout--scrolled .titlebar::before,
+  .titlebar--mobile-searching::before {
+    opacity: 1;
   }
 
   .titlebar--mobile-winbar {
@@ -2000,7 +1922,7 @@
     .titlebar__btn {
       width: 28px;
       height: 24px;
-      border-radius: 6px;
+      border-radius: var(--ui-radius-xs);
       color: color-mix(in srgb, $color-text 72%, transparent);
 
       &:hover {
@@ -2021,15 +1943,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 38px;
-    max-height: 46px;
+    min-height: var(--titlebar-target);
+    max-height: var(--titlebar-target);
     padding: 0;
     opacity: 1;
     transform: translateY(0);
     -webkit-app-region: no-drag;
     transition:
-      max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-      min-height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.2s ease,
       transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -2061,11 +1981,11 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 38px;
+    height: var(--titlebar-target);
     padding: 0 11px;
     border: 0;
-    border-radius: 11px;
-    background: var(--titlebar-pill-bg);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-2);
     color: $color-text-muted;
     font: inherit;
     font-size: 0.84rem;
@@ -2101,9 +2021,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
+    width: var(--titlebar-target);
+    height: var(--titlebar-target);
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     flex-shrink: 0;
     text-decoration: none;
@@ -2133,12 +2053,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: var(--titlebar-target);
+    height: var(--titlebar-target);
     padding: 0;
     border: 0;
-    border-radius: 11px;
-    background: var(--titlebar-pill-bg);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-2);
     color: var(--shell-icon);
     cursor: pointer;
     transition: background-color 0.24s ease, color 0.15s ease;
@@ -2157,7 +2077,7 @@
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     background: $color-accent;
     color: #fff;
     font-size: 0.64rem;
@@ -2174,8 +2094,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: var(--titlebar-target);
+    height: var(--titlebar-target);
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -2205,76 +2125,40 @@
 
   .titlebar__space {
     width: 100%;
+    min-height: 0;
     justify-content: stretch;
+    -webkit-app-region: no-drag;
   }
 
   .titlebar__dynamic-island {
     width: 100%;
     max-width: 100%;
-    min-height: 38px;
-    border-radius: 12px;
+    min-height: var(--titlebar-dock-height);
+    border-radius: var(--ui-radius-md);
     border: 0;
-    background: var(--titlebar-pill-bg);
-    box-shadow: none;
     transition: background-color 0.24s ease;
+  }
 
-    .titlebar--mobile-searching & {
-      background: color-mix(in srgb, $color-text 10%, $color-bg);
-    }
+  .titlebar--mobile-searching .titlebar__dynamic-island {
+    background: var(--ui-surface-2);
   }
 
   .titlebar__island-pane {
     width: 100%;
-    min-height: 38px;
+    max-width: 100%;
     justify-content: flex-start;
   }
 
-  .titlebar__page-tabs {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .titlebar__page-tab {
-    height: 30px;
-    padding: 0 0.72rem;
-    font-size: 0.82rem;
-    border-radius: 9px;
-  }
-
-  .titlebar__release-btn,
-  .titlebar__page-filter-btn {
-    height: 30px;
-    min-width: 30px;
-    border-radius: 9px;
-  }
-
-  .titlebar-island__field {
-    min-height: 38px;
-  }
-
-  .titlebar__page-search {
-    height: 30px;
-    min-height: 30px;
-    border-radius: 9px;
-  }
-
   .titlebar-island__input,
+  .titlebar__page-search-ghost,
   .titlebar__page-search-input {
-    font-size: 0.86rem;
+    font-size: max(1rem, 16px);
   }
 
   .titlebar-island__kbd,
   .titlebar__page-search-tab,
   .search-page__suggest-tab {
     display: none;
-  }
-
-  .titlebar__page-search {
-    min-height: 44px;
-  }
-
-  .titlebar__page-search-input {
-    font-size: 0.94rem;
   }
 
   .titlebar__controls,

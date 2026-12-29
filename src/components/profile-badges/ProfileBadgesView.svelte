@@ -5,12 +5,12 @@
    */
   import { onMount } from 'svelte';
   import UserBadge from '../UserBadge.svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2Skeleton from '../uikit-v2/UiV2Skeleton.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiSkeleton from '../uikit-v3/UiSkeleton.svelte';
   import BadgeTile from './BadgeTile.svelte';
   import BadgeDetailSheet from './BadgeDetailSheet.svelte';
   import BadgeClaimSheet from './BadgeClaimSheet.svelte';
-  import { iconArrowLeft, iconArrowRight, iconChevronDown, iconPin } from '../icons';
+  import { iconArrowLeft, iconArrowRight, iconChevronDown, iconPin } from '../uikit-v3/icons';
   import type { ApiBadge } from '../../types/api';
   import { resolveJacksonRefs } from '../../utils/jackson-refs';
   import { showToast } from '../../stores/toast';
@@ -277,9 +277,9 @@
   </p>
 
   <div class="badges-view__actions">
-    <UiV2Button label="Получить по коду" variant="chrome" onclick={() => (claimOpen = true)} />
+    <UiButton label="Получить по коду" variant="chrome" onclick={() => (claimOpen = true)} />
     {#if view?.selectedId}
-      <UiV2Button label="Снять значок" variant="ghost" disabled={busy} onclick={() => void unselectBadge()} />
+      <UiButton label="Снять значок" variant="ghost" disabled={busy} onclick={() => void unselectBadge()} />
     {/if}
   </div>
   {:else if view}
@@ -289,13 +289,13 @@
   {#if loadState === 'loading'}
     <div class="badges-view__grid" aria-busy="true">
       {#each Array(8) as _, i (i)}
-        <UiV2Skeleton tag="div" rounded="lg" class="badges-view__skeleton" />
+        <UiSkeleton tag="div" rounded="lg" class="badges-view__skeleton" />
       {/each}
     </div>
   {:else if loadState === 'error'}
     <div class="badges-view__empty">
       <p>Не удалось загрузить значки</p>
-      <UiV2Button label="Повторить" variant="chrome" onclick={() => void load()} />
+      <UiButton label="Повторить" variant="chrome" onclick={() => void load()} />
     </div>
   {:else if view && view.total === 0 && !view.showcased.length}
     <div class="badges-view__empty">
@@ -446,9 +446,9 @@
     display: flex;
     gap: 0.7rem;
     padding: 0.8rem 0.9rem;
-    border: 1px solid var(--uiv2-border-subtle);
-    border-radius: 16px;
-    background: var(--uiv2-surface-subtle);
+    border: none;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface-subtle);
   }
 
   .badges-view__avatar {
@@ -457,7 +457,7 @@
     height: 2.4rem;
     border-radius: 50%;
     object-fit: cover;
-    background: var(--uiv2-surface-raised);
+    background: var(--ui-surface-raised);
   }
 
   .badges-view__preview-body {
@@ -476,7 +476,7 @@
 
   .badges-view__login {
     overflow: hidden;
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 0.88rem;
     font-weight: 700;
     text-overflow: ellipsis;
@@ -485,19 +485,19 @@
 
   .badges-view__date {
     flex-shrink: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.74rem;
   }
 
   .badges-view__message {
     margin: 0;
-    color: var(--uiv2-fg-soft);
+    color: var(--ui-fg-soft);
     font-size: 0.84rem;
   }
 
   .badges-view__info {
     margin: 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.8rem;
     line-height: 1.45;
   }
@@ -526,13 +526,13 @@
     align-items: baseline;
     gap: 0.4rem;
     margin: 0;
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 0.95rem;
     font-weight: 700;
   }
 
   .badges-view__count {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.78rem;
     font-weight: 600;
   }
@@ -541,7 +541,7 @@
     padding: 0.2rem 0.1rem;
     border: none;
     background: none;
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
     font: inherit;
     font-size: 0.8rem;
     font-weight: 600;
@@ -604,13 +604,13 @@
       width: 1.8rem;
       height: 1.6rem;
       border: none;
-      border-radius: 8px;
-      background: var(--uiv2-chrome-bg);
-      color: var(--uiv2-chrome-fg);
+      border-radius: var(--ui-radius-sm);
+      background: var(--ui-chrome-bg);
+      color: var(--ui-chrome-fg);
       cursor: pointer;
 
       &:hover:not(:disabled) {
-        background: var(--uiv2-chrome-bg-hover);
+        background: var(--ui-chrome-bg-hover);
       }
 
       &:disabled {
@@ -624,9 +624,9 @@
     display: grid;
     place-items: center;
     aspect-ratio: 1;
-    border: 1.5px dashed var(--uiv2-border-strong);
-    border-radius: 16px;
-    color: var(--uiv2-fg-muted);
+    border: none;
+    border-radius: var(--ui-radius-lg);
+    color: var(--ui-fg-muted);
     opacity: 0.7;
   }
 
@@ -659,16 +659,16 @@
     justify-content: center;
     gap: 0.25rem;
     min-height: 7rem;
-    border: 1px dashed var(--uiv2-border-strong);
-    border-radius: 14px;
+    border: none;
+    border-radius: var(--ui-radius-lg);
     background: transparent;
-    color: var(--uiv2-fg-soft);
+    color: var(--ui-fg-soft);
     font: inherit;
     cursor: pointer;
     transition: background-color 0.16s ease;
 
     &:hover:not(:disabled) {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
 
     &:disabled {
@@ -692,7 +692,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 1.5rem 0.5rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.84rem;
     text-align: center;
 
@@ -702,7 +702,7 @@
   }
 
   .badges-view__empty-title {
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
     font-size: 1rem;
     font-weight: 700;
   }

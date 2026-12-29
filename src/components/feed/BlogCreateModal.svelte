@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { untrack } from 'svelte';
-  import { fade } from 'svelte/transition';
+  import { fade, scale } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { portal } from '../../actions/portal';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
   import { showToast } from '../../stores/toast';
   import { showBanAlert } from '../../stores/ban-alert';
   import {
@@ -14,7 +16,7 @@
     loadBlogCreateGate,
     type BlogCreateGate,
   } from '../../utils/blog-create-gate';
-  import { iconImage, iconPencil, iconUsers, iconX } from '../icons';
+  import { iconImage, iconPencil, iconUsers, iconX } from '../uikit-v3/icons';
 
   type Props = {
     open: boolean;
@@ -182,7 +184,7 @@
       aria-label="Закрыть"
       disabled={createBusy}
       onclick={() => { if (!createBusy) onClose(); }}
-      transition:fade={{ duration: 180 }}
+      transition:fade={{ duration: uiDuration(180) }}
     ></button>
 
     <div
@@ -213,7 +215,7 @@
       </button>
 
       <div class="blog-create-modal__scroll-wrap">
-        <UiV2ScrollArea class="blog-create-modal__scroll" padding="0 1.25rem 0.35rem">
+        <UiScrollArea class="blog-create-modal__scroll" padding="0 1.25rem 0.35rem">
           <div class="blog-create-modal__hero" aria-hidden="true">
             <span class="blog-create-modal__hero-glow"></span>
             <span class="blog-create-modal__hero-face">✧</span>
@@ -223,7 +225,7 @@
             <p class="blog-create-modal__loading">Проверяем уровень репутации…</p>
           {:else if loadState === 'error'}
             <p class="blog-create-modal__loading" role="alert">Не удалось загрузить данные.</p>
-            <UiV2Button label="Повторить" variant="chrome" block onclick={() => void loadGate()} />
+            <UiButton label="Повторить" variant="chrome" block onclick={() => void loadGate()} />
           {:else if gate && !canCreate}
             <div class="blog-create-modal__progress-block">
               <div class="blog-create-modal__levels">
@@ -273,14 +275,14 @@
               </li>
             {/each}
           </ul>
-        </UiV2ScrollArea>
+        </UiScrollArea>
       </div>
 
       <div class="blog-create-modal__actions">
         {#if loadState === 'ready' && gate && !canCreate}
-          <UiV2Button label="Понятно" variant="chrome" block disabled={createBusy} onclick={onClose} />
+          <UiButton label="Понятно" variant="chrome" block disabled={createBusy} onclick={onClose} />
         {:else if loadState === 'ready' && canCreate}
-          <UiV2Button
+          <UiButton
             label={createBusy ? 'Улучшаем…' : 'Улучшить профиль'}
             variant="primary"
             block
@@ -301,7 +303,7 @@
     aria-modal="true"
     aria-labelledby="blog-create-help-title"
     use:portal
-    transition:fade={{ duration: 120 }}
+    transition:fade={{ duration: uiDuration(120) }}
   >
     <button
       type="button"
@@ -309,7 +311,7 @@
       aria-label="Закрыть"
       onclick={() => { helpOpen = false; }}
     ></button>
-    <div class="blog-create-help__panel" transition:scale={{ duration: 160, start: 0.97, opacity: 0, easing: cubicOut }}>
+    <div class="blog-create-help__panel" transition:scale={{ duration: uiDuration(160), start: 0.97, opacity: 0, easing: cubicOut }}>
       <h3 id="blog-create-help-title" class="blog-create-help__title">Как повысить репутацию</h3>
       <p class="blog-create-help__body">
         У каждого пользователя существует свой уровень репутации, который отображается в профиле рядом с датой регистрации. Он может как повышаться, так и понижаться в зависимости от определенных действий.
@@ -323,7 +325,7 @@
       <p class="blog-create-help__body">
         А еще текущий уровень репутации влияет на доступные лимиты, например такие, как количество создаваемых записей, коллекций и комментариев. Чтобы узнать больше о преимуществах репутации, нажми на свой уровень в профиле.
       </p>
-      <UiV2Button label="Понятно" variant="primary" block onclick={() => { helpOpen = false; }} />
+      <UiButton label="Понятно" variant="primary" block onclick={() => { helpOpen = false; }} />
     </div>
   </div>
 {/if}

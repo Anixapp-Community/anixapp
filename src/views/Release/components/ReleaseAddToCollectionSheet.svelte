@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
   /**
    * «Добавить к себе в коллекцию» (CollectionProfileListFragment в режиме выбора):
    * свои коллекции → collectionMy/release/add, либо новая коллекция с этим релизом.
@@ -7,9 +8,9 @@
   import { fade } from 'svelte/transition';
   import { rightDrawerOrScale } from '../../../utils/drawer-transition';
   import { portal } from '../../../actions/portal';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2Skeleton from '../../../components/uikit-v2/UiV2Skeleton.svelte';
-  import { iconLock, iconPlus, iconX } from '../../../components/icons';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiSkeleton from '../../../components/uikit-v3/UiSkeleton.svelte';
+  import { iconLock, iconPlus, iconX } from '../../../components/uikit-v3/icons';
   import { resolveJacksonRefs } from '../../../utils/jackson-refs';
   import { ensureProfileId } from '../../../utils/profile';
   import {
@@ -19,7 +20,7 @@
   } from '../../../utils/collection';
   import { showToast } from '../../../stores/toast';
   import { navigate } from '../../../stores/navigation';
-  import type { CollectionCardData } from '../../../components/CollectionCard.svelte';
+  import type { CollectionCardData } from '../../../components/collections/CollectionCard.svelte';
 
   interface Props {
     releaseId: number;
@@ -130,21 +131,21 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="uiv2-choice-sheet uiv2-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
+<div class="ui-choice-sheet ui-choice-sheet--drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} use:portal>
   <button
     type="button"
-    class="uiv2-choice-sheet__backdrop"
+    class="ui-choice-sheet__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:fade={{ duration: 160 }}
+    transition:fade={{ duration: uiDuration(160) }}
   ></button>
 
   <div
-    class="uiv2-choice-sheet__panel uiv2-choice-sheet__panel--form add-collection"
+    class="ui-choice-sheet__panel ui-choice-sheet__panel--form add-collection"
     transition:rightDrawerOrScale
   >
     <header class="add-collection__head">
-      <h3 id={titleId} class="uiv2-choice-sheet__title">Добавить в коллекцию</h3>
+      <h3 id={titleId} class="ui-choice-sheet__title">Добавить в коллекцию</h3>
       <button type="button" class="add-collection__close" aria-label="Закрыть" onclick={onClose}>
         {@html iconX(17)}
       </button>
@@ -163,17 +164,17 @@
       {#if loadState === 'loading'}
         {#each Array(3) as _, i (i)}
           <div class="add-collection__row" aria-hidden="true">
-            <UiV2Skeleton class="add-collection__cover" />
+            <UiSkeleton class="add-collection__cover" />
             <span class="add-collection__body">
-              <UiV2Skeleton class="add-collection__skeleton-line" />
-              <UiV2Skeleton class="add-collection__skeleton-line add-collection__skeleton-line--short" />
+              <UiSkeleton class="add-collection__skeleton-line" />
+              <UiSkeleton class="add-collection__skeleton-line add-collection__skeleton-line--short" />
             </span>
           </div>
         {/each}
       {:else if loadState === 'error'}
         <div class="add-collection__empty">
           <p>Не удалось загрузить ваши коллекции</p>
-          <UiV2Button label="Повторить" variant="chrome" onclick={retry} />
+          <UiButton label="Повторить" variant="chrome" onclick={retry} />
         </div>
       {:else if items.length === 0}
         <div class="add-collection__empty">
@@ -220,7 +221,7 @@
     </div>
 
     <div class="add-collection__cancel-mobile">
-      <UiV2Button label="Отмена" size="lg" block variant="chrome" onclick={onClose} />
+      <UiButton label="Отмена" size="lg" block variant="chrome" onclick={onClose} />
     </div>
   </div>
 </div>
@@ -265,20 +266,20 @@
     min-width: 0;
     padding: 0.5rem;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
     transition: background-color 0.16s ease;
 
     &:hover:not(:disabled) {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent);
+      outline: 2px solid var(--ui-accent);
       outline-offset: -2px;
     }
 
@@ -287,7 +288,7 @@
     }
 
     &--create {
-      border: 1px dashed var(--uiv2-border-subtle);
+      border: none;
     }
   }
 
@@ -299,9 +300,9 @@
     width: 4.25rem;
     aspect-ratio: 16 / 10;
     overflow: hidden;
-    border-radius: 8px;
-    background: var(--uiv2-surface-raised);
-    color: var(--uiv2-fg-soft);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-raised);
+    color: var(--ui-fg-soft);
   }
 
   .add-collection__cover img {
@@ -311,7 +312,7 @@
   }
 
   .add-collection__cover--create {
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
   }
 
   .add-collection__body {
@@ -338,11 +339,11 @@
   .add-collection__lock {
     display: inline-flex;
     flex: 0 0 auto;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
   }
 
   .add-collection__meta {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.74rem;
 
     &--warn {
@@ -354,9 +355,9 @@
     flex: 0 0 auto;
     width: 1.25rem;
     height: 1.25rem;
-    border: 2px solid var(--uiv2-surface-raised);
-    border-top-color: var(--uikit-v2-accent);
-    border-radius: 50%;
+    border: none;
+    border-top-color: var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
     animation: add-collection-spin 0.8s linear infinite;
   }
 
@@ -376,7 +377,7 @@
     align-items: center;
     gap: 0.6rem;
     padding: 1.5rem 0.5rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.82rem;
     text-align: center;
 
@@ -388,7 +389,7 @@
   .add-collection__more {
     margin: 0;
     padding: 0.5rem 0;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.78rem;
     text-align: center;
   }

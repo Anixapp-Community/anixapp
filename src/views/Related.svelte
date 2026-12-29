@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isMobileMode } from "../platform/mobile";
   import RelatedReleaseRow from "../components/RelatedReleaseRow.svelte";
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { onMount, tick } from 'svelte';
   import { getSearchParams } from '../router';
   import type { ReleaseCardData } from '../types/release';
@@ -213,7 +213,7 @@
           <div class="related__loading">Загрузка…</div>
         {/if}
       {:else if loadState === 'error'}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void loadPage()} />
       {:else if loadState === 'empty'}
         <p class="related__empty">Связанных релизов не найдено.</p>
       {:else}

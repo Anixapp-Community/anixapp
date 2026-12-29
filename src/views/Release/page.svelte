@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { uiDuration } from '../../utils/ui-motion';
+  import { onMount, onDestroy } from 'svelte';
   import { fade } from 'svelte/transition';
   import { get } from 'svelte/store';
-  import { navigate } from '../../stores/navigation';
   import { requireAuth, isAuthenticated } from '../../stores/auth';
   import { openWatchModal } from '../../stores/modals';
   import { buildPosterUrl, buildScreenshotUrl, toPosterDisplayUrl } from '../../utils/posterUrl';
@@ -20,7 +20,7 @@
   import { titlebarPageDock } from '../../stores/titlebar-page-dock';
   import { releaseMedia, watchReleaseMedia } from '../../services/release-media';
   import { loadContinueTarget, type ContinueTarget } from '../../services/watch-continue';
-  import type { SelectOption } from '../../components/select';
+  import type { UiSelectOption } from '../../components/uikit-v3/types';
   import { LIST_STATUSES, type ListStatusId } from './_types';
   import type { ReleaseMetaInfoRow } from './_metaInfo';
   import {
@@ -32,14 +32,14 @@
   } from './_metaInfo';
   import {
     getAgeRateText, getSeasonName, stripHtmlToText, sanitizeRichHtml,
-    numToStatusId, ratingHue, mapCardData, formatEpisodeAdded,
+    numToStatusId, mapCardData, formatEpisodeAdded,
   } from './_utils';
   import { isReleaseAnnounce, formatReleaseEpisodes } from '../../utils/release-card';
   import { ReleaseHead, ReleaseAirCalendar, ReleaseVideos, ReleaseRating, ReleaseRelated, ReleaseCollectionLinks, ReleaseRecommendations, ReleaseScreenshots, ReleaseComments } from './components';
   import { notifyFavoritesChanged } from '../../utils/favorites-events';
   import { applyReleaseListStatus } from '../../utils/release-list-status';
   import { extractHistoryEpisodeInfo } from '../../utils/historyFormat';
-  import UiV2ContentRetryOverlay from '../../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../../utils/content-load-error';
   import ReleaseEpisodeNotifyModal from '../../components/ReleaseEpisodeNotifyModal.svelte';
   import ReleaseAddToCollectionSheet from './components/ReleaseAddToCollectionSheet.svelte';
@@ -52,8 +52,6 @@
 
   interface Props { id: number; }
   let { id }: Props = $props();
-
-  const tvOpenTarget = null;
 
   // ── State ──────────────────────────────────────────────────────────────────
   let loadState   = $state<'loading' | 'error' | 'ready'>('loading');
@@ -186,9 +184,6 @@
   const grade      = $derived(typeof gradeRaw === 'number' && !Number.isNaN(gradeRaw) ? gradeRaw : null);
   const voteCount  = $derived(typeof release?.vote_count === 'number' ? release.vote_count as number : 0);
   const hasRating  = $derived(voteCount > 0 || (grade != null && grade > 0));
-  const ratingHueVal   = $derived(grade != null && grade > 0 ? ratingHue(grade) : 0);
-  const ratingBg       = $derived(grade != null && grade > 0 ? `hsl(${ratingHueVal}, 95%, 52%)` : 'rgba(255,255,255,0.12)');
-  const ratingTextColor = $derived(grade != null && grade > 0 && ratingHueVal >= 28 ? '#0b0b0b' : '#f5f5f5');
 
   // ── Derived: vote counts ──────────────────────────────────────────────────
   const vote1 = $derived((release?.vote_1_count ?? 0) as number);
@@ -402,10 +397,10 @@
   const recommendedCards = $derived(recommended.map(r => mapCardData(r)));
 
   // ── Select options ────────────────────────────────────────────────────────
-  const selectOptions = $derived([
+  const selectOptions = $derived<UiSelectOption[]>([
     { value: '', label: 'Не в списке' },
     ...LIST_STATUSES.map(s => ({ value: s.id, label: s.label })),
-  ] as SelectOption[]);
+  ]);
 
   // ── Actions ───────────────────────────────────────────────────────────────
   async function toggleFavorite() {
@@ -660,7 +655,7 @@
           <div
             class="release-poster-backdrop__shot"
             style={`background-image: url("${currentHeroShot.replace(/"/g, '\\"')}")`}
-            transition:fade={{ duration: 900 }}
+            transition:fade={{ duration: uiDuration(900) }}
           ></div>
         {/key}
       {:else if posterDisplayUrl}
@@ -668,7 +663,7 @@
           <div
             class="release-poster-backdrop__img"
             style={`background-image: url("${posterDisplayUrl.replace(/"/g, '\\"')}")`}
-            transition:fade={{ duration: 520 }}
+            transition:fade={{ duration: uiDuration(520) }}
           ></div>
         {/key}
       {/if}
@@ -676,43 +671,25 @@
         <div
           class="release-poster-backdrop__glow"
           style={`background-image: ${posterTheme.backdropGradient}`}
-          transition:fade={{ duration: 520 }}
+          transition:fade={{ duration: uiDuration(520) }}
         ></div>
       {/if}
     {/if}
   </div>
 
-  {#if !(loadState === 'loading' && !tvOpenTarget && !isMobileMode() && !isTvMode())}
-  <div class="view view-release" class:view-release--tv-open={!!tvOpenTarget}>
-  {#if loadState === 'loading' && tvOpenTarget}
-    <section class="release-page release-page--tv-enter">
-      <div class="release-page__head">
-        <div class="release-page__head-top" aria-hidden="true"></div>
-        <div class="release-page__head-aside-play">
-          <div class="release-page__poster" data-tv-release-poster>
-            <img
-              src={toPosterDisplayUrl(tvOpenTarget.posterUrl, 'releaseHero')}
-              alt={tvOpenTarget.title}
-              decoding="async"
-            />
-          </div>
-        </div>
-      </div>
-    </section>
-
-  {:else if loadState === 'loading'}
-    {#if isMobileMode() || isTvMode()}
-      <div class="release-loading">Загрузка…</div>
-    {/if}
+  {#if loadState !== 'loading' || isMobileMode() || isTvMode()}
+  <div class="view view-release">
+  {#if loadState === 'loading'}
+    <div class="release-loading">Загрузка…</div>
 
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadRelease()} />
+    <UiRetryOverlay message={errorMsg} onRetry={() => void loadRelease()} />
 
   {:else if release}
     {@const mobileHeroStats = [
       ...(hasRating
         ? [{
-            primary: grade.toFixed(2).replace(/\.00$/, ''),
+            primary: grade == null ? '—' : grade.toFixed(2).replace(/\.00$/, ''),
             secondary: `${voteCount.toLocaleString('ru-RU')} оценок`,
             star: true,
             action: 'ratings' as const,
@@ -723,17 +700,17 @@
             primary: episodesReleased && episodesTotal && episodesReleased !== episodesTotal
               ? `${episodesReleased} из ${episodesTotal}`
               : `${episodesTotal || episodesReleased} эп.`,
-            secondary: release.duration ? `по ~${release.duration} мин` : 'эпизоды',
+            secondary: duration ? `по ~${duration} мин` : 'эпизоды',
           }]
         : []),
-      ...((getSeasonName(release.season) || release.year || statusName)
+      ...((seasonName || year || statusName)
         ? [{
-            primary: [getSeasonName(release.season), release.year].filter(Boolean).join(' ') || statusName || 'Релиз',
-            secondary: [release.category?.name?.toLowerCase?.(), statusName?.toLowerCase?.()].filter(Boolean).join(' · ') || 'аниме',
+            primary: [seasonName, year].filter(Boolean).join(' ') || statusName,
+            secondary: [categoryName, statusName].filter(Boolean).join(' · ').toLowerCase() || 'аниме',
           }]
         : []),
     ]}
-    <section class="release-page" class:release-page--tv-enter={!!tvOpenTarget}>
+    <section class="release-page">
 
       <!-- Head: poster + info -->
       <ReleaseHead

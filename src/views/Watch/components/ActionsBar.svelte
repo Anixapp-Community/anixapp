@@ -1,25 +1,11 @@
 <script lang="ts">
-  import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
+  import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
   import SettingsPopover from './SettingsPopover.svelte';
   import type { PopoverType } from '../_types';
   import type { VideoEnhancement } from '../core/anime4k-presets';
   import type { SurroundMode, EqGains, EqBandId } from '../core/surround-audio';
-  import {
-    iconPlay,
-    iconPause,
-    iconVolume2,
-    iconVolume1,
-    iconVolume,
-    iconVolumeX,
-    iconRotateCcw,
-    iconRotateCw,
-    iconFastRewindTime,
-    iconSettings,
-    iconMaximize2,
-    iconMinimize2,
-    iconPictureInPicture,
-  } from '../../../components/icons';
   import { requestPlayerMuteToggle } from '../core/player-mute';
   import { formatSeekSeconds } from '../../../utils/player-hotkeys';
   import { isTvMode } from '../../../platform/tv';
@@ -85,12 +71,7 @@
 
   // Не ставим 0 при mute: скачок value у range в Electron иногда шлёт input и сразу unmute.
   const sliderValue = $derived(volume);
-  const volumeIcon = $derived.by(() => {
-    if (muted || volume === 0) return iconVolumeX(18);
-    if (volume < 33) return iconVolume(18);
-    if (volume < 66) return iconVolume1(18);
-    return iconVolume2(18);
-  });
+  const volumeIcon = $derived(volume < 33 ? 'volume' : volume < 66 ? 'volume-1' : 'volume-2');
 
   let settingsAnchor = $state<HTMLDivElement | null>(null);
   let settingsX = $state(0);
@@ -150,31 +131,31 @@
 <div class="watch-page__btn-row">
   <div class="watch-page__btns-left" role="group" aria-label="Воспроизведение и звук">
     {#if !playbackLocked && !tvMode}
-      <UiV2Tooltip class="watch-page__play-slot" text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
-        <UiV2RoundButton
+      <UiTooltip class="watch-page__play-slot" text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
+        <UiIconButton
           size="md"
           class={paused ? 'watch-page__play-btn watch-page__play-btn--paused' : 'watch-page__play-btn'}
           label={paused ? 'Воспроизвести' : 'Пауза'}
           onclick={(e) => { e.stopPropagation(); ontogglePlay(); }}
         >
-          {@html paused ? iconPlay(18) : iconPause(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+          <UiIcon name="play" active={!paused} size={18} />
+        </UiIconButton>
+      </UiTooltip>
     {/if}
     {#if !tvMode && !isAndroidMobile}
       <div class="watch-page__vol-wrap" use:stopPlayerToggle>
-        <UiV2Tooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
+        <UiTooltip text={muted ? 'Включить звук' : 'Выключить звук'} placement="top" showDelay={80}>
           <button
             type="button"
-            class="watch-page__vol-btn"
+            class="watch-page__vol-btn ui-press"
             aria-label={muted ? 'Включить звук' : 'Выключить звук'}
             aria-pressed={muted}
             onpointerdown={onMutePointerDown}
             onclickcapture={(e) => { if (e.detail === 0) fireMuteToggle(); }}
           >
-            {@html volumeIcon}
+            <UiIcon name={volumeIcon} active={muted || volume === 0} size={18} />
           </button>
-        </UiV2Tooltip>
+        </UiTooltip>
         <div class="watch-page__vol-slider-wrap">
           <input
             type="range"
@@ -192,38 +173,38 @@
     {/if}
 
     {#if useVideo && !playbackLocked}
-      <UiV2Tooltip text={`Назад на ${seekSeconds} с`} placement="top" showDelay={80}>
-        <UiV2RoundButton
+      <UiTooltip text={`Назад на ${seekSeconds} с`} placement="top" showDelay={80}>
+        <UiIconButton
           size="md"
           label={`Назад на ${seekSeconds} секунд`}
           onclick={(e) => { e.stopPropagation(); onseekBack(); }}
         >
-          {@html iconRotateCcw(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
-      <UiV2Tooltip text={`Вперёд на ${seekSeconds} с`} placement="top" showDelay={80}>
-        <UiV2RoundButton
+          <UiIcon name="rotate-ccw" size={18} />
+        </UiIconButton>
+      </UiTooltip>
+      <UiTooltip text={`Вперёд на ${seekSeconds} с`} placement="top" showDelay={80}>
+        <UiIconButton
           size="md"
           label={`Вперёд на ${seekSeconds} секунд`}
           onclick={(e) => { e.stopPropagation(); onseekForward(); }}
         >
-          {@html iconRotateCw(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
-      <UiV2Tooltip
+          <UiIcon name="rotate-cw" size={18} />
+        </UiIconButton>
+      </UiTooltip>
+      <UiTooltip
         text={`Перемотка на ${formatSeekSeconds(rewindSeconds)}`}
         placement="top"
         showDelay={80}
       >
-        <UiV2RoundButton
+        <UiIconButton
           size="md"
           class="watch-page__rewind-time-btn"
           label={`Перемотка вперёд на ${formatSeekSeconds(rewindSeconds)}`}
           onclick={(e) => { e.stopPropagation(); onseekRewind(); }}
         >
-          {@html iconFastRewindTime(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+          <UiIcon name="fast-rewind-time" size={18} />
+        </UiIconButton>
+      </UiTooltip>
     {/if}
   </div>
 
@@ -240,27 +221,27 @@
 
   <div class="watch-page__btns-right" role="group" aria-label="Настройки и режим экрана">
     {#if onpip && !tvMode}
-      <UiV2Tooltip
+      <UiTooltip
         text={pipActive ? 'Вернуть обычное окно' : 'Картинка в картинке'}
         placement="top"
         showDelay={80}
       >
-        <UiV2RoundButton
+        <UiIconButton
           size="md"
           label={pipActive ? 'Вернуть обычное окно' : 'Картинка в картинке'}
           class={pipActive ? 'watch-page__pip-btn watch-page__pip-btn--on' : 'watch-page__pip-btn'}
           onclick={(e) => { e.stopPropagation(); onpip(); }}
         >
-          {@html iconPictureInPicture(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+          <UiIcon name="picture-in-picture" size={18} />
+        </UiIconButton>
+      </UiTooltip>
     {/if}
 
     <div
       bind:this={settingsAnchor}
       class="watch-page__popover-anchor"
     >
-      <UiV2RoundButton
+      <UiIconButton
         size="md"
         class="watch-page__settings-btn"
         label="Настройки"
@@ -271,24 +252,24 @@
         {#if useVideo && currentQuality && currentQuality !== 'auto'}
           <span class="watch-page__quality">{(/^\d+$/.test(currentQuality)) ? `${currentQuality}p` : currentQuality}</span>
         {/if}
-        {@html iconSettings(18)}
-      </UiV2RoundButton>
+        <UiIcon name="settings" size={18} />
+      </UiIconButton>
     </div>
 
     {#if !tvMode && !isAndroidMobile}
-      <UiV2Tooltip
+      <UiTooltip
         text={isFullscreen ? 'Выйти из полного экрана (F)' : 'Полный экран (F)'}
         placement="top"
         showDelay={80}
       >
-        <UiV2RoundButton
+        <UiIconButton
           size="md"
           label={isFullscreen ? 'Выйти из полного экрана' : 'Полный экран'}
           onclick={(e) => { e.stopPropagation(); onfullscreen(); }}
         >
-          {@html isFullscreen ? iconMinimize2(18) : iconMaximize2(18)}
-        </UiV2RoundButton>
-      </UiV2Tooltip>
+          <UiIcon name="maximize-2" active={isFullscreen} size={18} />
+        </UiIconButton>
+      </UiTooltip>
     {/if}
   </div>
 </div>

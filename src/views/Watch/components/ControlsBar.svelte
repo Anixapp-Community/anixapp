@@ -278,7 +278,7 @@
     <div class="watch-page__skip-row" role="group" aria-label="Пропуск фрагмента">
       <button
         type="button"
-        class="watch-page__skip-watch"
+        class="watch-page__skip-watch ui-press"
         aria-label={`Смотреть ${watchPart}`}
         onclick={(e) => { e.stopPropagation(); onwatchSkip(); }}
       >
@@ -293,7 +293,7 @@
       </button>
       <button
         type="button"
-        class="watch-page__skip-go"
+        class="watch-page__skip-go ui-press"
         aria-label={skipLabel}
         onclick={(e) => { e.stopPropagation(); onskipMark(); }}
       >

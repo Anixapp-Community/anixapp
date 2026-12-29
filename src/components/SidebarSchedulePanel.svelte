@@ -3,8 +3,8 @@
   import { navigate } from '../stores/navigation';
   import PosterImage from './PosterImage.svelte';
   import Page from './Page.svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
-  import { iconX } from './icons';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
+  import { iconX } from './uikit-v3/icons';
   import {
     SCHEDULE_DAYS,
     fetchSchedule,
@@ -59,9 +59,9 @@
 <div class="sidebar-schedule" role="dialog" aria-label="Расписание выхода серий">
   <header class="sidebar-schedule__head">
     <h2 class="sidebar-schedule__title">Расписание</h2>
-    <UiV2RoundButton size="md" label="Закрыть" onclick={onClose}>
+    <UiIconButton size="md" label="Закрыть" onclick={onClose}>
       {@html iconX(17)}
-    </UiV2RoundButton>
+    </UiIconButton>
   </header>
 
   <Page scrollId="schedule-panel" extraClass="sidebar-schedule__page">

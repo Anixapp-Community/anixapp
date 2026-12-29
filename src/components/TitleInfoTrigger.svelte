@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import { tick } from 'svelte';
   import { scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { iconCopy, iconCheck, iconHash, iconCodeXml, iconShare, iconDownload } from './icons';
-  import { shellIconMore } from './shell-icons';
+  import { iconCopy, iconCheck, iconHash, iconCodeXml, iconShare, iconDownload } from './uikit-v3/icons';
+  import { shellIconMore } from './uikit-v3/icons';
   import { parseAltTitles } from '../utils/titleInfo';
   import { showToast } from '../stores/toast';
   import { DEFAULT_API_ENDPOINT } from '../constants/apiEndpoints';
-  import { copyTextToClipboard, releasePublicUrl } from '../utils/release-menu-v2';
+  import { copyTextToClipboard, releasePublicUrl } from '../utils/release-menu';
   import { portal } from '../actions/portal';
   import { isMobileMode } from '../platform/mobile';
   import { isTvMode } from '../platform/tv';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from './uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
 
   interface Props {
     titleRu?: string;
@@ -63,18 +64,18 @@
   let sheetOpen = $state(false);
   const COPY_LINE = 'copy-line:';
 
-  const titleItems = $derived(titleRows.flatMap((row, rowIndex): UiV2PopupMenuItem[] => [
+  const titleItems = $derived(titleRows.flatMap((row, rowIndex): UiPopupMenuItem[] => [
     { id: `label:${row.id}`, label: row.label, type: 'label', dividerBefore: rowIndex > 0 },
-    ...row.lines.map((line, i): UiV2PopupMenuItem => ({
+    ...row.lines.map((line, i): UiPopupMenuItem => ({
       id: `${COPY_LINE}${rowIndex}:${i}`,
       label: line,
       icon: iconCopy(20),
     })),
   ]));
 
-  const sheetItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const sheetItems = $derived.by((): UiPopupMenuItem[] => {
     if (isTvMode()) {
-      const items: UiV2PopupMenuItem[] = [];
+      const items: UiPopupMenuItem[] = [];
       titleRows.forEach((row, rowIndex) => {
         items.push({
           id: `tv-label:${row.id}`,
@@ -103,7 +104,7 @@
       return items;
     }
 
-    const items: UiV2PopupMenuItem[] = [];
+    const items: UiPopupMenuItem[] = [];
     if (onDownload) items.push({ id: 'download', label: 'Скачать серии…', icon: iconDownload(22) });
     if (hasRelease) items.push({ id: 'share', label: 'Поделиться', icon: iconShare(22) });
     if (titleItems.length) items.push({ id: 'titles', label: 'Названия', icon: iconCopy(22), children: titleItems });
@@ -260,7 +261,7 @@
     <span class="release-page__actions-chip-icon" aria-hidden="true">{@html shellIconMore(19)}</span>
   </button>
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={sheetOpen}
     sheet
     x={0}
@@ -273,58 +274,58 @@
   {#if open}
     <div
       bind:this={panelEl}
-      class="uiv2-title-info-panel"
+      class="ui-title-info-panel"
       role="menu"
       style:left="{panelLeft}px"
       style:top="{panelTop}px"
       style:transform-origin={openUp ? '100% 100%' : '100% 0'}
       use:portal={{ lock: false }}
-      transition:scale={{ duration: 160, start: 0.96, easing: cubicOut }}
+      transition:scale={{ duration: uiDuration(160), start: 0.96, easing: cubicOut }}
     >
-      <div class="uiv2-title-info">
+      <div class="ui-title-info">
         {#if onDownload && !isTv}
-          <div class="uiv2-title-info__group">
+          <div class="ui-title-info__group">
             <button
               type="button"
               role="menuitem"
-              class="uiv2-popup-menu__item uiv2-title-info__action"
+              class="ui-popup-menu__item ui-title-info__action"
               onclick={() => {
                 close();
                 onDownload?.();
               }}
             >
-              <span class="uiv2-popup-menu__icon" aria-hidden="true">{@html iconDownload(18)}</span>
-              <span class="uiv2-popup-menu__label">Скачать серии…</span>
+              <span class="ui-popup-menu__icon" aria-hidden="true">{@html iconDownload(18)}</span>
+              <span class="ui-popup-menu__label">Скачать серии…</span>
             </button>
           </div>
           {#if titleRows.length > 0 || hasRelease}
-            <div class="uiv2-title-info__sep" role="separator"></div>
+            <div class="ui-title-info__sep" role="separator"></div>
           {/if}
         {/if}
 
         {#if titleRows.length > 0}
-          <div class="uiv2-title-info__group">
+          <div class="ui-title-info__group">
             {#each titleRows as row (row.id)}
               <button
                 type="button"
                 role="menuitem"
-                class="uiv2-title-info__row"
-                class:uiv2-title-info__row--done={!isTv && copiedId === row.id}
+                class="ui-title-info__row"
+                class:ui-title-info__row--done={!isTv && copiedId === row.id}
                 aria-label={isTv ? row.label : `Скопировать: ${row.label}`}
                 onclick={() => {
                   if (!isTv) void copy(row.value, row.id, row.toast);
                 }}
               >
-                <span class="uiv2-title-info__text">
-                  <span class="uiv2-title-info__label">{row.label}</span>
-                  <span class="uiv2-title-info__value">
+                <span class="ui-title-info__text">
+                  <span class="ui-title-info__label">{row.label}</span>
+                  <span class="ui-title-info__value">
                     {#each row.lines as line, i}
                       {#if i > 0}<br />{/if}{line}
                     {/each}
                   </span>
                 </span>
                 {#if !isTv}
-                  <span class="uiv2-title-info__copy" aria-hidden="true">
+                  <span class="ui-title-info__copy" aria-hidden="true">
                     {@html copiedId === row.id ? iconCheck(15) : iconCopy(15)}
                   </span>
                 {/if}
@@ -335,54 +336,54 @@
 
         {#if hasRelease}
           {#if titleRows.length > 0}
-            <div class="uiv2-title-info__sep" role="separator"></div>
+            <div class="ui-title-info__sep" role="separator"></div>
           {/if}
-          <div class="uiv2-title-info__group">
+          <div class="ui-title-info__group">
             <button
               type="button"
               role="menuitem"
-              class="uiv2-popup-menu__item uiv2-title-info__action"
+              class="ui-popup-menu__item ui-title-info__action"
               onclick={() => {
                 if (!isTv) void copy(String(releaseId), 'id', 'ID скопирован');
               }}
             >
               <span
-                class="uiv2-popup-menu__icon"
-                class:uiv2-popup-menu__icon--success={!isTv && copiedId === 'id'}
+                class="ui-popup-menu__icon"
+                class:ui-popup-menu__icon--success={!isTv && copiedId === 'id'}
                 aria-hidden="true"
               >{@html !isTv && copiedId === 'id' ? iconCheck(18) : iconHash(18)}</span>
-              <span class="uiv2-popup-menu__label">{isTv ? 'ID релиза' : 'Копировать ID'}</span>
-              <span class="uiv2-title-info__chip">{releaseId}</span>
+              <span class="ui-popup-menu__label">{isTv ? 'ID релиза' : 'Копировать ID'}</span>
+              <span class="ui-title-info__chip">{releaseId}</span>
             </button>
 
             {#if !isTv}
               <button
                 type="button"
                 role="menuitem"
-                class="uiv2-popup-menu__item uiv2-title-info__action"
+                class="ui-popup-menu__item ui-title-info__action"
                 onclick={async () => void copy(await apiRequestUrl(), 'api', 'API-запрос скопирован')}
               >
                 <span
-                  class="uiv2-popup-menu__icon"
-                  class:uiv2-popup-menu__icon--success={copiedId === 'api'}
+                  class="ui-popup-menu__icon"
+                  class:ui-popup-menu__icon--success={copiedId === 'api'}
                   aria-hidden="true"
                 >{@html copiedId === 'api' ? iconCheck(18) : iconCodeXml(18)}</span>
-                <span class="uiv2-popup-menu__label">Копировать API-запрос</span>
-                <span class="uiv2-title-info__chip">GET</span>
+                <span class="ui-popup-menu__label">Копировать API-запрос</span>
+                <span class="ui-title-info__chip">GET</span>
               </button>
 
               <button
                 type="button"
                 role="menuitem"
-                class="uiv2-popup-menu__item uiv2-title-info__action"
+                class="ui-popup-menu__item ui-title-info__action"
                 onclick={() => void share()}
               >
                 <span
-                  class="uiv2-popup-menu__icon"
-                  class:uiv2-popup-menu__icon--success={copiedId === 'share'}
+                  class="ui-popup-menu__icon"
+                  class:ui-popup-menu__icon--success={copiedId === 'share'}
                   aria-hidden="true"
                 >{@html copiedId === 'share' ? iconCheck(18) : iconShare(18)}</span>
-                <span class="uiv2-popup-menu__label">Поделиться</span>
+                <span class="ui-popup-menu__label">Поделиться</span>
               </button>
             {/if}
           </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { showToast } from '../stores/toast';
-  import UiV2OutlinedField from './uikit-v2/UiV2OutlinedField.svelte';
+  import UiInput from './uikit-v3/UiInput.svelte';
 
   interface Props {
     onDone: () => void;
@@ -68,7 +68,7 @@
   <p class="profile-panel__edit-hint">
     Пароль должен быть от 6 до 32 символов. После смены сессия обновится автоматически.
   </p>
-  <UiV2OutlinedField
+  <UiInput
     label="Текущий пароль"
     type="password"
     autocomplete="current-password"
@@ -77,7 +77,7 @@
     disabled={busy}
     spellcheck={false}
   />
-  <UiV2OutlinedField
+  <UiInput
     label="Новый пароль"
     type="password"
     autocomplete="new-password"
@@ -86,7 +86,7 @@
     disabled={busy}
     spellcheck={false}
   />
-  <UiV2OutlinedField
+  <UiInput
     label="Повторите новый пароль"
     type="password"
     autocomplete="new-password"

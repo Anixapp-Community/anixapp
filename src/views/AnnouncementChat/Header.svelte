@@ -159,7 +159,7 @@
     padding: 0.15rem 0.5rem;
     background: color-mix(in srgb, var(--hc) 25%, $color-surface);
     color: var(--hc);
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     font-weight: 600;
     font-size: 0.75rem;
     text-decoration: none;
@@ -186,7 +186,7 @@
     font-size: 0.7rem;
     color: $color-text-muted;
     padding: 0.2rem 0.5rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.2);
     flex-shrink: 0;
   }

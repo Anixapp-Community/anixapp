@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
-  import UiV2SettingsToggle from './uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2Select from './uikit-v2/UiV2Select.svelte';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
+  import UiSettingsToggle from './uikit-v3/UiSettingsToggle.svelte';
+  import UiSelect from './uikit-v3/UiSelect.svelte';
   import NotificationCheckboxDialog from './NotificationCheckboxDialog.svelte';
   import ReleaseEpisodeNotifyModal from './ReleaseEpisodeNotifyModal.svelte';
   import {
@@ -11,7 +11,7 @@
     iconChevronRight,
     iconList,
     iconListChecks,
-  } from './icons';
+  } from './uikit-v3/icons';
   import {
     NOTIFICATION_LIST_STATUSES,
     episodeScopeMode,
@@ -368,17 +368,17 @@
 {#if !embedded}
   <header class="notifications-modal__header">
     {#if panelView === 'releasePrefs'}
-      <UiV2RoundButton label="Назад к настройкам" size="sm" onclick={() => { panelView = 'settings'; }}>
+      <UiIconButton label="Назад к настройкам" size="sm" onclick={() => { panelView = 'settings'; }}>
         {@html iconChevronLeft(16)}
-      </UiV2RoundButton>
+      </UiIconButton>
       <h2 class="notifications-modal__heading">Уведомления по релизам</h2>
     {:else}
       <h2 class="notifications-modal__heading">Настройки уведомлений</h2>
     {/if}
     {#if onClose}
-      <UiV2RoundButton label="Закрыть" size="sm" onclick={onClose}>
+      <UiIconButton label="Закрыть" size="sm" onclick={onClose}>
         {@html iconX(16)}
-      </UiV2RoundButton>
+      </UiIconButton>
     {/if}
   </header>
 {/if}
@@ -391,7 +391,7 @@
 
     <section class="notifications-modal__pref-section">
       <h3 class="notifications-modal__pref-section-title">Уведомления о сериях</h3>
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Получать уведомления"
         description="О выходе новых серий"
         checked={prefs.is_episode_notifications_enabled}
@@ -400,7 +400,7 @@
       />
 
       {#if prefs.is_episode_notifications_enabled}
-        <UiV2Select
+        <UiSelect
           appearance="row"
           label="Источник уведомлений о сериях"
           value={scopeMode}
@@ -460,7 +460,7 @@
             </div>
             <span class="notifications-modal__pref-chevron">{@html iconChevronRight(16)}</span>
           </button>
-          <UiV2SettingsToggle
+          <UiSettingsToggle
             label="Первая серия"
             description="Отдельно о старте тайтла"
             checked={prefs.is_first_episode_notification_enabled}
@@ -473,7 +473,7 @@
 
     <section class="notifications-modal__pref-section">
       <h3 class="notifications-modal__pref-section-title">Уведомления о новых релизах</h3>
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Получать уведомления"
         description="Если в приложении был добавлен связанный релиз, который находится у вас в закладках"
         checked={prefs.is_related_release_notifications_enabled}
@@ -484,7 +484,7 @@
 
     <section class="notifications-modal__pref-section">
       <h3 class="notifications-modal__pref-section-title">Уведомления о новых записях</h3>
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Получать уведомления"
         description="Если в блоге или канале, на который Вы подписаны, опубликовали новую запись"
         checked={prefs.is_article_notifications_enabled}
@@ -495,21 +495,21 @@
 
     <section class="notifications-modal__pref-section">
       <h3 class="notifications-modal__pref-section-title">Уведомления о комментариях</h3>
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Уведомления об ответах"
         description="Если кто-то отвечает на Ваши комментарии"
         checked={prefs.is_comment_notifications_enabled}
         disabled={prefBusy}
         onChange={() => { void toggleBoolPref('is_comment_notifications_enabled'); }}
       />
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Уведомления о комментариях своих коллекций"
         description="Если кто-то комментирует Ваши коллекции"
         checked={prefs.is_my_collection_comment_notifications_enabled}
         disabled={prefBusy}
         onChange={() => { void toggleBoolPref('is_my_collection_comment_notifications_enabled'); }}
       />
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Уведомления о комментариях своих записей в блоге"
         description="Если кто-то комментирует записи в Вашем блоге"
         checked={prefs.is_my_article_comment_notifications_enabled}
@@ -520,7 +520,7 @@
 
     <section class="notifications-modal__pref-section">
       <h3 class="notifications-modal__pref-section-title">Уведомления о жалобах</h3>
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Получать Push-уведомления"
         description="Если отправленная вами жалоба была обработана модератором"
         checked={prefs.is_report_process_notifications_enabled}
@@ -611,7 +611,7 @@
     }}
   >
     <div
-      class="release-notify-modal uikit-v2"
+      class="release-notify-modal uikit-v3"
       role="dialog"
       aria-modal="true"
       aria-label="Уведомления о новых сериях"

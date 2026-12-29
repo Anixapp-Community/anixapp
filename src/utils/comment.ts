@@ -59,7 +59,7 @@ export function formatCommentHtml(raw: string): string {
 
     const href = normalizeLinkHref(url);
     if (href && url) {
-      out += `<a href="${escapeCommentAttr(href)}" class="uiv2-comment__link uiv2-ext-link-inline" rel="noopener noreferrer">${escapeCommentText(url)}</a>`;
+      out += `<a href="${escapeCommentAttr(href)}" class="ui-comment__link ui-ext-link-inline" rel="noopener noreferrer">${escapeCommentText(url)}</a>`;
       out += escapeCommentText(trailing);
     } else {
       out += escapeCommentText(match[0]);

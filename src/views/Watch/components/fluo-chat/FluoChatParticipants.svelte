@@ -1,7 +1,7 @@
 <script lang="ts">
   import { focusPanel } from './chat-actions';
   import type { LobbyParticipant, LobbyRole } from '../../_types';
-  import { iconArrowLeft, iconSearch, iconX, iconChevronDown, iconChevronUp, iconStar, iconShieldCheck, iconUsers, iconVolumeX, iconLink, iconSettings } from '../../../../components/icons';
+  import { iconArrowLeft, iconSearch, iconX, iconChevronDown, iconChevronUp, iconStar, iconShieldCheck, iconUsers, iconVolumeX, iconLink, iconSettings } from '../../../../components/uikit-v3/icons';
   import { participantStatus } from './chat-model';
   import FluoAvatar from './FluoAvatar.svelte';
 

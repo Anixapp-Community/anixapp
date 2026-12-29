@@ -3,7 +3,7 @@
   import { toPosterDisplayUrl } from '../../../../utils/posterUrl';
   import { fmtHistoryEpisodeMeta } from '../../_utils';
   import { extractHistoryEpisodeInfo } from '../../../../utils/historyFormat';
-  import UiV2ReleaseCarousel from '../../../../components/uikit-v2/UiV2ReleaseCarousel.svelte';
+  import ReleaseCarousel from '../../../../components/anime/ReleaseCarousel.svelte';
 
   interface Props {
     items: Record<string, unknown>[];
@@ -46,12 +46,12 @@
 
 {#if layout === 'carousel'}
   <section class="profile-v2__recent profile-v2__recent--carousel">
-    <UiV2ReleaseCarousel measureKey={items.length} class="pp-recent-carousel" scrollbar={false}>
+    <ReleaseCarousel measureKey={items.length} class="pp-recent-carousel" scrollbar={false}>
       {#each items as item (item.id)}
         {@const thumb = item.image ? toPosterDisplayUrl(String(item.image), 'cardVertical') : ''}
         {@const epBadge = shortEpisode(item)}
         {@const dateText = shortDate(item)}
-        <div class="uiv2-carousel__item pp-recent-carousel__item">
+        <div class="ui-carousel__item pp-recent-carousel__item">
           <button type="button" class="profile-v2__recent-card" onclick={() => navigate(`/release/${item.id}`)}>
             <span class="profile-v2__recent-card-poster">
               {#if thumb}
@@ -69,7 +69,7 @@
           </button>
         </div>
       {/each}
-    </UiV2ReleaseCarousel>
+    </ReleaseCarousel>
   </section>
 {:else}
   <section class="profile-v2__recent">
@@ -103,7 +103,7 @@
   }
 
   /* Убираем перекрытие заголовка «Просмотрено недавно»: сдвигаем колёсико вправо */
-  .profile-v2__recent--carousel :global(.uiv2-carousel-jog) {
+  .profile-v2__recent--carousel :global(.ui-carousel-jog) {
     left: auto;
     right: 0.88rem;
     top: -31px;
@@ -111,12 +111,12 @@
     transform: translateX(var(--jog-shift-x)) translateY(4px) scale(0.92);
   }
 
-  .profile-v2__recent--carousel :global(.uiv2-carousel-jog--visible),
-  .profile-v2__recent--carousel :global(.uiv2-carousel-jog--dragging) {
+  .profile-v2__recent--carousel :global(.ui-carousel-jog--visible),
+  .profile-v2__recent--carousel :global(.ui-carousel-jog--dragging) {
     transform: translateX(var(--jog-shift-x)) translateY(0) scale(0.92);
   }
 
-  .profile-v2__recent--carousel :global(.uiv2-carousel__scroll) {
+  .profile-v2__recent--carousel :global(.ui-carousel__scroll) {
     padding: 0 0.88rem 0.15rem;
     scroll-padding-inline: 0.88rem;
     gap: 0.6rem;
@@ -147,7 +147,7 @@
     }
 
     &:hover .profile-v2__recent-card-title {
-      color: var(--uikit-v2-text);
+      color: var(--ui-text);
     }
   }
 
@@ -156,9 +156,9 @@
     display: block;
     width: 100%;
     aspect-ratio: 2 / 3;
-    border-radius: 11px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
 
     img {
       position: absolute;
@@ -184,9 +184,9 @@
     left: 6px;
     bottom: 6px;
     padding: 2px 6px;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.58);
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(var(--ui-blur));
     color: rgba(255, 255, 255, 0.94);
     font-size: 0.68rem;
     font-weight: 600;
@@ -204,13 +204,13 @@
     font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.24;
-    color: color-mix(in srgb, var(--uikit-v2-text) 92%, transparent);
+    color: color-mix(in srgb, var(--ui-text) 92%, transparent);
     transition: color 0.15s ease;
   }
 
   .profile-v2__recent-card-meta {
     font-size: 0.69rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

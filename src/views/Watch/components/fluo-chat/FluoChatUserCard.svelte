@@ -15,7 +15,7 @@
     iconUserX,
     iconVolumeX,
     iconVolume2,
-  } from '../../../../components/icons';
+  } from '../../../../components/uikit-v3/icons';
   import FluoAvatar from './FluoAvatar.svelte';
   import FluoRole from './FluoRole.svelte';
   import AppBadges from '../../../../components/AppBadges.svelte';

@@ -1,14 +1,14 @@
 <script lang="ts">
   import { shortcutLabel } from '../../utils/platform';
   import { tick } from 'svelte';
-  import UiV2Button from '../uikit-v2/UiV2Button.svelte';
-  import UiV2ScrollArea from '../uikit-v2/UiV2ScrollArea.svelte';
-  import UiV2FeedPost from '../uikit-v2/UiV2FeedPost.svelte';
-  import UiV2FeedPostEmbed from '../uikit-v2/UiV2FeedPostEmbed.svelte';
-  import UiV2Tooltip from '../uikit-v2/UiV2Tooltip.svelte';
-  import UiV2Toggle from '../uikit-v2/UiV2Toggle.svelte';
-  import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiScrollArea from '../uikit-v3/UiScrollArea.svelte';
+  import FeedPost from './FeedPost.svelte';
+  import FeedPostEmbed from './FeedPostEmbed.svelte';
+  import UiTooltip from '../uikit-v3/UiTooltip.svelte';
+  import UiToggle from '../uikit-v3/UiToggle.svelte';
+  import UiChoiceSheet from '../uikit-v3/UiChoiceSheet.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import { mobileUiZoom } from '../../platform/mobile';
   import {
     iconArrowDown,
@@ -39,7 +39,7 @@
     iconRotateCw,
     iconTrash2,
     iconX,
-  } from '../icons';
+  } from '../uikit-v3/icons';
   import {
     ARTICLE_MAX_BLOCKS,
     ARTICLE_MAX_MEDIA_ITEMS,
@@ -65,7 +65,7 @@
   import { channelAvatarUrl } from '../../utils/feed-article';
   import { isKeyCode, isLetterKey } from '../../utils/hotkeys';
   import { toFeedImageUrl } from '../../utils/posterUrl';
-  import { feedArticleToUiV2FeedPost } from '../../utils/uikit-v2-feed-post';
+  import { feedArticleToPost } from '../../utils/feed-post';
   import { showToast } from '../../stores/toast';
   import { showBanAlert, showBanAlertText } from '../../stores/ban-alert';
   import { get } from 'svelte/store';
@@ -324,9 +324,9 @@
     return `<span class="feed-composer__menu-avatar${ch.is_blog ? '' : ' is-channel'}"${style}></span>`;
   }
 
-  const menuItems = $derived.by((): UiV2PopupMenuItem[] => {
+  const menuItems = $derived.by((): UiPopupMenuItem[] => {
     if (menu === 'channel') {
-      const out: UiV2PopupMenuItem[] = [];
+      const out: UiPopupMenuItem[] = [];
       const push = (list: FeedComposerChannel[], label: string, fallback: string) => {
         if (!list.length) return;
         out.push({ id: `label:${label}`, label, type: 'label' });
@@ -347,7 +347,7 @@
       return out;
     }
     if (menu === 'kind' || menu === 'insert') {
-      const out: UiV2PopupMenuItem[] = BLOCK_KINDS.map((k) => ({
+      const out: UiPopupMenuItem[] = BLOCK_KINDS.map((k) => ({
         id: k.id,
         label: k.label,
         icon: k.icon(16),
@@ -367,7 +367,7 @@
     if (menu === 'tune') {
       const i = tuneIndex;
       // На узком телефоне пилюля отмены скрыта — те же действия есть здесь.
-      const history: UiV2PopupMenuItem[] = isPage
+      const history: UiPopupMenuItem[] = isPage
         ? [
             { id: 'undo', label: 'Отменить', icon: iconRotateCcw(16), disabled: !canUndo },
             { id: 'redo', label: 'Повторить', icon: iconRotateCw(16), disabled: !canRedo },
@@ -539,7 +539,7 @@
       vote_count: 0,
       repost_count: 0,
     };
-    return feedArticleToUiV2FeedPost(article);
+    return feedArticleToPost(article);
   });
 
   $effect(() => {
@@ -2054,7 +2054,7 @@
       {/if}
     </p>
     {#if !isSuggestion && onCreateBlog}
-      <UiV2Button
+      <UiButton
         variant="primary"
         label={createBusy ? 'Создание…' : 'Создать блог'}
         disabled={createBusy}
@@ -2284,7 +2284,7 @@
             {/if}
           </div>
         {:else if block.type === 'embed'}
-          <UiV2FeedPostEmbed
+          <FeedPostEmbed
             title={block.data.title ?? ''}
             description={block.data.description ?? ''}
             image={toFeedImageUrl(block.data.image ?? '')}
@@ -2314,7 +2314,7 @@
 {#snippet previewPostCard()}
   {#if previewPost}
     <div class="feed-composer__preview-card">
-      <UiV2FeedPost data={previewPost} staticPreview />
+      <FeedPost data={previewPost} staticPreview />
     </div>
   {/if}
 {/snippet}
@@ -2388,7 +2388,7 @@
 
     <div class="feed-composer__bar-actions">
       {#if step === 'edit'}
-        <UiV2Button
+        <UiButton
           variant="primary"
           size="sm"
           label="Далее"
@@ -2396,10 +2396,10 @@
           onclick={goPreview}
         >
           {#snippet trailing()}{@html iconArrowRight(16)}{/snippet}
-        </UiV2Button>
+        </UiButton>
       {:else}
-        <UiV2Button variant="ghost" size="sm" label="Назад" onclick={() => { step = 'edit'; }} />
-        <UiV2Button
+        <UiButton variant="ghost" size="sm" label="Назад" onclick={() => { step = 'edit'; }} />
+        <UiButton
           variant="primary"
           size="sm"
           label={publishBusy
@@ -2417,7 +2417,7 @@
   <div class="feed-composer__toolbar" role="toolbar" aria-label="Форматирование записи">
     {#if editView === 'block'}
       <div class="feed-composer__tgroup">
-        <UiV2Tooltip text={`Отменить · ${shortcutLabel('Ctrl+Z')}`} placement="bottom">
+        <UiTooltip text={`Отменить · ${shortcutLabel('Ctrl+Z')}`} placement="bottom">
           <button
             type="button"
             class="feed-composer__tool"
@@ -2426,8 +2426,8 @@
             onmousedown={keepSelection}
             onclick={undo}
           >{@html iconRotateCcw(16)}</button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={`Повторить · ${shortcutLabel('Ctrl+Y')}`} placement="bottom">
+        </UiTooltip>
+        <UiTooltip text={`Повторить · ${shortcutLabel('Ctrl+Y')}`} placement="bottom">
           <button
             type="button"
             class="feed-composer__tool"
@@ -2436,7 +2436,7 @@
             onmousedown={keepSelection}
             onclick={redo}
           >{@html iconRotateCw(16)}</button>
-        </UiV2Tooltip>
+        </UiTooltip>
       </div>
 
       <span class="feed-composer__tsep" aria-hidden="true"></span>
@@ -2463,7 +2463,7 @@
       <span class="feed-composer__tsep" aria-hidden="true"></span>
 
       <div class="feed-composer__tgroup">
-        <UiV2Tooltip text={`Жирный · ${shortcutLabel('Ctrl+B')}`} placement="bottom">
+        <UiTooltip text={`Жирный · ${shortcutLabel('Ctrl+B')}`} placement="bottom">
           <button
             type="button"
             class="feed-composer__tool"
@@ -2473,8 +2473,8 @@
             onmousedown={keepSelection}
             onclick={() => applyInline('bold')}
           >{@html iconBold(16)}</button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={`Курсив · ${shortcutLabel('Ctrl+I')}`} placement="bottom">
+        </UiTooltip>
+        <UiTooltip text={`Курсив · ${shortcutLabel('Ctrl+I')}`} placement="bottom">
           <button
             type="button"
             class="feed-composer__tool"
@@ -2484,8 +2484,8 @@
             onmousedown={keepSelection}
             onclick={() => applyInline('italic')}
           >{@html iconItalic(16)}</button>
-        </UiV2Tooltip>
-        <UiV2Tooltip text={`Ссылка на выделенный текст · ${shortcutLabel('Ctrl+K')}`} placement="bottom">
+        </UiTooltip>
+        <UiTooltip text={`Ссылка на выделенный текст · ${shortcutLabel('Ctrl+K')}`} placement="bottom">
           <button
             type="button"
             class="feed-composer__tool"
@@ -2493,7 +2493,7 @@
             onmousedown={keepSelection}
             onclick={() => openLinkDialog('inline')}
           >{@html iconLink(16)}</button>
-        </UiV2Tooltip>
+        </UiTooltip>
       </div>
 
       <span class="feed-composer__tsep" aria-hidden="true"></span>
@@ -2551,7 +2551,7 @@
 {/snippet}
 
 {#snippet deskPreview()}
-  <UiV2ScrollArea class="feed-composer__scroll" padding="1.5rem 1.5rem 2rem">
+  <UiScrollArea class="feed-composer__scroll" padding="1.5rem 1.5rem 2rem">
     <div class="feed-composer__publish">
       <div class="feed-composer__publish-head">
         <h2 class="feed-composer__publish-title">
@@ -2569,7 +2569,7 @@
             <span class="feed-composer__switch-title">Подпись автора</span>
             <span class="feed-composer__switch-desc">Читатели увидят пометку с вашим именем</span>
           </div>
-          <UiV2Toggle label="Подпись автора" checked={isSigned} onChange={(v) => { isSigned = v; }} />
+          <UiToggle label="Подпись автора" checked={isSigned} onChange={(v) => { isSigned = v; }} />
         </div>
       {/if}
 
@@ -2587,7 +2587,7 @@
         <p class="feed-composer__error" role="alert">{errorMsg}</p>
       {/if}
     </div>
-  </UiV2ScrollArea>
+  </UiScrollArea>
 {/snippet}
 
 {#snippet pageBar()}
@@ -2769,7 +2769,7 @@
 {/snippet}
 
 {#snippet pagePreview()}
-  <UiV2ScrollArea class="feed-composer__scroll" padding="0 0 1.5rem">
+  <UiScrollArea class="feed-composer__scroll" padding="0 0 1.5rem">
     <div class="feed-composer__ready">
       <h2 class="feed-composer__ready-title">
         {isSuggestion ? 'Предложение почти готово!' : 'Запись почти готова!'}
@@ -2786,7 +2786,7 @@
           <span class="feed-composer__switch-title">Подпись автора</span>
           <span class="feed-composer__switch-desc">Пользователям будет видна пометка с именем автора</span>
         </div>
-        <UiV2Toggle label="Подпись автора" checked={isSigned} onChange={(v) => { isSigned = v; }} />
+        <UiToggle label="Подпись автора" checked={isSigned} onChange={(v) => { isSigned = v; }} />
       </div>
       <div class="feed-composer__divider" aria-hidden="true"></div>
     {/if}
@@ -2801,7 +2801,7 @@
     {#if errorMsg}
       <p class="feed-composer__error feed-composer__note--pad" role="alert">{errorMsg}</p>
     {/if}
-  </UiV2ScrollArea>
+  </UiScrollArea>
 {/snippet}
 
 {#if open}
@@ -2832,14 +2832,14 @@
         {#if !isPage}
           {@render deskToolbar()}
         {/if}
-        <UiV2ScrollArea
+        <UiScrollArea
           class="feed-composer__scroll"
           padding={isPage ? '0.75rem 1rem 6.5rem' : '1.5rem 1.5rem 2rem'}
         >
           <div class="feed-composer__sheet">
             {@render editBody()}
           </div>
-        </UiV2ScrollArea>
+        </UiScrollArea>
         {#if isPage}
           {@render pageDock()}
         {:else}
@@ -2901,7 +2901,7 @@
             }}
           />
           {#if !isPage}
-            <UiV2Button variant="primary" size="sm" label="Готово" onclick={() => void applyLink()} />
+            <UiButton variant="primary" size="sm" label="Готово" onclick={() => void applyLink()} />
             <button
               type="button"
               class="feed-composer__icon-btn"
@@ -2912,8 +2912,8 @@
         </div>
         {#if isPage}
           <div class="feed-composer__link-actions">
-            <UiV2Button variant="ghost" label="Отмена" onclick={() => { linkOpen = false; linkRange = null; }} />
-            <UiV2Button variant="primary" label="Готово" onclick={() => void applyLink()} />
+            <UiButton variant="ghost" label="Отмена" onclick={() => { linkOpen = false; linkRange = null; }} />
+            <UiButton variant="primary" label="Готово" onclick={() => void applyLink()} />
           </div>
         {/if}
       </div>
@@ -2929,7 +2929,7 @@
     />
   </div>
 
-  <UiV2PopupMenu
+  <UiPopupMenu
     open={menu !== null}
     x={menuX}
     y={menuY}
@@ -2943,7 +2943,7 @@
   />
 
   {#if clearOpen}
-    <UiV2ChoiceSheet
+    <UiChoiceSheet
       title={isEditMode ? 'Вернуть назад' : 'Очистить'}
       summary={isEditMode
         ? 'Вернуть запись к исходному состоянию? Все внесённые изменения будут утрачены.'

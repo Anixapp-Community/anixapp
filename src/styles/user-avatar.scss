@@ -10,7 +10,7 @@
   background: $color-surface-hover;
 
   &--channel {
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
   }
 
   img {

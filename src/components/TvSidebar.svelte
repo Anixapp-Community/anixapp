@@ -11,15 +11,15 @@
   import { HOME_TAB_DEFS } from '../data/homeTabs';
   import {
     shellNavIcon,
-    shellIconSearch,
     shellIconCalendar,
     shellIconBell,
     shellIconSettings,
     shellIconUser,
     shellIconEdit,
     shellIconPlus,
-    } from './shell-icons';
-  import { iconCheck } from './icons';
+    iconCheck,
+  } from './uikit-v3/icons';
+  import UiIcon from './uikit-v3/UiIcon.svelte';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { focusMainContent, focusSidebar } from '../utils/spatial-nav';
 
@@ -351,7 +351,7 @@
 
   function selectDockTab(tab: TitleBarPageDockTab, e: MouseEvent) {
     e.preventDefault();
-    (e.currentTarget as HTMLElement | null)?.blur?.();
+    // Потеря фокуса сбрасывает предпросмотр. Сначала выбираем категорию именно показанного раздела.
     if (isShowingLiveDock) {
       dock?.onSelectTab?.(tab.id);
       closeSidebar();
@@ -378,9 +378,8 @@
   function runDockAction(action: TitleBarPageDockAction, e: MouseEvent) {
     e.preventDefault();
     const btn = e.currentTarget as HTMLButtonElement;
-    btn?.blur?.();
-    closeSidebar();
     action.onClick(e, btn);
+    closeSidebar();
   }
 </script>
 
@@ -447,7 +446,7 @@
         onmouseenter={() => { hoveredSectionId = 'search'; }}
         onclick={goToSearch}
       >
-        <span class="tv-sidebar__icon">{@html shellIconSearch(20)}</span>
+        <span class="tv-sidebar__icon"><UiIcon name="search" size={20} /></span>
         <span class="tv-sidebar__label">Поиск</span>
       </a>
 
@@ -478,6 +477,7 @@
       <button
         type="button"
         data-tv-section="schedule"
+        aria-expanded={scheduleOpen}
         class="tv-sidebar__item"
         class:tv-sidebar__item--active={scheduleOpen}
         onmouseenter={() => { hoveredSectionId = 'schedule'; }}
@@ -493,6 +493,7 @@
       <button
         type="button"
         data-tv-section="notifications"
+        aria-expanded={notificationsOpen}
         class="tv-sidebar__item"
         class:tv-sidebar__item--active={notificationsOpen}
         onmouseenter={() => { hoveredSectionId = 'notifications'; }}
@@ -518,6 +519,7 @@
       <button
         type="button"
         data-tv-section="settings"
+        aria-expanded={settingsOpen}
         class="tv-sidebar__item"
         class:tv-sidebar__item--active={settingsOpen}
         onmouseenter={() => { hoveredSectionId = 'settings'; }}
@@ -573,6 +575,7 @@
   {#if hasSubColumn}
     <div
       class="tv-sidebar__sub"
+      role="group"
       class:tv-sidebar__col--dimmed={expanded && activeCol === 'primary'}
       data-tv-displayed-section={displayedSectionId ?? ''}
       aria-label={subTitle}
@@ -688,7 +691,7 @@
         </div>
 
         {#if subTabs.length > 0}
-          <div class="tv-sidebar__sub-list" role="tablist" aria-label="Категории раздела">
+          <div class="tv-sidebar__sub-list" role="tablist" aria-orientation="vertical" aria-label="Категории раздела">
             {#each subTabs as tab (tab.id)}
               {@const isTabActive = isShowingLiveDock && dock?.activeTabId === tab.id}
               <button
@@ -710,13 +713,15 @@
         {/if}
 
         {#if subActions.length > 0}
-          <div class="tv-sidebar__sub-actions" aria-label="Параметры раздела">
+          <div class="tv-sidebar__sub-actions" role="group" aria-label="Параметры раздела">
             <span class="tv-sidebar__sub-section">Параметры</span>
             {#each subActions as action (action.id)}
               <button
                 type="button"
                 class="tv-sidebar__sub-item tv-sidebar__sub-item--action"
                 class:tv-sidebar__sub-item--active={!!action.active}
+                aria-haspopup={action.ariaHaspopup}
+                aria-expanded={action.ariaExpanded}
                 onclick={(e) => runDockAction(action, e)}
               >
                 <span class="tv-sidebar__sub-icon">{@html action.icon}</span>

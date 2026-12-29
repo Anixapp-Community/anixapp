@@ -5,7 +5,7 @@
   import FeedArticleCard from '../feed/FeedArticleCard.svelte';
   import FeedArticleComposer from '../feed/FeedArticleComposer.svelte';
   import FeedComposePrompt from '../feed/FeedComposePrompt.svelte';
-  import UiV2FeedPostSkeleton from '../uikit-v2/UiV2FeedPostSkeleton.svelte';
+  import FeedPostSkeleton from '../feed/FeedPostSkeleton.svelte';
   import { navigate } from '../../stores/navigation';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
@@ -188,7 +188,7 @@
   {/if}
 
   {#if loading && started}
-    <UiV2FeedPostSkeleton count={articles.length ? 1 : 2} />
+    <FeedPostSkeleton count={articles.length ? 1 : 2} />
   {/if}
   {#if hasMore}<div bind:this={sentinel} class="profile-feed__sentinel" aria-hidden="true"></div>{/if}
 </section>

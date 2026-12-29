@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { uiDuration } from '../../../utils/ui-motion';
   import { tick } from 'svelte';
   import { scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { portal } from '../../../actions/portal';
-  import { iconChevronLeft, iconChevronRight } from '../../../components/icons';
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
+  import { iconChevronLeft, iconChevronRight } from '../../../components/uikit-v3/icons';
+  import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
   import { fetchSchedule, findReleaseScheduleDay } from '../../../utils/schedule';
   import {
     AIR_WEEKDAY_SHORT,
@@ -189,7 +190,7 @@
     const node = event.target as Node | null;
     if (!node) return;
     if (triggerEl?.contains(node) || panelEl?.contains(node)) return;
-    if (node instanceof Element && node.closest('.uiv2-tooltip')) return;
+    if (node instanceof Element && node.closest('.ui-tooltip')) return;
     close();
   }
 
@@ -221,11 +222,11 @@
 <svelte:window onkeydown={onWindowKey} onpointerdown={onDocPointer} onresize={() => { if (open) void layoutPanel(); }} />
 
 {#if model}
-  <span class="uiv2-air-cal">
+  <span class="ui-air-cal">
     <button
       bind:this={triggerEl}
       type="button"
-      class="release-page__meta-info-link uiv2-air-cal__trigger"
+      class="release-page__meta-info-link ui-air-cal__trigger"
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={triggerLabel}
@@ -237,28 +238,28 @@
     {#if open}
       <div
         bind:this={panelEl}
-        class="uiv2-air-cal__panel"
+        class="ui-air-cal__panel"
         role="dialog"
         aria-label={model.everyLabel}
         style:left="{panelLeft}px"
         style:top="{panelTop}px"
         use:portal
-        transition:scale={{ duration: 140, start: 0.98, easing: cubicOut }}
+        transition:scale={{ duration: uiDuration(140), start: 0.98, easing: cubicOut }}
       >
-        <header class="uiv2-air-cal__panel-head">
+        <header class="ui-air-cal__panel-head">
           <button
             type="button"
-            class="uiv2-air-cal__nav"
+            class="ui-air-cal__nav"
             aria-label="Предыдущий месяц"
             disabled={!canPrev}
             onclick={() => shiftMonth(-1)}
           >
             {@html iconChevronLeft(16)}
           </button>
-          <p class="uiv2-air-cal__month">{monthTitle}</p>
+          <p class="ui-air-cal__month">{monthTitle}</p>
           <button
             type="button"
-            class="uiv2-air-cal__nav"
+            class="ui-air-cal__nav"
             aria-label="Следующий месяц"
             disabled={!canNext}
             onclick={() => shiftMonth(1)}
@@ -267,30 +268,30 @@
           </button>
         </header>
 
-        <p class="uiv2-air-cal__legend">
+        <p class="ui-air-cal__legend">
           {model.everyLabel}{#if model.progressLabel} · {model.progressLabel}{/if}
         </p>
         {#if model.hint}
-          <p class="uiv2-air-cal__hint">{model.hint}</p>
+          <p class="ui-air-cal__hint">{model.hint}</p>
         {/if}
-        <ul class="uiv2-air-cal__keys">
+        <ul class="ui-air-cal__keys">
           <li>
-            <i class="uiv2-air-cal__key uiv2-air-cal__key--next" aria-hidden="true"></i>
+            <i class="ui-air-cal__key ui-air-cal__key--next" aria-hidden="true"></i>
             следующая
           </li>
           <li>
-            <i class="uiv2-air-cal__key uiv2-air-cal__key--soon" aria-hidden="true"></i>
+            <i class="ui-air-cal__key ui-air-cal__key--soon" aria-hidden="true"></i>
             скоро
           </li>
           {#if showAiredKey}
             <li>
-              <i class="uiv2-air-cal__key uiv2-air-cal__key--aired" aria-hidden="true"></i>
+              <i class="ui-air-cal__key ui-air-cal__key--aired" aria-hidden="true"></i>
               вышла
             </li>
           {/if}
         </ul>
 
-        <table class="uiv2-air-cal__grid">
+        <table class="ui-air-cal__grid">
           <thead>
             <tr>
               {#each AIR_WEEKDAY_SHORT as day (day)}
@@ -304,8 +305,8 @@
                 {#each week as cell (airDateKey(cell.date))}
                   <td>
                     {#if cell.slot}
-                      <UiV2Tooltip
-                        class="uiv2-air-cal__day-tip"
+                      <UiTooltip
+                        class="ui-air-cal__day-tip"
                         text={formatAirSlotTip(cell.slot, model.mode)}
                         placement="top"
                         showDelay={80}
@@ -314,21 +315,21 @@
                       >
                         <button
                           type="button"
-                          class="uiv2-air-cal__day uiv2-air-cal__day--{cell.slot.kind}"
-                          class:uiv2-air-cal__day--today={cell.today}
-                          class:uiv2-air-cal__day--out={!cell.inMonth}
+                          class="ui-air-cal__day ui-air-cal__day--{cell.slot.kind}"
+                          class:ui-air-cal__day--today={cell.today}
+                          class:ui-air-cal__day--out={!cell.inMonth}
                           data-air-focus={model.nextEpisode && airDateKey(cell.slot.date) === airDateKey(model.nextEpisode.date) ? 'true' : undefined}
                           aria-current={cell.today ? 'date' : undefined}
                           aria-label={cellLabel(cell)}
                         >
                           {cell.date.getDate()}
                         </button>
-                      </UiV2Tooltip>
+                      </UiTooltip>
                     {:else}
                       <span
-                        class="uiv2-air-cal__day uiv2-air-cal__day--empty"
-                        class:uiv2-air-cal__day--today={cell.today}
-                        class:uiv2-air-cal__day--out={!cell.inMonth}
+                        class="ui-air-cal__day ui-air-cal__day--empty"
+                        class:ui-air-cal__day--today={cell.today}
+                        class:ui-air-cal__day--out={!cell.inMonth}
                       >
                         {cell.date.getDate()}
                       </span>

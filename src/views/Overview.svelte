@@ -3,7 +3,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { navigate } from '../stores/navigation';
   import { isMobileMode } from '../platform/mobile';
-  import { iconFolder, iconFlame, iconCalendar, iconSlidersHorizontal, iconShuffle } from '../components/icons';
+  import { iconFolder, iconFlame, iconCalendar, iconSlidersHorizontal, iconShuffle } from '../components/uikit-v3/icons';
   import OverviewBannerCarousel from '../components/overview/OverviewBannerCarousel.svelte';
   import OverviewSectionHeader from '../components/overview/OverviewSectionHeader.svelte';
   import OverviewReleaseCarousel from '../components/overview/OverviewReleaseCarousel.svelte';
@@ -11,7 +11,7 @@
   import OverviewCollectionsWeek from '../components/overview/OverviewCollectionsWeek.svelte';
   import OverviewCommentsWeek from '../components/overview/OverviewCommentsWeek.svelte';
   import OverviewSkeleton from '../components/overview/OverviewSkeleton.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
   import {
     type OverviewBanner,
@@ -27,7 +27,7 @@
     type OverviewCacheData,
   } from '../utils/overviewCache';
   import type { ReleaseCardData } from '../types/release';
-  import type { CollectionCardData } from '../components/CollectionCard.svelte';
+  import type { CollectionCardData } from '../components/collections/CollectionCard.svelte';
   import {
     buildViewStateKey,
     getViewState,
@@ -182,7 +182,7 @@
   {#if loadState === 'loading'}
     <div class="m-banner-track"><div class="m-banner"><div class="m-banner__img m-skeleton"></div></div></div>
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadOverview(true)} />
+    <UiRetryOverlay message={errorMsg} onRetry={() => void loadOverview(true)} />
   {:else}
     {#if banners.length > 0}
       <div class="m-banner-track">
@@ -238,7 +238,7 @@
     {#if loadState === 'loading'}
       <OverviewSkeleton />
     {:else if loadState === 'error'}
-      <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadOverview(true)} />
+      <UiRetryOverlay message={errorMsg} onRetry={() => void loadOverview(true)} />
     {:else}
       <div class="overview-page__content">
         {#if banners.length > 0}

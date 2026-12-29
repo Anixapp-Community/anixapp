@@ -1,6 +1,6 @@
 <script lang="ts">
   import CommentsToolbar from './CommentsToolbar.svelte';
-  import { iconArrowLeft } from '../icons';
+  import { iconArrowLeft } from '../uikit-v3/icons';
   import type { CommentSort } from '../../types/comment';
 
   interface Props {

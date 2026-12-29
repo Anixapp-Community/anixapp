@@ -20,8 +20,9 @@
 </script>
 
 <script lang="ts">
+  import { uiDuration } from '../utils/ui-motion';
   import type { TransitionConfig } from 'svelte/transition';
-  import { uiv2CustomScroll } from '../actions/uiv2CustomScroll';
+  import { uiCustomScroll } from '../actions/uiCustomScroll';
 
   export type AnixappLegalStep = 'about' | 'terms';
 
@@ -119,14 +120,14 @@
 <div
   class="auth-terms-modal"
   role="presentation"
-  transition:smartOverlay={{ duration: 280 }}
+  transition:smartOverlay={{ duration: uiDuration(280) }}
 >
   <button
     type="button"
     class="auth-terms-modal__backdrop"
     aria-label="Закрыть"
     onclick={onClose}
-    transition:smartOverlay={{ duration: 240 }}
+    transition:smartOverlay={{ duration: uiDuration(240) }}
   ></button>
 
   <div class="auth-terms-modal__stage">
@@ -137,8 +138,8 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-terms-modal-title"
-        in:smartPanel={{ duration: 400, y: 20, scale: 0.93 }}
-        out:smartPanelOut={{ duration: 180 }}
+        in:smartPanel={{ duration: uiDuration(400), y: 20, scale: 0.93 }}
+        out:smartPanelOut={{ duration: uiDuration(180) }}
       >
         {#if step === 'about'}
           <header class="auth-terms-modal__head">
@@ -184,8 +185,8 @@
             {:else}
               <span></span>
             {/if}
-            <button type="button" class="uiv2-btn uiv2-btn--lg uiv2-btn--primary" onclick={onAboutConfirm}>
-              <span class="uiv2-btn__label">Понятно</span>
+            <button type="button" class="ui-btn ui-btn--lg ui-btn--primary" onclick={onAboutConfirm}>
+              <span class="ui-btn__label">Понятно</span>
             </button>
           </footer>
         {:else}
@@ -197,8 +198,8 @@
             <button type="button" class="auth-terms-modal__close" aria-label="Закрыть" onclick={onClose}>×</button>
           </header>
 
-          <div class="auth-terms-modal__scroll uiv2-scroll-area uiv2-scroll-area--y" use:uiv2CustomScroll={{ axis: 'y' }}>
-            <div class="uiv2-scroll-area__viewport auth-terms-modal__body" data-uiv2-scroll>
+          <div class="auth-terms-modal__scroll ui-scroll-area ui-scroll-area--y" use:uiCustomScroll={{ axis: 'y' }}>
+            <div class="ui-scroll-area__viewport auth-terms-modal__body" data-ui-scroll>
               <p>
                 AnixApp — неофициальный клиент для доступа к сервису Anixart. Он не заменяет правила Anixart
                 и не отменяет ваши обязательства перед Anixart.
@@ -249,14 +250,14 @@
                 вместе с правилами Anixart.
               </p>
             </div>
-            <div class="uiv2-scroll-area__v-track" aria-hidden="true">
-              <div class="uiv2-scroll-area__v-thumb"></div>
+            <div class="ui-scroll-area__v-track" aria-hidden="true">
+              <div class="ui-scroll-area__v-thumb"></div>
             </div>
           </div>
 
           <footer class="auth-terms-modal__foot">
-            <button type="button" class="uiv2-btn uiv2-btn--lg uiv2-btn--primary" onclick={onClose}>
-              <span class="uiv2-btn__label">Понятно</span>
+            <button type="button" class="ui-btn ui-btn--lg ui-btn--primary" onclick={onClose}>
+              <span class="ui-btn__label">Понятно</span>
             </button>
           </footer>
         {/if}

@@ -3,35 +3,20 @@
   import { onDestroy, type Snippet } from 'svelte';
   import { titlebarReleaseActions } from '../../../stores/titlebar-release-actions';
   import { randomReleaseId, shuffleRandomRelease } from '../../../stores/random-release';
-  import Select from '../../../components/Select.svelte';
-  import type { SelectOption } from '../../../components/select';
-  import {
-    iconPlay,
-    iconClock,
-    iconFlag,
-    iconMessageCircle,
-    iconChevronDown,
-    iconBellPlus,
-    iconBellRing,
-    iconInfo,
-    iconTriangleAlert,
-    iconShuffle,
-  } from '../../../components/icons';
+  import type { UiSelectOption } from '../../../components/uikit-v3/types';
   import { canDownloadTitles } from '../../../platform/downloads';
-  import {
-    shellNavIcon,
-    shellIconComments,
-    shellIconBell,
-    shellIconCollectionAdd,
-    shellIconStatus,
-  } from '../../../components/shell-icons';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
+  import { shellIconStatus } from '../../../components/uikit-v3/icons';
+  import UiBadge from '../../../components/uikit-v3/UiBadge.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
+  import UiIslandBar from '../../../components/uikit-v3/UiIslandBar.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
   import TitleInfoTrigger from '../../../components/TitleInfoTrigger.svelte';
   import ReleaseMetaInfoIcon from './ReleaseMetaInfoIcon.svelte';
   import type { ReleaseMetaInfoRow } from '../_metaInfo';
   import type { ListStatusId } from '../_types';
   import { openImageLightbox, openImageLightboxGallery, formatVoteCount } from '../_utils';
-import { requestOpenExternal } from '../../../utils/external-link';
+  import { requestOpenExternal } from '../../../utils/external-link';
   import { toPosterDisplayUrl } from '../../../utils/posterUrl';
   import PosterImage from '../../../components/PosterImage.svelte';
   import AnimatedMediaOverlay from '../../../components/AnimatedMediaOverlay.svelte';
@@ -65,7 +50,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     playBtnDisabled: boolean;
     episodeAddedText: string | null;
     currentStatus:   ListStatusId | null;
-    selectOptions:   SelectOption[];
+    selectOptions:   UiSelectOption[];
     notifyEnabled?:  boolean;
     showNotify?:     boolean;
     onToggleFavorite: () => void;
@@ -75,12 +60,10 @@ import { requestOpenExternal } from '../../../utils/external-link';
     onOpenNotify?:    () => void;
     onAddToCollection?: () => void;
     airDate?:          Snippet;
-    /** TV: широкая шапка и кнопка статуса вместо Select */
+    /** TV: широкая шапка, управление списком в верхней панели */
     tvMode?:           boolean;
     /** Кадры для фона шапки на телефоне и планшете. */
     backdropImages?: string[];
-    statusButtonLabel?: string;
-    onOpenStatusPicker?: () => void;
   }
 
   let {
@@ -98,9 +81,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     onAddToCollection,
     airDate,
     tvMode = false,
-    statusButtonLabel = 'В список',
     backdropImages = [],
-    onOpenStatusPicker,
   }: Props = $props();
 
   const displayPosterUrl = $derived(toPosterDisplayUrl(posterUrl, 'releaseHero'));
@@ -151,7 +132,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     return () => ro.disconnect();
   });
 
-  /** Цвета статусов — те же, что у пилюли селекта (uikit-v2.scss) */
+  /** Цвета статусов — те же, что у пилюли селекта (uikit-v3.scss) */
   const STATUS_COLORS: Record<string, string> = {
     watching: '#6fa873',
     planned: '#a76fac',
@@ -163,7 +144,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   const statusOptions = $derived(
     selectOptions.map((o) => ({
       ...o,
-      icon: `<span class="release-status-dot" style="--release-status-color:${STATUS_COLORS[o.value] ?? 'color-mix(in srgb, var(--uikit-v2-text) 35%, transparent)'}"></span>`,
+      icon: `<span class="release-status-dot" style="--release-status-color:${STATUS_COLORS[o.value] ?? 'color-mix(in srgb, var(--ui-text) 35%, transparent)'}"></span>`,
     })),
   );
 
@@ -177,8 +158,9 @@ import { requestOpenExternal } from '../../../utils/external-link';
   const mobileStatusLabel = $derived(
     statusOptions.find((o) => o.value === (currentStatus ?? ''))?.label ?? 'Не в списке',
   );
+  const mobileStatusIcon = $derived(`shell-status-${currentStatus === 'on_hold' ? 'on-hold' : currentStatus ?? 'none'}` as const);
 
-  const mobileStatusMenuItems = $derived<UiV2PopupMenuItem[]>(
+  const mobileStatusMenuItems = $derived<UiPopupMenuItem[]>(
     statusOptions.map((opt) => ({
       id: `status:${opt.value}`,
       label: opt.label,
@@ -210,10 +192,6 @@ import { requestOpenExternal } from '../../../utils/external-link';
     ro.observe(el);
     return () => ro.disconnect();
   });
-
-  function currentReleaseId(): number {
-    return parseInt(/release\/(\d+)/.exec(window.location.pathname)?.[1] ?? '0', 10);
-  }
 
   /** На телефоне и планшете от обложки можно листать дальше, по кадрам из фона. */
   function openPoster(origin: HTMLElement) {
@@ -396,7 +374,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
     tabindex={posterUrl ? 0 : undefined}
     onclick={(e) => posterUrl && openPoster(e.currentTarget as HTMLElement)}
     onkeydown={(e) => {
-      if (e.key === 'Enter' && posterUrl) {
+      if ((e.key === 'Enter' || e.key === ' ') && posterUrl) {
         e.preventDefault();
         openPoster(e.currentTarget as HTMLElement);
       }
@@ -423,110 +401,15 @@ import { requestOpenExternal } from '../../../utils/external-link';
       >{titleRu || title}</h1>
     </div>
 
-    {#if titleOriginal && titleOriginal !== titleRu}
-      <p class="release-page__title-en">
+    <p class="release-page__title-en">
+      {#if titleOriginal && titleOriginal !== titleRu}
         <span class="release-page__title-en-text">{titleOriginal}</span>
-        <span class="{ageIsRestricted ? 'release-page__age release-page__age--restricted' : 'release-page__age'}">{ageRateText}</span>
-      </p>
-    {:else}
-      <p class="release-page__title-en">
-        <span class="{ageIsRestricted ? 'release-page__age release-page__age--restricted' : 'release-page__age'}">{ageRateText}</span>
-      </p>
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet actionsBlock()}
-  <div class="release-page__actions">
-    <div
-      class="release-page__actions-status{currentStatus ? ` release-page__actions-status--${currentStatus}` : ''}"
-    >
-      {#if tvMode}
-        <div class="uiv2-select">
-          <div class="uiv2-select__field">
-            <button
-              type="button"
-              class="uiv2-select__trigger"
-              aria-haspopup="dialog"
-              aria-label="Статус в списке"
-              onclick={() => onOpenStatusPicker?.()}
-            >
-              <span class="uiv2-select__value">
-                <span class="uiv2-select__value-main">
-                  <span class="uiv2-select__value-label">{statusButtonLabel}</span>
-                </span>
-              </span>
-              <span class="uiv2-select__chevron" aria-hidden="true">
-                {@html iconChevronDown(16)}
-              </span>
-            </button>
-          </div>
-        </div>
-      {:else}
-        <Select
-          options={statusOptions}
-          panelClass="release-status-panel"
-          value={currentStatus ?? ''}
-          placeholder="Не в списке"
-          onChange={onSetStatus}
-        />
       {/if}
-    </div>
-
-    <button
-      type="button"
-      class="release-page__actions-chip release-page__actions-chip--fav{isFavorite ? ' release-page__actions-chip--active' : ''}"
-      aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-      aria-pressed={isFavorite}
-      onclick={onToggleFavorite}
-    >
-      <span class="release-page__actions-chip-icon">{@html iconFlag(18, isFavorite)}</span>
-      {#if favLabel}
-        <span class="release-page__actions-chip-label">{favLabel}</span>
-      {/if}
-    </button>
-
-    {#if showNotify}
-      <button
-        type="button"
-        class="release-page__actions-chip release-page__actions-chip--notify{notifyEnabled ? ' release-page__actions-chip--notify-on' : ''}"
-        aria-label={notifyEnabled ? 'Уведомления о сериях включены' : 'Настроить уведомления о сериях'}
-        onclick={() => onOpenNotify?.()}
-      >
-        <span class="release-page__actions-chip-icon">
-          {@html notifyEnabled ? iconBellRing(18, true) : iconBellPlus(18)}
-        </span>
-      </button>
-    {/if}
-
-    <button
-      type="button"
-      class="release-page__actions-chip release-page__actions-chip--comments"
-      aria-label="Комментарии"
-      onclick={scrollToComments}
-    >
-      <span class="release-page__actions-chip-icon">{@html iconMessageCircle(18)}</span>
-    </button>
-
-    {#if canShuffle}
-      <button
-        type="button"
-        class="release-page__actions-chip release-page__actions-chip--shuffle"
-        aria-label="Следующий случайный релиз"
-        disabled={shuffleLoading}
-        onclick={handleShuffle}
-      >
-        <span class="release-page__actions-chip-icon" aria-hidden="true">{@html iconShuffle(18)}</span>
-      </button>
-    {/if}
-
-    <TitleInfoTrigger
-      titleRu={titleRu || title}
-      titleEn={titleOriginal}
-      {titleAlt}
-      {releaseId}
-      onDownload={canDownloadTitles() && !playBtnDisabled ? onWatch : undefined}
-    />
+      <UiBadge
+        class={['release-page__age', ageIsRestricted && 'release-page__age--restricted']}
+        label={ageRateText}
+      />
+    </p>
   </div>
 {/snippet}
 
@@ -536,27 +419,25 @@ import { requestOpenExternal } from '../../../utils/external-link';
     <div class="release-page__play-card" class:release-page__play-card--with-sub={hasEpisodeSub}>
       <div class="release-page__play-bar">
         <div class="release-page__play-row">
-          <button
-            type="button"
+          <UiButton
+            label={playBtnText}
+            size="lg"
+            variant={playBtnDisabled ? 'chrome' : 'primary'}
+            block
             class="release-page__btn release-page__btn--play{playBtnDisabled ? ' release-page__btn--disabled' : ''}"
             disabled={playBtnDisabled}
             onclick={onWatch}
             data-tv-focus-priority="play"
           >
-            {#if playBtnDisabled}
-              <span class="release-page__btn-icon" aria-hidden="true">{@html iconClock(20)}</span>
-            {:else}
-              <span class="release-page__btn-icon">{@html iconPlay(20)}</span>
-            {/if}
-            <span class="release-page__btn-label">{playBtnText}</span>
-          </button>
+            {#snippet icon()}<UiIcon name={playBtnDisabled ? 'clock' : 'play'} />{/snippet}
+          </UiButton>
         </div>
       </div>
 
       {#if parsedEpisodeSub}
         <p class="release-page__episode-added">
           {#if parsedEpisodeSub.isAdded}
-            <span class="release-page__episode-tag">Новая</span>
+            <UiBadge class="release-page__episode-tag" label="Новая" />
           {/if}
           <span class="release-page__episode-parts">
             {#each parsedEpisodeSub.parts as part, i (i)}
@@ -576,7 +457,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
   <div class="release-page__head-body">
     {#if visibleMetaInfoRows.length > 0}
       <div class="release-page__meta-info release-page__meta-info--flat">
-        {#each visibleMetaInfoRows as row}
+        {#each visibleMetaInfoRows as row (row.kind)}
           <div class="release-page__meta-info-row">
             <ReleaseMetaInfoIcon kind={row.kind} country={row.country} />
             <span class="release-page__meta-info-text">
@@ -601,7 +482,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
 
     {#if isViewBlocked}
       <div class="release-page__note release-page__note--geo-warning" role="note">
-        <span class="release-page__note-icon" aria-hidden="true">{@html iconTriangleAlert(18)}</span>
+        <span class="release-page__note-icon"><UiIcon name="triangle-alert" size={18} /></span>
         <div class="release-page__note-body">
           <strong>Недоступно в РФ.</strong>
           Этот тайтл официально заблокирован для просмотра в России. Вы можете попробовать воспроизвести
@@ -610,7 +491,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       </div>
     {:else if noteHtml}
       <div class="release-page__note" role="note">
-        <span class="release-page__note-icon" aria-hidden="true">{@html iconInfo(18)}</span>
+        <span class="release-page__note-icon"><UiIcon name="info" size={18} /></span>
         <div class="release-page__note-body" use:openRichTextLinks>{@html noteHtml}</div>
       </div>
     {/if}
@@ -625,7 +506,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         {@html descHtml}
       </div>
       {#if showDescToggle}
-        <button type="button" class="release-page__desc-toggle" onclick={onToggleDesc}>
+        <button type="button" class="release-page__desc-toggle" aria-expanded={!descCollapsed} onclick={onToggleDesc}>
           {descCollapsed ? 'Показать полностью' : 'Свернуть'}
         </button>
       {/if}
@@ -634,7 +515,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
 {/snippet}
 
 {#snippet mobileDockBlock()}
-  <div class="release-page__mobile-dock" role="group" aria-label="Действия с релизом">
+  <UiIslandBar class="release-page__mobile-dock" ariaLabel="Действия с релизом">
     <button
       bind:this={mobileStatusBtnEl}
       type="button"
@@ -644,17 +525,17 @@ import { requestOpenExternal } from '../../../utils/external-link';
       style={currentStatus ? `--status-color: ${mobileStatusColor}` : undefined}
       aria-haspopup="menu"
       aria-expanded={mobileStatusMenuOpen}
-      aria-label="Статус в списке"
+      aria-label="Статус в списке: {mobileStatusLabel}"
       onclick={() => { mobileStatusMenuOpen = !mobileStatusMenuOpen; }}
     >
       <span class="release-page__mobile-dock-icon" aria-hidden="true">
-        {@html shellIconStatus(currentStatus ?? '', 16)}
+        <UiIcon name={mobileStatusIcon} size={16} />
       </span>
       <span class="release-page__mobile-dock-status-label">{mobileStatusLabel}</span>
-      <span class="release-page__mobile-dock-chevron" aria-hidden="true">{@html iconChevronDown(14)}</span>
+      <span class="release-page__mobile-dock-chevron"><UiIcon name="chevron-down" size={14} /></span>
     </button>
 
-    <UiV2PopupMenu
+    <UiPopupMenu
       open={mobileStatusMenuOpen}
       dropdown
       anchor={mobileStatusBtnEl}
@@ -664,7 +545,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       ariaLabel="Статус в списке"
     />
 
-    <span class="release-page__mobile-dock-sep" aria-hidden="true"></span>
+    <span role="separator" aria-orientation="vertical"></span>
 
     <div class="release-page__mobile-dock-right">
       <button
@@ -677,7 +558,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       >
         <span class="release-page__mobile-dock-top">
           <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            {@html shellNavIcon('bookmarks', isFavorite, 16)}
+            <UiIcon name="shell-bookmarks" active={isFavorite} size={16} />
           </span>
           {#if favLabel}
             <span class="release-page__mobile-dock-label">{favLabel}</span>
@@ -694,7 +575,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
       >
         <span class="release-page__mobile-dock-top">
           <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            {@html shellIconComments(16)}
+            <UiIcon name="shell-comments" size={16} />
           </span>
           {#if commentsLabel}
             <span class="release-page__mobile-dock-label">{commentsLabel}</span>
@@ -713,7 +594,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         >
           <span class="release-page__mobile-dock-top">
             <span class="release-page__mobile-dock-icon" aria-hidden="true">
-              {@html shellIconBell(16, notifyEnabled)}
+              <UiIcon name="shell-bell" active={notifyEnabled} size={16} />
             </span>
           </span>
           <span class="release-page__mobile-dock-caption">Уведомления</span>
@@ -729,7 +610,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         >
           <span class="release-page__mobile-dock-top">
             <span class="release-page__mobile-dock-icon" aria-hidden="true">
-              {@html shellIconCollectionAdd(16)}
+              <UiIcon name="shell-collection-add" size={16} />
             </span>
           </span>
           <span class="release-page__mobile-dock-caption">Коллекция</span>
@@ -746,7 +627,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         >
           <span class="release-page__mobile-dock-top">
             <span class="release-page__mobile-dock-icon" aria-hidden="true">
-              {@html iconShuffle(16)}
+              <UiIcon name="shuffle" size={16} />
             </span>
           </span>
           <span class="release-page__mobile-dock-caption">Случайный</span>
@@ -763,7 +644,7 @@ import { requestOpenExternal } from '../../../utils/external-link';
         />
       </div>
     </div>
-  </div>
+  </UiIslandBar>
 {/snippet}
 
 <div class="release-page__head" class:release-page__head--narrow={!isWide}>
@@ -834,3 +715,77 @@ import { requestOpenExternal } from '../../../utils/external-link';
     {@render bodyBlock()}
   {/if}
 </div>
+
+<style>
+  /* Под обложкой 2:3 оставляем место для заголовка, кнопки и нижней навигации. */
+  .release-page__head--narrow .release-page__head-hero {
+    max-width: clamp(7rem, (var(--ui-viewport-height) - var(--page-top-inset, 4rem) - 25rem - var(--safe-bottom, 0px)) / 1.5, 16rem);
+  }
+
+  @media (orientation: landscape) and (min-width: 520px) and (max-height: 540px) {
+    .release-page__head--narrow .release-page__head-top {
+      display: grid;
+      grid-template-columns: clamp(7rem, (var(--ui-viewport-height) - var(--page-top-inset, 4rem) - 9rem - var(--safe-bottom, 0px)) / 1.5, 16rem) minmax(0, 1fr);
+      gap: 0.25rem 1rem;
+    }
+
+    .release-page__head--narrow .release-page__head-intro {
+      display: contents;
+    }
+
+    .release-page__head--narrow .release-page__head-hero {
+      grid-column: 1;
+      grid-row: 1 / span 4;
+      max-width: none;
+    }
+
+    .release-page__head--narrow .release-page__hero-stats {
+      padding: 0;
+      margin: 0;
+    }
+
+    .release-page__head--narrow :global(.release-page__mobile-dock) {
+      margin: 0;
+    }
+  }
+
+  .release-page__play-row :global(.release-page__btn--play) {
+    --ui-btn-icon: 1.25rem;
+    min-height: max(2.9rem, var(--ui-target));
+    border-radius: var(--ui-radius-md);
+    font-weight: 650;
+    font-size: 1rem;
+  }
+
+  .release-page__play-card--with-sub :global(.release-page__btn--play) {
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .release-page__play-row :global(.ui-btn__label) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .release-page__play-row :global(.release-page__btn--disabled .ui-btn__label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  /* Группа не сжимает счётчики и подписи: при нехватке места скроллится сам островок. */
+  .release-page__mobile-dock-right {
+    min-width: max-content;
+  }
+
+  .release-page__mobile-dock-btn,
+  .release-page__mobile-dock-more :global(button) {
+    min-width: var(--ui-target);
+    min-height: var(--ui-target);
+    transition-duration: var(--ui-duration);
+  }
+
+  .release-page__mobile-dock-chevron {
+    transition-duration: var(--ui-duration);
+  }
+</style>

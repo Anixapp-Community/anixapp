@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconChevronRight, iconCopy, iconLink, iconLobbyExpand, iconSettings, iconUsers, iconX } from '../../../../components/icons';
+  import { iconChevronRight, iconCopy, iconLink, iconLobbyExpand, iconSettings, iconUsers, iconX } from '../../../../components/uikit-v3/icons';
   type Props = {
     roomCode: string;
     roomName?: string;

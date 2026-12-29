@@ -28,8 +28,8 @@ $color-accent-hover:  var(--color-accent-hover);
 $color-success:       var(--color-success);
 $color-error:         var(--color-error);
 
-$radius-sm:  4px;
-$radius-md:  6px;
-$radius-lg:  8px;
-$shadow:     0 2px 16px rgba(0, 0, 0, 0.5);
-$transition: 0.2s ease;
+$radius-sm:  var(--ui-radius-xs);
+$radius-md:  var(--ui-radius-sm);
+$radius-lg:  var(--ui-radius-md);
+$shadow:     var(--ui-panel-shadow);
+$transition: var(--ui-duration) var(--ui-ease);

@@ -5,10 +5,9 @@
 
   let { size = 16 }: Props = $props();
 
-  const state = $derived($accountBan);
   let now = $state(Date.now());
-  const active = $derived(isAccountBanActive(state, now));
-  const title = $derived(accountBanTitle(state));
+  const active = $derived(isAccountBanActive($accountBan, now));
+  const title = $derived(accountBanTitle($accountBan));
 
   // Пока бан активен — пересчитываем срок, чтобы бейдж гас сам, без перезапуска.
   $effect(() => {
@@ -39,8 +38,8 @@
     justify-content: center;
     width: var(--ban-badge-size, 16px);
     height: var(--ban-badge-size, 16px);
-    border-radius: 50%;
-    border: 2px solid var(--uiv2-bg, #101114);
+    border-radius: var(--ui-radius-xs);
+    border: none;
     background: #e5484d;
     color: #fff;
     font-size: calc(var(--ban-badge-size, 16px) * 0.62);

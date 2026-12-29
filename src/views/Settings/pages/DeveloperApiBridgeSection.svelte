@@ -1,5 +1,5 @@
 <script lang="ts">
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
   import { onMount } from 'svelte';
 
   interface BridgeStatus {
@@ -94,7 +94,7 @@
     </div>
   {:else}
     <div class="settings-section__body">
-      <UiV2SettingsToggle
+      <UiSettingsToggle
         label="Включить API-мост"
         description={status.running ? `Запущен · ${status.baseUrl}` : status.enabled ? 'Сервер запускается' : 'Внешние запросы отклоняются'}
         checked={status.enabled}

@@ -168,7 +168,7 @@ function isLikelyRealGamepad(gp: Gamepad): boolean {
 function isPlayerControlsVisible(): boolean {
   const el = document.querySelector<HTMLElement>('.watch-page');
   if (!el) return false;
-  if (document.querySelector('.uiv2-popup-menu, .watch-popover, [role="dialog"]')) return true;
+  if (document.querySelector('.ui-popup-menu, .watch-popover, [role="dialog"]')) return true;
   return !el.classList.contains('watch-page--chrome-hidden');
 }
 

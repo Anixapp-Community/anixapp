@@ -149,7 +149,7 @@ export const POPULAR_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: '3', label: 'Анонс' },
 ];
 
-function yearRange(year: string): { start_year?: number; end_year?: number } {
+export function yearRange(year: string): { start_year?: number; end_year?: number } {
   if (year === 'any') return {};
   const decade = DECADES.find((d) => d.value === year);
   if (decade) return { start_year: decade.from, end_year: decade.to };

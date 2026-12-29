@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
   import {
     downloadsAvailable, listDownloads, onDownloadEvent, pauseAll, playOffline, removeDownload,
     resumeAll, retryDownload, setDownloadPaused, storageInfo, type DownloadItem, type DownloadState,
@@ -101,7 +101,7 @@
     </header>
     {#if unavailable}
       <p role="alert">Не удалось прочитать список загрузок.</p>
-      <UiV2Button label="Повторить" onclick={() => void refresh()} />
+      <UiButton label="Повторить" onclick={() => void refresh()} />
     {:else if loading}
       <p role="status">Проверяем файлы…</p>
     {:else if !files.length}
@@ -115,10 +115,10 @@
             <h2>{index === 0 ? 'Очередь' : 'На устройстве'} · {list.length}</h2>
             {#if !index && list.length > 1}
               {#if list.some(runnable)}
-                <UiV2Button label="Приостановить все" disabled={!!busy} onclick={() => void run('all', pauseAll, 'Не удалось приостановить загрузки')} />
+                <UiButton label="Приостановить все" disabled={!!busy} onclick={() => void run('all', pauseAll, 'Не удалось приостановить загрузки')} />
               {/if}
               {#if list.some(d => d.state === 'stopped')}
-                <UiV2Button label="Продолжить все" disabled={!!busy} onclick={() => void run('all', resumeAll, 'Не удалось продолжить загрузки')} />
+                <UiButton label="Продолжить все" disabled={!!busy} onclick={() => void run('all', resumeAll, 'Не удалось продолжить загрузки')} />
               {/if}
             {/if}
           </div>
@@ -144,17 +144,17 @@
                 <div class="actions">
                   {#if confirm === item.id}
                     <span>{done ? 'Удалить с устройства?' : 'Удалить недокачанные данные?'}</span>
-                    <UiV2Button label="Удалить" variant="danger" disabled={!!busy} onclick={() => void run(item.id, () => removeDownload(item.id), 'Не удалось удалить серию')} />
-                    <UiV2Button label="Оставить" onclick={() => { confirm = null; }} />
+                    <UiButton label="Удалить" variant="danger" disabled={!!busy} onclick={() => void run(item.id, () => removeDownload(item.id), 'Не удалось удалить серию')} />
+                    <UiButton label="Оставить" onclick={() => { confirm = null; }} />
                   {:else}
                     {#if done}
-                      <UiV2Button label="Смотреть" variant="primary" disabled={!!busy} onclick={() => void run(item.id, () => play(item), 'Серия недоступна на устройстве')} />
+                      <UiButton label="Смотреть" variant="primary" disabled={!!busy} onclick={() => void run(item.id, () => play(item), 'Серия недоступна на устройстве')} />
                     {:else if item.state === 'failed'}
-                      <UiV2Button label={busy === item.id ? 'Подготовка…' : 'Повторить'} disabled={!!busy} onclick={() => void run(item.id, () => retryDownload(item), 'Не удалось обновить ссылку. Выберите серию заново.')} />
+                      <UiButton label={busy === item.id ? 'Подготовка…' : 'Повторить'} disabled={!!busy} onclick={() => void run(item.id, () => retryDownload(item), 'Не удалось обновить ссылку. Выберите серию заново.')} />
                     {:else if runnable(item) || item.state === 'stopped'}
-                      <UiV2Button label={item.state === 'stopped' ? 'Продолжить' : 'Пауза'} disabled={!!busy} onclick={() => void run(item.id, () => setDownloadPaused(item.id, item.state !== 'stopped'), 'Не удалось изменить состояние загрузки')} />
+                      <UiButton label={item.state === 'stopped' ? 'Продолжить' : 'Пауза'} disabled={!!busy} onclick={() => void run(item.id, () => setDownloadPaused(item.id, item.state !== 'stopped'), 'Не удалось изменить состояние загрузки')} />
                     {/if}
-                    <UiV2Button label={done || item.state === 'failed' ? 'Удалить' : 'Отменить'} variant="ghost" disabled={!!busy} onclick={() => { confirm = item.id; }} />
+                    <UiButton label={done || item.state === 'failed' ? 'Удалить' : 'Отменить'} variant="ghost" disabled={!!busy} onclick={() => { confirm = item.id; }} />
                   {/if}
                 </div>
               {/if}
@@ -181,7 +181,7 @@
     header { margin-bottom: 1.25rem; }
     section + section { margin-top: 1.8rem; }
     p, span { margin-top: 0.32rem; font-size: 0.9rem; color: $color-text-muted; line-height: 1.45; }
-    article { padding: 1rem; margin-top: 0.7rem; border-radius: 1rem; background: $color-surface; border: 1px solid $color-border; }
+    article { padding: 1rem; margin-top: 0.7rem; border-radius: var(--ui-radius-lg); background: $color-surface; border: none; }
     .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.8rem; }
     .actions :global(button) { min-height: 44px; }
     .stats { font-variant-numeric: tabular-nums; color: $color-text; }

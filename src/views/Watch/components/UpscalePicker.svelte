@@ -89,7 +89,7 @@
   {/if}
 
   <div class="enhancement">
-    <label class="summary uiv2-toggle">
+    <label class="summary ui-toggle">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M13 2a10 10 0 0 1 0 20z" />
         {#each [4, 8, 12, 16, 20] as y (y)}<circle cx="9" cy={y} r="1.45" />{/each}
@@ -102,7 +102,7 @@
       </span>
       <input type="checkbox" role="switch" aria-label="Улучшение качества" checked={enabled}
         onchange={(e) => choose(e.currentTarget.checked ? 'auto' : 'off')} />
-      <span class="uiv2-toggle__ui" aria-hidden="true"></span>
+      <span class="ui-toggle__ui" aria-hidden="true"></span>
     </label>
 
     {#if enabled}
@@ -176,22 +176,22 @@
     gap: 0.65rem;
     min-height: 2.25rem;
     cursor: pointer;
-    border-radius: 0.55rem;
+    border-radius: var(--ui-radius-sm);
   }
-  .enhancement { border-radius: 0.75rem; }
-  .summary.uiv2-toggle { display: flex; gap: 0.65rem; padding: 0.75rem; border-radius: inherit; }
-  .summary svg, .summary .uiv2-toggle__ui { flex: none; }
+  .enhancement { border-radius: var(--ui-radius-md); }
+  .summary.ui-toggle { display: flex; gap: 0.65rem; padding: 0.75rem; border-radius: inherit; }
+  .summary svg, .summary .ui-toggle__ui { flex: none; }
   .copy { flex: 1; display: grid; gap: 0.12rem; min-width: 0; }
-  .hint, legend { color: var(--uiv2-fg-soft); font-size: 0.78rem; font-weight: 400; }
+  .hint, legend { color: var(--ui-fg-soft); font-size: 0.78rem; font-weight: 400; }
   .mode {
     width: calc(100% - 1rem);
     margin: 0 0.5rem;
     padding: 0.25rem 0.35rem;
     gap: 0.35rem;
-    border-top: 1px solid var(--uiv2-border-subtle);
+    border-top: 1px solid var(--ui-border-subtle);
     border-radius: 0;
   }
-  .mode span { margin-left: auto; color: var(--uiv2-fg-soft); }
+  .mode span { margin-left: auto; color: var(--ui-fg-soft); }
   .stream svg, .mode svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .mode[aria-expanded=true] svg { transform: rotate(180deg); }
   .controls { padding: 0.3rem 0.6rem 0.6rem; }
@@ -201,7 +201,7 @@
   legend { margin-bottom: 0.3rem; }
   fieldset label { position: relative; }
   /* Keep the native controls and full row hit areas available for keyboard and spatial navigation. */
-  fieldset input, .summary.uiv2-toggle input {
+  fieldset input, .summary.ui-toggle input {
     appearance: none;
     position: absolute;
     inset: 0;
@@ -221,14 +221,14 @@
     justify-content: center;
     background: color-mix(in srgb, currentColor 4%, transparent);
   }
-  .in-settings fieldset label.chosen { color: var(--uikit-v2-accent); background: var(--uiv2-choice-on-bg); }
+  .in-settings fieldset label.chosen { color: var(--ui-accent); background: var(--ui-choice-on-bg); }
   .disabled { opacity: 0.45; cursor: not-allowed; }
   .protection { padding: 0.65rem 0.2rem 0.2rem; align-items: flex-start; }
-  .protection input { margin: 0.1rem 0 0; width: 1rem; height: 1rem; flex: none; cursor: pointer; accent-color: var(--uikit-v2-accent); }
-  .recheck { color: var(--uikit-v2-accent); padding: 0 0.25rem; }
+  .protection input { margin: 0.1rem 0 0; width: 1rem; height: 1rem; flex: none; cursor: pointer; accent-color: var(--ui-accent); }
+  .recheck { color: var(--ui-accent); padding: 0 0.25rem; }
   .in-settings button:focus-visible, .in-settings label:has(input:focus-visible),
   :global(html.input-nav-active) .in-settings label:focus-within {
-    outline: 2px solid var(--uikit-v2-accent) !important;
+    outline: 2px solid var(--ui-accent) !important;
     outline-offset: -2px !important;
   }
   @media (pointer: coarse), (max-width: 900px) {
@@ -242,7 +242,7 @@
     .controls { padding-block: 0.1rem 0.25rem; }
   }
   @media (hover: hover) and (pointer: fine) {
-    fieldset label:not(.chosen, .disabled):hover, .summary:hover { background: var(--uiv2-choice-hover); }
-    .mode:hover span, .recheck:hover { color: var(--uikit-v2-accent); }
+    fieldset label:not(.chosen, .disabled):hover, .summary:hover { background: var(--ui-choice-hover); }
+    .mode:hover span, .recheck:hover { color: var(--ui-accent); }
   }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import UiV2Select from '../../../components/uikit-v2/UiV2Select.svelte';
+  import UiSelect from '../../../components/uikit-v3/UiSelect.svelte';
   import {
     ANIXBACK_ENDPOINT_OPTIONS,
     DEFAULT_ANIXBACK_MODE,
@@ -77,7 +77,7 @@
     Объявления, чат, лобби. Сейчас: <code>{anixbackCurrentOrigin}</code>
   </p>
   <div class="settings-section__body">
-    <UiV2Select
+    <UiSelect
       appearance="row"
       label="Сервер AnixBack"
       description="Эндпоинт для объявлений, чата и лобби."

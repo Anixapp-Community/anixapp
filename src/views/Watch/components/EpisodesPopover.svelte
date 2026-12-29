@@ -1,8 +1,8 @@
 <script lang="ts">
   import { releaseMedia } from '../../../services/release-media';
   import type { EpisodeItem } from '../_types';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../../../components/uikit-v2/UiV2PopupMenu.svelte';
-  import { iconCircleCheck, iconDownload } from '../../../components/icons';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../../../components/uikit-v3/UiPopupMenu.svelte';
+  import { iconCircleCheck, iconDownload } from '../../../components/uikit-v3/icons';
   import { episodeDisplayLabel } from '../../../utils/episode-display';
   import { isFillerEpisode } from '../../../utils/episode-filler';
 
@@ -65,12 +65,12 @@
   function episodeIcon(ep: EpisodeItem): string | undefined {
     if (localMode && downloadedSet.has(ep.position)) return iconDownload(18);
     if (ep.is_watched) {
-      return `<span class="uiv2-popup-menu__watched">${iconCircleCheck(18)}</span>`;
+      return `<span class="ui-popup-menu__watched">${iconCircleCheck(18)}</span>`;
     }
     return undefined;
   }
 
-  const items = $derived.by((): UiV2PopupMenuItem[] => {
+  const items = $derived.by((): UiPopupMenuItem[] => {
     if (loading) return [];
     if (localMode && downloadedPositions.length === 0) {
       return [{ id: 'empty-local', label: 'Нет скачанных серий', disabled: true }];
@@ -90,7 +90,7 @@
   });
 </script>
 
-<UiV2PopupMenu
+<UiPopupMenu
   mediaMenu="episodes"
   {open}
   {x}

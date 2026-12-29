@@ -23,7 +23,7 @@
 .player-vote__toast {
   min-height: 0;
   max-width: 100%;
-  border: 1px solid var(--watch-line);
+  border: 0;
   border-radius: var(--watch-radius);
   background: var(--watch-panel);
   box-shadow: var(--watch-shadow);
@@ -73,7 +73,7 @@
 .player-vote__timer {
   margin-inline-start: auto;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   color: var(--watch-active);
   background: var(--watch-tint);
   font-variant-numeric: tabular-nums;
@@ -116,8 +116,8 @@
   min-height: 42px;
   gap: 5px;
   padding: 0 10px;
-  border: 1px solid var(--watch-line);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
   font: inherit;
   font-weight: 600;
   color: var(--watch-ink);
@@ -129,7 +129,7 @@
   &--voted { background: var(--watch-tint); color: var(--watch-active); }
   &:disabled { cursor: default; }
   &--reject:disabled { color: var(--watch-muted); }
-  &:active:not(:disabled) { border-color: var(--watch-ink); }
+  &:active:not(:disabled) { opacity: 0.85; }
   @media (hover: hover) {
     &--accept:hover:not(:disabled) { background: color-mix(in srgb, var(--watch-accent) 90%, white); }
     &--reject:hover:not(:disabled) { background: var(--watch-hover); }

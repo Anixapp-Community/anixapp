@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { shellIconDownload } from './shell-icons';
+  import { shellIconDownload } from './uikit-v3/icons';
   import { availableUpdate, downloadUpdate, installUpdate, updatePercent, updateTransfer } from '../stores/app-updates';
 
   let { tvHome = false }: { tvHome?: boolean } = $props();
@@ -132,7 +132,7 @@
     min-height: 3.25rem;
     margin-bottom: 0.9rem;
     padding: 0.8rem 1rem;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
     overflow: hidden;
     background: $color-text;
     color: $color-bg;

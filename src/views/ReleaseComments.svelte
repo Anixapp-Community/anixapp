@@ -8,7 +8,7 @@
   import type { CommentData, CommentSort } from '../types/comment';
   import { COMMENT_SORT_DEFAULT } from '../types/comment';
   import { setDiscordContext, refreshDiscordPresence } from '../services/discord-presence';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import { headlineFromLoadError } from '../utils/content-load-error';
 
   interface Props {
@@ -75,9 +75,11 @@
       selfProfileId = data?.profile?.id ?? null;
     });
 
-    void window.anixApi?.release?.info(releaseId, false).then((data: { release?: { title_ru?: string; title_original?: string; poster?: unknown; image?: string } }) => {
+    void window.anixApi?.release?.info(releaseId, false).then((data) => {
       const r = data.release;
-      releaseTitle = r?.title_ru || r?.title_original || '';
+      if (!r || typeof r !== 'object') return;
+      const title = ('title_ru' in r && r.title_ru) || ('title_original' in r && r.title_original);
+      releaseTitle = typeof title === 'string' ? title : '';
       if (releaseTitle) {
         setDiscordContext({ releaseTitle });
         refreshDiscordPresence();
@@ -128,7 +130,7 @@
     <div class="anix-comments--dock-layout anix-comments-page--dock-fallback">
       <div class="anix-comments__scroll-body">
         {@render pageHeader()}
-        <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadPage(0)} />
+        <UiRetryOverlay message={errorMsg} onRetry={() => void loadPage(0)} />
       </div>
     </div>
   {:else}

@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
-  import { iconChevronLeft } from './icons';
-  import UiV2RoundButton from './uikit-v2/UiV2RoundButton.svelte';
+  import { iconChevronLeft } from './uikit-v3/icons';
+  import UiIconButton from './uikit-v3/UiIconButton.svelte';
   import { isMobileMode } from '../platform/mobile';
 
   interface Props {
@@ -82,9 +82,9 @@
   <div class="discover-hero__head">
     <div class="discover-hero__lead">
       {#if onBack}
-        <UiV2RoundButton label={backLabel} class="discover-hero__back" onclick={onBack}>
+        <UiIconButton label={backLabel} class="discover-hero__back" onclick={onBack}>
           {@html iconChevronLeft(20)}
-        </UiV2RoundButton>
+        </UiIconButton>
       {/if}
       {#if avatarUrl !== undefined}
         <!-- Тот же вид, что у шапки закладок (bm-head): аватар, заголовок, «ник · подпись», подсветка при наведении -->

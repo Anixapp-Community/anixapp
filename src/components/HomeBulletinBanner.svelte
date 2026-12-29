@@ -20,7 +20,7 @@
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { navigate } from '../stores/navigation';
   import { isTvMode } from '../platform/tv';
-  import { iconChevronRight, iconPin, iconX } from './icons';
+  import { iconChevronRight, iconPin, iconX } from './uikit-v3/icons';
 
   interface Props {
     bulletin: ApiBulletin;
@@ -157,7 +157,7 @@
       btnFilledText = accentCss;
       badgeBg = onAccent === '#ffffff' ? 'rgba(255,255,255,0.20)' : 'rgba(18,18,18,0.16)';
     } else if (surfaceKind === 'outline') {
-      bg = 'var(--uikit-v2-surface, #1a1a1d)';
+      bg = 'var(--ui-surface-1, #1a1a1d)';
       defaultBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
       titleColor = basePrimary;
       textColor = baseSecondary;
@@ -166,7 +166,7 @@
       btnFilledText = onAccent;
       badgeBg = toCss(accentRgba, 0.16);
     } else {
-      bg = `color-mix(in srgb, ${accentCss} 13%, var(--uikit-v2-surface, #161618))`;
+      bg = `color-mix(in srgb, ${accentCss} 13%, var(--ui-surface-1, #161618))`;
       titleColor = basePrimary;
       textColor = baseSecondary;
       singleTextColor = basePrimary;
@@ -765,7 +765,7 @@
     &--picture {
       width: 44px;
       height: 44px;
-      border-radius: 11px;
+      border-radius: var(--ui-radius-md);
       overflow: hidden;
       box-shadow: 0 3px 12px rgba(0, 0, 0, 0.36);
     }
@@ -773,7 +773,7 @@
     &--badge {
       width: 40px;
       height: 40px;
-      border-radius: 50%;
+      border-radius: var(--ui-radius-xs);
     }
 
     &--bare {
@@ -890,7 +890,7 @@
     height: 33px;
     padding: 0 0.95rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     font-family: inherit;
     font-size: 0.82rem;
     font-weight: 600;
@@ -930,7 +930,7 @@
     height: 28px;
     padding: 0;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.08);
     color: var(--bulletin-muted);
     cursor: pointer;
@@ -976,7 +976,7 @@
     .home-bulletin__icon-wrap--picture {
       width: 40px;
       height: 40px;
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
     }
 
     .home-bulletin__main {
@@ -1008,7 +1008,7 @@
     .home-bulletin__btn {
       height: 32px;
       padding: 0 0.85rem;
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
       font-size: 0.79rem;
     }
   }
@@ -1017,7 +1017,7 @@
     .home-bulletin__btn:focus-visible,
     .home-bulletin__icon-action:focus-visible,
     .home-bulletin:focus-visible {
-      outline: 2px solid var(--uikit-v2-accent, #e35454);
+      outline: 2px solid var(--ui-accent, #e35454);
       outline-offset: 2px;
     }
   }

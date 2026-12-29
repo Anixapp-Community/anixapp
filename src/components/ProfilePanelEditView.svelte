@@ -22,16 +22,16 @@
     iconSmile,
     iconUserX,
     iconUsers,
-  } from './icons';
+  } from './uikit-v3/icons';
   import OAuthBrandIcon from './OAuthBrandIcon.svelte';
   import { showToast } from '../stores/toast';
   import { banActionAlert, handleBanAction, handleBanActionError, handleBanCode, showBanAlertText } from '../stores/ban-alert';
   import { refreshAccountBan } from '../stores/account-ban';
   import { askConfirm } from '../stores/confirm-dialog';
   import { formatHistoryViewTime } from '../utils/historyFormat';
-  import UiV2BackBar from './uikit-v2/UiV2BackBar.svelte';
-  import UiV2ChoiceSheet, { type UiV2ChoiceOption } from './uikit-v2/UiV2ChoiceSheet.svelte';
-  import UiV2OutlinedField from './uikit-v2/UiV2OutlinedField.svelte';
+  import UiBackBar from './uikit-v3/UiBackBar.svelte';
+  import UiChoiceSheet, { type UiChoiceOption } from './uikit-v3/UiChoiceSheet.svelte';
+  import UiInput from './uikit-v3/UiInput.svelte';
   import UserBadge from './UserBadge.svelte';
   import ProfilePanelHealthView from './ProfilePanelHealthView.svelte';
   import ProfilePanelHiddenChannelsView from './ProfilePanelHiddenChannelsView.svelte';
@@ -1043,7 +1043,7 @@
 
   const otherAccountsCount = $derived(savedAccounts.filter((a) => !a.active).length);
 
-  const accountOptions = $derived<UiV2ChoiceOption[]>([
+  const accountOptions = $derived<UiChoiceOption[]>([
     ...savedAccounts.map((a) => ({
       value: a.id,
       label: a.login || `ID ${a.id}`,
@@ -1153,9 +1153,8 @@
         try {
           const res = await window.anixApi?.search?.profiles?.(val, 0);
           if (seq !== loginCheckSeq) return;
-          const rows = Array.isArray(res?.content) ? res.content : [];
-          const taken = rows.some((row) => {
-            const p = row as { id?: number; login?: string };
+          const rows: { id?: number; login?: string }[] = Array.isArray(res?.content) ? res.content : [];
+          const taken = rows.some((p) => {
             return String(p.login ?? '').toLowerCase() === val.toLowerCase()
               && Number(p.id) !== id;
           });
@@ -1182,7 +1181,7 @@
 
 <div class="profile-panel__edit-view">
   <header class="profile-panel__friends-head">
-    <UiV2BackBar segments={backSegments} onBack={onHeadBack} />
+    <UiBackBar segments={backSegments} onBack={onHeadBack} />
   </header>
 
   {#if loadState === 'loading'}
@@ -1425,7 +1424,7 @@
     <ProfilePanelBlocklistView />
   {:else if screen === 'status'}
     <div class="profile-panel__edit-form">
-      <UiV2OutlinedField
+      <UiInput
         label="Статус"
         bind:value={statusValue}
         multiline
@@ -1443,7 +1442,7 @@
     </div>
   {:else if screen === 'nickname'}
     <div class="profile-panel__edit-form">
-      <UiV2OutlinedField
+      <UiInput
         label="Новый никнейм"
         bind:value={loginValue}
         maxlength={LOGIN_MAX}
@@ -1551,7 +1550,7 @@
 
   {#if privacyPicker}
     {@const picker = privacyPicker}
-    <UiV2ChoiceSheet
+    <UiChoiceSheet
       title={picker.title}
       options={privacyOptions(picker.kind)}
       value={privacyValue(picker.kind)}
@@ -1562,7 +1561,7 @@
   {/if}
 
   {#if accountsPickerOpen}
-    <UiV2ChoiceSheet
+    <UiChoiceSheet
       title="Аккаунты"
       options={accountOptions}
       value={savedAccounts.find((a) => a.active)?.id ?? profileId}
@@ -1573,7 +1572,7 @@
   {/if}
 
   {#if showcasePickerOpen}
-    <UiV2ChoiceSheet
+    <UiChoiceSheet
       title="Изменить витрину"
       options={themeOptions}
       value={selectedThemeId}

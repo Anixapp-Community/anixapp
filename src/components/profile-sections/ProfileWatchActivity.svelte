@@ -1,8 +1,11 @@
 <script lang="ts">
   /** Единый блок активности, как в Android 11: столбцы по дням и недавно просмотренное. */
-  import UiV2ChoiceSheet from '../uikit-v2/UiV2ChoiceSheet.svelte';
+  import UiButton from '../uikit-v3/UiButton.svelte';
+  import UiChoiceSheet from '../uikit-v3/UiChoiceSheet.svelte';
+  import UiIcon from '../uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
+  import UiIslandBar from '../uikit-v3/UiIslandBar.svelte';
   import ProfileHistorySection from '../../views/Profile/v2/components/ProfileHistorySection.svelte';
-  import { iconCalendar, iconInfo } from '../icons';
 
   interface Props {
     watchDynamics: unknown[];
@@ -36,13 +39,9 @@
   // ── Вид: столбцы как в Android или сетка по дням ──
   const VIEW_KEY = 'profile-watch-activity-view';
   const VIEW_TABS = [
-    {
-      id: 'bars',
-      label: 'Столбцы',
-      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20v-6"/><path d="M12 20V6"/><path d="M18 20v-10"/></svg>',
-    },
-    { id: 'grid', label: 'Активность', icon: iconCalendar(18) },
-  ];
+    { id: 'bars', label: 'Столбцы', icon: 'chart-column' },
+    { id: 'grid', label: 'Активность', icon: 'calendar' },
+  ] as const;
 
   function storedView(): string {
     try {
@@ -117,7 +116,7 @@
     };
   }
 
-  // ── Сетка: колонка — неделя, строка — день недели ──
+  // ── Сетка последних 30 дней ──
 
   function dayStart(ts: number): number {
     const date = new Date(ts < 1e12 ? ts * 1000 : ts);
@@ -136,12 +135,11 @@
   const gridPeak = $derived(Math.max(0, ...byDay.values()));
 
   const MONTH_DAYS = 30;
-  const WEEKDAY_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
   /** Последний месяц (30 дней) компактными ячейками по дням — без горизонтальной прокрутки */
   const monthDays = $derived.by(() => {
     const now = new Date();
-    const list: { key: number; dayNum: number; label: string; count: number; level: number }[] = [];
+    const list: { key: number; dayNum: number; count: number; level: number }[] = [];
     for (let i = MONTH_DAYS - 1; i >= 0; i -= 1) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       const key = d.getTime();
@@ -149,7 +147,6 @@
       list.push({
         key,
         dayNum: d.getDate(),
-        label: WEEKDAY_SHORT[d.getDay()],
         count,
         level: level(count),
       });
@@ -178,35 +175,37 @@
 </script>
 
 {#if days.length}
-  <section class={embedded ? "watch-activity watch-activity--embedded" : "watch-activity uiv2-card"} aria-label="Динамика просмотра">
+  <section class={embedded ? "watch-activity watch-activity--embedded" : "watch-activity ui-card"} aria-label="Динамика просмотра">
       <header class="watch-activity__head">
         <div class="watch-activity__head-text">
           <h3 class="watch-activity__title">Динамика просмотра</h3>
           <span class="watch-activity__summary">{total.toLocaleString('ru-RU')} за период · макс. {peak} в день</span>
         </div>
-        <button
-          type="button"
+        <UiIconButton
+          size="sm"
           class="watch-activity__info"
-          aria-label="О динамике просмотра"
+          label="О динамике просмотра"
+          ariaHaspopup="dialog"
           onclick={() => (hintOpen = true)}
-        >{@html iconInfo(17)}</button>
+        >
+          <UiIcon name="info" size={17} />
+        </UiIconButton>
       </header>
 
-      <div class="watch-activity__chips" role="tablist">
+      <UiIslandBar compact class="watch-activity__chips" ariaLabel="Вид графика">
         {#each VIEW_TABS as tab (tab.id)}
-          <button
-            type="button"
-            class="watch-activity__chip"
-            class:watch-activity__chip--on={tab.id === view}
-            role="tab"
-            aria-selected={tab.id === view}
+          <UiButton
+            size="sm"
+            variant="ghost"
+            label={tab.label}
+            class="watch-activity__chip{tab.id === view ? ' watch-activity__chip--on' : ''}"
+            ariaPressed={tab.id === view}
             onclick={() => setView(tab.id)}
           >
-            <span class="watch-activity__chip-icon" aria-hidden="true">{@html tab.icon}</span>
-            {tab.label}
-          </button>
+            {#snippet icon()}<UiIcon name={tab.icon} size={18} />{/snippet}
+          </UiButton>
         {/each}
-      </div>
+      </UiIslandBar>
 
       {#if view === 'bars'}
         <div class="watch-activity__bars">
@@ -257,7 +256,7 @@
 {/if}
 
 {#if history.length}
-  <section class={embedded ? "watch-activity watch-activity--recent watch-activity--embedded" : "watch-activity watch-activity--recent uiv2-card"} aria-label="Просмотрено недавно">
+  <section class={embedded ? "watch-activity watch-activity--recent watch-activity--embedded" : "watch-activity watch-activity--recent ui-card"} aria-label="Просмотрено недавно">
     <header class="watch-activity__head">
       <h3 class="watch-activity__title">Просмотрено недавно</h3>
     </header>
@@ -268,7 +267,7 @@
 {/if}
 
 {#if hintOpen}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Динамика просмотра серий"
     summary={HINT}
     options={[]}
@@ -285,7 +284,7 @@
     gap: 0.6rem;
     margin-top: 0.6rem;
     padding: 0.85rem 0.9rem 0.8rem;
-    border-radius: 20px;
+    border-radius: var(--ui-radius-xl);
     content-visibility: auto;
     contain-intrinsic-size: auto 220px;
   }
@@ -306,36 +305,28 @@
 
   .watch-activity__title {
     margin: 0;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 0.98rem;
     font-weight: 600;
   }
 
   .watch-activity__summary {
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .watch-activity__info {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 1.75rem;
-    height: 1.75rem;
+  .watch-activity__head :global(.watch-activity__info) {
+    width: var(--ui-target);
+    height: var(--ui-target);
     margin: -0.2rem -0.25rem 0 0;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
     background: transparent;
-    color: var(--uiv2-fg-muted);
-    cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
+    box-shadow: none;
+    color: var(--ui-fg-muted);
 
     &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+      color: var(--ui-text);
+      background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     }
   }
 
@@ -344,51 +335,37 @@
     gap: 0.7rem;
   }
 
-  /* Тональные пилюли в стиле нового дизайна */
-  .watch-activity__chips {
-    display: inline-flex;
+  .watch-activity :global(.watch-activity__chips) {
     align-self: flex-start;
-    gap: 0.25rem;
     padding: 0.2rem;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 5%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+    box-shadow: none;
   }
 
-  .watch-activity__chip {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
+  .watch-activity :global(.watch-activity__chip) {
+    --ui-btn-icon: 1.125rem;
     gap: 0.35rem;
-    height: 1.9rem;
+    min-height: var(--ui-target);
     padding: 0 0.68rem;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--uiv2-fg-muted);
-    font: inherit;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-fg-muted);
     font-size: 0.8rem;
     font-weight: 500;
-    cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
 
     &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+      color: var(--ui-text);
     }
   }
 
-  .watch-activity__chip--on {
-    background: color-mix(in srgb, var(--uikit-v2-text) 13%, transparent);
-    color: var(--uikit-v2-text);
+  .watch-activity :global(.watch-activity__chip--on) {
+    background: color-mix(in srgb, var(--ui-text) 13%, transparent);
+    color: var(--ui-text);
     font-weight: 600;
 
     &:hover {
-      background: color-mix(in srgb, var(--uikit-v2-text) 16%, transparent);
+      background: color-mix(in srgb, var(--ui-text) 16%, transparent);
     }
-  }
-
-  .watch-activity__chip-icon {
-    display: inline-flex;
   }
 
   .watch-activity__chart {
@@ -426,8 +403,8 @@
   .watch-activity--embedded {
     margin-top: 0;
     padding: 0.78rem 0.88rem;
-    border-radius: 5px;
-    background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
     content-visibility: visible;
     contain-intrinsic-size: none;
   }
@@ -448,45 +425,45 @@
     min-width: 0;
     padding: 0;
     border: 0;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
-    color: color-mix(in srgb, var(--uikit-v2-text) 48%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+    color: color-mix(in srgb, var(--ui-text) 48%, transparent);
     font: inherit;
     font-size: 0.7rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+    transition: transform var(--ui-duration) ease, background var(--ui-duration) ease, color var(--ui-duration) ease;
 
     &:hover {
       transform: scale(1.06);
-      color: var(--uikit-v2-text);
+      color: var(--ui-text);
     }
 
     &[data-level='1'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 32%, transparent);
-      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 32%, transparent);
+      color: var(--ui-text);
     }
 
     &[data-level='2'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 52%, transparent);
-      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 52%, transparent);
+      color: var(--ui-text);
     }
 
     &[data-level='3'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 76%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 76%, transparent);
       color: #fff;
     }
 
     &[data-level='4'] {
-      background: var(--showcase-accent, var(--uikit-v2-accent));
+      background: var(--showcase-accent, var(--ui-accent));
       color: #fff;
       font-weight: 600;
     }
   }
 
   .watch-activity__day-cell--picked {
-    outline: 1.5px solid color-mix(in srgb, var(--uikit-v2-text) 85%, transparent);
+    outline: 1.5px solid color-mix(in srgb, var(--ui-text) 85%, transparent);
     outline-offset: 1px;
   }
 
@@ -495,62 +472,30 @@
     pointer-events: none;
   }
 
-  .watch-activity__grid {
-    display: grid;
-    gap: 3px;
-  }
-
-  /* Дни недели остаются на месте, пока год листается */
-  .watch-activity__axis {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    align-self: center;
-    background: var(--uiv2-card-bg);
-    color: var(--uiv2-fg-muted);
-    font-size: 0.75rem;
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .watch-activity__axis--month {
-    position: static;
-    height: 1.25rem;
-    background: none;
-  }
-
   .watch-activity__cell {
     display: block;
     aspect-ratio: 1;
     padding: 0;
     border: 0;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 7%, transparent);
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-text) 7%, transparent);
     cursor: pointer;
 
     &[data-level='1'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 35%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 35%, transparent);
     }
 
     &[data-level='2'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 55%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 55%, transparent);
     }
 
     &[data-level='3'] {
-      background: color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 80%, transparent);
+      background: color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 80%, transparent);
     }
 
     &[data-level='4'] {
-      background: var(--showcase-accent, var(--uikit-v2-accent));
+      background: var(--showcase-accent, var(--ui-accent));
     }
-  }
-
-  .watch-activity__cell--none {
-    cursor: default;
-  }
-
-  .watch-activity__cell--picked {
-    outline: 1px solid var(--uikit-v2-text);
   }
 
   .watch-activity__heat-foot {
@@ -563,7 +508,7 @@
   }
 
   .watch-activity__picked {
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-variant-numeric: tabular-nums;
   }
 
@@ -571,7 +516,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.75rem;
 
     .watch-activity__cell {
@@ -590,37 +535,37 @@
   }
 
   .watch-activity__count {
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 0.78rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .watch-activity__count--zero {
-    color: color-mix(in srgb, var(--uikit-v2-text) 35%, transparent);
+    color: color-mix(in srgb, var(--ui-text) 35%, transparent);
     font-weight: 500;
   }
 
   .watch-activity__bar {
     width: 1.15rem;
-    border-radius: 999px 999px 4px 4px;
+    border-radius: var(--ui-radius-md) var(--ui-radius-md) var(--ui-radius-xs) var(--ui-radius-xs);
     background: linear-gradient(
       to bottom,
-      var(--showcase-accent, var(--uikit-v2-accent)) 0%,
-      color-mix(in srgb, var(--showcase-accent, var(--uikit-v2-accent)) 45%, transparent) 100%
+      var(--showcase-accent, var(--ui-accent)) 0%,
+      color-mix(in srgb, var(--showcase-accent, var(--ui-accent)) 45%, transparent) 100%
     );
-    transition: opacity 0.15s ease;
+    transition: opacity var(--ui-duration) ease;
   }
 
   .watch-activity__bar--empty {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text) 12%, transparent);
   }
 
   .watch-activity__date {
     height: 2.15rem;
     margin-top: 0.45rem;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -628,29 +573,4 @@
     transform-origin: center 0.45rem;
   }
 
-  .watch-activity__more {
-    align-self: center;
-    padding: 0.35rem 0.85rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--uiv2-fg-muted);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
-
-    &:hover {
-      color: var(--uikit-v2-text);
-      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
-    }
-  }
-
-  .watch-activity__divider {
-    width: 100%;
-    margin: 0;
-    border: 0;
-    border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text) 10%, transparent);
-  }
 </style>

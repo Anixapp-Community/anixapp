@@ -5,7 +5,7 @@ export const GENRES_MODE_EXCLUDE = 2;
 export type GenresMode = typeof GENRES_MODE_ALL | typeof GENRES_MODE_ANY | typeof GENRES_MODE_EXCLUDE;
 
 /** Mirrors Android `CustomFilter` entity (local SQLite on phone). */
-export interface CustomFilterStorage {
+export type CustomFilterStorage = {
   selected_category_id: number | null;
   selected_status_id: number | null;
   selected_start_year: number | null;
@@ -23,7 +23,7 @@ export interface CustomFilterStorage {
   selected_age_ratings: string[];
   is_genres_exclude_mode_enabled: boolean;
   selected_genres_mode: GenresMode;
-}
+};
 
 export interface HomeCustomTabData {
   tabName: string;

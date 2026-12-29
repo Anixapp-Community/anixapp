@@ -266,7 +266,7 @@
   gap: 0.4rem;
   padding: 0.75rem 1rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   font-size: 0.82rem;
   color: $color-text-muted;
@@ -276,8 +276,8 @@
 
 .dc-slash {
   background: $color-surface;
-  border: 1px solid $color-border;
-  border-radius: 10px 10px 0 0;
+  border: none;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
   border-bottom: none;
   overflow: hidden;
 }
@@ -302,8 +302,8 @@
   background: rgba(0,0,0,0.3);
   color: $color-text-muted;
   padding: 0.1rem 0.38rem;
-  border-radius: 3px;
-  border: 1px solid $color-border;
+  border-radius: var(--ui-radius-xs);
+  border: none;
 }
 
 .dc-slash__status {
@@ -345,7 +345,7 @@
 .dc-slash__poster {
   width: 30px;
   height: 43px;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-xs);
   object-fit: cover;
   flex-shrink: 0;
   background: $color-border;
@@ -375,9 +375,9 @@
   gap: 0.45rem;
   padding: 0.42rem 0.85rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-bottom: none;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
   font-size: 0.76rem;
   overflow: hidden;
 
@@ -411,13 +411,13 @@
   display: flex;
   flex-direction: column;
   background: $color-surface;
-  border: 1.5px solid $color-border;
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 
-  &--top-slash  { border-radius: 0 0 12px 12px; }
-  &--top-reply  { border-radius: 0 0 12px 12px; }
-  &--top-both   { border-radius: 0 0 12px 12px; }
+  &--top-slash  { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
+  &--top-reply  { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
+  &--top-both   { border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md); }
 
   &:focus-within {
     border-color: color-mix(in srgb, $color-accent 70%, $color-border);
@@ -426,7 +426,7 @@
 
   &--at-limit {
     border-color: color-mix(in srgb, $color-error 60%, $color-border) !important;
-    box-shadow: 0 0 0 3px color-mix(in srgb, $color-error 10%, transparent) !important;
+    box-shadow: none !important;
   }
 }
 
@@ -443,7 +443,7 @@
     background: color-mix(in srgb, var(--hc) 18%, transparent);
     color: var(--hc);
     padding: 0.08rem 0.4rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     font-weight: 600;
     font-family: $font-mono;
   }
@@ -498,10 +498,10 @@
   height: 28px;
   flex-shrink: 0;
   background: none;
-  border: 1px solid transparent;
+  border: none;
   color: $color-text-muted;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   transition: color $transition, background $transition, border-color $transition;
 
   &:hover {
@@ -543,7 +543,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   border: none;
   background: $color-accent;
   color: #fff;

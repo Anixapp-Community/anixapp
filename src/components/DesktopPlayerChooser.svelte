@@ -1,8 +1,8 @@
 <script lang="ts">
   /** Диалог «Выберите плеер» (ПК): веб / встроенный / сторонний → список установленных интеграций. */
   import { onMount } from 'svelte';
-  import UiV2ChoiceSheet, { type UiV2ChoiceOption } from './uikit-v2/UiV2ChoiceSheet.svelte';
-  import UiV2Toggle from './uikit-v2/UiV2Toggle.svelte';
+  import UiChoiceSheet, { type UiChoiceOption } from './uikit-v3/UiChoiceSheet.svelte';
+  import UiToggle from './uikit-v3/UiToggle.svelte';
   import { getMobilePlayerPrefs, type MobilePlayerKind } from '../utils/mobile-player';
   import {
     getPreferredExternalPlayerId,
@@ -42,7 +42,7 @@
   let loadingPlayers = $state(true);
   let preferred = $state<ExternalPlayerId | null>(getPreferredExternalPlayerId());
 
-  const MAIN_OPTIONS = $derived.by((): UiV2ChoiceOption[] => [
+  const MAIN_OPTIONS = $derived.by((): UiChoiceOption[] => [
     { value: 'web', label: 'Веб-плеер', description: 'Просмотр в плеере источника. Стандартный вариант.' },
     { value: 'builtin', label: 'Встроенный плеер', description: 'Прямой поток в приложении — быстрый и без лишних окон.' },
     {
@@ -59,7 +59,7 @@
     },
   ]);
 
-  const externalOptions = $derived.by((): UiV2ChoiceOption[] =>
+  const externalOptions = $derived.by((): UiChoiceOption[] =>
     installed.map((p) => ({
       value: p.id,
       label: p.label,
@@ -136,7 +136,7 @@
 </script>
 
 {#if step === 'main'}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Выберите плеер"
     options={allowWeb ? MAIN_OPTIONS : MAIN_OPTIONS.filter((option) => option.value !== 'web')}
     value={kind}
@@ -148,16 +148,16 @@
     {#snippet footer()}
       <div class="dpc-remember">
         <span class="dpc-remember__text">Запомнить выбор</span>
-        <UiV2Toggle
+        <UiToggle
           label="Запомнить выбор"
           checked={remember}
           onChange={(next) => (remember = next)}
         />
       </div>
     {/snippet}
-  </UiV2ChoiceSheet>
+  </UiChoiceSheet>
 {:else if step === 'external'}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Сторонний плеер"
     options={externalOptions}
     value={preferred || installed[0]?.id || ''}
@@ -180,9 +180,9 @@
         </div>
       </div>
     {/snippet}
-  </UiV2ChoiceSheet>
+  </UiChoiceSheet>
 {:else}
-  <UiV2ChoiceSheet
+  <UiChoiceSheet
     title="Поддерживаемые плееры"
     options={[]}
     value=""
@@ -236,7 +236,7 @@
         </ul>
       </div>
     {/snippet}
-  </UiV2ChoiceSheet>
+  </UiChoiceSheet>
 {/if}
 
 <style lang="scss">
@@ -248,7 +248,7 @@
   }
   .dpc-remember__text {
     font-size: 0.88rem;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
   }
 
   .dpc-missing {
@@ -261,7 +261,7 @@
     margin: 0;
     font-size: 0.82rem;
     line-height: 1.35;
-    color: var(--uikit-v2-text-muted, #aeaeb2);
+    color: var(--ui-muted);
   }
   .dpc-missing__link {
     border: 0;
@@ -270,7 +270,7 @@
     font: inherit;
     font-size: 0.9rem;
     font-weight: 600;
-    color: var(--uikit-v2-accent, #ff3b5c);
+    color: var(--ui-accent, #ff3b5c);
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: pointer;
@@ -288,13 +288,13 @@
   }
   .dpc-missing__count {
     font-size: 0.82rem;
-    color: var(--uikit-v2-muted, #aeaeb2);
+    color: var(--ui-muted, #aeaeb2);
   }
 
   .dpc-suggest__lead {
     margin: 0;
     font-size: 0.85rem;
-    color: var(--uikit-v2-muted, #aeaeb2);
+    color: var(--ui-muted, #aeaeb2);
   }
   .dpc-supported {
     list-style: none;
@@ -306,7 +306,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.6rem 0;
-    border-top: 1px solid color-mix(in srgb, var(--uikit-v2-text, #fff) 10%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--ui-text, #fff) 10%, transparent);
   }
   .dpc-supported__body {
     display: flex;
@@ -317,20 +317,20 @@
   .dpc-supported__name {
     font-size: 0.92rem;
     font-weight: 600;
-    color: var(--uikit-v2-text, #f2f2f7);
+    color: var(--ui-text, #f2f2f7);
   }
   .dpc-supported__mode {
     font-size: 0.8rem;
-    color: var(--uikit-v2-muted, #aeaeb2);
+    color: var(--ui-muted, #aeaeb2);
   }
   .dpc-supported__status {
     font-size: 0.82rem;
-    color: var(--uikit-v2-success, var(--color-success, #22c55e));
+    color: var(--ui-success, var(--color-success, #22c55e));
     white-space: nowrap;
   }
   .dpc-supported__missing {
     font-size: 0.82rem;
-    color: var(--uikit-v2-muted, #aeaeb2);
+    color: var(--ui-muted, #aeaeb2);
     white-space: nowrap;
   }
   .dpc-supported__download {
@@ -340,7 +340,7 @@
     font: inherit;
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--uikit-v2-accent, #ff3b5c);
+    color: var(--ui-accent, #ff3b5c);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -348,13 +348,13 @@
     text-decoration: underline;
   }
   .dpc-supported__download:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, #ff3b5c);
+    outline: 2px solid var(--ui-accent, #ff3b5c);
     outline-offset: 2px;
   }
   .dpc-missing__link:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, #ff3b5c);
+    outline: 2px solid var(--ui-accent, #ff3b5c);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--ui-radius-xs);
   }
 
   .dpc-suggest {
@@ -366,7 +366,7 @@
     margin: 0;
     font-size: 0.9rem;
     line-height: 1.45;
-    color: var(--uikit-v2-text, #f2f2f7);
+    color: var(--ui-text, #f2f2f7);
   }
   .dpc-suggest__text strong {
     font-weight: 650;
@@ -381,11 +381,11 @@
   }
   .dpc-suggest__btn {
     width: 100%;
-    border: 1px solid color-mix(in srgb, var(--uikit-v2-text, #fff) 14%, transparent);
-    border-radius: 0.75rem;
+    border: none;
+    border-radius: var(--ui-radius-md);
     padding: 0.7rem 0.9rem;
-    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 6%, transparent);
-    color: var(--uikit-v2-accent, #ff3b5c);
+    background: color-mix(in srgb, var(--ui-text, #fff) 6%, transparent);
+    color: var(--ui-accent, #ff3b5c);
     font: inherit;
     font-size: 0.9rem;
     font-weight: 600;
@@ -393,10 +393,10 @@
     cursor: pointer;
   }
   .dpc-suggest__btn:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text, #fff) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #fff) 10%, transparent);
   }
   .dpc-suggest__btn:focus-visible {
-    outline: 2px solid var(--uikit-v2-accent, #ff3b5c);
+    outline: 2px solid var(--ui-accent, #ff3b5c);
     outline-offset: 2px;
   }
 </style>

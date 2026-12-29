@@ -4,9 +4,9 @@
    * название в две строки и «⋮», ниже «автор • дата», релиз и категория.
    * «⋮» — меню как bottom_sheet_release_video: к релизу, открыть в…, копировать ссылку, к себе / убрать.
    */
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
   import InlineVideoPlayer from './InlineVideoPlayer.svelte';
-  import { iconExternalLink, iconInfo, iconLink, iconMoreVertical, iconPlay, iconPlus, iconTrash2, iconX } from '../icons';
+  import { iconExternalLink, iconInfo, iconLink, iconMoreVertical, iconPlay, iconPlus, iconTrash2, iconX } from '../uikit-v3/icons';
   import { navigate } from '../../stores/navigation';
   import { requireAuth } from '../../stores/auth';
   import { showToast } from '../../stores/toast';
@@ -67,7 +67,7 @@
     [metaLine, video.release?.title ?? '', video.category?.name ?? ''].filter(Boolean),
   );
 
-  const menuItems = $derived<UiV2PopupMenuItem[]>([
+  const menuItems = $derived<UiPopupMenuItem[]>([
     ...(embedSrc ? [{ id: 'play', label: 'Смотреть здесь', icon: iconPlay(17) }] : []),
     ...(video.release ? [{ id: 'release', label: 'Перейти к релизу', icon: iconInfo(17) }] : []),
     { id: 'open', label: 'Открыть в…', icon: iconExternalLink(17), disabled: !video.url },
@@ -211,7 +211,7 @@
   </div>
 {/if}
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={menuOpen}
   x={menuCoords?.x ?? 0}
   y={menuCoords?.y ?? 0}
@@ -249,7 +249,7 @@
     cursor: pointer;
 
     &:hover .video-row__title {
-      color: var(--uikit-v2-text);
+      color: var(--ui-text);
     }
   }
 
@@ -273,7 +273,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     overflow: hidden;
     background: #000;
 
@@ -293,8 +293,8 @@
     gap: 0.3rem;
     padding: 0.3rem 0.65rem;
     border: 0;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    border-radius: var(--ui-radius-sm);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--color-text-muted);
     font: inherit;
     font-size: 0.78rem;
@@ -303,8 +303,8 @@
     transition: background 0.15s ease, color 0.15s ease;
 
     &:hover {
-      background: color-mix(in srgb, var(--uikit-v2-text) 14%, transparent);
-      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--ui-text) 14%, transparent);
+      color: var(--ui-text);
     }
   }
 
@@ -314,8 +314,8 @@
     width: 168px;
     aspect-ratio: 168 / 93;
     overflow: hidden;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     transition: transform 0.15s ease;
 
     > img:first-child {
@@ -348,7 +348,7 @@
     display: -webkit-box;
     overflow: hidden;
     margin-bottom: 0.3rem;
-    color: var(--uikit-v2-text);
+    color: var(--ui-text);
     font-size: 1rem;
     font-weight: 500;
     line-height: 1.3;
@@ -360,7 +360,7 @@
 
   .video-row__meta {
     overflow: hidden;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     font-size: 0.75rem;
     line-height: 1.35;
     text-overflow: ellipsis;
@@ -376,15 +376,15 @@
     margin: -0.2rem -0.4rem 0 0;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: none;
-    color: var(--uiv2-fg-muted);
+    color: var(--ui-fg-muted);
     cursor: pointer;
 
     &:hover,
     &[aria-expanded='true'] {
-      background: color-mix(in srgb, var(--uikit-v2-text) 8%, transparent);
-      color: var(--uikit-v2-text);
+      background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+      color: var(--ui-text);
     }
   }
 
@@ -392,7 +392,7 @@
     .video-row__thumb {
       width: 42%;
       max-width: 200px;
-      border-radius: 16px;
+      border-radius: var(--ui-radius-lg);
     }
 
     .video-row__title {

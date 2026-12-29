@@ -1,7 +1,7 @@
 <script lang="ts">
-  import UiV2RoundButton from '../uikit-v2/UiV2RoundButton.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../uikit-v2/UiV2PopupMenu.svelte';
-  import { iconMoreHorizontal, iconDownload, iconFolder, iconHome } from '../icons';
+  import UiIconButton from '../uikit-v3/UiIconButton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../uikit-v3/UiPopupMenu.svelte';
+  import { iconMoreHorizontal, iconDownload, iconFolder, iconHome } from '../uikit-v3/icons';
 
   type Props = {
     title: string;
@@ -38,7 +38,7 @@
   let menuY = $state(0);
   let menuBtn = $state<HTMLElement | null>(null);
 
-  const menuItems = $derived<UiV2PopupMenuItem[]>([
+  const menuItems = $derived<UiPopupMenuItem[]>([
     { id: 'export', label: 'Экспорт закладок', icon: iconDownload(18) },
     { id: 'import', label: 'Импорт из Shikimori', icon: iconFolder(18) },
     {
@@ -89,7 +89,7 @@
 
   {#if isSelf}
     <div class="bm-head__actions" bind:this={menuBtn}>
-      <UiV2RoundButton
+      <UiIconButton
         size="lg"
         label="Ещё"
         ariaHaspopup="menu"
@@ -97,12 +97,12 @@
         onclick={openMenu}
       >
         {@html iconMoreHorizontal(20)}
-      </UiV2RoundButton>
+      </UiIconButton>
     </div>
   {/if}
 </header>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={menuOpen}
   x={menuX}
   y={menuY}

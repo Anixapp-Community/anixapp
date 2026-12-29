@@ -7,18 +7,16 @@
  */
 
 const TARGET_SELECTOR = [
-  '.uiv2-sidenav__tab',
-  '.uiv2-popup-menu__item',
-  '.uiv2-popup-menu__trailing',
+  '.ui-sidenav__tab',
+  '.ui-popup-menu__item',
+  '.ui-popup-menu__trailing',
   '.titlebar__nav-btn',
   '.titlebar__search-btn',
   '.titlebar__release-btn',
   '.titlebar__release-more button',
   '.titlebar__menu-item',
   '.sidebar__link',
-  '.uiv2-comment-composer__tool-btn',
-  '.uikit-icon-lab__card',
-  '.uikit-icon-lab__inspect-stage',
+  '.ui-comment-composer__tool-btn',
 ].join(', ');
 
 const SETTLE_MS = 260;
@@ -36,7 +34,7 @@ export function initShellIconHover(): () => void {
   }
 
   function enter(el: HTMLElement) {
-    if (active.has(el)) return;
+    if (active.has(el) || document.documentElement.dataset.uiMotion !== '1') return;
     cancelSettle(el);
     active.add(el);
     el.classList.add('si-hover');
@@ -45,6 +43,10 @@ export function initShellIconHover(): () => void {
   function leave(el: HTMLElement) {
     if (!active.has(el)) return;
     active.delete(el);
+    if (document.documentElement.dataset.uiMotion !== '1') {
+      el.classList.remove('si-hover');
+      return;
+    }
 
     // Снимаем текущий вычисленный кадр со всех анимируемых SVG-элементов до снятия класса
     const running = el.getAnimations({ subtree: true });

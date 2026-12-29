@@ -16,7 +16,7 @@
     iconTrash2,
     iconClipboardList,
     iconLogOut,
-  } from '../../../../components/icons';
+  } from '../../../../components/uikit-v3/icons';
   import { FLUO_NAME_COLORS, resolveNameColor, type FluoChatPrefs } from './chat-prefs';
   import FluoAvatar from './FluoAvatar.svelte';
   import FluoRole from './FluoRole.svelte';

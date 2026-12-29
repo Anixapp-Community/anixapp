@@ -92,7 +92,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-border 85%, transparent);
   pointer-events: none;
 }
@@ -161,7 +161,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
       margin-top: 2.625rem;
       min-height: 0.35rem;
       background: $anix-comment-thread-color;
-      border-radius: 999px;
+      border-radius: var(--ui-radius-sm);
     }
 
     .anix-comment__replies-row {
@@ -196,7 +196,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
       box-sizing: border-box;
       border-left: 2px solid $anix-comment-thread-color;
       border-bottom: 2px solid $anix-comment-thread-color;
-      border-bottom-left-radius: 8px;
+      border-bottom-left-radius: var(--ui-radius-sm);
       transform: translateY(-30%);
     }
 
@@ -594,7 +594,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   min-height: 2.75rem;
   max-height: 10rem;
   padding: 0.65rem 0.85rem;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   background: $color-surface-hover;
   color: $color-text;
@@ -633,7 +633,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   gap: 0.4rem;
   padding: 0.45rem 0.75rem;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-surface-hover;
   color: $color-text-muted;
   font: inherit;
@@ -660,7 +660,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   flex-shrink: 0;
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: $color-accent;
   color: #fff;
   cursor: pointer;
@@ -722,7 +722,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   }
 }
 
-/** Скролл-обёртка с кастомным скроллбаром UI Kit V2 (правая панель комментариев). */
+/** Скролл-обёртка с кастомным скроллбаром UIKit v3 (правая панель комментариев). */
 .anix-comments__scroll-pane {
   flex: 1 1 auto;
   width: 100%;
@@ -770,7 +770,7 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
   height: 2.5rem;
   margin-top: 0.1rem;
   padding: 0;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   background: $color-surface-hover;
   color: $color-text;
@@ -959,9 +959,9 @@ $anix-comment-thread-color: color-mix(in srgb, $color-border 85%, transparent);
     top: calc(-1 * var(--page-scroll-padding, 0rem));
     z-index: 12;
     display: block;
-    background: var(--uikit-v2-bg);
+    background: var(--ui-canvas);
 
-    // Вкладки внутри — статичные (uiv2-tabs--static): липнет весь блок
+    // Вкладки внутри — статичные (ui-tabs--static): липнет весь блок
     .profile-comments__tabs {
       margin-bottom: 0;
     }

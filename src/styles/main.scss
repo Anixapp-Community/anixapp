@@ -3,7 +3,6 @@
 @use 'titlebar';
 @use 'layout';
 @use 'page';
-@use 'checkbox';
 @use 'settings-modal';
 @use 'notifications-modal';
 @use 'lobby-modal';
@@ -11,18 +10,17 @@
 @use 'views';
 @use 'profile';
 @use 'profile-v2';
-@use 'select';
 @use 'collection-page';
 @use 'title-info-popover';
 @use 'user-avatar';
 @use 'search';
 @use 'profile-ui';
-@use 'uikit-v2-theme';
+@use 'uikit-v3/tokens';
 @use 'profile-panel';
 @use 'watch-modal';
 @use 'watch';
-@use 'uikit';
-@use 'uikit-v2';
+@use 'uikit-v3/notification';
+@use 'uikit-v3/components';
 @use 'connection-banner';
 
 @use 'comments';
@@ -33,24 +31,18 @@
 @use 'bookmarks-v2';
 @use 'downloads';
 @use 'feed';
-@use 'drawer-v2';
+@use 'uikit-v3/islands';
 @use 'auth-desktop';
 @use 'tv-and-input';
 @use 'playback';
 @use 'player-menus';
 @use 'player-room';
+@use 'uikit-v3';
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-  outline: none !important;
-}
-
-*:focus,
-*:focus-visible {
-  outline: none !important;
-  outline-offset: 0 !important;
 }
 
 html {
@@ -99,7 +91,7 @@ button {
   justify-content: center;
   height: 1.15rem;
   padding: 0 0.42rem;
-  border-radius: 74px;
+  border-radius: var(--ui-radius-xs);
   appearance: none;
   background: var(--color-accent, #{$color-accent});
   color: #fff;

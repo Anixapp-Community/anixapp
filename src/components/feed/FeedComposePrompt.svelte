@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconPencil } from '../icons';
+  import { iconPencil } from '../uikit-v3/icons';
 
   type Props = {
     avatarUrl?: string;

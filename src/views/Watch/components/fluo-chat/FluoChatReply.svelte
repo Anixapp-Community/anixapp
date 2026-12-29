@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LobbyChatMessage } from '../../_types';
-  import { iconReply, iconX } from '../../../../components/icons';
+  import { iconReply, iconX } from '../../../../components/uikit-v3/icons';
 
   type Props = {
     replyTo: LobbyChatMessage;

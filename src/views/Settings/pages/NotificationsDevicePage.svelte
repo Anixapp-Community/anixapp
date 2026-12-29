@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { isMobileMode } from '../../../platform/mobile';
-  import UiV2SettingsToggle from '../../../components/uikit-v2/UiV2SettingsToggle.svelte';
-  import UiV2SettingsSlider from '../../../components/uikit-v2/UiV2SettingsSlider.svelte';
-  import UiV2Button from '../../../components/uikit-v2/UiV2Button.svelte';
-  import UiV2Select, { type UiV2SelectOption } from '../../../components/uikit-v2/UiV2Select.svelte';
+  import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
+  import UiSettingsSlider from '../../../components/uikit-v3/UiSettingsSlider.svelte';
+  import UiButton from '../../../components/uikit-v3/UiButton.svelte';
+  import UiSelect, { type UiSelectOption } from '../../../components/uikit-v3/UiSelect.svelte';
   import NotificationPreferencesPanel from '../../../components/NotificationPreferencesPanel.svelte';
   import {
     DEFAULT_NOTIFICATION_VOLUME,
@@ -100,11 +100,11 @@
     { id: 'bottom-right', label: 'Снизу справа' },
   ];
 
-  const soundOptions = $derived<UiV2SelectOption[]>(
+  const soundOptions = $derived<UiSelectOption[]>(
     sounds.map((s) => ({ value: s.id, label: s.label, desc: s.desc })),
   );
 
-  const styleOptions = $derived<UiV2SelectOption[]>(
+  const styleOptions = $derived<UiSelectOption[]>(
     BANNER_STYLE_OPTIONS.map((o) => ({ value: o.value, label: o.label, desc: o.desc })),
   );
 
@@ -163,17 +163,17 @@
   });
 </script>
 
-<div class="uiv2-settings">
+<div class="ui-settings">
   {#if !loaded}
-    <p class="uiv2-settings__status">Загрузка…</p>
+    <p class="ui-settings__status">Загрузка…</p>
   {:else}
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">Главное</h3>
-      <p class="uiv2-settings__desc">
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">Главное</h3>
+      <p class="ui-settings__desc">
         {touchOnly ? 'Уведомления в шторке Android' : 'Уведомления на этом устройстве'}
       </p>
-      <div class="uiv2-settings__group">
-        <UiV2SettingsToggle
+      <div class="ui-settings__group">
+        <UiSettingsToggle
           label="Уведомления на устройстве"
           description={touchOnly
             ? 'Показывать новые серии, ответы и значки в шторке уведомлений'
@@ -183,7 +183,7 @@
         />
 
         {#if !touchOnly}
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Системные уведомления"
           description="Уведомления операционной системы (Windows, macOS, Linux, Android)"
           checked={settings.useNativeNotifications}
@@ -205,10 +205,10 @@
             {/if}
           </summary>
           <div class="notif-advanced__body notif-test-actions">
-            <UiV2Button label="Отправить пример новой серии" block disabled={!canDeliver}
+            <UiButton label="Отправить пример новой серии" block disabled={!canDeliver}
               onclick={() => testKind('episode')}
             />
-            <UiV2Button label="Отправить пример нового значка" block disabled={!canDeliver}
+            <UiButton label="Отправить пример нового значка" block disabled={!canDeliver}
               onclick={() => testKind('achievement')}
             />
           </div>
@@ -217,11 +217,11 @@
 
       {#if !touchOnly}
       <div
-        class="uiv2-settings__group"
+        class="ui-settings__group"
         class:notif-app-banners--inactive={appNotifsInactive || !deviceOn}
         aria-disabled={appNotifsInactive || !deviceOn}
       >
-        <UiV2SettingsToggle
+        <UiSettingsToggle
           label="Звук"
           description="Проигрывать звук при новом уведомлении"
           checked={settings.soundEnabled}
@@ -229,7 +229,7 @@
           onChange={(v) => save({ soundEnabled: v })}
         />
 
-        <UiV2Select
+        <UiSelect
           appearance="row"
           label="Мелодия уведомления"
           options={soundOptions}
@@ -237,7 +237,7 @@
           disabled={!deviceOn || !settings.soundEnabled || appNotifsInactive}
           onChange={onSoundChange}
         />
-        <UiV2Button
+        <UiButton
           label={previewing ? 'Играет…' : 'Прослушать'}
           variant="chrome"
           size="sm"
@@ -245,7 +245,7 @@
           onclick={() => void preview()}
         />
 
-        <UiV2SettingsSlider
+        <UiSettingsSlider
           label="Громкость уведомлений"
           value={volumePercent}
           valueText="{volumePercent}%"
@@ -260,9 +260,9 @@
       {/if}
     </section>
 
-    <section class="uiv2-settings__block">
-      <h3 class="uiv2-settings__title">События аккаунта</h3>
-      <p class="uiv2-settings__desc">Какие события приходят в раздел уведомлений и на все ваши устройства</p>
+    <section class="ui-settings__block">
+      <h3 class="ui-settings__title">События аккаунта</h3>
+      <p class="ui-settings__desc">Какие события приходят в раздел уведомлений и на все ваши устройства</p>
       <div class="notif-prefs-wrap">
         <NotificationPreferencesPanel embedded />
       </div>
@@ -270,19 +270,19 @@
 
     {#if !touchOnly}
     <section
-      class="uiv2-settings__block"
+      class="ui-settings__block"
       class:notif-app-banners--inactive={appNotifsInactive || !deviceOn}
     >
-      <h3 class="uiv2-settings__title">Уведомления приложения</h3>
-      <p class="uiv2-settings__desc">
+      <h3 class="ui-settings__title">Уведомления приложения</h3>
+      <p class="ui-settings__desc">
         {appNotifsInactive
           ? 'Неактивно, пока включены системные уведомления ОС'
           : hasBannerShell
             ? 'Стиль карточки, угол экрана и размер стека'
             : 'Стиль карточки для уведомлений AnixApp'}
       </p>
-      <div class="uiv2-settings__group">
-        <UiV2Select
+      <div class="ui-settings__group">
+        <UiSelect
           appearance="row"
           label="Стиль карточки уведомления"
           options={styleOptions}
@@ -292,7 +292,7 @@
         />
 
         {#if hasBannerShell}
-          <UiV2Select
+          <UiSelect
             appearance="row"
             label="Сколько показывать сразу"
             description="Максимум карточек в стеке в выбранном углу"
@@ -399,8 +399,8 @@
     {/if}
 
     <section
-      class="uiv2-settings__block"
-      class:uiv2-settings__block--dimmed={!deviceOn}
+      class="ui-settings__block"
+      class:ui-settings__block--dimmed={!deviceOn}
     >
       <details class="notif-advanced">
         <summary class="notif-advanced__summary">
@@ -409,8 +409,8 @@
         </summary>
 
         <div class="notif-advanced__body">
-          <div class="uiv2-settings__group">
-            <UiV2SettingsToggle
+          <div class="ui-settings__group">
+            <UiSettingsToggle
               label="Текст в уведомлении"
               description="Показывать текст события; иначе только тип"
               checked={settings.showPreview}
@@ -418,7 +418,7 @@
               onChange={(v) => save({ showPreview: v })}
             />
 
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Пока приложение открыто"
               description="Показывать уведомления и когда AnixApp уже в фокусе"
               checked={settings.showWhenFocused}
@@ -427,7 +427,7 @@
             />
 
             {#if !touchOnly}
-            <UiV2SettingsToggle
+            <UiSettingsToggle
               label="Мигание в панели задач"
               description="Подсвечивать иконку, если окно не в фокусе"
               checked={settings.flashTaskbar}
@@ -442,7 +442,7 @@
                 class:notif-app-banners--inactive={appNotifsInactive && deviceOn}
                 aria-disabled={appNotifsInactive && deviceOn}
               >
-                <UiV2SettingsToggle
+                <UiSettingsToggle
                   label="Карточки в углу"
                   description="Свои баннеры AnixApp поверх окон"
                   checked={settings.customBannersEnabled}
@@ -455,7 +455,7 @@
                   }
                 />
 
-                <UiV2SettingsToggle
+                <UiSettingsToggle
                   label="Поверх всех окон"
                   description="Карточки остаются видимыми поверх полноэкранных приложений"
                   checked={settings.alwaysOnTop}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
-  import { iconArrowUp, iconPencil, iconX } from '../../../../components/icons';
+  import { iconArrowUp, iconPencil, iconX } from '../../../../components/uikit-v3/icons';
   import type { LobbyChatMessage } from '../../_types';
   import { chatBack, fitChatViewport } from './chat-actions';
   import { composerEnter } from './chat-model';
@@ -73,7 +73,7 @@
   }
 </script>
 
-<div class="fc-overlay" use:chatBack={backToPlayer} style:--fc-font={`${prefs.fontSize}px`}>
+<div class="fc-overlay" data-ukv3="FluoChatOverlay" use:chatBack={backToPlayer} style:--fc-font={`${prefs.fontSize}px`}>
   <div class="fc-overlay__stack">
     {#if messages.length}
       <div class="fc-overlay__messages" role="log" aria-label="Последние сообщения комнаты" aria-live="polite">

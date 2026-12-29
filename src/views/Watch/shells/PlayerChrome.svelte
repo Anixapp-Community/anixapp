@@ -129,7 +129,7 @@
   }
 </script>
 
-<div class="watch-page__gui-overlay">
+<div class="watch-page__gui-overlay" data-ukv3="PlayerChrome">
   <TopBar
     winFullscreen={props.isFullscreen}
     playbackLocked={props.playbackLocked}

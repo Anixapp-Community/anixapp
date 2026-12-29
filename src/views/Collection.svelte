@@ -6,13 +6,13 @@
   import PosterImage from '../components/PosterImage.svelte';
   import UserAvatar from '../components/UserAvatar.svelte';
   import { CommentsSection } from '../components/comments';
-  import UiV2Button from '../components/uikit-v2/UiV2Button.svelte';
-  import UiV2RoundButton from '../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Card from '../components/uikit-v2/UiV2Card.svelte';
-  import UiV2Skeleton from '../components/uikit-v2/UiV2Skeleton.svelte';
-  import UiV2AnimeCardSkeleton from '../components/uikit-v2/UiV2AnimeCardSkeleton.svelte';
-  import UiV2PopupMenu, { type UiV2PopupMenuItem } from '../components/uikit-v2/UiV2PopupMenu.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiButton from '../components/uikit-v3/UiButton.svelte';
+  import UiIconButton from '../components/uikit-v3/UiIconButton.svelte';
+  import UiCard from '../components/uikit-v3/UiCard.svelte';
+  import UiSkeleton from '../components/uikit-v3/UiSkeleton.svelte';
+  import AnimeCardSkeleton from '../components/anime/AnimeCardSkeleton.svelte';
+  import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import {
     iconBookmark,
     iconCopy,
@@ -24,7 +24,7 @@
     iconPencil,
     iconShuffle,
     iconTrash2,
-  } from '../components/icons';
+  } from '../components/uikit-v3/icons';
   import { navigate } from '../stores/navigation';
   import { requireAuth } from '../stores/auth';
   import { handleUserProfileClick } from '../stores/user-profile';
@@ -141,8 +141,8 @@
   let moreY = $state(0);
   let reportReasons = $state<{ id: number; label: string }[]>([]);
 
-  const moreItems = $derived.by<UiV2PopupMenuItem[]>(() => {
-    const items: UiV2PopupMenuItem[] = [
+  const moreItems = $derived.by<UiPopupMenuItem[]>(() => {
+    const items: UiPopupMenuItem[] = [
       { id: 'copy', label: 'Скопировать ссылку', icon: iconCopy(16) },
     ];
     if (isOwner) {
@@ -151,7 +151,7 @@
         { id: 'delete', label: 'Удалить коллекцию', icon: iconTrash2(16), danger: true, dividerBefore: true },
       );
     } else {
-      const report: UiV2PopupMenuItem = { id: 'report', label: 'Пожаловаться', icon: iconInfo(16), danger: true };
+      const report: UiPopupMenuItem = { id: 'report', label: 'Пожаловаться', icon: iconInfo(16), danger: true };
       if (reportReasons.length > 0) {
         report.children = reportReasons.map((r) => ({ id: `report:${r.id}`, label: r.label }));
         report.submenuWide = true;
@@ -426,19 +426,19 @@
 <div class="view view-collection" bind:this={wrapEl}>
   {#if loadState === 'loading'}
     <div class="collection-page" aria-busy="true">
-      <UiV2Skeleton tag="div" rounded="lg" class="collection-cover collection-cover--skeleton" />
+      <UiSkeleton tag="div" rounded="lg" class="collection-cover collection-cover--skeleton" />
       <div class="collection-head">
-        <UiV2Skeleton tag="div" class="collection-skel collection-skel--title" />
-        <UiV2Skeleton tag="div" class="collection-skel collection-skel--meta" />
+        <UiSkeleton tag="div" class="collection-skel collection-skel--title" />
+        <UiSkeleton tag="div" class="collection-skel collection-skel--meta" />
       </div>
       <div class="collection-skel-grid">
         {#each [0, 1, 2, 3] as i (i)}
-          <UiV2AnimeCardSkeleton variant="horizontal" />
+          <AnimeCardSkeleton variant="horizontal" />
         {/each}
       </div>
     </div>
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => void loadCollection()} />
+    <UiRetryOverlay message={errorMsg} onRetry={() => void loadCollection()} />
   {:else}
     <div class="collection-page">
       <div class="collection-cover">
@@ -466,25 +466,25 @@
             </h1>
             {#if isMobileMode()}
               <div class="collection-head__tools">
-                <UiV2Button
+                <UiButton
                   label={String(favoritesCount)}
                   variant={isFavorite ? 'light' : 'chrome'}
                   icon={bookmarkIcon}
                   onclick={toggleBookmark}
                 />
-                <UiV2Button
+                <UiButton
                   label={String(commentCount)}
                   icon={commentIcon}
                   onclick={scrollToComments}
                 />
-                <UiV2RoundButton
+                <UiIconButton
                   label="Ещё"
                   ariaHaspopup="menu"
                   ariaExpanded={moreOpen}
                   onclick={openMore}
                 >
                   {@html iconMoreHorizontal(18)}
-                </UiV2RoundButton>
+                </UiIconButton>
               </div>
             {/if}
           </div>
@@ -566,7 +566,7 @@
 
             {#if isMobileMode()}
               <div class="collection-stats__foot">
-                <UiV2Button label="Случайный релиз" size="sm" icon={shuffleIcon} onclick={openRandom} />
+                <UiButton label="Случайный релиз" size="sm" icon={shuffleIcon} onclick={openRandom} />
               </div>
             {/if}
           </section>
@@ -581,7 +581,7 @@
           {#if isLoadingMore}
             <div class="collection-skel-grid">
               {#each [0, 1] as i (i)}
-                <UiV2AnimeCardSkeleton variant="horizontal" />
+                <AnimeCardSkeleton variant="horizontal" />
               {/each}
             </div>
           {/if}
@@ -607,7 +607,7 @@
   {/if}
 </div>
 
-<UiV2PopupMenu
+<UiPopupMenu
   open={moreOpen}
   x={moreX}
   y={moreY}

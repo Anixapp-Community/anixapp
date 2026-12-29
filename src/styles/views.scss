@@ -1,6 +1,6 @@
-﻿@use 'variables' as *;
+@use 'variables' as *;
 
-// ——— Buttons ———
+/* ——— Buttons ———*/
 .btn {
   display: inline-flex;
   align-items: center;
@@ -37,14 +37,14 @@
 .btn-secondary {
   background: $color-surface-hover;
   color: $color-text;
-  border: 1px solid $color-border;
+  border: none;
 
   &:hover:not(:disabled) {
     background: $color-border;
   }
 }
 
-// ——— Auth / Login (UI Kit V2 motion + app colors) ———
+/* ——— Auth / Login (UIKit v3 motion + app colors) ———*/
 $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .view-auth {
@@ -136,7 +136,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 100%;
   max-width: 24rem;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   padding: 2rem;
   box-shadow: $shadow;
@@ -146,20 +146,19 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     max-width: 22.5rem;
     padding: 1.85rem 1.65rem 1.55rem;
     background: $color-surface;
-    border: 1px solid $color-border;
-    border-radius: 12px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55),
-    0 0 0 1px color-mix(in srgb, #{$color-border} 80%, transparent);
+    border: none;
+    border-radius: var(--ui-radius-md);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
     animation: auth-card-in 0.42s $auth-ease both;
-    // notch floating-label matches card surface
-    --uikit-v2-surface: #{$color-surface};
-    --uikit-v2-text: #{$color-text};
-    --uikit-v2-muted: #{$color-text-muted};
-    --uikit-v2-accent: #{$color-accent};
+    /* notch floating-label matches card surface*/
+    --ui-surface-1: #{$color-surface};
+    --ui-text: #{$color-text};
+    --ui-muted: #{$color-text-muted};
+    --ui-accent: #{$color-accent};
   }
 }
 
-// Cover mosaic (login left stage) — dense angled wall
+/* Cover mosaic (login left stage) — dense angled wall*/
 .auth-cover-stage {
   position: absolute;
   inset: 0;
@@ -204,7 +203,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   aspect-ratio: 2 / 3;
   overflow: visible;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   perspective: 1000px;
   transform-style: preserve-3d;
   opacity: 0;
@@ -384,7 +383,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-bg;
   color: $color-text-muted;
   font-size: 1.25rem;
@@ -531,7 +530,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-family: inherit;
   color: $color-text;
   background: $color-bg;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   outline: none;
   transition:
@@ -564,7 +563,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-form__guest-wrap {
   margin-top: 0.7rem;
 
-  .uiv2-btn--chrome {
+  .ui-btn--chrome {
     background: $color-bg;
     color: $color-text;
     box-shadow: none;
@@ -670,12 +669,11 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   flex-direction: column;
   width: 100%;
   max-height: min(88vh, 42rem);
-  border: 1px solid $color-border;
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.55),
-    0 0 0 1px color-mix(in srgb, #{$color-border} 70%, transparent);
+    0 24px 64px rgba(0, 0, 0, 0.55);
   overflow: hidden;
   transform-origin: 50% 45%;
   will-change: transform, opacity;
@@ -718,7 +716,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 2rem;
   height: 2rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xl);
   background: transparent;
   color: $color-text-muted;
   font-size: 1.35rem;
@@ -815,7 +813,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xl);
   background: color-mix(in srgb, #{$color-text} 16%, transparent);
   cursor: pointer;
   transition: background 0.18s ease;
@@ -831,7 +829,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   left: 0.14rem;
   width: 0.92rem;
   height: 0.92rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-xs);
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
@@ -909,7 +907,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   height: 2.75rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   cursor: pointer;
   animation: auth-icon-in 0.48s $auth-ease both;
@@ -958,7 +956,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   justify-content: center;
   width: 2.35rem;
   height: 2.35rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
   background: transparent;
 
@@ -972,7 +970,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
-// QR — такой же круг, как у брендовых иконок (белый, как у Google)
+/* QR — такой же круг, как у брендовых иконок (белый, как у Google)*/
 .auth-oauth__icon-btn--qr .auth-oauth__icon-face {
   background: #fff;
   color: #1f1f1f;
@@ -984,7 +982,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
-// Вход по QR (Anixart 11+)
+/* Вход по QR (Anixart 11+)*/
 .auth-qr {
   display: flex;
   flex-direction: column;
@@ -995,7 +993,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-qr__code {
   margin: 0.25rem 0 1rem;
   padding: 0.6rem;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   background: #fff;
   line-height: 0;
   transition: opacity 0.22s $auth-ease, filter 0.22s $auth-ease;
@@ -1016,7 +1014,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-qr__ph {
   width: 12rem;
   height: 12rem;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, #000 6%, #fff);
 }
 
@@ -1053,8 +1051,8 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .auth-oauth__chip {
   padding: 0.25rem 0.55rem;
-  border: 1px solid $color-border;
-  border-radius: 999px;
+  border: none;
+  border-radius: var(--ui-radius-xs);
   background: $color-bg;
   color: $color-text-muted;
   font: inherit;
@@ -1207,7 +1205,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   opacity: 0.55;
 }
 
-// ——— API Offline / Loader ———
+/* ——— API Offline / Loader ———*/
 .view-offline {
   display: flex;
   min-height: 100vh;
@@ -1293,7 +1291,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
-// ——— Home ———
+/* ——— Home ———*/
 .view-home {
   max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
@@ -1413,18 +1411,13 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   padding: 1rem 1.1rem 6rem;
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
-
-  .custom-select__trigger {
-    min-height: 2.65rem;
-    background: $color-bg;
-  }
+  gap: 0.95rem
 }
 
 .home-filter-page__notice {
   margin: 0;
   padding: 0.85rem 0.95rem;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   background: $color-surface;
   color: $color-text-muted;
@@ -1451,7 +1444,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 100%;
   min-height: 2.65rem;
   padding: 0.55rem 0.75rem;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   background: $color-bg;
   color: $color-text;
@@ -1511,14 +1504,14 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .home-filter-page__btn {
   flex: 1;
   min-height: 2.65rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .home-filter-page__btn--ghost {
-  border: 1px solid $color-border;
+  border: none;
   background: transparent;
   color: $color-text;
 
@@ -1563,7 +1556,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
   border-radius: $radius-lg;
-  border: 1px solid $color-border;
+  border: none;
   background: $color-surface;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
@@ -1676,7 +1669,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .filter-picker__toggle-ui {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-border;
   transition: background $transition;
 
@@ -1687,7 +1680,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     left: 0.15rem;
     width: 1.1rem;
     height: 1.1rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     background: #fff;
     transition: transform $transition;
   }
@@ -1745,7 +1738,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
   border-radius: $radius-lg;
-  border: 1px solid $color-border;
+  border: none;
   background: $color-surface;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
@@ -1791,22 +1784,12 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     gap: 0.35rem;
     padding: 1rem 1.1rem;
   }
-
-  .custom-select__trigger {
-    min-height: 2.5rem;
-    background: $color-bg;
-    font-size: 0.92rem;
-  }
-
-  .custom-select__label {
-    font-size: 0.82rem;
-  }
 }
 
 .home-filter-modal__notice {
   margin: 0;
   padding: 0.75rem 0.85rem;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   background: $color-bg;
   color: $color-text-muted;
@@ -1837,7 +1820,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   padding: 0.15rem 0;
   transition: color $transition;
 
-  &:hover:not(.anix-checkbox--disabled) {
+  &:hover:not(.ui-checkbox--disabled) {
     color: $color-text;
   }
 }
@@ -1860,7 +1843,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-top: 0.35rem;
   padding: 0.45rem;
   overflow-y: auto;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   background: $color-surface-hover;
 }
@@ -1980,7 +1963,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .home-tab-rename-modal__input {
   width: 100%;
   padding: 0.65rem 0.75rem;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   background: $color-bg;
   color: $color-text;
@@ -2001,7 +1984,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-left: 0.5rem;
 }
 
-// ——— Feed ——— (view удалён)
+/* ——— Feed ——— (view удалён)*/
 
 .feed-error {
   color: $color-error;
@@ -2066,7 +2049,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   justify-content: center;
 }
 
-// ——— Catalog (horizontal cards) ———
+/* ——— Catalog (horizontal cards) ———*/
 .view-catalog {
   max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
@@ -2085,7 +2068,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: $color-text-muted;
 }
 
-// ——— Settings ———
+/* ——— Settings ———*/
 .view-settings {
   max-width: 32rem;
   margin: 0 auto;
@@ -2116,7 +2099,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: $color-text-muted;
 }
 
-// ——— Общий заголовок страницы (однотипный с каталогом) ———
+/* ——— Общий заголовок страницы (однотипный с каталогом) ———*/
 .view-header {
   margin-bottom: 1.5rem;
 }
@@ -2144,7 +2127,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-size: 0.95rem;
 }
 
-// ——— Закладки ———
+/* ——— Закладки ———*/
 .view-bookmarks {
   max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
@@ -2173,7 +2156,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   transition: opacity 0.18s ease;
 
   &:hover {
@@ -2236,15 +2219,15 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-bottom: 0.75rem;
   padding: 0.68rem 0.9rem;
   border: 0;
-  border-radius: 16px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-subtle);
   min-width: 0;
 }
 
 .layout--custom-bg-active .bookmarks__votes-banner {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
 }
 
 .bookmarks__votes-banner-lead {
@@ -2261,7 +2244,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   flex-shrink: 0;
   width: 2.15rem;
   height: 2.15rem;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: rgba(251, 191, 36, 0.14);
   color: #fbbf24;
   line-height: 0;
@@ -2285,7 +2268,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-size: 0.88rem;
   font-weight: 650;
   line-height: 1.25;
-  color: var(--uikit-v2-text, #{$color-text});
+  color: var(--ui-text, #{$color-text});
 }
 
 .bookmarks__votes-banner-count {
@@ -2295,9 +2278,9 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   min-width: 1.35rem;
   height: 1.25rem;
   padding: 0 0.36rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-  color: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 76%, transparent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+  color: color-mix(in srgb, var(--ui-text, #{$color-text}) 76%, transparent);
   font-size: 0.72rem;
   font-weight: 650;
   line-height: 1;
@@ -2309,7 +2292,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-size: 0.78rem;
   font-weight: 450;
   line-height: 1.3;
-  color: var(--uiv2-fg-muted, #{$color-text-muted});
+  color: var(--ui-fg-muted, #{$color-text-muted});
 }
 
 .bookmarks__votes-banner-btn {
@@ -2321,9 +2304,9 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   height: 2.05rem;
   padding: 0 0.85rem;
   border: 0;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 8%, transparent);
-  color: var(--uikit-v2-text, #{$color-text});
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text, #{$color-text}) 8%, transparent);
+  color: var(--ui-text, #{$color-text});
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
@@ -2333,7 +2316,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   transition: background-color 0.16s ease, transform 0.14s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--uikit-v2-text, #{$color-text}) 14%, transparent);
+    background: color-mix(in srgb, var(--ui-text, #{$color-text}) 14%, transparent);
   }
 
   &:active {
@@ -2370,7 +2353,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
-.uiv2-card.bookmarks__unvoted {
+.ui-card.bookmarks__unvoted {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2447,7 +2430,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   min-width: 1.85rem;
   height: 1.7rem;
   padding: 0 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-text 8%, transparent);
   color: $color-text-muted;
   font-size: 0.75rem;
@@ -2458,7 +2441,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   line-height: 1;
 }
 
-.bookmarks-toolbar__sort.uiv2-select {
+.bookmarks-toolbar__sort.ui-select {
   margin: 0;
   width: auto;
 }
@@ -2471,10 +2454,10 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   height: 2.25rem;
   padding: 0;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   border: 0;
   background: color-mix(in srgb, $color-surface 88%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, $color-text 14%, transparent);
+  box-shadow: none;
   color: $color-text-muted;
   cursor: pointer;
   transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
@@ -2482,7 +2465,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   &:hover:not(:disabled) {
     color: $color-text;
     background: color-mix(in srgb, $color-surface 100%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, $color-text 26%, transparent);
+    box-shadow: none;
   }
 
   &:disabled {
@@ -2532,7 +2515,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Placeholder (Закладки, Уведомления, Профиль) ———
+/* ——— Placeholder (Закладки, Уведомления, Профиль) ———*/
 .view-placeholder {
   max-width: 40rem;
   margin: 0 auto;
@@ -2552,7 +2535,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   font-size: 0.95rem;
 }
 
-// ——— Collection ———
+/* ——— Collection ———*/
 .view-collection .view-header {
   display: flex;
   align-items: center;
@@ -2586,7 +2569,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   font-size: 0.95rem;
 }
 
-// ——— Related releases (франшиза) ———
+/* ——— Related releases (франшиза) ———*/
 .view-related {
   max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
@@ -2601,8 +2584,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   flex-direction: column;
   margin-bottom: 0.9rem;
   padding: 1rem;
-  border-radius: 20px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-subtle);
   overflow: hidden;
 
   &--with-cover {
@@ -2621,9 +2604,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   padding: 0;
   border: 0;
   aspect-ratio: 16 / 9;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
-  background: var(--uiv2-surface-raised);
+  background: var(--ui-surface-raised);
   cursor: zoom-in;
 
   &:hover .related-hero__cover-img {
@@ -2656,20 +2639,20 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.015em;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
 }
 
 .related-hero__desc {
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.52;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .layout--custom-bg-active .related-hero {
   background: color-mix(in srgb, $color-bg 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--ui-blur));
+  -webkit-backdrop-filter: blur(var(--ui-blur));
 }
 
 @media (max-width: 720px) {
@@ -2702,15 +2685,15 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-width: 0;
 
   &:nth-child(1 of .related__row) > .related-v2-row {
-    border-radius: 20px 20px 6px 6px;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
   }
 
   &:nth-last-child(1 of .related__row) > .related-v2-row {
-    border-radius: 6px 6px 20px 20px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
   }
 
   &:nth-child(1 of .related__row):nth-last-child(1 of .related__row) > .related-v2-row {
-    border-radius: 20px;
+    border-radius: var(--ui-radius-xl);
   }
 }
 
@@ -2721,38 +2704,38 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 100%;
   min-width: 0;
   padding: 0 1rem;
-  border-radius: 6px;
-  background: var(--uiv2-surface-subtle);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface-subtle);
   position: relative;
   z-index: 1;
   transition: background-color 0.16s ease;
 
   &:hover {
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
-  .uiv2-anime-card__chip {
-    background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+  .ui-anime-card__chip {
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
 
     &:is(button):hover {
-      background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+      background: color-mix(in srgb, var(--ui-text) 12%, transparent);
     }
   }
 }
 
 .related-v2-row--current {
-  background: color-mix(in srgb, $color-accent 14%, var(--uiv2-surface-subtle));
+  background: color-mix(in srgb, $color-accent 14%, var(--ui-surface-subtle));
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 16%, var(--uiv2-surface-subtle));
+    background: color-mix(in srgb, $color-accent 16%, var(--ui-surface-subtle));
   }
 }
 
 .layout--custom-bg-active .view-related {
   .related-v2-row {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
 
     &:hover {
       background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
@@ -2782,7 +2765,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 2px;
   flex: 1 1 auto;
   min-height: 8px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 18%, transparent);
 
   &--fade {
@@ -2802,7 +2785,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 .related-v2-row__node {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   flex-shrink: 0;
   background: color-mix(in srgb, $color-text 36%, transparent);
 }
@@ -2811,7 +2794,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 10px;
   height: 10px;
   box-sizing: content-box;
-  border: 4px solid color-mix(in srgb, $color-accent 26%, transparent);
+  border: none;
   background: $color-accent;
   background-clip: padding-box;
 }
@@ -2840,7 +2823,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   color: $color-error;
 }
 
-// ——— Compact related row (release page + related list) ———
+/* ——— Compact related row (release page + related list) ———*/
 .related-release-row {
   display: flex;
   align-items: center;
@@ -2872,7 +2855,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 3.5rem;
   height: 5.25rem;
   flex-shrink: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--ui-radius-sm);
   overflow: hidden;
   background: $color-surface-hover;
 
@@ -2930,7 +2913,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .related-release-row__category {
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: $color-surface-hover;
   font-size: 0.8125rem;
   line-height: 1.3;
@@ -3030,9 +3013,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-width: 1.6rem;
   height: 1.55rem;
   padding: 0 0.45rem;
-  border-radius: 7px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.08));
-  color: var(--uiv2-fg-muted);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.08));
+  color: var(--ui-fg-muted);
   font-size: 0.82rem;
   font-weight: 600;
   line-height: 1;
@@ -3052,32 +3035,32 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     -webkit-backdrop-filter: none;
 
     .related-v2-row {
-      border-radius: 5px;
-      background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+      border-radius: var(--ui-radius-xs);
+      background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
 
       &:hover {
-        background: color-mix(in srgb, $color-text 5%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+        background: color-mix(in srgb, $color-text 5%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045)));
       }
     }
 
     .related-v2-row--current {
-      background: color-mix(in srgb, $color-accent 14%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+      background: color-mix(in srgb, $color-accent 14%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045)));
 
       &:hover {
-        background: color-mix(in srgb, $color-accent 16%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+        background: color-mix(in srgb, $color-accent 16%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045)));
       }
     }
 
     .release-page__related-row:first-child > .related-v2-row {
-      border-radius: 18px 18px 5px 5px;
+      border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
     }
 
     .release-page__related-row:last-child > .related-v2-row {
-      border-radius: 5px 5px 18px 18px;
+      border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
     }
 
     .release-page__related-row:only-child > .related-v2-row {
-      border-radius: 18px;
+      border-radius: var(--ui-radius-xl);
     }
   }
 }
@@ -3090,8 +3073,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 100%;
   padding: 0.85rem 1rem 0.85rem 3.15rem;
   border: 0;
-  border-radius: 5px 5px 18px 18px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
   color: $color-text;
   font: inherit;
   font-size: 0.92rem;
@@ -3102,7 +3085,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, $color-text 5%, var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045)));
+    background: color-mix(in srgb, $color-text 5%, var(--ui-surface-raised, rgba(255, 255, 255, 0.045)));
 
     .release-page__related-more-icon {
       color: $color-text;
@@ -3113,7 +3096,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 .release-page__related-more-icon {
   display: grid;
   place-items: center;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   transition: color 0.16s ease;
 }
 
@@ -3131,7 +3114,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Recommendations carousel (release page) ———
+/* ——— Recommendations carousel (release page) ———*/
 .release-page__recommended {
   position: relative;
   width: 100%;
@@ -3154,7 +3137,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   margin-bottom: 1rem;
 }
 
-.release-page__recommended .uiv2-carousel__scroll {
+.release-page__recommended .ui-carousel__scroll {
   padding-bottom: 0.35rem;
 }
 
@@ -3249,8 +3232,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   color: $color-text-muted;
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 0 0 1px color-mix(in srgb, $color-border 65%, transparent);
+  backdrop-filter: blur(var(--ui-blur));
+  box-shadow: none;
   transition:
     color 0.18s ease,
     background 0.18s ease,
@@ -3277,16 +3260,16 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Release ———
+/* ——— Release ———*/
 .view-release {
   transform: translateY(0);
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--ui-blur));
   transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1), background 380ms ease;
   position: relative;
   z-index: 1;
   max-width: var(--page-max-width, 56rem);
   margin: 0px auto 0 auto;
-  border-radius: 20px;
+  border-radius: var(--ui-radius-xl);
   border: 0;
   box-shadow: none;
   padding: 25px 25px;
@@ -3310,7 +3293,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 100%;
 }
 
-// ——— Атмосферный фон страницы тайтла в цветах обложки + кадр из каталога AnixApp ———
+/* ——— Атмосферный фон страницы тайтла в цветах обложки + кадр из каталога AnixApp ———*/
 .release-poster-backdrop {
   position: absolute;
   top: calc(-1 * (var(--page-top-inset, 56px) + 0.5rem));
@@ -3404,7 +3387,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   gap: 0.15rem;
   padding: 0.25rem 0.45rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   font: inherit;
   text-align: center;
@@ -3463,8 +3446,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   background: color-mix(in srgb, $color-text 12%, transparent);
 }
 
-// В узком формате с обложкой по центру (≤ 960px, как на телефоне) убираем сплошную подложку карточки
-// и усиливаем размытый фон позади, чтобы по бокам от обложки не было пустого тёмного прямоугольника.
+/* В узком формате с обложкой по центру (≤ 960px, как на телефоне) убираем сплошную подложку карточки*/
+/* и усиливаем размытый фон позади, чтобы по бокам от обложки не было пустого тёмного прямоугольника.*/
 @media (max-width: 960px) {
   .view-release,
   .release-view-wrap--themed .view-release,
@@ -3586,37 +3569,6 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   background: $color-surface-hover;
 }
 
-// ——— Settings: endpoint latency indicator in select ———
-.custom-select__option[data-latency-quality] {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.custom-select__option[data-latency-quality]::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: $color-border;
-}
-
-.custom-select__option[data-latency-quality='good']::before {
-  background: #3ddc84;
-}
-
-.custom-select__option[data-latency-quality='medium']::before {
-  background: #f4c02a;
-}
-
-.custom-select__option[data-latency-quality='bad']::before {
-  background: #f97316;
-}
-
-.custom-select__option[data-latency-quality='offline']::before {
-  background: $color-error;
-}
-
 .endpoint-option__host {
   flex: 1;
   min-width: 0;
@@ -3663,7 +3615,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   border-radius: $radius-md;
   color: $color-text;
   background: $color-surface-hover;
-  border: 1px solid $color-border;
+  border: none;
   cursor: pointer;
   transition: color $transition, background $transition, border-color $transition;
 
@@ -3692,7 +3644,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-width: 12rem;
   padding: 0.35rem 0;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   box-shadow: $shadow;
   z-index: 50;
@@ -3758,7 +3710,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   white-space: pre-wrap;
 }
 
-// ——— Release page (страница тайтла) — полный redesign ———
+/* ——— Release page (страница тайтла) — полный redesign ———*/
 .release-page {
   width: 100%;
   max-width: 100%;
@@ -3810,7 +3762,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   flex-direction: column;
   gap: 0.75rem;
   position: sticky;
-  // влезает — у верхнего края, нет — нижним краем к низу окна; считается в ReleaseHead
+  /* влезает — у верхнего края, нет — нижним краем к низу окна; считается в ReleaseHead*/
   top: var(--release-aside-sticky-top, 0.75rem);
   align-self: start;
   min-width: 0;
@@ -3821,7 +3773,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   max-width: 100%;
 }
 
-// ——— Narrow hero ———
+/* ——— Narrow hero ———*/
 .release-page__head--narrow {
   display: flex;
   flex-direction: column;
@@ -3881,8 +3833,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   display: block;
   width: 100%;
   max-width: 16rem;
-  // Фон-баннер над шапкой убран из разметки (3706200) — без него отрицательный отступ
-  // уводил верх постера под шапку окна при ширине ≤ 960 px (#125).
+  /* Фон-баннер над шапкой убран из разметки (3706200) — без него отрицательный отступ*/
+  /* уводил верх постера под шапку окна при ширине ≤ 960 px (#125).*/
   margin-top: 0;
   position: relative;
   z-index: 4;
@@ -3922,7 +3874,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 }
 
 .release-page__head--narrow .release-page__poster {
-  border-radius: 1rem;
+  border-radius: var(--ui-radius-lg);
   background: transparent;
   box-shadow: 0 10px 36px rgba(0, 0, 0, 0.42);
 }
@@ -3930,7 +3882,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 .release-page__poster {
   position: relative;
   aspect-ratio: 2/3;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
   background: $color-surface;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
@@ -3963,7 +3915,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   outline: 3px solid transparent;
 
   &:hover {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-text) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-text) 55%, transparent);
     outline-offset: 3px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
   }
@@ -3991,7 +3943,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   justify-content: center;
   min-height: 4rem;
   padding: 55px 1rem 0.35rem;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, $color-accent 12%, $color-surface-hover);
 }
 
@@ -4001,11 +3953,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   left: 0;
   right: 0;
   z-index: 1;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   box-shadow: none;
 }
 
-// ── Status selector (custom UIKit select under Watch btn) ──
+/* ── Status selector (custom UIKit select under Watch btn) ──*/
 .release-page__btn {
   display: inline-flex;
   align-items: center;
@@ -4016,7 +3968,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   font-weight: 600;
   color: $color-text;
   background: $color-surface-hover;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-md;
   text-decoration: none;
   cursor: pointer;
@@ -4044,11 +3996,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     font-size: 1rem;
     font-weight: 650;
     letter-spacing: -0.01em;
-    color: var(--uiv2-chrome-on-accent-fg);
-    background: var(--uikit-v2-accent);
+    color: var(--ui-chrome-on-accent-fg);
+    background: var(--ui-accent);
     border: 0;
-    border-radius: 12px;
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--uikit-v2-text) 12%, transparent) inset;
+    border-radius: var(--ui-radius-md);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ui-text) 12%, transparent) inset;
     transition: background 0.2s ease, opacity 0.2s ease;
 
     .release-page__btn-icon {
@@ -4063,9 +4015,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     }
 
     &:hover:not(:disabled) {
-      background: var(--uikit-v2-accent-hover);
+      background: var(--ui-accent-hover);
       border-color: transparent;
-      color: var(--uiv2-chrome-on-accent-fg);
+      color: var(--ui-on-accent-hover);
     }
 
     &:active:not(:disabled) {
@@ -4073,15 +4025,15 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     }
 
     &:focus-visible {
-      outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 50%, transparent);
+      outline: 2px solid color-mix(in srgb, var(--ui-accent) 50%, transparent);
       outline-offset: 2px;
     }
 
-    // «Скоро» / недоступно — нейтральная chrome-пилюля вместо бледного акцента
+    /* «Скоро» / недоступно — нейтральная chrome-пилюля вместо бледного акцента*/
     &.release-page__btn--disabled {
       opacity: 1;
-      background: var(--uiv2-chrome-bg);
-      color: var(--uiv2-fg-soft);
+      background: var(--ui-chrome-bg);
+      color: var(--ui-fg-soft);
       box-shadow: none;
       gap: 0.55rem;
       padding: 0.5rem 0.75rem;
@@ -4107,12 +4059,12 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ── Status selector in action row ──
+/* ── Status selector in action row ──*/
 .release-page__status-selector {
   width: 100%;
 }
 
-// ── Info column ──
+/* ── Info column ──*/
 .release-page__head-main {
   padding-top: 0.25rem;
   min-width: 0;
@@ -4135,7 +4087,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   color: $color-text;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
-  // Длинные названия: не больше 3 строк, полное — в меню «⋯» и в подсказке
+  /* Длинные названия: не больше 3 строк, полное — в меню «⋯» и в подсказке*/
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -4156,7 +4108,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   margin: 0 0 0.5rem;
   font-size: 0.95rem;
   font-weight: 500;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -4182,8 +4134,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   color: color-mix(in srgb, $color-text 78%, transparent);
   background: transparent;
   box-shadow: none;
-  border: 1px solid color-mix(in srgb, $color-text 34%, transparent);
-  border-radius: 6px;
+  border: none;
+  border-radius: var(--ui-radius-xs);
   flex-shrink: 0;
   letter-spacing: 0.02em;
 
@@ -4194,79 +4146,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Action chips (status / bookmark / comments) ———
-.release-page__actions {
-  display: flex;
-  align-items: stretch;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.release-page__actions-status {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  z-index: 3;
-
-  .custom-select {
-    width: 100%;
-  }
-
-  .custom-select__trigger {
-    width: 100%;
-    min-height: 2.5rem;
-    padding: 0.45rem 0.75rem 0.45rem 0.85rem;
-    border: 1px solid color-mix(in srgb, $color-border 55%, $color-text-muted);
-    border-radius: 10px;
-    background: $color-surface;
-    font-size: 0.875rem;
-    font-weight: 500;
-    gap: 0.35rem;
-    box-shadow: inset 0 1px 0 color-mix(in srgb, $color-text 5%, transparent);
-
-    &:hover {
-      background: color-mix(in srgb, $color-surface 88%, $color-text-muted);
-      border-color: color-mix(in srgb, $color-border 35%, $color-text-muted);
-    }
-
-    &:focus {
-      outline: none;
-      border-color: color-mix(in srgb, $color-accent 55%, $color-border);
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-  }
-
-  .custom-select__trigger-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .custom-select__trigger-label {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .custom-select__trigger-desc {
-    display: none;
-  }
-
-  .custom-select__trigger-icon {
-    flex-shrink: 0;
-    opacity: 0.85;
-  }
-}
-
-.release-page__actions-status .custom-select__trigger-icon,
-.release-page__actions-status .custom-select__trigger-chevron {
-  color: $color-text-muted;
-}
+/* ——— Action chips (status / bookmark / comments) ———*/
 
 .release-page__play-slot {
   width: 100%;
@@ -4281,22 +4161,22 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-height: 2.7rem;
   padding: 0 1.05rem 0 0.9rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--uiv2-chrome-bg);
-  box-shadow: var(--uiv2-chrome-shadow);
-  color: var(--uiv2-chrome-fg);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-chrome-bg);
+  box-shadow: var(--ui-chrome-shadow);
+  color: var(--ui-chrome-fg);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--ui-blur));
   transition: background 0.2s ease, color 0.2s ease, transform 0.18s ease;
   flex-shrink: 0;
 
   &:hover {
-    background: var(--uiv2-chrome-bg-hover);
-    color: var(--uiv2-chrome-fg);
+    background: var(--ui-chrome-bg-hover);
+    color: var(--ui-chrome-fg);
   }
 
   &:active {
@@ -4304,17 +4184,17 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent) 50%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent) 50%, transparent);
     outline-offset: 2px;
   }
 
   &--active {
-    color: var(--uiv2-chrome-active-fg);
-    background: var(--uiv2-chrome-active-bg);
+    color: var(--ui-chrome-active-fg);
+    background: var(--ui-chrome-active-bg);
 
     &:hover {
-      color: var(--uiv2-chrome-active-fg);
-      background: color-mix(in srgb, var(--uikit-v2-accent) 22%, var(--uikit-v2-elevated));
+      color: var(--ui-chrome-active-fg);
+      background: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-surface-2));
     }
   }
 
@@ -4323,25 +4203,25 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   &--more {
     width: 2.7rem;
     padding: 0;
-    color: var(--uiv2-chrome-fg-muted);
+    color: var(--ui-chrome-fg-muted);
 
     &:hover {
-      color: var(--uiv2-chrome-fg);
+      color: var(--ui-chrome-fg);
     }
   }
 
   &--pressed {
-    color: var(--uiv2-chrome-fg);
-    background: var(--uiv2-chrome-bg-hover);
+    color: var(--ui-chrome-fg);
+    background: var(--ui-chrome-bg-hover);
   }
 
   &--notify-on {
     color: #f59e0b;
-    background: color-mix(in srgb, #f59e0b 14%, var(--uikit-v2-elevated));
+    background: color-mix(in srgb, #f59e0b 14%, var(--ui-surface-2));
 
     &:hover {
       color: #f59e0b;
-      background: color-mix(in srgb, #f59e0b 22%, var(--uikit-v2-elevated));
+      background: color-mix(in srgb, #f59e0b 22%, var(--ui-surface-2));
     }
   }
 }
@@ -4356,20 +4236,20 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   white-space: nowrap;
 }
 
-// ——— Play bar ———
+/* ——— Play bar ———*/
 .release-page__play-card {
   width: 100%;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
 }
 
 .release-page__play-card--with-sub {
-  background: var(--uiv2-chrome-bg, color-mix(in srgb, $color-surface 92%, $color-bg));
-  border-radius: 14px;
+  background: var(--ui-chrome-bg, color-mix(in srgb, $color-surface 92%, $color-bg));
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
 
   .release-page__btn--play {
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
   }
 
   .release-page__episode-added {
@@ -4394,9 +4274,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   align-items: center;
   justify-content: center;
   padding: 0.14rem 0.46rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--uikit-v2-accent) 18%, transparent);
-  color: var(--uikit-v2-accent);
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  color: var(--ui-accent);
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 1.2;
@@ -4428,8 +4308,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-height: 44px;
   margin: 0.55rem 0 0.25rem;
   padding: 4px 6px;
-  border-radius: 14px;
-  background: var(--uiv2-chrome-bg, color-mix(in srgb, $color-surface 92%, $color-bg));
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-chrome-bg, color-mix(in srgb, $color-surface 92%, $color-bg));
   box-sizing: border-box;
 }
 
@@ -4460,9 +4340,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   justify-content: center;
   gap: 5px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--uiv2-chrome-fg-muted, $color-text-muted);
+  color: var(--ui-chrome-fg-muted, $color-text-muted);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -4473,7 +4353,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
   &:hover {
     background: color-mix(in srgb, $color-text 7%, transparent);
-    color: var(--uiv2-chrome-fg, $color-text);
+    color: var(--ui-chrome-fg, $color-text);
   }
 
   &:active {
@@ -4484,11 +4364,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   &--status {
     flex: 0 0 auto;
     padding: 0 10px 0 8px;
-    color: var(--uiv2-chrome-fg, $color-text);
+    color: var(--ui-chrome-fg, $color-text);
   }
 
   &--status-set {
-    color: var(--status-color, var(--uiv2-chrome-fg, $color-text));
+    color: var(--status-color, var(--ui-chrome-fg, $color-text));
   }
 
   &--status-open {
@@ -4500,7 +4380,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 
   &--active {
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
   }
 }
 
@@ -4538,7 +4418,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.01em;
-  color: color-mix(in srgb, var(--uiv2-chrome-fg-muted, $color-text-muted) 82%, transparent);
+  color: color-mix(in srgb, var(--ui-chrome-fg-muted, $color-text-muted) 82%, transparent);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -4571,11 +4451,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 
   .release-page__mobile-dock-btn:hover .release-page__mobile-dock-caption {
-    color: var(--uiv2-chrome-fg, $color-text);
+    color: var(--ui-chrome-fg, $color-text);
   }
 
   .release-page__mobile-dock-btn--active .release-page__mobile-dock-caption {
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
   }
 
   .release-page__mobile-dock-more {
@@ -4585,7 +4465,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     padding: 0 4px;
     align-items: center;
     justify-content: center;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
   }
 }
 
@@ -4606,14 +4486,14 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     height: 36px;
     min-height: 36px;
     padding: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
     box-shadow: none;
-    color: var(--uiv2-chrome-fg-muted, $color-text-muted);
+    color: var(--ui-chrome-fg-muted, $color-text-muted);
 
     &:hover {
       background: color-mix(in srgb, $color-text 7%, transparent);
-      color: var(--uiv2-chrome-fg, $color-text);
+      color: var(--ui-chrome-fg, $color-text);
     }
   }
 }
@@ -4645,16 +4525,16 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .release-page__meta-info--flat .release-page__meta-info-row {
   font-size: 0.875rem;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .release-page__meta-info--flat .release-page__meta-info-text {
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
 }
 
 .release-page__meta-info--flat .release-page__meta-info-icon {
   opacity: 1;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .release-page__meta-row {
@@ -4681,7 +4561,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// Favorite button (bookmark icon)
+/* Favorite button (bookmark icon)*/
 .release-page__fav-btn {
   display: inline-flex;
   align-items: center;
@@ -4694,7 +4574,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   line-height: 1;
   color: $color-text-muted;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-sm;
   cursor: pointer;
   transition: color $transition, background $transition, border-color $transition;
@@ -4721,7 +4601,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ── Note block (warnings, etc) ──
+/* ── Note block (warnings, etc) ──*/
 .release-page__note {
   display: flex;
   align-items: flex-start;
@@ -4730,18 +4610,18 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   padding: 0.8rem 1rem 0.8rem 0.85rem;
   font-size: 0.875rem;
   line-height: 1.55;
-  color: var(--uiv2-fg-strong);
-  background: color-mix(in srgb, var(--uikit-v2-accent) 7%, var(--uiv2-card-bg));
+  color: var(--ui-fg-strong);
+  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-card-bg));
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
   word-break: break-word;
 
   &--geo-warning {
-    background: color-mix(in srgb, #e8a317 10%, var(--uiv2-card-bg));
-    color: color-mix(in srgb, var(--uikit-v2-text) 92%, #e8a317);
+    background: color-mix(in srgb, #e8a317 10%, var(--ui-card-bg));
+    color: color-mix(in srgb, var(--ui-text) 92%, #e8a317);
 
     strong {
       display: block;
@@ -4759,7 +4639,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   display: inline-flex;
   flex-shrink: 0;
   margin-top: 0.1rem;
-  color: var(--uikit-v2-accent);
+  color: var(--ui-accent);
 
   svg {
     display: block;
@@ -4771,7 +4651,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-width: 0;
 }
 
-// ── Description with smooth collapse ──
+/* ── Description with smooth collapse ──*/
 .release-page__desc {
   margin-bottom: 0.65rem;
   line-height: 1.65;
@@ -4795,7 +4675,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   &--collapsed {
     max-height: var(--release-desc-collapsed-h, 6.6em);
     overflow: hidden;
-    // mask вместо overlay: нет «чёрной полосы» от transparent→bg; плавно затухают только нижние ~1.5 строки
+    /* mask вместо overlay: нет «чёрной полосы» от transparent→bg; плавно затухают только нижние ~1.5 строки*/
     -webkit-mask-image: linear-gradient(
       to bottom,
       #000 0%,
@@ -4830,7 +4710,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ── Structured meta info (AniDesk-style rows) ──
+/* ── Structured meta info (AniDesk-style rows) ──*/
 .release-page__meta-info {
   display: flex;
   flex-direction: column;
@@ -4868,8 +4748,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 .release-page__meta-info-flag {
   width: 1rem;
   height: 0.72rem;
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, $color-border 70%, transparent);
+  border-radius: var(--ui-radius-xs);
+  box-shadow: none;
   background-size: cover;
 }
 
@@ -4886,11 +4766,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   padding: 0;
   border: none;
   background: none;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
   font: inherit;
   line-height: inherit;
   text-decoration: underline dotted;
-  text-decoration-color: color-mix(in srgb, var(--uikit-v2-text) 30%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--ui-text) 30%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.22em;
   cursor: pointer;
@@ -4898,7 +4778,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
   &:hover,
   &:focus-visible {
-    color: var(--uikit-v2-accent);
+    color: var(--ui-accent);
     text-decoration-style: solid;
     text-decoration-color: currentColor;
     outline: none;
@@ -4955,7 +4835,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Release videos ———
+/* ——— Release videos ———*/
 .release-page__videos {
   min-width: 0;
   max-width: 100%;
@@ -4978,8 +4858,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   align-items: center;
   gap: 0.45rem;
   padding: 0.4rem 0.75rem;
-  border: 1px solid color-mix(in srgb, $color-text 10%, transparent);
-  border-radius: 10px;
+  border: none;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-text 5%, transparent);
   color: $color-text;
   font: inherit;
@@ -5008,7 +4888,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 14px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
   background: #000;
 
@@ -5066,7 +4946,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 7%, transparent);
   color: $color-text-muted;
   cursor: pointer;
@@ -5122,7 +5002,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
   background: $color-surface-hover;
 
@@ -5217,7 +5097,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   img {
     width: 1.25rem;
     height: 1.25rem;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     object-fit: contain;
     aspect-ratio: auto !important;
   }
@@ -5225,7 +5105,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   &--generic {
     width: 1.35rem;
     height: 1.35rem;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     background: rgba(0, 0, 0, 0.65);
     color: #fff;
   }
@@ -5249,7 +5129,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 7%, transparent);
   color: $color-text-muted;
   cursor: pointer;
@@ -5281,7 +5161,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 100%;
   padding: 0.5rem 0.55rem;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -5303,7 +5183,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 9.75rem;
   min-width: 9.75rem;
   aspect-ratio: 16 / 9;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   background: $color-border;
 
@@ -5363,7 +5243,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 2rem;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
   color: $color-text-muted;
   cursor: pointer;
@@ -5381,7 +5261,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   margin-top: 0.5rem;
   padding: 0.48rem 1.15rem;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: color-mix(in srgb, $color-text 8%, transparent);
   color: $color-text;
   font: inherit;
@@ -5436,7 +5316,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   aspect-ratio: 16 / 9;
   padding: 0;
   border: none;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
   background: $color-surface-hover;
   cursor: pointer;
@@ -5470,7 +5350,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     inset: 0;
     z-index: 4;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 2px $color-accent;
+    box-shadow: none;
     pointer-events: none;
   }
 }
@@ -5487,13 +5367,13 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 1.7rem;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: rgba(0, 0, 0, 0.56);
   color: #fff;
   cursor: pointer;
   opacity: 0;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: var(--ui-backdrop);
+  -webkit-backdrop-filter: var(--ui-backdrop);
   transition: opacity 0.16s ease, background 0.16s ease;
 
   &:hover,
@@ -5532,7 +5412,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Блок «Рейтинг»: средний балл, распределение 1–5, статистика по статусам ———
+/* ——— Блок «Рейтинг»: средний балл, распределение 1–5, статистика по статусам ———*/
 .release-page__rating-block {
   .release-page__block-title {
     margin-bottom: 1rem;
@@ -5567,17 +5447,17 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   max-width: 100%;
   min-width: 0;
   padding: 1.35rem 1.5rem;
-  border-radius: 18px 5px 5px 5px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xs);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
 }
 
 .release-page__rating-stack--no-stats {
   .release-page__rating-content {
-    border-radius: 18px 5px 5px 18px;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl);
   }
 
   .release-page__rating-vote {
-    border-radius: 5px 18px 18px 5px;
+    border-radius: var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs);
   }
 }
 
@@ -5590,20 +5470,20 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   .release-page__rating-content {
     grid-template-columns: 1fr;
     gap: 1.1rem;
-    border-radius: 18px 18px 5px 5px;
+    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
   }
 
   .release-page__rating-vote {
-    border-radius: 5px;
+    border-radius: var(--ui-radius-xs);
   }
 
   .release-page__rating-stack--no-stats {
     .release-page__rating-content {
-      border-radius: 18px 18px 5px 5px;
+      border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
     }
 
     .release-page__rating-vote {
-      border-radius: 5px 5px 18px 18px;
+      border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
     }
   }
 }
@@ -5667,7 +5547,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   min-width: 0;
   max-width: 100%;
   background: color-mix(in srgb, $color-text 13%, transparent);
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   overflow: hidden;
 }
 
@@ -5675,7 +5555,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 100%;
   max-width: 100%;
   background: color-mix(in srgb, $color-text 88%, transparent);
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   transition: width $transition;
 }
 
@@ -5686,8 +5566,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   gap: 1rem;
   min-width: 0;
   padding: 1.25rem 1.35rem;
-  border-radius: 5px 18px 5px 5px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
 
   &--busy {
     opacity: 0.72;
@@ -5704,7 +5584,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   width: 3.5rem;
   height: 3.5rem;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: 50%;
   background: $color-surface-hover;
   background-size: cover;
   background-position: center;
@@ -5805,7 +5685,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 .release-page__rating-vote-change {
   flex-shrink: 0;
   padding: 0.24rem 0.6rem;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   border: 0;
   background: color-mix(in srgb, $color-text 8%, transparent);
   color: $color-text-muted;
@@ -5820,7 +5700,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
   &:hover:not(:disabled) {
     color: $color-text;
-    background: var(--uiv2-hover-bg);
+    background: var(--ui-hover-bg);
   }
 
   &:disabled {
@@ -5831,8 +5711,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .release-page__list-stats {
   padding: 1.15rem 1.4rem 1.25rem;
-  border-radius: 5px 5px 18px 18px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
   min-width: 0;
   max-width: 100%;
 }
@@ -5863,8 +5743,8 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   align-items: center;
   gap: 0.9rem;
   padding: 1.15rem 1.4rem;
-  border-radius: 18px 18px 5px 5px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
 }
 
 .release-page__announce-total {
@@ -5879,12 +5759,12 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   flex: 0 0 auto;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, #a76fac 18%, transparent);
   color: #c89bcc;
 }
 
-// Стрелки крутятся независимо: минутная — быстро и плавно, часовая — в 12 раз медленнее
+/* Стрелки крутятся независимо: минутная — быстро и плавно, часовая — в 12 раз медленнее*/
 .release-page__announce-clock-hour,
 .release-page__announce-clock-minute {
   transform-box: view-box;
@@ -5936,7 +5816,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   display: flex;
   gap: 3px;
   height: 28px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   margin-bottom: 0.9rem;
 
@@ -5962,7 +5842,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   i {
     width: 14px;
     height: 14px;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     flex-shrink: 0;
   }
 
@@ -5988,7 +5868,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   max-width: 100%;
   min-width: 0;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   background: transparent;
   margin-bottom: 0.9rem;
@@ -5996,17 +5876,17 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 .release-page__list-stats-seg {
   min-width: 4px;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-xs);
   transition: opacity $transition;
 
   &:first-child {
-    border-top-left-radius: 999px;
-    border-bottom-left-radius: 999px;
+    border-top-left-radius: var(--ui-radius-sm);
+    border-bottom-left-radius: var(--ui-radius-sm);
   }
 
   &:last-child {
-    border-top-right-radius: 999px;
-    border-bottom-right-radius: 999px;
+    border-top-right-radius: var(--ui-radius-sm);
+    border-bottom-right-radius: var(--ui-radius-sm);
   }
 
   &:hover {
@@ -6061,7 +5941,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
     display: inline-block;
     width: 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     flex-shrink: 0;
   }
 }
@@ -6117,7 +5997,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   display: block;
   padding: 0;
   border: none;
-  border-radius: 16px;
+  border-radius: var(--ui-radius-lg);
   overflow: hidden;
   cursor: pointer;
   background: $color-surface-hover;
@@ -6221,42 +6101,42 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
 
 @media (max-width: 900px) {
   .release-cards-grid-root.release-cards-grid,
-  .uiv2-anime-grid.release-cards-grid {
+  .ui-anime-grid.release-cards-grid {
     --grid-card-min: 152px;
   }
 }
 
 @media (max-width: 640px) {
   .release-cards-grid-root.release-cards-grid,
-  .uiv2-anime-grid.release-cards-grid {
+  .ui-anime-grid.release-cards-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
 
-    .uiv2-anime-card--vertical {
+    .ui-anime-card--vertical {
       gap: 0.32rem;
       padding: 0.3rem 0.3rem 0.45rem;
-      border-radius: 12px;
+      border-radius: var(--ui-radius-md);
 
-      .uiv2-anime-card__poster {
-        border-radius: 8px;
+      .ui-anime-card__poster {
+        border-radius: var(--ui-radius-sm);
       }
 
-      .uiv2-anime-card__body {
+      .ui-anime-card__body {
         padding: 0 0.1rem;
         gap: 0.22rem;
       }
 
-      .uiv2-anime-card__title {
+      .ui-anime-card__title {
         font-size: 0.74rem;
         line-height: 1.2;
       }
 
-      .uiv2-anime-card__meta {
+      .ui-anime-card__meta {
         font-size: 0.64rem;
         column-gap: 0.2rem;
       }
 
-      .uiv2-anime-card__status-badge {
+      .ui-anime-card__status-badge {
         left: 0.28rem;
         bottom: 0.28rem;
         max-width: calc(100% - 0.56rem);
@@ -6267,13 +6147,13 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 
   .release-cards-grid-root--wide {
-    .uiv2-anime-card--horizontal,
-    .uiv2-anime-card-skeleton--horizontal {
+    .ui-anime-card--horizontal,
+    .ui-anime-card-skeleton--horizontal {
       padding: 0.65rem 0.72rem;
       gap: 0.72rem;
     }
 
-    .uiv2-anime-card-skeleton--horizontal .uiv2-anime-card-skeleton__poster-h {
+    .ui-anime-card-skeleton--horizontal .ui-anime-card-skeleton__poster-h {
       width: 5.5rem;
     }
   }
@@ -6290,62 +6170,62 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   background: transparent;
   border: 0;
 
-  .uiv2-anime-card--horizontal,
-  .uiv2-anime-card-skeleton--horizontal {
+  .ui-anime-card--horizontal,
+  .ui-anime-card-skeleton--horizontal {
     width: 100%;
     min-width: 0;
     padding: 0.9rem 1.05rem;
     border: 0;
-    border-radius: 6px;
-    background: var(--uiv2-surface-subtle);
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-surface-subtle);
     transition: background-color 0.16s ease;
 
     &:first-of-type {
-      border-radius: 20px 20px 6px 6px;
+      border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
     }
 
     &:last-of-type {
-      border-radius: 6px 6px 20px 20px;
+      border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
     }
 
     &:only-of-type {
-      border-radius: 20px;
+      border-radius: var(--ui-radius-xl);
     }
   }
 
-  .uiv2-anime-card--horizontal {
+  .ui-anime-card--horizontal {
     &:hover {
-      background: var(--uiv2-hover-bg);
+      background: var(--ui-hover-bg);
     }
 
-    .uiv2-anime-card__chip {
-      background: color-mix(in srgb, var(--uikit-v2-text) 6%, transparent);
+    .ui-anime-card__chip {
+      background: color-mix(in srgb, var(--ui-text) 6%, transparent);
 
       &:is(button):hover {
-        background: color-mix(in srgb, var(--uikit-v2-text) 12%, transparent);
+        background: color-mix(in srgb, var(--ui-text) 12%, transparent);
       }
     }
   }
 
-  .uiv2-anime-card-skeleton--horizontal {
+  .ui-anime-card-skeleton--horizontal {
     gap: 1.05rem;
 
-    .uiv2-anime-card-skeleton__poster-h {
+    .ui-anime-card-skeleton__poster-h {
       width: 8.25rem;
-      border-radius: 12px;
+      border-radius: var(--ui-radius-md);
     }
   }
 }
 
 .layout--custom-bg-active .release-cards-grid-root--wide {
-  .uiv2-anime-card--horizontal,
-  .uiv2-anime-card-skeleton--horizontal {
+  .ui-anime-card--horizontal,
+  .ui-anime-card-skeleton--horizontal {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
   }
 
-  .uiv2-anime-card--horizontal:hover {
+  .ui-anime-card--horizontal:hover {
     background: color-mix(in srgb, $color-text 5%, color-mix(in srgb, $color-bg 82%, transparent));
   }
 }
@@ -6356,9 +6236,9 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// (legacy release-page comment styles removed — see comments.scss)
+/* (legacy release-page comment styles removed — see comments.scss)*/
 
-// Лайтбокс для обложки и скриншотов
+/* Лайтбокс для обложки и скриншотов*/
 .release-lightbox {
   position: fixed;
   inset: 0;
@@ -6409,7 +6289,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   height: 2.75rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: rgba(0, 0, 0, 0.72);
   color: #fff;
   font-size: 1.75rem;
@@ -6440,7 +6320,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   }
 }
 
-// ——— Модальное окно списка видео (трейлеры, опенинги, эндинги) ———
+/* ——— Модальное окно списка видео (трейлеры, опенинги, эндинги) ———*/
 .release-video-modal {
   position: fixed;
   inset: 0;
@@ -6467,7 +6347,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   display: flex;
   flex-direction: column;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   box-shadow: $shadow;
   overflow: hidden;
@@ -6537,7 +6417,7 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   border-radius: $radius-md;
   overflow: hidden;
   background: $color-surface-hover;
-  border: 1px solid $color-border;
+  border: none;
   text-decoration: none;
   color: inherit;
   transition: border-color $transition, transform $transition;
@@ -6583,12 +6463,11 @@ html:not(.mobile-mode):not(.tv-mode) .bookmarks__collections {
   object-fit: cover;
 }
 
-// Шапка релиза на ПК: заголовок с подписью, кнопки, сведения — внутри групп ближе, между группами дальше
+/* Шапка релиза на ПК: заголовок с подписью, кнопки, сведения — внутри групп ближе, между группами дальше*/
 html:not(.tv-mode):not(.mobile-mode) {
   .release-page__head:not(.release-page__head--narrow) {
     .release-page__head-top { gap: 0; }
     .release-page__head-intro { margin-bottom: 0.25rem; }
-    .release-page__actions { margin-bottom: 1.25rem; }
   }
 
   .release-page__meta-info--flat {

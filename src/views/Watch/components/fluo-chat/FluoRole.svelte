@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconShieldCheck, iconStar, iconUser } from '../../../../components/icons';
+  import { iconShieldCheck, iconStar, iconUser } from '../../../../components/uikit-v3/icons';
   import type { LobbyRole } from '../../_types';
 
   let { role }: { role: LobbyRole } = $props();

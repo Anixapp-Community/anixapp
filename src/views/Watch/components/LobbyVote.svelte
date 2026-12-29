@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { iconCheck, iconCircleCheck, iconClock, iconVote, iconX } from '../../../components/icons';
+  import { iconCheck, iconCircleCheck, iconClock, iconVote, iconX } from '../../../components/uikit-v3/icons';
   import type { ProposalData } from '../_types';
 
   interface Props {

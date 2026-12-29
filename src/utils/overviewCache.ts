@@ -1,4 +1,4 @@
-import type { CollectionCardData } from '../components/CollectionCard.svelte';
+import type { CollectionCardData } from '../components/collections/types';
 import type { ReleaseCardData } from '../types/release';
 import {
   mapOverviewBanner,
@@ -87,6 +87,7 @@ export async function fetchOverviewPayload(): Promise<OverviewCachePayload> {
     withTimeout(api.collectionsWeek(-1, -1), 'collectionsWeek'),
     withTimeout(api.commentsWeek(), 'commentsWeek'),
   ]);
+  const comments = results[5];
 
   return {
     banners: results[0].status === 'fulfilled'
@@ -102,10 +103,10 @@ export async function fetchOverviewPayload(): Promise<OverviewCachePayload> {
     collectionsWeek: results[4].status === 'fulfilled'
       ? (results[4].value.content ?? []).map((raw) => mapOverviewCollection(raw as Record<string, unknown>))
       : [],
-    commentsWeek: results[5].status === 'fulfilled'
-      ? (results[5].value.content ?? [])
+    commentsWeek: comments.status === 'fulfilled'
+      ? (comments.value.content ?? [])
           .map((raw) =>
-            mapOverviewCommentWeek(raw as Record<string, unknown>, results[5].value),
+            mapOverviewCommentWeek(raw as Record<string, unknown>, comments.value),
           )
           .filter((c): c is OverviewCommentWeekItem => c != null)
       : [],

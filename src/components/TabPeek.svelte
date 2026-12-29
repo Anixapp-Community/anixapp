@@ -4,7 +4,7 @@
    * Должна лежать прямо внутри элемента с use:swipeTabs; неинтерактивна, на настоящую вкладку заменяется после свайпа.
    */
   import type { Snippet } from 'svelte';
-  import { isMobileMode } from '../platform/mobile';
+  import { mobileViewport } from '../stores/mobile-viewport';
 
   interface Props {
     dir: 1 | -1;
@@ -13,7 +13,7 @@
   let { dir, children }: Props = $props();
 </script>
 
-{#if isMobileMode()}
+{#if $mobileViewport}
   <div class="tab-peek" data-tab-peek={dir} aria-hidden="true" inert>
     {@render children?.()}
   </div>

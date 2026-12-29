@@ -1,0 +1,336 @@
+@use '../variables' as *;
+
+.ui-search-field {
+  --ui-search-field-icon: 1rem;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-chrome-bg);
+  color: var(--ui-chrome-fg);
+  box-shadow: var(--ui-chrome-shadow);
+  backdrop-filter: blur(var(--ui-blur));
+  transition:
+    background 0.2s ease, outline-color 0.2s ease;
+
+  &:hover:not(.ui-search-field--disabled) {
+    background: var(--ui-chrome-bg-hover);
+  }
+
+  &--sm {
+    --ui-search-field-icon: 0.875rem;
+    min-height: 1.75rem;
+    padding: 0 0.75rem;
+  }
+
+  &--md {
+    --ui-search-field-icon: 1rem;
+    min-height: 2.15rem;
+    padding: 0 1rem;
+  }
+
+  &--lg {
+    --ui-search-field-icon: 1.125rem;
+    min-height: 2.6rem;
+    padding: 0 1.25rem;
+  }
+
+  &--icon {
+    &.ui-search-field--sm {
+      padding-left: 0.55rem;
+    }
+
+    &.ui-search-field--md {
+      padding-left: 0.7rem;
+    }
+
+    &.ui-search-field--lg {
+      padding-left: 0.85rem;
+    }
+  }
+
+  &--focused {
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 50%, transparent);
+    outline-offset: 2px;
+  }
+
+  &--error {
+    outline: 2px solid color-mix(in srgb, var(--ui-danger, #{$color-error}) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  &--disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--ui-search-field-icon);
+    height: var(--ui-search-field-icon);
+    color: var(--ui-chrome-fg-muted);
+
+    :global(svg) {
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  &__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ui-chrome-fg);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1;
+    outline: none;
+    appearance: none;
+
+    &::placeholder {
+      color: var(--ui-chrome-fg-muted);
+      font-weight: 550;
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  &--sm &__input {
+    font-size: 0.75rem;
+  }
+
+  &--md &__input {
+    font-size: 0.85rem;
+  }
+
+  &--lg &__input {
+    font-size: 0.95rem;
+  }
+}
+
+// Floating labels stay inside the tonal field, including in an opaque sheet.
+
+.ui-input-field {
+  --ui-field-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-field-text: var(--ui-text, #{$color-text});
+  --ui-field-muted: var(--ui-muted, #{$color-text-muted});
+  --ui-field-accent: var(--ui-accent, #{$color-accent});
+
+  position: relative;
+  display: block;
+  margin: 0 0 0.95rem;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-2);
+  transition: background-color var(--ui-duration) var(--ui-ease);
+}
+
+.ui-input-field__input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 2.7rem;
+  padding: 0.82rem 0.9rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ui-field-text);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  outline: none;
+  appearance: none;
+
+  &::placeholder {
+    color: transparent;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.ui-input-field--floated .ui-input-field__input {
+  padding-top: 1.28rem;
+  padding-bottom: 0.39rem;
+}
+
+.ui-input-field--revealable .ui-input-field__input {
+  padding-right: 2.75rem;
+}
+
+.ui-input-field__label {
+  position: absolute;
+  left: 0.72rem;
+  top: 50%;
+  z-index: 1;
+  max-width: calc(100% - 1.5rem);
+  padding: 0 0.28rem;
+  margin: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: color-mix(in srgb, var(--ui-field-muted) 55%, var(--ui-field-text) 45%);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transform-origin: left center;
+  transition:
+    transform 0.22s var(--ui-field-ease), color 0.2s ease, background 0.2s ease;
+}
+
+.ui-input-field--floated .ui-input-field__label {
+  top: 0.64rem;
+  max-width: calc(100% - 1.2rem);
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+  transform: translateY(-50%);
+}
+
+.ui-input-field--focused {
+  background: var(--ui-surface-3);
+
+  .ui-input-field__label {
+    color: color-mix(in srgb, var(--ui-field-text) 90%, transparent);
+  }
+}
+
+.ui-input-field--floated:not(.ui-input-field--focused) .ui-input-field__label {
+  color: var(--ui-field-muted);
+}
+
+.ui-input-field--disabled {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.ui-input-field--error {
+  background: var(--ui-danger-bg);
+  .ui-input-field__label { color: var(--ui-danger-fg); }
+}
+
+.ui-input-field--multiline {
+  margin-bottom: 0;
+
+  .ui-input-field__label {
+    top: 1.15rem;
+    transform: translateY(0);
+  }
+
+  &.ui-input-field--floated .ui-input-field__label {
+    top: 0;
+    transform: translateY(-50%);
+  }
+}
+
+.ui-input-field__input--area {
+  min-height: 5.5rem;
+  padding-top: 1.15rem;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.ui-input-field__reveal {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-field-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--ui-field-text);
+    background: var(--ui-hover-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ui-field-accent) 50%, transparent);
+    outline-offset: 1px;
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.ui-input-wrap {
+  margin: 0 0 0.95rem;
+
+  .ui-input-field {
+    margin-bottom: 0;
+  }
+}
+
+.ui-input-field__ime-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ui-input-field--revealable.ui-input-field--tv-lock .ui-input-field__ime-hit {
+  right: 2.75rem;
+}
+
+.ui-input-field__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--ui-muted, #{$color-text-muted});
+}
+
+.ui-input-field__hint--error {
+  color: #e57373;
+}
+
+.ui-input-field__hint--ok {
+  color: #81c784;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-input-field,
+  .ui-input-field__label,
+  .ui-input-field__reveal {
+    transition: none !important;
+  }
+}
+
+// ── Status dot (tooltip, select) ──────────────────────────────────────────────

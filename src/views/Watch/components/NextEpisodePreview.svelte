@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { iconArrowRight } from '../../../components/icons';
+  import { iconArrowRight } from '../../../components/uikit-v3/icons';
   import { isDashUrl, isHlsUrl } from '../_utils';
   import { detachHls, swapMediaSource } from '../core/hls-engine';
 
@@ -194,7 +194,7 @@
     max-height: 34cqh;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--watch-line);
+    border: 0;
     border-radius: var(--watch-radius);
     overflow: hidden;
     cursor: pointer;
@@ -206,7 +206,7 @@
 
   .next-ep-preview__card--shown { pointer-events: auto; }
   .next-ep-preview__card--chrome-up { bottom: var(--player-clearance); }
-  .next-ep-preview__card:active { border-color: var(--watch-active); }
+  .next-ep-preview__card:active .next-ep-preview__cta { background: var(--watch-raised); }
 
   /* Keep the preloaded video attached until the countdown begins. */
   .next-ep-preview__card:not(.next-ep-preview__card--shown) {
@@ -248,7 +248,7 @@
     gap: 6px;
     min-height: 36px;
     padding: 4px 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-md);
     background: var(--watch-float);
     font-size: 0.84rem;
     line-height: 1.25;
@@ -266,11 +266,11 @@
   }
 
   @media (hover: hover) {
-    .next-ep-preview__card:hover { border-color: var(--watch-active); }
+    .next-ep-preview__card:hover .next-ep-preview__cta { background: var(--watch-raised); }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .next-ep-preview__card { transition: border-color 140ms ease; }
+    .next-ep-preview__cta { transition: background-color var(--ui-duration) ease; }
     .next-ep-preview__cta-fill { transition: transform 120ms linear; }
     .next-ep-preview__video { transition: opacity 180ms ease; }
   }
@@ -280,12 +280,12 @@
     .next-ep-preview__card--chrome-up {
       width: clamp(88px, 50cqw - 92px, 200px);
       bottom: clamp(64px, 40cqh, var(--player-clearance));
-      border-radius: 12px;
+      border-radius: var(--ui-radius-md);
     }
     .next-ep-preview__card--chrome-up .next-ep-preview__cta {
       inset: auto 3px 3px;
       padding: 3px;
-      border-radius: 9px;
+      border-radius: var(--ui-radius-sm);
       font-size: 0.75rem;
     }
     .next-ep-preview__card--chrome-up :global(svg) { display: none; }

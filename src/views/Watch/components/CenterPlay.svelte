@@ -1,7 +1,7 @@
 <script lang="ts">
-  import UiV2RoundButton from '../../../components/uikit-v2/UiV2RoundButton.svelte';
-  import UiV2Tooltip from '../../../components/uikit-v2/UiV2Tooltip.svelte';
-  import { iconPlay, iconPause, iconSkipBack, iconSkipForward } from '../../../components/icons';
+  import UiIcon from '../../../components/uikit-v3/UiIcon.svelte';
+  import UiIconButton from '../../../components/uikit-v3/UiIconButton.svelte';
+  import UiTooltip from '../../../components/uikit-v3/UiTooltip.svelte';
   import { isTvMode } from '../../../platform/tv';
 
   interface Props {
@@ -26,26 +26,26 @@
 >
   <div class="watch-page__adjacent">
     {#if onprev}
-      <UiV2Tooltip text="Предыдущая серия" placement="top">
-        <UiV2RoundButton label="Предыдущая серия" onclick={onprev}>{@html iconSkipBack(22)}</UiV2RoundButton>
-      </UiV2Tooltip>
+      <UiTooltip text="Предыдущая серия" placement="top">
+        <UiIconButton label="Предыдущая серия" onclick={onprev}><UiIcon name="skip-back" size={22} /></UiIconButton>
+      </UiTooltip>
     {/if}
   </div>
-  <UiV2Tooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
-    <UiV2RoundButton
+  <UiTooltip text={paused ? 'Воспроизвести' : 'Пауза'} placement="top" showDelay={80}>
+    <UiIconButton
       size="lg"
       label={paused ? 'Воспроизвести' : 'Пауза'}
       class="watch-page__center-play-btn watch-page__play-btn"
       onclick={() => (paused ? onplay() : (ontogglePlay ?? onplay)())}
     >
-      {@html paused ? iconPlay(36) : iconPause(36)}
-    </UiV2RoundButton>
-  </UiV2Tooltip>
+      <UiIcon name="play" active={!paused} size={36} />
+    </UiIconButton>
+  </UiTooltip>
   <div class="watch-page__adjacent">
     {#if onnext}
-      <UiV2Tooltip text="Следующая серия" placement="top">
-        <UiV2RoundButton label="Следующая серия" onclick={onnext}>{@html iconSkipForward(22)}</UiV2RoundButton>
-      </UiV2Tooltip>
+      <UiTooltip text="Следующая серия" placement="top">
+        <UiIconButton label="Следующая серия" onclick={onnext}><UiIcon name="skip-forward" size={22} /></UiIconButton>
+      </UiTooltip>
     {/if}
   </div>
 </div>

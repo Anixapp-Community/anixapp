@@ -6,7 +6,7 @@
     iconPalette,
     iconBookOpen,
     iconTags,
-  } from '../../../components/icons';
+  } from '../../../components/uikit-v3/icons';
   import { countryToFlagCode } from '../../../utils/countryFlags';
   import type { ReleaseMetaIconKind } from '../_metaInfo';
 

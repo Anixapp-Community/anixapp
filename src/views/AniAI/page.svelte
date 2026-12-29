@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiDuration } from '../../utils/ui-motion';
   import { onDestroy, onMount, tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import {
@@ -36,7 +37,7 @@
     iconThumbsUp,
     iconTrash2,
     iconX,
-  } from '../../components/icons';
+  } from '../../components/uikit-v3/icons';
   import { isAuthenticated } from '../../stores/auth';
   import { openSupportModal } from '../../stores/support-promo';
   import { titlebarPageDock } from '../../stores/titlebar-page-dock';
@@ -45,8 +46,8 @@
   import { rightDrawerOrScale } from '../../utils/drawer-transition';
   import { renderAniAiMarkdown } from './markdown';
   import AniAiLogo from './AniAiLogo.svelte';
-  import UiV2ReleaseCarousel from '../../components/uikit-v2/UiV2ReleaseCarousel.svelte';
-  import ReleaseCardUiV2 from '../../components/ReleaseCardUiV2.svelte';
+  import ReleaseCarousel from '../../components/anime/ReleaseCarousel.svelte';
+  import ReleaseCard from '../../components/anime/ReleaseCard.svelte';
   import type { ReleaseCardData } from '../../types/release';
 
   function toReleaseCardData(card: AniAiReleaseCard): ReleaseCardData {
@@ -488,13 +489,13 @@
                 <div class="aniai-md">{@html renderAniAiMarkdown(m.content)}</div>
                 {#if m.attachments?.releases?.length}
                   <div class="aniai-carousel-wrap">
-                    <UiV2ReleaseCarousel measureKey={m.attachments.releases.length} fadeColor="#050609">
+                    <ReleaseCarousel measureKey={m.attachments.releases.length} fadeColor="#050609">
                       {#each m.attachments.releases as card (card.id)}
-                        <div class="uiv2-carousel__item">
-                          <ReleaseCardUiV2 data={toReleaseCardData(card)} variant="vertical" />
+                        <div class="ui-carousel__item">
+                          <ReleaseCard data={toReleaseCardData(card)} variant="vertical" />
                         </div>
                       {/each}
-                    </UiV2ReleaseCarousel>
+                    </ReleaseCarousel>
                   </div>
                 {/if}
                 <div class="aniai-msg__actions">
@@ -547,13 +548,13 @@
               {/if}
               {#if streamCards.length > 0}
                 <div class="aniai-carousel-wrap">
-                  <UiV2ReleaseCarousel measureKey={streamCards.length} fadeColor="#050609">
+                  <ReleaseCarousel measureKey={streamCards.length} fadeColor="#050609">
                     {#each streamCards as card (card.id)}
-                      <div class="uiv2-carousel__item">
-                        <ReleaseCardUiV2 data={toReleaseCardData(card)} variant="vertical" />
+                      <div class="ui-carousel__item">
+                        <ReleaseCard data={toReleaseCardData(card)} variant="vertical" />
                       </div>
                     {/each}
-                  </UiV2ReleaseCarousel>
+                  </ReleaseCarousel>
                 </div>
               {/if}
             </div>
@@ -568,7 +569,7 @@
 
     <div class="aniai-composer-wrap">
       {#if $isAuthenticated && available && !loading && messages.length === 0 && !streaming}
-        <div class="aniai-topics" transition:fade={{ duration: 150 }}>
+        <div class="aniai-topics" transition:fade={{ duration: uiDuration(150) }}>
           {#each displayTopics as topic, idx (topic)}
             <button type="button" class="aniai-topic" onclick={() => sendMessage(topic)}>
               <span class="aniai-topic__ico" aria-hidden="true">{@html topicIcon(idx)}</span>
@@ -663,7 +664,7 @@
     type="button"
     class="aniai-drawer-backdrop"
     aria-label="Закрыть панель чатов"
-    transition:fade={{ duration: 180 }}
+    transition:fade={{ duration: uiDuration(180) }}
     onclick={() => { drawerOpen = false; }}
   ></button>
   <aside class="aniai-drawer" transition:rightDrawerOrScale aria-label="Чаты AniAI">
@@ -788,7 +789,7 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -827,7 +828,7 @@
 
     &::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.16);
-      border-radius: 99px;
+      border-radius: var(--ui-radius-xs);
     }
   }
 
@@ -861,7 +862,7 @@
   .aniai-notice {
     margin-top: 10px;
     padding: 10px 14px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: rgba(255, 255, 255, 0.07);
     color: #d4d7df;
     font-size: 0.86rem;
@@ -890,9 +891,9 @@
   .aniai-bubble-user {
     max-width: min(82%, 560px);
     padding: 10px 15px;
-    border-radius: 14px;
+    border-radius: var(--ui-radius-lg);
     background: rgba(26, 28, 36, 0.84);
-    backdrop-filter: blur(14px);
+    backdrop-filter: blur(var(--ui-blur));
     color: #f4f5f7;
     font-size: 0.92rem;
     line-height: 1.52;
@@ -946,7 +947,7 @@
 
     :global(code) {
       padding: 2px 6px;
-      border-radius: 6px;
+      border-radius: var(--ui-radius-xs);
       background: rgba(255, 255, 255, 0.08);
       color: #f5f6f8;
       font-size: 0.85em;
@@ -955,7 +956,7 @@
     :global(pre) {
       margin: 10px 0;
       padding: 13px 15px;
-      border-radius: 12px;
+      border-radius: var(--ui-radius-md);
       overflow-x: auto;
       background: rgba(12, 13, 17, 0.85);
 
@@ -973,7 +974,7 @@
     font-size: 0.84rem;
     color: #a6abb8;
     padding: 7px 12px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: rgba(255, 255, 255, 0.06);
   }
 
@@ -992,7 +993,7 @@
     width: 28px;
     height: 28px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1011,7 +1012,7 @@
   .aniai-error {
     margin: 0 28px 8px;
     padding: 8px 14px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, #ef4444 15%, transparent);
     color: #fca5a5;
     font-size: 0.84rem;
@@ -1038,7 +1039,7 @@
     max-width: 100%;
     padding: 7px 10px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: transparent;
     color: #aeb4c0;
     font: inherit;
@@ -1078,10 +1079,10 @@
     flex-direction: column;
     gap: 8px;
     padding: 12px 12px 10px 16px;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
     background: rgba(15, 17, 22, 0.78);
-    backdrop-filter: blur(24px) saturate(1.1);
-    -webkit-backdrop-filter: blur(24px) saturate(1.1);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
     transition: background 0.16s ease;
 
@@ -1128,7 +1129,7 @@
     gap: 5px;
     height: 26px;
     padding: 0 10px;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.06);
     color: #c8ccd6;
     font-size: 0.75rem;
@@ -1147,7 +1148,7 @@
     height: 26px;
     padding: 2px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.06);
     gap: 2px;
     box-sizing: border-box;
@@ -1156,7 +1157,7 @@
   button.aniai-style-btn {
     appearance: none;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     height: 22px;
     padding: 1px 9px 0;
     display: inline-flex;
@@ -1188,7 +1189,7 @@
     gap: 6px;
     height: 26px;
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255, 255, 255, 0.04);
     font-size: 0.75rem;
     color: #9ba1ae;
@@ -1207,7 +1208,7 @@
     height: 30px;
     flex-shrink: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1238,7 +1239,7 @@
   .aniai-stop-sq {
     width: 9px;
     height: 9px;
-    border-radius: 2px;
+    border-radius: var(--ui-radius-xs);
     background: currentColor;
   }
 
@@ -1261,10 +1262,10 @@
     z-index: 950;
     display: flex;
     flex-direction: column;
-    border-radius: 18px 0 0 18px;
+    border-radius: var(--ui-radius-xl) 0 0 var(--ui-radius-xl);
     background: rgba(11, 12, 16, 0.88);
-    backdrop-filter: blur(28px) saturate(1.1);
-    -webkit-backdrop-filter: blur(28px) saturate(1.1);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
     box-shadow: -20px 0 48px rgba(0, 0, 0, 0.68);
     color: #e6e8ee;
   }
@@ -1294,7 +1295,7 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1335,7 +1336,7 @@
     align-items: center;
     gap: 8px;
     padding: 9px 10px;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     cursor: pointer;
     color: var(--color-text-muted);
     transition: background 0.14s ease, color 0.14s ease;
@@ -1374,7 +1375,7 @@
     width: 24px;
     height: 24px;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--ui-radius-sm);
     background: transparent;
     color: var(--color-text-muted);
     opacity: 0;
@@ -1395,7 +1396,7 @@
   .aniai-quota {
     margin: 0 12px 14px;
     padding: 11px 13px;
-    border-radius: 12px;
+    border-radius: var(--ui-radius-md);
     background: rgba(255, 255, 255, 0.05);
     display: flex;
     flex-direction: column;
@@ -1416,14 +1417,14 @@
 
   .aniai-quota__bar {
     height: 5px;
-    border-radius: 99px;
+    border-radius: var(--ui-radius-md);
     background: color-mix(in srgb, var(--color-text) 10%, transparent);
     overflow: hidden;
   }
 
   .aniai-quota__fill {
     height: 100%;
-    border-radius: 99px;
+    border-radius: var(--ui-radius-sm);
     background: color-mix(in srgb, var(--color-text) 65%, transparent);
     transition: width 0.25s ease;
   }

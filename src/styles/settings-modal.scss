@@ -40,7 +40,7 @@
   border-radius: $radius-lg;
   overflow: hidden;
   box-shadow: $shadow;
-  border: 1px solid $color-border;
+  border: none;
   transform: scale(0.96) translateY(10px);
   transition: transform 0.15s ease;
 
@@ -333,7 +333,7 @@
 .settings-close-btn {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--ui-radius-sm);
   border: none;
   background: $color-surface-hover;
   color: $color-text-muted;
@@ -351,7 +351,7 @@
     width: 12px;
     height: 1.5px;
     background: currentColor;
-    border-radius: 1px;
+    border-radius: var(--ui-radius-xs);
     transform: translate(-50%, -50%) rotate(45deg);
   }
 
@@ -429,7 +429,7 @@
 .settings-section__body {
   background: $color-surface;
   border-radius: $radius-lg;
-  border: 1px solid $color-border;
+  border: none;
   overflow: hidden;
 }
 
@@ -699,15 +699,15 @@
   align-items: center;
   min-height: 1.35rem;
   padding: 0 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   font-size: 0.68rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 14%, transparent);
-  color: var(--uikit-v2-accent, #{$color-accent});
+  background: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 14%, transparent);
+  color: var(--ui-accent, #{$color-accent});
 
   &--muted {
-    background: var(--uiv2-surface-raised, color-mix(in srgb, #{$color-text} 8%, transparent));
+    background: var(--ui-surface-raised, color-mix(in srgb, #{$color-text} 8%, transparent));
     color: $color-text-muted;
     font-weight: 500;
   }
@@ -727,9 +727,9 @@
   align-items: center;
   gap: 0.2rem;
   padding: 0.18rem;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-surface-hover 50%, transparent);
-  border: 1px solid color-mix(in srgb, $color-border 85%, transparent);
+  border: none;
   flex-shrink: 0;
 }
 
@@ -741,82 +741,29 @@
   background: color-mix(in srgb, $color-text 18%, transparent);
 }
 
-.diag-live__netchip {
-  appearance: none;
-  border: 1px solid color-mix(in srgb, $color-text 14%, transparent);
-  margin: 0;
-  min-height: 1.4rem;
-  padding: 0 0.45rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, $color-surface 70%, transparent);
-  color: color-mix(in srgb, $color-text 88%, transparent);
-  font: inherit;
-  font-size: 0.68rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-
-  &:hover {
-    border-color: color-mix(in srgb, $color-text 28%, transparent);
-    color: $color-text;
-  }
-
-  &--on {
-    border-color: transparent;
-    background: var(--uikit-v2-accent, #{$color-accent});
-    color: #fff;
-  }
-}
-
 .diag-live__chips {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0.15rem;
   padding: 0.12rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-xs);
   background: color-mix(in srgb, $color-surface-hover 55%, transparent);
-  border: 1px solid color-mix(in srgb, $color-border 80%, transparent);
+  border: none;
 }
 
-.diag-live__chip {
-  appearance: none;
-  border: 0;
-  margin: 0;
-  min-height: 1.4rem;
+.diag-live .diag-live__chip {
+  flex-shrink: 0;
   padding: 0 0.5rem;
-  border-radius: 999px;
-  background: transparent;
-  color: $color-text-muted;
-  font: inherit;
   font-size: 0.7rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
 
-  &:hover {
-    color: $color-text;
-    background: color-mix(in srgb, $color-text 6%, transparent);
+  &--error[aria-pressed='true'] {
+    background: var(--ui-danger-bg);
+    color: var(--ui-danger-fg);
   }
 
-  &--on {
-    background: color-mix(in srgb, $color-text 10%, transparent);
-    color: $color-text;
-  }
-
-  &--toggle {
-    flex-shrink: 0;
-    border: 1px solid color-mix(in srgb, $color-border 90%, transparent);
-    background: color-mix(in srgb, $color-surface-hover 40%, transparent);
-  }
-
-  &--err.diag-live__chip--on {
-    background: color-mix(in srgb, $color-error 18%, transparent);
-    color: color-mix(in srgb, $color-error 88%, #fff);
-  }
-
-  &--warn.diag-live__chip--on {
-    background: color-mix(in srgb, #e8a838 18%, transparent);
-    color: color-mix(in srgb, #e8a838 85%, #fff);
+  &--warn[aria-pressed='true'] {
+    background: var(--ui-retry-warn-bg);
+    color: var(--ui-retry-warn-fg);
   }
 }
 
@@ -842,8 +789,8 @@
     width: 100%;
     min-height: 1.85rem;
     padding: 0 0.7rem;
-    border-radius: 999px;
-    border: 1px solid $color-border;
+    border-radius: var(--ui-radius-sm);
+    border: none;
     background: color-mix(in srgb, $color-surface 88%, #000);
     color: $color-text;
     font: inherit;
@@ -855,8 +802,8 @@
 
     &:focus {
       outline: none;
-      border-color: color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 45%, $color-border);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 16%, transparent);
+      border-color: color-mix(in srgb, var(--ui-accent, #{$color-accent}) 45%, $color-border);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent, #{$color-accent}) 16%, transparent);
     }
   }
 }
@@ -887,8 +834,8 @@
   gap: 0.35rem 0.55rem;
   flex-shrink: 0;
   padding: 0.35rem 0.5rem;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, $color-border 90%, transparent);
+  border-radius: var(--ui-radius-sm);
+  border: none;
   background: color-mix(in srgb, $color-surface-hover 40%, transparent);
 }
 
@@ -928,8 +875,8 @@
   margin: 0;
   min-height: 1.55rem;
   padding: 0 0.55rem;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, $color-text 14%, transparent);
+  border-radius: var(--ui-radius-xs);
+  border: none;
   background: color-mix(in srgb, $color-surface 70%, transparent);
   color: $color-text;
   font: inherit;
@@ -943,7 +890,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--uikit-v2-accent, #{$color-accent}) 45%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--ui-accent, #{$color-accent}) 45%, transparent);
     outline-offset: 1px;
   }
 }
@@ -951,8 +898,8 @@
 .diag-live__list {
   flex: 1;
   min-height: 0;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, $color-border 90%, transparent);
+  border-radius: var(--ui-radius-md);
+  border: none;
   background:
     linear-gradient(180deg, color-mix(in srgb, $color-surface-hover 35%, transparent), transparent 40%),
     color-mix(in srgb, $color-surface 92%, #000);
@@ -1010,7 +957,7 @@
   justify-content: center;
   min-height: 1.35rem;
   padding: 0 0.4rem;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -1018,7 +965,7 @@
 }
 
 .diag-live__badge {
-  background: var(--uiv2-surface-raised, color-mix(in srgb, #{$color-text} 8%, transparent));
+  background: var(--ui-surface-raised, color-mix(in srgb, #{$color-text} 8%, transparent));
   color: $color-text-muted;
 
   &--console { color: #7db7ff; background: color-mix(in srgb, #7db7ff 12%, transparent); }
@@ -1090,7 +1037,7 @@
   font-size: 0.8125rem;
   line-height: 1.45;
   border-radius: $radius-lg;
-  border: 1px solid $color-border;
+  border: none;
   background: color-mix(in srgb, $color-surface-hover 40%, transparent);
 
   &--warn {
@@ -1112,7 +1059,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -1123,7 +1070,7 @@
     content: '';
     width: 0.4rem;
     height: 0.4rem;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     flex-shrink: 0;
   }
 
@@ -1169,7 +1116,7 @@
   padding: 0.65rem 0.75rem;
   border-radius: $radius-md;
   background: color-mix(in srgb, var(--color-text) 4%, transparent);
-  border: 1px solid $color-border;
+  border: none;
   font-size: 0.8125rem;
   line-height: 1.45;
   word-break: break-all;
@@ -1185,7 +1132,7 @@
 .developer-bridge__code-block {
   margin: 0 16px 16px;
   border-radius: $radius-md;
-  border: 1px solid $color-border;
+  border: none;
   overflow: hidden;
   background: color-mix(in srgb, #000 28%, $color-surface);
 }
@@ -1289,8 +1236,8 @@
 .settings-seek-chip {
   height: 30px;
   padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid $color-border;
+  border-radius: var(--ui-radius-xs);
+  border: none;
   background: color-mix(in srgb, var(--color-text) 6%, transparent);
   color: $color-text-muted;
   font-size: 0.8125rem;
@@ -1340,7 +1287,7 @@
   height: 32px;
   padding: 0 12px;
   border-radius: $radius-md;
-  border: 1px solid $color-border;
+  border: none;
   background: color-mix(in srgb, var(--color-text) 6%, transparent);
   color: $color-text;
   font-size: 0.8125rem;
@@ -1430,12 +1377,12 @@
   color: $color-text-muted;
   padding: 14px 16px;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   line-height: 1.5;
 }
 
-// ── Toggle switch (квадратные, в стиле anix-checkbox) ─────────────────────────
+// ── Toggle switch (квадратные, в стиле ui-checkbox) ─────────────────────────
 $toggle-switch-w:     2.25rem;
 $toggle-switch-h:     1.125rem;
 $toggle-switch-radius: 0.3rem;
@@ -1464,7 +1411,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
     inset: 0;
     border-radius: $toggle-switch-radius;
     background: color-mix(in srgb, $color-border 55%, $color-bg);
-    border: 1.5px solid color-mix(in srgb, $color-border 85%, $color-text-muted);
+    border: none;
     transition:
       background $transition,
       border-color $transition,
@@ -1553,7 +1500,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   min-width: 0;
   padding: 8px 12px;
   border-radius: $radius-md;
-  border: 1px solid $color-border;
+  border: none;
   background: $color-bg;
   color: $color-text;
   font-size: 0.875rem;
@@ -1604,7 +1551,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   &--secondary {
     background: color-mix(in srgb, var(--color-text) 8%, transparent);
     color: $color-text;
-    border: 1px solid $color-border;
+    border: none;
 
     &:hover:not(:disabled) {
       background: color-mix(in srgb, var(--color-text) 13%, transparent);
@@ -1705,7 +1652,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   padding: 8px 18px;
   border-radius: $radius-md;
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   color: $color-text;
   text-decoration: none;
   font-size: 0.8125rem;
@@ -1728,7 +1675,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
 
 .settings-about__components {
   background: $color-surface;
-  border: 1px solid $color-border;
+  border: none;
   border-radius: $radius-lg;
   padding: 4px 0;
   width: 100%;
@@ -1913,7 +1860,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
     inset: 0;
     border-radius: $toggle-switch-radius;
     background: color-mix(in srgb, $color-border 55%, $color-bg);
-    border: 1.5px solid color-mix(in srgb, $color-border 85%, $color-text-muted);
+    border: none;
     transition:
       background $transition,
       border-color $transition,
@@ -1960,12 +1907,6 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   display: unset;
 }
 
-// Select должен занимать всю ширину и не ломать layout
-.settings-modal-content .custom-select {
-  display: block;
-  width: 100%;
-}
-
 // ── Card layout toggle ─────────────────────────────────────────────────────────
 .settings-card-layout-toggle {
   display: flex;
@@ -1981,7 +1922,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   padding: 12px 16px 10px;
   border-radius: $radius-lg;
   background: $color-surface-hover;
-  border: 2px solid $color-border;
+  border: none;
   color: $color-text-muted;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
@@ -2029,7 +1970,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   gap: 7px;
   padding: 8px 8px 7px;
   border-radius: $radius-lg;
-  border: 2px solid $color-border;
+  border: none;
   background: $color-surface-hover;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
@@ -2062,7 +2003,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   &__preview {
     width: 52px;
     height: 38px;
-    border-radius: 6px;
+    border-radius: var(--ui-radius-xs);
     position: relative;
     overflow: hidden;
     display: flex;
@@ -2086,7 +2027,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
     right: 7px;
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
   }
 
   &__bar {
@@ -2106,7 +2047,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
     width: 18px;
     height: 18px;
     background: $color-accent;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2166,9 +2107,9 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 4px;
+    border-radius: var(--ui-radius-xs);
     background: $color-surface;
-    border: 1px solid $color-border;
+    border: none;
     color: $color-text-muted;
     cursor: pointer;
     padding: 0;
@@ -2211,9 +2152,9 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
 .settings-a4k__chip {
   height: 30px;
   padding: 0 12px;
-  border-radius: 15px;
+  border-radius: var(--ui-radius-lg);
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid $color-border;
+  border: none;
   color: $color-text;
   font-size: 0.8125rem;
   cursor: pointer;
@@ -2250,9 +2191,9 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid $color-border;
+  border: none;
   font-size: 0.8125rem;
   color: $color-text-muted;
   line-height: 1.5;
@@ -2282,7 +2223,7 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   gap: 8px;
   margin: 0.5rem 0 0;
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-xs);
   border-left: 3px solid $color-error;
   background: rgba(239, 68, 68, 0.08);
   font-size: 0.78rem;
@@ -2295,11 +2236,6 @@ $toggle-switch-travel: calc(#{$toggle-switch-w} - #{$toggle-switch-thumb} - #{$t
   display: inline-flex;
   align-items: center;
   color: $color-error;
-}
-
-.custom-select--disabled {
-  opacity: 0.45;
-  pointer-events: none;
 }
 
 // ── UI zoom slider ───────────────────────────────────────────────────────────

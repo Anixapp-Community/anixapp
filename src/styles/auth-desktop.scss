@@ -1,7 +1,7 @@
 @use 'variables' as *;
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// Полноэкранная страница авторизации (UIKit v2, без бордеров)
+// Полноэкранная страница авторизации (UIKit v3, без бордеров)
 // 3 режима: Desktop (split showcase + form), Mobile (чистый экран без шума), TV (как Anixart TV)
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -18,10 +18,10 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
   background: $color-bg;
   color: $color-text;
-  --uikit-v2-surface: #{$color-surface};
-  --uikit-v2-text: #{$color-text};
-  --uikit-v2-muted: #{$color-text-muted};
-  --uikit-v2-accent: #{$color-accent};
+  --ui-surface-1: #{$color-surface};
+  --ui-text: #{$color-text};
+  --ui-muted: #{$color-text-muted};
+  --ui-accent: #{$color-accent};
 }
 
 // ── Topbar (Electron drag + window controls, прозрачная) ─────────────────────────────────────
@@ -72,7 +72,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-page__brand-mini-img {
   width: 1.75rem;
   height: 1.75rem;
-  border-radius: 0.5rem;
+  border-radius: var(--ui-radius-sm);
   object-fit: cover;
 }
 
@@ -136,7 +136,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-page__hero-logo {
   width: 3.75rem;
   height: 3.75rem;
-  border-radius: 1.05rem;
+  border-radius: var(--ui-radius-xl);
   object-fit: cover;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
 }
@@ -217,7 +217,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   margin-bottom: 1.1rem;
   padding: 0.48rem 0.9rem 0.48rem 0.65rem;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   color: $color-text;
   font-size: 0.875rem;
@@ -258,18 +258,18 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     gap: 0.85rem;
   }
 
-  .uiv2-outlined-wrap {
+  .ui-input-wrap {
     margin: 0;
   }
 
-  .uiv2-outlined-field {
+  .ui-input-field {
     border: none !important;
-    border-radius: 0.75rem;
+    border-radius: var(--ui-radius-sm);
     background: $color-surface;
     box-shadow: none;
     transition: background 0.16s ease, box-shadow 0.16s ease;
 
-    &:hover:not(.uiv2-outlined-field--disabled) {
+    &:hover:not(.ui-input-field--disabled) {
       background: color-mix(in srgb, #{$color-surface-hover} 75%, #{$color-surface});
     }
 
@@ -279,23 +279,23 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     &--error {
-      box-shadow: 0 0 0 2px color-mix(in srgb, #{$color-error} 68%, transparent);
+      box-shadow: none;
     }
   }
 
-  .uiv2-outlined-field__input {
+  .ui-input-field__input {
     min-height: 3.4rem;
     padding-top: 1.15rem;
     padding-bottom: 0.45rem;
     font-size: 0.95rem;
   }
 
-  .uiv2-outlined-field__label {
+  .ui-input-field__label {
     background: transparent !important;
     padding: 0;
   }
 
-  .uiv2-outlined-field--floated .uiv2-outlined-field__label {
+  .ui-input-field--floated .ui-input-field__label {
     top: 0.42rem;
     transform: translateY(0) scale(0.76);
     background: transparent !important;
@@ -311,7 +311,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   .auth-form__info {
     margin: 0;
     padding: 0.72rem 0.95rem;
-    border-radius: 0.9rem;
+    border-radius: var(--ui-radius-lg);
     font-size: 0.875rem;
     line-height: 1.4;
   }
@@ -353,7 +353,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   min-height: 3.15rem;
   padding: 0.72rem 1.25rem;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--ui-radius-md);
   font-family: inherit;
   font-size: 0.96rem;
   font-weight: 600;
@@ -436,7 +436,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   justify-content: center;
   height: 3.15rem;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   color: $color-text;
   cursor: pointer;
@@ -466,7 +466,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-oauth__chip {
   padding: 0.36rem 0.78rem;
   border: none;
-  border-radius: 0.6rem;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   color: $color-text;
   font-size: 0.8125rem;
@@ -491,7 +491,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 13.5rem;
   height: 13.5rem;
   padding: 0.85rem;
-  border-radius: 1rem;
+  border-radius: var(--ui-radius-lg);
   background: #fff;
   display: grid;
   place-items: center;
@@ -511,7 +511,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-qr__ph {
   width: 100%;
   height: 100%;
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-md);
   background: rgba(0, 0, 0, 0.08);
 }
 
@@ -543,7 +543,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   justify-content: center;
   width: 2.85rem;
   height: 3.25rem;
-  border-radius: 0.75rem;
+  border-radius: var(--ui-radius-md);
   background: $color-surface;
   color: $color-text;
   font-size: 1.45rem;
@@ -627,7 +627,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   .auth-page__mobile-logo {
     width: 3.25rem;
     height: 3.25rem;
-    border-radius: 0.95rem;
+    border-radius: var(--ui-radius-lg);
     object-fit: cover;
   }
 
@@ -689,7 +689,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-tv__logo {
   width: 9.25rem;
   height: 9.25rem;
-  border-radius: 2.2rem;
+  border-radius: var(--ui-radius-sm);
   object-fit: cover;
 }
 
@@ -707,7 +707,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   gap: 0.55rem;
   padding: 0.72rem 1.3rem;
   border: none;
-  border-radius: 0.8rem;
+  border-radius: var(--ui-radius-lg);
   background: $color-surface;
   color: $color-text;
   font-size: 0.98rem;
@@ -762,7 +762,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
   min-height: 3.35rem;
   padding: 0 1.25rem;
   border: none;
-  border-radius: 0.85rem;
+  border-radius: var(--ui-radius-lg);
   background: $color-surface;
   color: $color-text;
   font-family: inherit;
@@ -825,7 +825,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-tv__reg-btn {
   padding: 0.38rem 0.85rem;
   border: none;
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-md);
   background: transparent;
   color: $color-text;
   font-family: inherit;
@@ -843,7 +843,7 @@ $auth-ease: cubic-bezier(0.22, 1, 0.36, 1);
 .auth-tv__subpanel {
   max-width: 28rem;
 
-  .uiv2-outlined-field--focused {
+  .ui-input-field--focused {
     box-shadow: 0 0 0 3px $color-text;
   }
 

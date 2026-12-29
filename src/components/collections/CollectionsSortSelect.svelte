@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Select from '../Select.svelte';
+  import UiSelect from '../uikit-v3/UiSelect.svelte';
   import { COLLECTION_SORT_OPTIONS } from '../../utils/collection';
 
   interface Props {
@@ -16,10 +16,11 @@
 </script>
 
 <div class="collections-sort">
-  <Select
+  <UiSelect
+    ariaLabel="Сортировка коллекций"
     value={String(value)}
     {options}
     onChange={(v) => onChange(Number(v))}
-    className="collections-sort__select"
+    class="collections-sort__select"
   />
 </div>

@@ -11,8 +11,8 @@
   --page-scroll-padding: 0;
 }
 
-.page.uiv2-scroll-area {
-  --uiv2-scroll-offset: var(--page-scrollbar-offset);
+.page.ui-scroll-area {
+  --ui-scroll-offset: var(--page-scrollbar-offset);
   flex-direction: column;
 }
 
@@ -130,7 +130,7 @@ html.aniai-space-theme {
 }
 
 // Скроллбары страницы — над контентом страницы, но ниже оверлеев/панелей (70+)
-.page.uiv2-scroll-area > .uiv2-scroll-area__v-track,
-.page.uiv2-scroll-area > .uiv2-scroll-area__h-track {
+.page.ui-scroll-area > .ui-scroll-area__v-track,
+.page.ui-scroll-area > .ui-scroll-area__h-track {
   z-index: 4;
 }

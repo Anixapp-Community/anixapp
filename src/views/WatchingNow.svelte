@@ -3,9 +3,9 @@
   import { isMobileMode } from '../platform/mobile';
   import { getCardLayout, type CardLayout } from '../prefs';
   import { segmentedGrid } from '../utils/segmented-grid';
-  import ReleaseCardUiV2 from '../components/ReleaseCardUiV2.svelte';
+  import ReleaseCard from '../components/anime/ReleaseCard.svelte';
   import ReleaseCardsGridSkeleton from '../components/ReleaseCardsGridSkeleton.svelte';
-  import UiV2ContentRetryOverlay from '../components/uikit-v2/UiV2ContentRetryOverlay.svelte';
+  import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import type { ReleaseCardData } from '../types/release';
   import { mapReleaseRawToCard } from '../utils/release-card';
   import { headlineFromLoadError } from '../utils/content-load-error';
@@ -71,7 +71,7 @@
       const seen = new Set(items.map((it) => it.id));
       const next = content
         .map((raw) => mapReleaseToCardData(raw))
-        .filter((it) => it.id > 0 && !seen.has(it.id));
+        .filter((it) => it.id != null && it.id > 0 && !seen.has(it.id));
 
       if (!next.length) {
         hasMore = false;
@@ -117,20 +117,20 @@
   {#if loadState === 'loading' && items.length === 0}
     <ReleaseCardsGridSkeleton count={cardLayout === 'mini' ? 18 : 6} />
   {:else if loadState === 'error'}
-    <UiV2ContentRetryOverlay message={errorMsg} onRetry={() => { hasMore = true; page = 0; void loadPage(); }} />
+    <UiRetryOverlay message={errorMsg} onRetry={() => { hasMore = true; page = 0; void loadPage(); }} />
   {:else if loadState === 'empty'}
     <p class="discover-empty__title" style="text-align:center; padding: 2rem 1rem;">Сейчас нет популярных релизов.</p>
   {:else}
     {#if cardLayout === 'mini'}
       <div class="release-cards-grid-root release-cards-grid" use:segmentedGrid={true}>
         {#each items as item (item.id)}
-          <ReleaseCardUiV2 data={item} variant="vertical" />
+          <ReleaseCard data={item} variant="vertical" />
         {/each}
       </div>
     {:else}
       <div class="release-cards-grid-root release-cards-grid-root--wide">
         {#each items as item (item.id)}
-          <ReleaseCardUiV2 data={item} variant="horizontal" compact />
+          <ReleaseCard data={item} variant="horizontal" compact />
         {/each}
       </div>
     {/if}

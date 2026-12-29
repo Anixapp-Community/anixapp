@@ -1,8 +1,7 @@
 <script lang="ts">
   import { canDownloadTitles } from '../platform/downloads';
   import { onMount } from 'svelte';
-  import { fade, fly } from 'svelte/transition';
-  import { cubicIn, quintOut } from 'svelte/easing';
+  import UiDrawer from './uikit-v3/UiDrawer.svelte';
   import { resolveCdnAssetUrl } from '../utils/posterUrl';
   import { isAuthenticated, openLoginPrompt, requireAuth, applyAccountSessionChange } from '../stores/auth';
   import { notificationUnreadCount } from '../stores/notifications';
@@ -23,12 +22,13 @@
     shellIconSettings,
     shellIconTelegram,
     shellIconUser,
-  } from './shell-icons';
-  import { iconChevronRight, iconVerifiedSeal, iconX } from './icons';
+    iconChevronRight,
+    iconVerifiedSeal,
+  } from './uikit-v3/icons';
 
   interface Props {
     open?: boolean;
-    onClose?: () => void;
+    onClose: () => void;
     onSchedule?: () => void;
     onNotifications?: () => void;
     onProfile?: (event: MouseEvent) => void;
@@ -78,16 +78,11 @@
     accountsBusy = true;
     try {
       const res = await window.anixApi?.auth?.switchAccount?.(id);
-      if (res?.ok) {
-        await applyAccountSessionChange();
-        syncProfile();
-        await loadAccounts();
-        onClose?.();
-      } else {
-        showToast('Не удалось переключить аккаунт', 'error');
-      }
+      if (!res?.success) throw new Error('switch failed');
+      if (!res.alreadyActive) await applyAccountSessionChange();
+      onClose();
     } catch {
-      showToast('Не удалось переключить аккаунт', 'error');
+      showToast('Не удалось переключить аккаунт', 'err');
     } finally {
       accountsBusy = false;
     }
@@ -108,46 +103,20 @@
   });
 
   function runAndClose(fn?: () => void) {
-    onClose?.();
+    onClose();
     fn?.();
   }
 </script>
 
 {#if open}
-  <button
-    type="button"
-    class="mobile-menu-backdrop"
-    aria-label="Закрыть меню"
-    in:fade={{ duration: 220 }}
-    out:fade={{ duration: 180 }}
-    onclick={() => onClose?.()}
-  ></button>
-
-  <aside
-    class="mobile-menu-drawer"
-    aria-label="Меню профиля"
-    in:fly={{ x: 320, duration: 280, easing: quintOut }}
-    out:fly={{ x: 320, duration: 210, easing: cubicIn }}
-  >
-    <div class="mobile-menu-drawer__head">
-      <span class="mobile-menu-drawer__heading">Меню</span>
-      <button
-        type="button"
-        class="mobile-menu-drawer__close"
-        aria-label="Закрыть"
-        onclick={() => onClose?.()}
-      >
-        {@html iconX(18)}
-      </button>
-    </div>
-
-    <div class="mobile-menu-drawer__scroll">
+  <UiDrawer {open} {onClose} title="Меню профиля" side="right" class="mobile-menu-drawer">
+    <div class="mobile-menu-drawer__content">
       <!-- Карточка профиля -->
       <button
         type="button"
         class="mobile-menu-drawer__profile"
         onclick={(e) => {
-          onClose?.();
+          onClose();
           if ($isAuthenticated) {
             onProfile?.(e);
           } else {
@@ -187,7 +156,7 @@
             type="button"
             class="mobile-menu-drawer__item"
             onclick={() => {
-              onClose?.();
+              onClose();
               if (!requireAuth()) return;
               profilePanelPendingEditScreen.set('menu');
               openProfilePanel();
@@ -278,6 +247,7 @@
             type="button"
             class="mobile-menu-drawer__item"
             class:mobile-menu-drawer__item--active={acc.active}
+            aria-current={acc.active ? 'true' : undefined}
             disabled={accountsBusy}
             onclick={() => void switchAccount(acc.id)}
           >
@@ -299,5 +269,5 @@
         </button>
       </div>
     </div>
-  </aside>
+  </UiDrawer>
 {/if}

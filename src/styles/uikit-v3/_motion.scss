@@ -1,0 +1,37 @@
+// Keep press feedback independent of transforms that position overlays or swipe tracks.
+$press: ':is(.ui-press, .ui-btn, .ui-icon-btn, .ui-island-tabs__item, .ui-tabs__tab, .ui-breadcrumbs__crumb, .ui-popup-menu__item, .ui-select__option, .ui-toggle__ui, .settings-menu__row, .ui-anime-card__poster, .ui-collection__media)';
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui-motion='1'] #{$press} {
+    transition: transform var(--ui-duration) var(--ui-spring),
+      border-radius var(--ui-duration) var(--ui-ease),
+      opacity var(--ui-duration) var(--ui-ease), background-color var(--ui-duration) var(--ui-ease);
+
+    &:active:not(:disabled, [aria-disabled='true']) {
+      transform: scale(.975);
+      border-radius: var(--ui-radius-sm);
+      transition-duration: 85ms;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :root[data-ui-motion='1'] :is(.ui-press, .ui-btn, .ui-icon-btn):hover:not(:active, :disabled) {
+      transform: translateY(-1px);
+    }
+  }
+}
+
+:root[data-ui-motion='0'], [data-ui-profile='tv'] {
+  --ui-duration: 0ms;
+  scroll-behavior: auto;
+  #{$press}, [data-ukv3], [data-ukv3]::before, [data-ukv3]::after, .ui-toggle__ui::after, .ui-media-lightbox *,
+  :is(.ui-island-tabs__indicator, .ui-island-tabs__badge, .ui-tabs__indicator, .ui-skeleton, .ui-input-field__label, .settings-toggle__status) {
+    transition: none !important;
+    animation: none !important;
+  }
+  :is(button, input, select, textarea, [role='tab'], [role='switch']) {
+    transition: none !important;
+  }
+  :is(.ui-btn, .ui-icon-btn, .ui-press, .ui-tabs__tab, .ui-island-tabs__item):is(:active, :hover) {
+    transform: none !important;
+  }
+}

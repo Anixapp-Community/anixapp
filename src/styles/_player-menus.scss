@@ -1,19 +1,19 @@
-// Меню плеера живут в body. Не меняем ни палитру остальных UiV2PopupMenu,
+// Меню плеера живут в body. Не меняем ни палитру остальных UiPopupMenu,
 // ни тот же выбор улучшения видео на общей странице настроек.
 [data-media-menu] {
-  --uiv2-popup-bg: var(--watch-panel);
-  --uiv2-popup-fg: var(--watch-ink);
-  --uiv2-popup-fg-muted: var(--watch-ink);
-  --uiv2-popup-fg-hover: var(--watch-ink);
-  --uiv2-popup-item-hover-bg: var(--watch-hover);
-  --uiv2-popup-checked-fg: var(--watch-active);
-  --uiv2-fg-muted: var(--watch-muted);
-  --uiv2-fg-soft: var(--watch-muted);
-  --uiv2-border-subtle: var(--watch-line);
-  --uiv2-choice-hover: var(--watch-hover);
-  --uiv2-scroll-thumb: var(--watch-muted);
-  --uiv2-skeleton-base: var(--watch-raised);
-  --uiv2-skeleton-highlight: var(--watch-hover);
+  --ui-popup-bg: var(--watch-panel);
+  --ui-popup-fg: var(--watch-ink);
+  --ui-popup-fg-muted: var(--watch-ink);
+  --ui-popup-fg-hover: var(--watch-ink);
+  --ui-popup-item-hover-bg: var(--watch-hover);
+  --ui-popup-checked-fg: var(--watch-active);
+  --ui-fg-muted: var(--watch-muted);
+  --ui-fg-soft: var(--watch-muted);
+  --ui-border-subtle: var(--watch-line);
+  --ui-choice-hover: var(--watch-hover);
+  --ui-scroll-thumb: var(--watch-muted);
+  --ui-skeleton-base: var(--watch-raised);
+  --ui-skeleton-highlight: var(--watch-hover);
   --sheet-bg: var(--watch-panel);
   --sheet-text: var(--watch-ink);
   --sheet-muted: var(--watch-muted);
@@ -24,21 +24,21 @@
   --menu-label: 0.9rem;
   --menu-caption: 0.78rem;
 
-  .uiv2-popup-menu__panel,
-  .uiv2-menu-sheet__panel {
+  .ui-popup-menu__panel,
+  .ui-menu-sheet__panel {
     background: var(--watch-panel);
     color: var(--watch-ink);
-    border: 1px solid var(--watch-line);
+    border: 0;
     border-radius: var(--watch-radius);
     box-shadow: var(--watch-shadow);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  .uiv2-scroll-jog {
+  .ui-scroll-jog {
     --color-text: var(--watch-ink);
     --color-surface: var(--watch-panel);
-    .uiv2-scroll-jog__wheel {
+    .ui-scroll-jog__wheel {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
       background: var(--watch-panel);
@@ -46,7 +46,7 @@
   }
 
   // Сохраняем выступающие области наведения и внешний скроллбар у длинных списков.
-  .uiv2-popup-menu__panel {
+  .ui-popup-menu__panel {
     min-width: 0;
     width: 15rem;
     max-width: calc(100% - 16px);
@@ -66,10 +66,10 @@
   }
 
   &[data-media-menu='settings'] {
-    .uiv2-popup-menu__panel--wide { width: 20rem; }
+    .ui-popup-menu__panel--wide { width: 20rem; }
     // Уровни настроек могут занимать всю ширину. Скроллим внутри, без внешнего колеса.
-    .uiv2-popup-menu__list,
-    .uiv2-popup-menu__panel > :is(.quality-picker, .eq-panel) {
+    .ui-popup-menu__list,
+    .ui-popup-menu__panel > :is(.quality-picker, .eq-panel) {
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
@@ -79,20 +79,20 @@
       &::-webkit-scrollbar-thumb { background: var(--watch-muted); border-radius: 999px; }
     }
   }
-  &[data-media-menu='sources'] .uiv2-popup-menu__panel { width: 19rem; }
-  .uiv2-popup-menu__list { padding: 0 6px; min-height: 0; }
+  &[data-media-menu='sources'] .ui-popup-menu__panel { width: 19rem; }
+  .ui-popup-menu__list { padding: 0 6px; min-height: 0; }
 
-  &.uiv2-menu-sheet {
+  &.ui-menu-sheet {
     --menu-control: 44px;
     --menu-label: 0.95rem;
 
-    .uiv2-menu-sheet__scrim {
+    .ui-menu-sheet__scrim {
       background: var(--watch-overlay);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 
-    .uiv2-menu-sheet__panel {
+    .ui-menu-sheet__panel {
       // Не складываем перекрывающиеся области клавиатуры, выреза и системных кнопок.
       --menu-top: calc(8px + max(var(--menu-view-top, 0px), var(--safe-top, 0px), env(safe-area-inset-top, 0px)));
       --menu-bottom: calc(8px + max(var(--menu-view-bottom, 0px), var(--safe-bottom, 0px), env(safe-area-inset-bottom, 0px)) - var(--shell-bottom, 0px));
@@ -106,52 +106,52 @@
       padding: 0;
     }
 
-    .uiv2-menu-sheet__head { padding: 8px 8px 4px; }
-    .uiv2-menu-sheet__handle { width: 36px; margin-bottom: 2px; }
-    .uiv2-menu-sheet__body {
+    .ui-menu-sheet__head { padding: 8px 8px 4px; }
+    .ui-menu-sheet__handle { width: 36px; margin-bottom: 2px; }
+    .ui-menu-sheet__body {
       max-height: none;
       &::before, &::after { background: var(--watch-line); }
     }
-    .uiv2-menu-sheet__inner { padding: 0 8px 8px; container: player-list / inline-size; }
+    .ui-menu-sheet__inner { padding: 0 8px 8px; container: player-list / inline-size; }
   }
 
-  .uiv2-popup-menu__header {
+  .ui-popup-menu__header {
     margin: 0 6px 4px;
     padding: 0;
     gap: 6px;
-    &.uiv2-menu-sheet__bar { margin: 0; padding: 0; }
+    &.ui-menu-sheet__bar { margin: 0; padding: 0; }
   }
-  .uiv2-popup-menu__header-slot { height: var(--menu-control); }
-  .uiv2-menu-sheet__title,
-  .uiv2-popup-menu__header-title {
+  .ui-popup-menu__header-slot { height: var(--menu-control); }
+  .ui-menu-sheet__title,
+  .ui-popup-menu__header-title {
     display: block;
     font-size: calc(var(--menu-label) + 2px);
     font-weight: 700;
     letter-spacing: -0.015em;
     line-height: var(--menu-control);
   }
-  .uiv2-popup-menu__header-title { padding-inline: 10px 0; }
+  .ui-popup-menu__header-title { padding-inline: 10px 0; }
 
-  .uiv2-popup-menu__header-btn,
-  .uiv2-popup-menu__sub-search-clear,
-  .uiv2-popup-menu__trailing,
-  .uiv2-menu-sheet__back,
-  .uiv2-popup-menu__slider-step {
+  .ui-popup-menu__header-btn,
+  .ui-popup-menu__sub-search-clear,
+  .ui-popup-menu__trailing,
+  .ui-menu-sheet__back,
+  .ui-popup-menu__slider-step {
     width: var(--menu-control);
     height: var(--menu-control);
     padding: 0;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-md);
     color: var(--watch-muted);
     &:active { background: var(--watch-hover); }
   }
-  .uiv2-popup-menu__trailing { margin: 0; }
-  .uiv2-popup-menu__trailing--active,
-  .uiv2-popup-menu__header-btn--active {
+  .ui-popup-menu__trailing { margin: 0; }
+  .ui-popup-menu__trailing--active,
+  .ui-popup-menu__header-btn--active {
     color: var(--watch-active);
     background: var(--watch-tint);
   }
-  .uiv2-popup-menu__header-btn svg { width: 19px; height: 19px; }
-  .uiv2-popup-menu__sub-search-wrap {
+  .ui-popup-menu__header-btn svg { width: 19px; height: 19px; }
+  .ui-popup-menu__sub-search-wrap {
     position: static;
     flex: none;
     opacity: 1;
@@ -159,42 +159,42 @@
     padding: 0 6px 4px;
     background: none;
   }
-  .uiv2-popup-menu__sub-search-row { padding: 0 0 6px; }
-  .uiv2-popup-menu__sub-search,
-  .uiv2-popup-menu__search-input {
-    border-radius: 999px;
+  .ui-popup-menu__sub-search-row { padding: 0 0 6px; }
+  .ui-popup-menu__sub-search,
+  .ui-popup-menu__search-input {
+    border-radius: var(--ui-radius-md);
     height: var(--menu-control);
     background: var(--watch-raised);
     pointer-events: auto;
     box-shadow: none;
     &:focus-within { box-shadow: inset 0 0 0 2px var(--watch-active); }
   }
-  .uiv2-popup-menu__sub-search-clear { right: 0; }
-  .uiv2-popup-menu__sub-search-icon { left: 13px; }
-  .uiv2-popup-menu__search-input,
-  .uiv2-popup-menu__sub-search-input {
+  .ui-popup-menu__sub-search-clear { right: 0; }
+  .ui-popup-menu__sub-search-icon { left: 13px; }
+  .ui-popup-menu__search-input,
+  .ui-popup-menu__sub-search-input {
     color: var(--watch-ink);
     font-size: max(16px, var(--menu-label));
     &::placeholder { color: var(--watch-muted); }
   }
-  .uiv2-popup-menu__sub-search-input { padding-inline: 34px var(--menu-control); }
-  .uiv2-popup-menu__empty { font-size: var(--menu-label); color: var(--watch-muted); }
-  .uiv2-popup-menu__divider { margin: 6px 10px; background: var(--watch-line); }
-  .uiv2-popup-menu__section { padding: 10px 10px 4px; }
-  .uiv2-popup-menu__section-label {
+  .ui-popup-menu__sub-search-input { padding-inline: 34px var(--menu-control); }
+  .ui-popup-menu__empty { font-size: var(--menu-label); color: var(--watch-muted); }
+  .ui-popup-menu__divider { margin: 6px 10px; background: var(--watch-line); }
+  .ui-popup-menu__section { padding: 10px 10px 4px; }
+  .ui-popup-menu__section-label {
     color: var(--watch-muted);
     font-size: var(--menu-caption);
     text-transform: none;
     letter-spacing: normal;
   }
 
-  .uiv2-popup-menu__row { gap: 4px; }
-  .uiv2-popup-menu__row + .uiv2-popup-menu__row { margin-top: 2px; }
-  .uiv2-popup-menu__item {
+  .ui-popup-menu__row { gap: 4px; }
+  .ui-popup-menu__row + .ui-popup-menu__row { margin-top: 2px; }
+  .ui-popup-menu__item {
     min-height: calc(var(--menu-control) + 4px);
     padding: 7px 10px;
     gap: 10px;
-    border-radius: 11px;
+    border-radius: var(--ui-radius-md);
     font-size: var(--menu-label);
     font-weight: 550;
     color: var(--watch-ink);
@@ -204,12 +204,12 @@
       color: var(--watch-active);
       background: var(--watch-tint);
       font-weight: 650;
-      .uiv2-popup-menu__icon { color: inherit; }
+      .ui-popup-menu__icon { color: inherit; }
     }
   }
-  .uiv2-popup-menu__copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
-  .uiv2-popup-menu__label { transform: none; line-height: 1.3; }
-  .uiv2-popup-menu__subtitle, .uiv2-popup-menu__value {
+  .ui-popup-menu__copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+  .ui-popup-menu__label { transform: none; line-height: 1.3; }
+  .ui-popup-menu__subtitle, .ui-popup-menu__value {
     font-size: var(--menu-caption);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -217,8 +217,8 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  .uiv2-popup-menu__value { max-width: 35%; text-align: end; }
-  .uiv2-popup-menu__icon {
+  .ui-popup-menu__value { max-width: 35%; text-align: end; }
+  .ui-popup-menu__icon {
     color: var(--watch-muted);
     width: 20px;
     height: 20px;
@@ -230,50 +230,50 @@
       svg { stroke-width: 2.4; }
     }
   }
-  .uiv2-popup-menu__chevron { opacity: 1; margin: 0; color: var(--watch-muted); }
-  .uiv2-popup-menu__watched { color: var(--watch-success); }
-  .uiv2-popup-menu__badge {
+  .ui-popup-menu__chevron { opacity: 1; margin: 0; color: var(--watch-muted); }
+  .ui-popup-menu__watched { color: var(--watch-success); }
+  .ui-popup-menu__badge {
     padding: 3px 7px;
     background: var(--watch-hover);
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
     color: var(--watch-ink);
     font-size: var(--menu-caption);
     text-transform: none;
     &--accent { background: var(--watch-tint); color: var(--watch-active); }
   }
 
-  .uiv2-popup-menu__thumbnail {
+  .ui-popup-menu__thumbnail {
     width: 76px;
     flex: none;
     aspect-ratio: 16 / 9;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-sm);
     overflow: clip;
     background: var(--watch-base);
     img { width: 100%; height: 100%; object-fit: cover; }
     &--blur img { filter: blur(7px); transform: scale(1.3); }
   }
-  &[data-media-menu='dubbing'] .uiv2-popup-menu__icon:not(.uiv2-popup-menu__icon--check) {
+  &[data-media-menu='dubbing'] .ui-popup-menu__icon:not(.ui-popup-menu__icon--check) {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: var(--ui-radius-md);
     background: var(--watch-hover);
     img { border-radius: inherit; width: 100%; height: 100%; }
   }
 
   @container player-list (max-width: 364px) {
-    &[data-media-menu='dubbing'] .uiv2-popup-menu__item:has(.uiv2-popup-menu__badge) {
+    &[data-media-menu='dubbing'] .ui-popup-menu__item:has(.ui-popup-menu__badge) {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 4px 8px;
-      .uiv2-popup-menu__icon { grid-row: span 2; }
-      .uiv2-popup-menu__badge { grid-area: 2 / 2; justify-self: start; }
-      .uiv2-popup-menu__icon--check { grid-area: 1 / 3 / 3; }
+      .ui-popup-menu__icon { grid-row: span 2; }
+      .ui-popup-menu__badge { grid-area: 2 / 2; justify-self: start; }
+      .ui-popup-menu__icon--check { grid-area: 1 / 3 / 3; }
     }
   }
 
   // Скорость: значение между подписью и сбросом без дополнительной строки.
-  .uiv2-popup-menu__slider {
+  .ui-popup-menu__slider {
     --speed-color: var(--watch-active);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -283,39 +283,39 @@
     color: var(--watch-ink);
     &--fast { --speed-color: var(--watch-warning); }
   }
-  .uiv2-popup-menu__slider-head { display: contents; }
-  .uiv2-popup-menu__slider-title { padding-left: 4px; font-size: var(--menu-label); color: inherit; }
-  .uiv2-popup-menu__slider-reset { grid-area: 1 / 3; justify-self: end; }
-  .uiv2-popup-menu__slider-value {
+  .ui-popup-menu__slider-head { display: contents; }
+  .ui-popup-menu__slider-title { padding-left: 4px; font-size: var(--menu-label); color: inherit; }
+  .ui-popup-menu__slider-reset { grid-area: 1 / 3; justify-self: end; }
+  .ui-popup-menu__slider-value {
     grid-area: 1 / 2;
     color: var(--speed-color);
     font-size: calc(var(--menu-label) + 2px);
   }
-  .uiv2-popup-menu__slider-row,
-  .uiv2-popup-menu__slider-ends,
-  .uiv2-popup-menu__slider-warn { grid-column: 1 / -1; }
+  .ui-popup-menu__slider-row,
+  .ui-popup-menu__slider-ends,
+  .ui-popup-menu__slider-warn { grid-column: 1 / -1; }
   .eq-panel__reset,
-  .uiv2-popup-menu__slider-reset,
-  .uiv2-popup-menu__slider-step {
+  .ui-popup-menu__slider-reset,
+  .ui-popup-menu__slider-step {
     background: var(--watch-raised);
     color: var(--watch-ink);
     border: none;
-    border-radius: 999px;
+    border-radius: var(--ui-radius-sm);
     font-size: var(--menu-caption);
     font-weight: 600;
     min-height: var(--menu-control);
     padding-inline: 12px;
     &:hover:not(:disabled) { background: var(--watch-hover); color: var(--watch-active); }
   }
-  .uiv2-popup-menu__slider-step { font-size: 1.2rem; padding: 0; }
-  .uiv2-popup-menu__slider-track, .uiv2-popup-menu__slider-input { height: var(--menu-control); }
-  .uiv2-popup-menu__slider-rail { background: var(--watch-hover); height: 6px; }
-  .uiv2-popup-menu__slider-fill { background: var(--watch-active); }
-  .uiv2-popup-menu__slider-fill--warn { background: var(--watch-warning); }
-  .uiv2-popup-menu__slider-input::-webkit-slider-thumb { background: var(--speed-color); }
-  .uiv2-popup-menu__slider-input::-moz-range-thumb { background: var(--speed-color); }
-  .uiv2-popup-menu__slider-ends { padding-inline: 12px; color: var(--watch-muted); font-size: var(--menu-caption); }
-  .uiv2-popup-menu__slider-warn { color: var(--watch-warning); font-size: var(--menu-caption); }
+  .ui-popup-menu__slider-step { font-size: 1.2rem; padding: 0; }
+  .ui-popup-menu__slider-track, .ui-popup-menu__slider-input { height: var(--menu-control); }
+  .ui-popup-menu__slider-rail { background: var(--watch-hover); height: 6px; }
+  .ui-popup-menu__slider-fill { background: var(--watch-active); }
+  .ui-popup-menu__slider-fill--warn { background: var(--watch-warning); }
+  .ui-popup-menu__slider-input::-webkit-slider-thumb { background: var(--speed-color); }
+  .ui-popup-menu__slider-input::-moz-range-thumb { background: var(--speed-color); }
+  .ui-popup-menu__slider-ends { padding-inline: 12px; color: var(--watch-muted); font-size: var(--menu-caption); }
+  .ui-popup-menu__slider-warn { color: var(--watch-warning); font-size: var(--menu-caption); }
 
   .quality-picker {
     font-size: var(--menu-label);
@@ -324,7 +324,7 @@
     .stream {
       justify-content: space-between;
       padding-inline: 12px;
-      border-radius: 10px;
+      border-radius: var(--ui-radius-md);
       font-variant-numeric: tabular-nums;
     }
     .streams + .enhancement { margin-top: 6px; }
@@ -334,7 +334,7 @@
     .hint.warning { color: var(--watch-warning); }
     .modes, .limits { gap: 4px; }
     .modes label, .limits label {
-      border-radius: 999px;
+      border-radius: var(--ui-radius-sm);
       background: var(--watch-raised);
       font-size: var(--menu-caption);
       text-align: center;
@@ -352,10 +352,9 @@
     }
     fieldset label.chosen { color: var(--watch-active); background: var(--watch-tint); }
     .recheck, .mode:hover span { color: var(--watch-active); }
-    .uiv2-toggle__ui { background: var(--watch-raised); border-color: var(--watch-muted); }
-    .uiv2-toggle input:checked + .uiv2-toggle__ui {
+    .ui-toggle__ui { background: var(--watch-raised); }
+    .ui-toggle input:checked + .ui-toggle__ui {
       background: var(--watch-active);
-      border-color: transparent;
       &::after { background: var(--watch-base); }
     }
     .protection input { accent-color: var(--watch-active); }
@@ -367,18 +366,18 @@
 
   // В альбомной ориентации используем свободную ширину, не уменьшая цели касания.
   @media (max-height: 390px) {
-    &.uiv2-menu-sheet {
+    &.ui-menu-sheet {
       --menu-control: 40px;
-      .uiv2-menu-sheet__head { padding-block: 5px 2px; }
-      .uiv2-menu-sheet__bar { min-height: var(--menu-control); }
+      .ui-menu-sheet__head { padding-block: 5px 2px; }
+      .ui-menu-sheet__bar { min-height: var(--menu-control); }
     }
     @container player-list (min-width: 430px) {
       .quality-picker .streams { grid-template-columns: 1fr 1fr; }
-      .uiv2-popup-menu__divider { margin-block: 4px; }
-      .uiv2-popup-menu__slider { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 0 12px; padding: 0 4px; }
-      .uiv2-popup-menu__slider-reset { grid-area: 1 / 4; }
-      .uiv2-popup-menu__slider-row { grid-area: 1 / 3; }
-      .uiv2-popup-menu__slider-ends { grid-area: 2 / 3; }
+      .ui-popup-menu__divider { margin-block: 4px; }
+      .ui-popup-menu__slider { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 0 12px; padding: 0 4px; }
+      .ui-popup-menu__slider-reset { grid-area: 1 / 4; }
+      .ui-popup-menu__slider-row { grid-area: 1 / 3; }
+      .ui-popup-menu__slider-ends { grid-area: 2 / 3; }
     }
   }
 
@@ -399,10 +398,10 @@
     margin-left: auto;
     color: var(--watch-active);
     background: var(--watch-tint);
-    border-radius: 999px;
+    border-radius: var(--ui-radius-xs);
   }
-  .uiv2-menu-sheet__inner .eq-panel__title { display: none; }
-  .uiv2-menu-sheet__inner .eq-panel__badge { margin-inline: 0 auto; }
+  .ui-menu-sheet__inner .eq-panel__title { display: none; }
+  .ui-menu-sheet__inner .eq-panel__badge { margin-inline: 0 auto; }
   .eq-panel__body {
     --eq-height: clamp(90px, 36dvh, 156px);
     display: flex;
@@ -460,7 +459,7 @@
     cursor: pointer;
     color: inherit;
     background: transparent;
-    border-radius: 9px;
+    border-radius: var(--ui-radius-sm);
     &::-webkit-slider-thumb {
       appearance: none;
       width: 16px;
@@ -491,18 +490,18 @@
 }
 
 // UIKit применяет глобальные правила !important в режиме ТВ и при геймпаде.
-html.has-controller-bar [data-media-menu] .uiv2-menu-sheet__panel {
-  border: 1px solid var(--watch-line) !important;
+html.has-controller-bar [data-media-menu] .ui-menu-sheet__panel {
+  border: 0 !important;
   border-radius: var(--watch-radius) !important;
   bottom: max(8px, var(--menu-bottom)) !important;
 }
-html.tv-app [data-media-menu].uiv2-menu-sheet {
+html.tv-app [data-media-menu].ui-menu-sheet {
   --menu-control: 54px;
   --menu-label: 1.125rem;
   --menu-caption: 0.95rem;
-  .uiv2-menu-sheet__panel { background-color: var(--watch-panel) !important; }
-  .uiv2-menu-sheet__handle { display: none; }
-  .uiv2-popup-menu__item { min-height: 64px; padding-inline: 16px; }
+  .ui-menu-sheet__panel { background-color: var(--watch-panel) !important; }
+  .ui-menu-sheet__handle { display: none; }
+  .ui-popup-menu__item { min-height: 64px; padding-inline: 16px; }
 }
 html.input-nav-active [data-media-menu] {
   button:is(:focus, [data-nav-focused='true']) {

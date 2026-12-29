@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import { uiMotionEnabled } from '../utils/ui-motion';
   import { navigateSidebarTab } from '../stores/navigation';
   import { isSidebarTabActive } from '../stores/tab-navigation';
   import { isAuthenticated, requireAuth } from '../stores/auth';
@@ -9,15 +11,15 @@
     type SidebarNavId,
     type SidebarNavItemDef,
   } from '../constants/sidebar-nav';
-  import { shellIconPin, shellNavIcon } from './shell-icons';
-  import { iconGripVertical } from './icons';
+  import { iconGripVertical, shellIconPin, shellNavIcon } from './uikit-v3/icons';
 
   interface Props {
     currentPath?: string;
     onNavigate?: () => void;
+    onExpandedChange?: (expanded: boolean) => void;
   }
 
-  let { currentPath = '/', onNavigate }: Props = $props();
+  let { currentPath = '/', onNavigate, onExpandedChange }: Props = $props();
 
   const DEFAULT_PINNED_IDS: readonly SidebarNavId[] = ['home', 'overview', 'feed', 'bookmarks', 'popular'];
   const PINNED_STORAGE_KEY = 'anixapp.sidebarPinnedTabs.v2';
@@ -125,12 +127,12 @@
   let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 760);
   let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 390);
   const stepPx = $derived(
-    Math.max(64, Math.min(82, Math.floor((viewportW - 16) / MAX_VISIBLE_ITEMS))),
+    Math.max(44, Math.min(82, Math.floor((viewportW - 16) / MAX_VISIBLE_ITEMS))),
   );
   const expandedH = $derived(
     Math.min(Math.round(viewportH * 0.86), Math.max(360, orderedAllItems.length * 50 + 84)),
   );
-  const travelH = $derived(Math.max(200, expandedH - COLLAPSED_H));
+  const travelH = $derived(Math.max(1, expandedH - COLLAPSED_H));
 
   // Скролл по горизонтали разрешён только если закреплённых разделов больше 5
   const canScrollX = $derived(wheelItems.length > MAX_VISIBLE_ITEMS);
@@ -139,6 +141,9 @@
 
   // Единый непрерывный прогресс трансформации: 0 = нижняя полоса, 1 = раскрытая шторка
   let expand = $state(0);
+  const expanded = $derived(expand > 0.5);
+  let handleEl: HTMLButtonElement;
+  $effect(() => onExpandedChange?.(expanded));
   let expandTarget = 0;
   let expandRaf = 0;
   let scrollHidden = $state(false);
@@ -157,6 +162,7 @@
   let lastSyncedPath = untrack(() => currentPath);
 
   function hapticTick(ms = 8) {
+    if (!uiMotionEnabled()) return;
     try {
       navigator.vibrate?.(ms);
     } catch {
@@ -200,6 +206,10 @@
   function animatePosTo(nextTarget: number) {
     targetPos = clamp(nextTarget, minScrollPos, maxScrollPos);
     stopPosAnim();
+    if (!uiMotionEnabled()) {
+      pos = targetPos;
+      return;
+    }
     let prevTs = performance.now();
 
     const step = (ts: number) => {
@@ -226,6 +236,11 @@
   function animateExpandTo(nextTarget: number) {
     expandTarget = Math.max(0, Math.min(1, nextTarget));
     stopExpandAnim();
+    if (!expandTarget && listEl?.contains(document.activeElement)) handleEl.focus({ preventScroll: true });
+    if (!uiMotionEnabled()) {
+      expand = expandTarget;
+      return;
+    }
     let prevTs = performance.now();
 
     const step = (ts: number) => {
@@ -301,20 +316,21 @@
   });
 
   function onPanelPointerDown(e: PointerEvent) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (!e.isPrimary || e.button !== 0) return;
+    suppressClickUntil = 0;
     const target = e.target as HTMLElement | null;
     if (target?.closest('.mobile-arc-sheet__grip')) return;
 
-    const inList = expand > 0.5 && !!target?.closest('.mobile-arc-sheet__list');
-    stopPosAnim();
-    stopExpandAnim();
+    const inList = expanded && !!target?.closest('.mobile-arc-sheet__list');
+    // В списке touch-скролл нативный, свайп вниз обрабатываем отдельно в WebView.
+    if (inList && e.pointerType === 'touch') return;
     dragPointerId = e.pointerId;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartPos = pos;
     dragStartExpand = expand;
     dragFromList = inList;
-    dragAxis = !inList && expand > 0.35 ? 'y' : 'none';
+    dragAxis = 'none';
     lastX = e.clientX;
     lastY = e.clientY;
     lastTime = performance.now();
@@ -322,11 +338,9 @@
     velocityY = 0;
     isDragging = !inList;
     if (!inList) {
-      try {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      } catch {
-        /* ignore */
-      }
+      // Захват на кнопке сохраняет нативный click при тапе, события всплывают в nav.
+      const owner = target?.closest('button') ?? (e.currentTarget as HTMLElement);
+      owner.setPointerCapture(e.pointerId);
     }
   }
 
@@ -341,6 +355,7 @@
       if (Math.hypot(dx, dy) < 8) return;
       const atTop = !listEl || listEl.scrollTop <= 1;
       if (dy > 0 && dy > Math.abs(dx) && atTop) {
+        stopExpandAnim();
         isDragging = true;
         dragAxis = 'y';
         dragStartY = e.clientY;
@@ -363,7 +378,11 @@
 
     if (dragAxis === 'none') {
       if (Math.hypot(dx, dy) < 6) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
+      // Плитка исчезает при раскрытии, поэтому дальше жест ведёт сам nav.
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      stopPosAnim();
+      stopExpandAnim();
+      if (dragStartExpand > 0.35 || Math.abs(dy) > Math.abs(dx)) {
         dragAxis = 'y';
       } else if (canScrollX) {
         dragAxis = 'x';
@@ -415,40 +434,13 @@
     dragFromList = false;
     if (!wasDragging) return;
 
-    if (wasFromList) {
-      suppressClickUntil = performance.now() + 260;
-    }
-    try {
-      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-
-    if (movedDist < 7 && !wasFromList) {
-      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      if (el?.closest('[data-arc-handle]')) {
-        animateExpandTo(expand > 0.5 ? 0 : 1);
-        return;
-      }
-      if (expand < 0.35) {
-        const btn = el?.closest<HTMLElement>('[data-arc-index]');
-        if (btn && wheelItems.length > 0) {
-          const itemIdx = Number(btn.dataset.arcIndex ?? '-1');
-          const targetItem = wheelItems[itemIdx];
-          if (targetItem) {
-            if (canScrollX) {
-              const half = (MAX_VISIBLE_ITEMS - 1) / 2;
-              if (itemIdx < pos - half + 0.5) animatePosTo(itemIdx + half);
-              else if (itemIdx > pos + half - 0.5) animatePosTo(itemIdx - half);
-            }
-            openItem(targetItem);
-          }
-          return;
-        }
-        if (canScrollX) animatePosTo(Math.round(pos));
-      }
+    if (e.type === 'pointercancel') {
+      if (axis === 'y') animateExpandTo(dragStartExpand > 0.5 ? 1 : 0);
+      if (axis === 'x') animatePosTo(Math.round(dragStartPos));
       return;
     }
+    if (axis === 'none' && movedDist < 7 && !wasFromList) return;
+    suppressClickUntil = performance.now() + 260;
 
     if (axis === 'y') {
       const projected = expand + velocityY * 0.16;
@@ -463,7 +455,7 @@
   }
 
   function onPanelClickCapture(e: MouseEvent) {
-    if (performance.now() < suppressClickUntil) {
+    if (e.detail && performance.now() < suppressClickUntil) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -516,7 +508,7 @@
       }
     }
 
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     const now = performance.now();
     const dt = Math.max(1, now - listTouchLastTime) / 1000;
     const instVy = (-(t.clientY - listTouchLastY) / travelH) / dt;
@@ -526,18 +518,22 @@
     expand = Math.max(0, Math.min(1, listTouchStartExpand - (t.clientY - listTouchStartY) / travelH));
   }
 
-  function onListTouchEnd() {
+  $effect(() => {
+    if (listEl) return on(listEl, 'touchmove', onListTouchMove, { passive: false });
+  });
+
+  function onListTouchEnd(event: TouchEvent) {
     if (!listTouchActive) return;
     listTouchActive = false;
     if (!listTouchDragging) return;
     listTouchDragging = false;
     suppressClickUntil = performance.now() + 280;
-    const projected = expand + listTouchVy * 0.16;
+    const projected = event.type === 'touchcancel' ? 1 : expand + listTouchVy * 0.16;
     animateExpandTo(projected >= 0.36 ? 1 : 0);
   }
 
   function onArcWheel(e: WheelEvent) {
-    if (expand > 0.35 || !canScrollX) return;
+    if (e.ctrlKey || expand > 0.35 || !canScrollX) return;
     e.preventDefault();
     const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(raw) < 4) return;
@@ -568,8 +564,12 @@
         break;
       }
     }
-    if (targetIdx < 0) return;
-    const curIdx = menuOrder.indexOf(reorderId);
+    moveRow(reorderId, targetIdx);
+  }
+
+  function moveRow(id: SidebarNavId, targetIdx: number) {
+    if (targetIdx < 0 || targetIdx >= menuOrder.length) return;
+    const curIdx = menuOrder.indexOf(id);
     if (curIdx < 0 || curIdx === targetIdx) return;
     const next = [...menuOrder];
     const [moved] = next.splice(curIdx, 1);
@@ -577,6 +577,16 @@
     menuOrder = next;
     saveOrder(next);
     hapticTick(10);
+  }
+
+  async function onGripKeydown(id: SidebarNavId, e: KeyboardEvent) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const grip = e.currentTarget as HTMLButtonElement;
+    moveRow(id, menuOrder.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1));
+    await tick();
+    grip.focus();
+    grip.scrollIntoView({ block: 'nearest' });
   }
 
   function onRowGripUp(e: PointerEvent) {
@@ -590,6 +600,12 @@
   }
 
   onMount(() => {
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !expanded) return;
+      event.preventDefault();
+      animateExpandTo(0);
+      handleEl.focus({ preventScroll: true });
+    };
     const onResize = () => {
       viewportH = window.innerHeight;
       viewportW = window.innerWidth;
@@ -599,7 +615,7 @@
       if (ev.key === PINNED_STORAGE_KEY) pinnedIds = loadPinnedIds();
     };
     const onPageScroll = (ev: Event) => {
-      if (expand > 0.05 || isDragging) return;
+      if (expand > 0.05 || isDragging || handleEl.closest('nav')?.matches(':has(:focus-visible)')) return;
       const el = ev.target as HTMLElement | null;
       if (!el || !el.classList?.contains('page__scroll')) return;
       const top = el.scrollTop;
@@ -614,16 +630,19 @@
       }
     };
     window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKeydown);
     window.addEventListener('storage', onStorage);
     document.addEventListener('scroll', onPageScroll, { capture: true, passive: true });
     return () => {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKeydown);
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('scroll', onPageScroll, true);
     };
   });
 
   onDestroy(() => {
+    onExpandedChange?.(false);
     stopPosAnim();
     stopExpandAnim();
   });
@@ -693,6 +712,7 @@
   <button
     type="button"
     class="mobile-arc-backdrop"
+    tabindex="-1"
     aria-label="Свернуть разделы"
     style:opacity={(expand * 0.95).toFixed(3)}
     style:pointer-events={expand > 0.12 ? 'auto' : 'none'}
@@ -703,9 +723,10 @@
 <nav
   class="mobile-arc-nav"
   class:mobile-arc-nav--dragging={isDragging}
-  class:mobile-arc-nav--expanded={expand > 0.5}
+  class:mobile-arc-nav--expanded={expanded}
   class:mobile-arc-nav--scroll-hidden={scrollHidden && expand < 0.05}
   aria-label="Навигация"
+  onfocusin={() => { scrollHidden = false; }}
   style:height={`calc(${currentHeight.toFixed(1)}px + 14px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)))`}
   onpointerdown={onPanelPointerDown}
   onpointermove={onPanelPointerMove}
@@ -720,7 +741,14 @@
     style:opacity={deckOpacity.toFixed(3)}
   ></div>
 
-  <div class="mobile-arc-nav__handle" data-arc-handle="true" aria-hidden="true">
+  <button
+    bind:this={handleEl}
+    type="button"
+    class="mobile-arc-nav__handle"
+    aria-label={expanded ? 'Свернуть разделы' : 'Показать все разделы'}
+    aria-expanded={expanded}
+    onclick={() => animateExpandTo(expanded ? 0 : 1)}
+  >
     {#if expand < 0.25}
       <svg
         class="mobile-arc-nav__chevron"
@@ -745,20 +773,25 @@
         style:opacity={Math.min(1, (expand - 0.25) * 3).toFixed(3)}
       ></span>
     {/if}
-  </div>
+  </button>
 
   <!-- Слой 1: Полукруглая карусель (плавно выравнивается и растворяется при подъёме) -->
   {#if arcOpacity > 0.01}
     <div
       class="mobile-arc-nav__stage"
+      inert={expand >= 0.25}
       style:opacity={arcOpacity.toFixed(3)}
       style:transform={`translate3d(0, ${(-expand * 18).toFixed(1)}px, 0) scale(${(1 - expand * 0.06).toFixed(3)})`}
       style:pointer-events={expand < 0.25 ? 'auto' : 'none'}
     >
       {#each visibleSlots as slot (slot.slotKey)}
-        <div
+        <button
+          type="button"
           class="mobile-arc-nav__slot"
           class:mobile-arc-nav__slot--current={slot.isCurrent}
+          aria-current={slot.isCurrent ? 'page' : undefined}
+          inert={Math.abs(slot.delta) > MAX_VISIBLE_ITEMS / 2}
+          onclick={() => openItem(slot.item)}
           data-arc-index={slot.itemIndex}
           style:width={`${stepPx}px`}
           style:margin-left={`${(-stepPx / 2).toFixed(1)}px`}
@@ -766,7 +799,7 @@
           style:opacity={slot.opacity.toFixed(3)}
           style:z-index={slot.isCurrent ? 12 : Math.round(10 - Math.abs(slot.delta))}
         >
-          <div class="mobile-arc-nav__tile">
+          <span class="mobile-arc-nav__tile">
             <span class="mobile-arc-nav__icon">
               {@html shellNavIcon(slot.item.id, slot.isCurrent, 22)}
             </span>
@@ -775,9 +808,9 @@
             {:else if slot.item.beta}
               <span class="mobile-arc-nav__beta" aria-hidden="true">β</span>
             {/if}
-          </div>
+          </span>
           <span class="mobile-arc-nav__label">{slot.item.label}</span>
-        </div>
+        </button>
       {/each}
     </div>
   {/if}
@@ -786,6 +819,7 @@
   {#if sheetOpacity > 0.01}
     <div
       class="mobile-arc-sheet__body"
+      inert={!expanded}
       style:opacity={sheetOpacity.toFixed(3)}
       style:transform={`translate3d(0, ${((1 - sheetOpacity) * 18).toFixed(1)}px, 0)`}
       style:pointer-events={expand > 0.45 ? 'auto' : 'none'}
@@ -800,7 +834,6 @@
         role="list"
         bind:this={listEl}
         ontouchstart={onListTouchStart}
-        ontouchmove={onListTouchMove}
         ontouchend={onListTouchEnd}
         ontouchcancel={onListTouchEnd}
       >
@@ -809,6 +842,7 @@
           {@const pinned = pinnedSet.has(item.id)}
           <div
             class="mobile-arc-sheet__row"
+            role="listitem"
             class:mobile-arc-sheet__row--active={active}
             class:mobile-arc-sheet__row--dragging={reorderId === item.id}
             data-order-id={item.id}
@@ -817,6 +851,8 @@
               type="button"
               class="mobile-arc-sheet__grip"
               aria-label={`Переместить «${item.label}»`}
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              onkeydown={(e) => onGripKeydown(item.id, e)}
               onpointerdown={(e) => onRowGripDown(item.id, e)}
               onpointermove={onRowGripMove}
               onpointerup={onRowGripUp}
@@ -828,6 +864,7 @@
             <button
               type="button"
               class="mobile-arc-sheet__item"
+              aria-current={active ? 'page' : undefined}
               onclick={() => {
                 animateExpandTo(0);
                 openItem(item);

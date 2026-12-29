@@ -1,6 +1,6 @@
 @use 'variables' as *;
 
-// Страница коллекции. Хром тихий (токены uikit-v2), цвет живёт в обложке
+// Страница коллекции. Хром тихий (токены uikit-v3), цвет живёт в обложке
 // и в полосе статусов — это те же цвета списков, что и во всём приложении.
 
 .view-collection {
@@ -9,7 +9,7 @@
   --collection-st-completed: #6974ac;
   --collection-st-on_hold: #d29742;
   --collection-st-dropped: #c24e4d;
-  --collection-st-none: color-mix(in srgb, var(--uiv2-fg-muted) 45%, transparent);
+  --collection-st-none: color-mix(in srgb, var(--ui-fg-muted) 45%, transparent);
 
   max-width: var(--page-max-width, 56rem);
   margin: 0 auto;
@@ -32,9 +32,9 @@
   position: relative;
   width: 100%;
   height: 240px;
-  border-radius: 20px;
+  border-radius: var(--ui-radius-xl);
   overflow: hidden;
-  background: var(--uiv2-surface-subtle);
+  background: var(--ui-surface-subtle);
 
   img {
     width: 100%;
@@ -51,7 +51,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
   font-size: 13px;
 }
 
@@ -70,11 +70,11 @@
   gap: 10px;
   min-width: 0;
   padding: 1.2rem 1.4rem 1.25rem;
-  border-radius: 18px 18px 5px 5px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xl) var(--ui-radius-xs) var(--ui-radius-xs);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
 
   &--solo {
-    border-radius: 18px;
+    border-radius: var(--ui-radius-xl);
   }
 }
 
@@ -93,7 +93,7 @@
   font-size: 1.75rem;
   font-weight: 600;
   line-height: 1.2;
-  color: var(--uiv2-fg-strong);
+  color: var(--ui-fg-strong);
   overflow-wrap: anywhere;
 }
 
@@ -101,7 +101,7 @@
   display: inline-flex;
   vertical-align: -1px;
   margin-right: 8px;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .collection-head__tools {
@@ -110,13 +110,13 @@
   gap: 8px;
   flex-shrink: 0;
 
-  .uiv2-btn,
-  .uiv2-round-btn {
+  .ui-btn,
+  .ui-icon-btn {
     border: none !important;
     box-shadow: none !important;
     background: color-mix(in srgb, $color-text 8%, $color-surface);
-    color: var(--uiv2-fg-strong);
-    border-radius: 10px;
+    color: var(--ui-fg-strong);
+    border-radius: var(--ui-radius-sm);
     transition: background-color 0.14s ease, color 0.14s ease;
 
     &:hover {
@@ -124,7 +124,7 @@
     }
   }
 
-  .uiv2-btn--light {
+  .ui-btn--light {
     background: var(--color-accent, #{$color-accent});
     color: #fff;
 
@@ -134,7 +134,7 @@
     }
   }
 
-  .uiv2-btn__label {
+  .ui-btn__label {
     min-width: 1ch;
     font-variant-numeric: tabular-nums;
   }
@@ -155,7 +155,7 @@
   gap: 8px;
   min-width: 0;
   font-size: 0.875rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .collection-head__author {
@@ -164,22 +164,22 @@
   gap: 8px;
   padding: 4px 10px 4px 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, $color-text 6%, transparent);
   font: inherit;
-  color: var(--uiv2-fg);
+  color: var(--ui-text);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 
   &:hover {
     background: color-mix(in srgb, $color-text 12%, transparent);
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
   }
 
   &:focus-visible {
     outline: none;
     background: color-mix(in srgb, $color-text 16%, transparent);
-    color: var(--uiv2-fg-strong);
+    color: var(--ui-fg-strong);
   }
 }
 
@@ -194,7 +194,7 @@
 }
 
 .collection-head__sep {
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .collection-head__date {
@@ -206,7 +206,7 @@
   max-width: 44rem;
   font-size: 0.9375rem;
   line-height: 1.55;
-  color: var(--uiv2-fg-soft);
+  color: var(--ui-fg-soft);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -214,15 +214,15 @@
 .collection-head__private {
   margin: 0;
   font-size: 0.8125rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 // ── Статистика по спискам (в едином стиле с .release-page__list-stats) ───────
 
 .collection-stats {
   padding: 1.15rem 1.4rem 1.25rem;
-  border-radius: 5px 5px 18px 18px;
-  background: var(--uiv2-surface-raised, rgba(255, 255, 255, 0.045));
+  border-radius: var(--ui-radius-xs) var(--ui-radius-xs) var(--ui-radius-xl) var(--ui-radius-xl);
+  background: var(--ui-surface-raised, rgba(255, 255, 255, 0.045));
   min-width: 0;
   max-width: 100%;
 }
@@ -262,7 +262,7 @@
   max-width: 100%;
   min-width: 0;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-md);
   overflow: hidden;
   background: transparent;
   margin-bottom: 0.9rem;
@@ -271,17 +271,17 @@
 .collection-stats__seg {
   flex-basis: 0;
   min-width: 4px;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-xs);
   transition: opacity $transition;
 
   &:first-child {
-    border-top-left-radius: 999px;
-    border-bottom-left-radius: 999px;
+    border-top-left-radius: var(--ui-radius-sm);
+    border-bottom-left-radius: var(--ui-radius-sm);
   }
 
   &:last-child {
-    border-top-right-radius: 999px;
-    border-bottom-right-radius: 999px;
+    border-top-right-radius: var(--ui-radius-sm);
+    border-bottom-right-radius: var(--ui-radius-sm);
   }
 
   &:hover {
@@ -312,7 +312,7 @@
     display: inline-block;
     width: 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-sm);
     flex-shrink: 0;
   }
 
@@ -332,12 +332,12 @@
   gap: 12px;
   margin-top: 14px;
 
-  .uiv2-btn {
+  .ui-btn {
     border: none !important;
     box-shadow: none !important;
     background: color-mix(in srgb, $color-text 9%, $color-surface);
-    color: var(--uiv2-fg-strong);
-    border-radius: 10px;
+    color: var(--ui-fg-strong);
+    border-radius: var(--ui-radius-md);
     transition: background-color 0.14s ease, color 0.14s ease;
 
     &:hover {
@@ -377,7 +377,7 @@
   padding: 32px 0;
   text-align: center;
   font-size: 0.875rem;
-  color: var(--uiv2-fg-muted);
+  color: var(--ui-fg-muted);
 }
 
 .collection-releases__grid {
@@ -395,12 +395,12 @@
   gap: 3px;
 }
 
-.view-collection .uiv2-anime-card {
+.view-collection .ui-anime-card {
   overflow: hidden;
   max-width: 100%;
 }
 
-.view-collection .uiv2-anime-card__title {
+.view-collection .ui-anime-card__title {
   overflow-wrap: anywhere;
 }
 
@@ -418,7 +418,7 @@
 // ── Скелетоны ────────────────────────────────────────────────────────────────
 
 .collection-cover--skeleton {
-  border-radius: 20px;
+  border-radius: var(--ui-radius-xl);
 }
 
 .collection-skel {
@@ -454,15 +454,15 @@ html:not(.mobile-mode):not(.tv-mode) {
   .layout--custom-bg-active .collection-head,
   .layout--custom-bg-active .collection-stats {
     background: color-mix(in srgb, $color-bg 82%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(var(--ui-blur));
+    -webkit-backdrop-filter: blur(var(--ui-blur));
   }
 }
 
 @media (max-width: 720px) {
   .collection-cover {
     height: 180px;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-lg);
   }
 
   .collection-head__title {
