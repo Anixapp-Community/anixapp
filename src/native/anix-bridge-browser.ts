@@ -1533,7 +1533,6 @@ export function createBrowserAnixBridge() {
       const token = typeof res?.token === 'string' ? res.token.trim() : '';
       const ok = res && (res.code === 0 || res.code === undefined) && token;
       if (ok) {
-        const cfg = c.loadConfig();
         c.saveConfig({ token });
         c.resetClient();
       }

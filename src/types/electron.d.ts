@@ -535,13 +535,8 @@ declare global {
       sendLobbyWaitingOverlayToPlayer?: (payload: LobbyWaitingOverlayPayload | null) => void;
       // Discord Rich Presence
       discordUpdate?: (data: DiscordUpdatePayload) => void;
-      // Upscale Preview Tool
-      openUpscaleTool?: () => Promise<void>;
-      saveToolScreenshot?: (dataUrl: string, filename: string) => Promise<void>;
       minimizeToolWindow?: () => void;
       toggleMaximizeToolWindow?: () => void;
-      closeToolWindow?: () => void;
-      onToolWindowState?: (cb: (state: { isMaximized: boolean }) => void) => void;
       openComposerWindow?: (payload: {
         channelId?: number | null;
         draftId?: string | null;

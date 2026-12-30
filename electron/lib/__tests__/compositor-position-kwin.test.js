@@ -170,7 +170,6 @@ describe('isAvailable', () => {
 });
 
 describe('moveWindow', () => {
-  const tmpPrefix = path.join(os.tmpdir(), 'anix-kwin-position-4242-');
   const writtenPaths = () => fs.readdirSync(os.tmpdir())
     .filter((f) => f.startsWith('anix-kwin-position-4242-'))
     .map((f) => path.join(os.tmpdir(), f));

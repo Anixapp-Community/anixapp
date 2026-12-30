@@ -1,4 +1,4 @@
-import { derived, get, writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 
 export type ProfileHistoryEntry = {
   id: number;
@@ -38,15 +38,6 @@ export type ProfilePanelEditScreen =
 export const profilePanelPendingEditScreen = writable<ProfilePanelEditScreen | null>(null);
 /** Если задан userId — после загрузки блога профиля прокрутить к началу первого поста. */
 export const profilePanelScrollToPosts = writable<number | null>(null);
-
-export const profilePanelCanBack = derived(
-  [profilePanelHistory, profilePanelHistoryIndex],
-  ([$h, $i]) => $i > 0,
-);
-export const profilePanelCanForward = derived(
-  [profilePanelHistory, profilePanelHistoryIndex],
-  ([$h, $i]) => $i < $h.length - 1,
-);
 
 function emitOpen(userId: number): void {
   if (typeof window !== 'undefined') {
@@ -224,21 +215,6 @@ export function openProfileBadgePanel(): void {
   openProfilePanel(id);
 }
 
-/**
- * Открыть «Здоровье аккаунта» (ограничения и история банов) в панели своего профиля.
- * Используется баннером «Аккаунт заблокирован» и бейджем на аватаре.
- */
-export function openProfileHealthPanel(): void {
-  const id = Number((window as { __anixProfile?: { id?: number } }).__anixProfile?.id ?? 0);
-  if (!Number.isFinite(id) || id <= 0) return;
-  profilePanelPendingEditScreen.set('health');
-  openProfilePanel(id);
-}
-
 export function setProfilePanelInnerView(view: ProfilePanelInnerView): void {
   profilePanelInnerView.set(view);
-}
-
-export function isProfilePanelOpen(): boolean {
-  return get(profilePanelOpen);
 }

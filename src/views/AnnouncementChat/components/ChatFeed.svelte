@@ -2,7 +2,7 @@
   import type { Announcement, Comment } from '../../../services/announcements';
   import type { ReleaseEmbed } from '../_types';
   import type { ReleaseCardData } from '../../../types/release';
-  import { parseMessage, dateLabel, isGrouped, isLastInGroup, shouldShowDate } from '../_utils';
+  import { parseMessage, dateLabel, isGrouped, shouldShowDate } from '../_utils';
   import MessageRow from './MessageRow.svelte';
   import EmptyState from './EmptyState.svelte';
   import DateSeparator from './DateSeparator.svelte';

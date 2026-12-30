@@ -49,7 +49,7 @@ function getNative() {
     // In anixapp this file lives next to ./anixauth/ (electron/lib/).
     // eslint-disable-next-line global-require
     native = require('./anixauth');
-  } catch (err) {
+  } catch {
     try {
       // Standalone layout: <repo>/index.js next to this lib/ folder.
       // eslint-disable-next-line global-require

@@ -411,7 +411,7 @@ async function readSse<E>(res: Response, onEvent: (e: E) => void, signal: AbortS
       }
     }
     if (buffer.trim()) pump(buffer);
-  } catch (err) {
+  } catch {
     if (signal.aborted) return;
     throw new AniAiApiError('network', 'Соединение прервалось');
   }

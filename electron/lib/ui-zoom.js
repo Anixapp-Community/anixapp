@@ -64,9 +64,6 @@ function applyUiZoom(percent, opts = {}) {
   if (state.playerWindowRef && !state.playerWindowRef.isDestroyed()) {
     applyUiZoomToWebContents(state.playerWindowRef.webContents, p, opts);
   }
-  if (state.upscaleToolWindow && !state.upscaleToolWindow.isDestroyed()) {
-    applyUiZoomToWebContents(state.upscaleToolWindow.webContents, p, opts);
-  }
 }
 
 function stepUiZoomLevel(current, direction) {

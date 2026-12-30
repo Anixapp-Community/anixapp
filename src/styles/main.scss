@@ -5,7 +5,6 @@
 @use 'page';
 @use 'settings-modal';
 @use 'notifications-modal';
-@use 'lobby-modal';
 @use 'lobby-vote';
 @use 'views';
 @use 'profile';
@@ -14,7 +13,6 @@
 @use 'title-info-popover';
 @use 'user-avatar';
 @use 'search';
-@use 'profile-ui';
 @use 'uikit-v3/tokens';
 @use 'profile-panel';
 @use 'watch-modal';

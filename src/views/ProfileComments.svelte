@@ -73,7 +73,6 @@
     article: COMMENT_SORT_DEFAULT,
   });
   let totalCount = $state(0);
-  let jacksonRoot = $state<Record<string, unknown> | null>(null);
   /** Ветки, голоса и ответы поверх загруженных страниц: id комментария → узел */
   let patched = $state<Record<string, UiCommentNode>>({});
   let wrapEl: HTMLElement | undefined = $state();
@@ -224,7 +223,6 @@
       const info = resolveJacksonRefs(
         await window.anixApi!.profile.info(id) as Record<string, unknown>,
       );
-      jacksonRoot = info;
       const p = info?.profile as { login?: string; avatar?: string } | undefined;
       profileLogin = p?.login ?? '';
       profileAvatar = p?.avatar ?? '';
@@ -233,7 +231,6 @@
     const self = resolveJacksonRefs(
       await window.anixApi!.profile.self() as Record<string, unknown>,
     );
-    jacksonRoot = self;
     const p = self?.profile as { id?: number; login?: string; avatar?: string } | undefined;
     profileId = p?.id ?? 0;
     profileLogin = p?.login ?? '';

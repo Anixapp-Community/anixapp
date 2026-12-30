@@ -84,32 +84,6 @@ export function getApiBase(): string {
   return `${getAnixbackOrigin()}/api`;
 }
 
-export function getLobbyHttpBase(): string {
-  return `${getAnixbackOrigin()}/anixapp/lobby`;
-}
-
-export function getLobbyWsBase(): string {
-  // Dev + local: Electron/localhost → напрямую :8787 (без Vite WS proxy, стабильнее).
-  if (
-    import.meta.env.DEV
-    && typeof window !== 'undefined'
-    && currentMode === 'local'
-    && !viteOriginOverride()
-  ) {
-    const host = window.location.hostname;
-    if (host === '127.0.0.1' || host === 'localhost') {
-      return 'ws://127.0.0.1:8787/anixapp/lobby/ws';
-    }
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/anixapp/lobby/ws`;
-  }
-  const origin = getAnixbackDirectOrigin();
-  if (origin.startsWith('https://')) {
-    return `${origin.replace('https://', 'wss://')}/anixapp/lobby/ws`;
-  }
-  return `${origin.replace('http://', 'ws://')}/anixapp/lobby/ws`;
-}
-
 export function getAnixbackEndpointMode(): AnixbackEndpointMode {
   return currentMode;
 }

@@ -8,7 +8,6 @@ module.exports = {
   tray: null,
   anixart: null,
   isQuitting: false,
-  upscaleToolWindow: null,
   composerWindow: null,
   composerPayload: null,
   composerAllowClose: false,

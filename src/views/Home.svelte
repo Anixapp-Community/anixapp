@@ -100,8 +100,6 @@
     flushActiveViewState,
     saveViewStateData,
     beginScrollRestore,
-    logViewStateRestore,
-    logViewStateMiss,
     removeViewState,
     isViewStatePersistBlocked,
     type ViewStateEntry,
@@ -1016,7 +1014,6 @@
       customTabData = cached.data.customTabData;
       applyHomeSnapshot(cached.data);
       unregisterScrollKey = registerActiveScrollKey(() => HOME_VIEW_KEY());
-      logViewStateRestore(HOME_VIEW_KEY(cached.data.activeTab), cached.scrollTop, cached.data);
       void restoreHomeScroll(cached.scrollTop);
       void loadHomeCustomTab().then((data) => {
         customTabData = data;
@@ -1029,7 +1026,6 @@
     void (async () => {
       customTabData = await loadHomeCustomTab();
       activeTab = resolveInitialTab(customTabData);
-      logViewStateMiss(HOME_VIEW_KEY(activeTab), 'no-cached-items');
       requestAnimationFrame(attachScroll);
       if (activeTab === 'my' && !isHomeCustomTabConfigured(customTabData)) {
         loadState = 'unconfigured';

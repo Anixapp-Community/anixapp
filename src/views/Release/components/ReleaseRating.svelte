@@ -232,7 +232,7 @@
           <span class="release-page__rating-vote-title">Ваша оценка</span>
           {#if !canVote}
             <div class="release-page__rating-vote-stars" aria-hidden="true">
-              {#each [1, 2, 3, 4, 5] as star}
+              {#each [1, 2, 3, 4, 5]}
                 <span class="release-page__rating-vote-star">
                   {@html iconStar(34, false)}
                 </span>

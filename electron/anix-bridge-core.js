@@ -204,8 +204,7 @@ function createAnixBridgeCore(options = {}) {
     return { success: false, code: res?.code, suggestedLogins };
   }
 
-  function createClient({ baseUrl, token, backupFailover = true } = {}) {
-    void backupFailover;
+  function createClient({ baseUrl, token } = {}) {
     const cfg = loadConfig();
     const client = attachLegacyEndpoints(new Anixart({
       baseUrl: require('./lib/constants').directApiBase(baseUrl ?? cfg.baseUrl),
@@ -609,7 +608,7 @@ function createAnixBridgeCore(options = {}) {
       if (baseUrl.includes('.invalid')) return { ok: false, latencyMs: null };
       try {
         const started = Date.now();
-        const client = c.createClient({ baseUrl, token: undefined, backupFailover: false });
+        const client = c.createClient({ baseUrl });
         await client.endpoints.feed.latest(1);
         return { ok: true, latencyMs: Date.now() - started };
       } catch {

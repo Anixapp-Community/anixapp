@@ -4,7 +4,6 @@
   import { getFluoRoomSettings } from '../fluo/sync';
   import { fluoAnimeSelectModeOf, fluoPlaybackControlMode, isFluoAnimeVoteEnabled } from '../fluo/types';
   import { isDubberBlacklisted } from '../views/Watch/_utils';
-  import { MediaQuery } from 'svelte/reactivity';
   import { isMobileMode } from '../platform/mobile';
   import { mediaIdentity } from '../views/Watch/core/room-playback';
   import { selectLobbyMedia } from '../utils/lobby-player';
@@ -33,6 +32,7 @@
   import ExternalPlaylistProgressOverlay from './ExternalPlaylistProgressOverlay.svelte';
   import {
     canChoosePlayer,
+    hasNativePlayerPicker,
     getMobilePlayerPrefs,
     setMobilePlayerPrefs,
     launchWithKind,
@@ -75,7 +75,6 @@
   import {
     episodeDisplayNumber,
     episodeListDisplayNumbers,
-    episodeListDisplayTotal,
     episodeListDisplayTotalLabel,
     epWordRu,
   } from '../utils/episode-display';
@@ -436,7 +435,7 @@
       episodePage = 0;
       return;
     }
-    const targetPos = resumeEpisode?.position ?? nextEpisode?.position ?? episodes[0]?.position;
+    const targetPos = nextEpisodePos;
     const idx = targetPos == null ? 0 : orderedEpisodes.findIndex((ep) => ep.position === targetPos);
     episodePage = idx >= 0 ? Math.floor(idx / EPISODE_PAGE_SIZE) : 0;
   });
@@ -478,18 +477,13 @@
     return d.is_sub === true || d.isSub === true || /субтитр/i.test(d.name);
   }
 
-  function epWord(n: number): string {
-    return epWordRu(n);
-  }
-
   /** Живой итог по загруженному списку (последний номер), иначе поле API. */
-  const liveEpisodeTotal = $derived(episodeListDisplayTotal(episodes));
   const liveEpisodeTotalLabel = $derived(episodeListDisplayTotalLabel(episodes));
 
   function dubberEpisodeLabel(d: Dubber): string {
     if (selectedDubber?.id === d.id && liveEpisodeTotalLabel) return liveEpisodeTotalLabel;
     const count = normalizeEpisodeCount(d as Record<string, unknown>);
-    return count != null ? `${count} ${epWord(count)}` : '';
+    return count != null ? `${count} ${epWordRu(count)}` : '';
   }
 
   let pinningId = $state<number | null>(null);
@@ -641,21 +635,14 @@
     loadUpdatesPage(updatesPage + 1, true);
   }
 
-  function focusTvModalContent() {
-    // TV focus helper removed with TV UI
-  }
-
-  // ── Телефон: «Выберите вариант» → «Выберите серию» → «Выберите плеер» ──────────────────────────
   const isMobile = isMobileMode();
-  const compactControls = new MediaQuery('(max-width: 760px)');
   const showPlayerChoice = canChoosePlayer();
+  const systemPicker = !isTv && hasNativePlayerPicker();
   function playerKindLabel(k: MobilePlayerKind): string {
     return k === 'web' ? 'Веб-плеер' : k === 'external' ? 'Сторонний' : 'Встроенный';
   }
   let stopDlWatch: (() => void) | null = null;
   let chooserEp = $state<number | null>(null);
-  /** ПК: серия, ожидающая выбора плеера в диалоге. */
-  let desktopChooserEp = $state<number | null>(null);
   /** ПК: серия ждёт выбора размера плейлиста для VLC/mpv. */
   let externalRangeEp = $state<number | null>(null);
   let externalProgress = $state<{ done: number; total: number } | null>(null);
@@ -664,8 +651,6 @@
   let pendingExternalPlayerId = $state<ExternalPlayerId | null>(null);
   /** Окно «Выберите плеер» открыто только для смены плеера по умолчанию (без запуска серии). */
   let chooserSettings = $state(false);
-  /** ПК: окно «Выберите плеер» открыто вручную (без запуска серии). */
-  let desktopChooserSettings = $state(false);
   let playerLabel = $state(playerKindLabel(getMobilePlayerPrefs().kind));
   function cancelExternalPlaylistPrep() {
     externalAbort?.abort();
@@ -726,32 +711,9 @@
     }
   }
 
-  async function startWithKind(kind: MobilePlayerKind, epPosition: number) {
+  async function startEpisode(kind: MobilePlayerKind, epPosition: number, playerId?: ExternalPlayerId) {
     if (!selectedSource) return;
-    // На телефоне сторонний плеер выбирается системным окном со всеми приложениями устройства
-    try {
-      const r = await launchWithKind(kind, watchLaunchParams(epPosition));
-      if (r.started) {
-        void markEpisodeWatched(epPosition);
-        close();
-      } else if (r.message) {
-        showToast(r.message);
-      }
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Не удалось запустить плеер');
-    }
-  }
-
-  function startMobileEpisode(epPosition: number) {
-    const prefs = getMobilePlayerPrefs();
-    if (prefs.ask) chooserEp = epPosition;
-    else void startWithKind(prefs.kind, epPosition);
-  }
-
-  /** ПК: запуск серии выбранным плеером (web / builtin / external). */
-  async function startDesktopEpisode(kind: MobilePlayerKind, epPosition: number, playerId?: ExternalPlayerId) {
-    if (!selectedSource) return;
-    if (kind === 'external') {
+    if (kind === 'external' && !systemPicker) {
       pendingExternalPlayerId = playerId || getPreferredExternalPlayerId();
       if (needsExternalPlaylistRange(episodes.length) && await externalPlayerUsesPlaylist(pendingExternalPlayerId)) {
         externalRangeEp = epPosition;
@@ -774,36 +736,22 @@
     }
   }
 
-  function onDesktopChooserDone(kind: MobilePlayerKind, remember: boolean, playerId?: ExternalPlayerId) {
-    const ep = desktopChooserEp;
-    const settingsMode = desktopChooserSettings;
-    desktopChooserEp = null;
-    desktopChooserSettings = false;
+  function onChooserDone(kind: MobilePlayerKind, remember: boolean, playerId?: ExternalPlayerId) {
+    const ep = chooserEp;
+    chooserEp = null;
     playerLabel = playerKindLabel(kind);
-    if (settingsMode) {
-      // Ручной выбор из настроек плеера: способ сохраняем всегда, «спрашивать» — по тумблеру.
+    if (chooserSettings || remember) {
       setMobilePlayerPrefs({ kind, ask: !remember });
       if (kind === 'external' && playerId) setPreferredExternalPlayerId(playerId);
-    } else if (remember) {
-      setMobilePlayerPrefs({ kind, ask: false });
-      if (kind === 'external' && playerId) setPreferredExternalPlayerId(playerId);
     }
-    if (ep != null) void startDesktopEpisode(kind, ep, playerId);
+    chooserSettings = false;
+    if (ep != null) void startEpisode(kind, ep, playerId);
   }
 
   function onExternalRangeChosen(window: ExternalPlaylistWindow) {
     const ep = externalRangeEp;
     externalRangeEp = null;
     if (ep != null) void runExternalWithWindow(ep, window);
-  }
-
-  function onChooserDone(kind: MobilePlayerKind, ask: boolean) {
-    const ep = chooserEp;
-    chooserEp = null;
-    setMobilePlayerPrefs({ kind, ask });
-    chooserSettings = false;
-    playerLabel = playerKindLabel(kind);
-    if (ep != null) void startWithKind(kind, ep);
   }
 
   /** Редкие действия с сериями в меню. */
@@ -839,8 +787,7 @@
       reverseOrder = !reverseOrder;
       episodePage = 0;
     } else if (id === 'player') {
-      if (isMobile) chooserSettings = true;
-      else desktopChooserSettings = true;
+      chooserSettings = true;
     } else if (id === 'blur') toggleCoverBlur();
     else if (id === 'mark') confirmSetAllWatched(true);
     else if (id === 'unmark') confirmSetAllWatched(false);
@@ -854,7 +801,6 @@
       modalView = 'sources';
       episodesLoading = false;
       episodesError = '';
-      focusTvModalContent();
       return;
     }
     if (modalView === 'sources' || modalView === 'updates') {
@@ -862,7 +808,6 @@
       sourceListRequest++;
       sourceCheckGeneration++;
       modalView = 'variants';
-      focusTvModalContent();
     }
   }
 
@@ -986,9 +931,7 @@
       } catch { /* keep the source selectable */ }
       if (isCurrent()) {
         if (sourceReady(status)) verifiedSources.set(key, { status, expires: Date.now() + 10 * 60_000 });
-        const firstReady = sourceReady(status) && !Object.values(sourceAvailability).some(sourceReady);
         sourceAvailability[source.id] = status;
-        if (firstReady && modalView === 'sources') focusTvModalContent();
       }
     }
     return enqueue;
@@ -1044,11 +987,6 @@
       if (preferred && modalView === 'sources' && episodeRequest === initialEpisodeRequest) {
         preferredSourceId = undefined;
         await selectSource(preferred, false, focusEpisode);
-        return;
-      }
-      if (!alreadyShown.size && modalView === 'sources') {
-        await tick();
-        if (isCurrent()) focusTvModalContent();
       }
     };
 
@@ -1121,7 +1059,6 @@
         : null;
       if (focus != null) selectedEpisodePos = focus;
       await tick();
-      focusTvModalContent();
       const scrollPos = focus ?? lastWatchedEpisode?.position;
       if (scrollPos != null) window.setTimeout(() => scrollToEpisode(scrollPos), 80);
       return true;
@@ -1150,12 +1087,11 @@
     };
 
     const doOpenPlayer = () => {
-      if (isMobile) { startMobileEpisode(epPosition); return; }
       // На TV — только встроенный плеер: выбор VLC/веб-плеера с пульта не нужен.
-      if (isTv) { void startDesktopEpisode('builtin', epPosition); return; }
+      if (isTv) { void startEpisode('builtin', epPosition); return; }
       const prefs = getMobilePlayerPrefs();
-      if (prefs.ask) desktopChooserEp = epPosition;
-      else void startDesktopEpisode(prefs.kind, epPosition);
+      if (prefs.ask) chooserEp = epPosition;
+      else void startEpisode(prefs.kind, epPosition);
     };
 
     const action = roomAction(releaseId);
@@ -1257,8 +1193,8 @@
     openConfirm({
       title: watched ? 'Отметить все серии?' : 'Снять все отметки?',
       text: watched
-        ? `Все ${episodes.length} ${epWord(episodes.length)} будут отмечены просмотренными.`
-        : `Отметки просмотра будут сняты с ${watchedCount} ${epWord(watchedCount)}.`,
+        ? `Все ${episodes.length} ${epWordRu(episodes.length)} будут отмечены просмотренными.`
+        : `Отметки просмотра будут сняты с ${watchedCount} ${epWordRu(watchedCount)}.`,
       yesLabel: watched ? 'Отметить' : 'Снять',
       onYes: () => { void setAllWatched(watched); },
     });
@@ -1355,7 +1291,6 @@
     }
     if (!drawer) document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeydown);
-    focusTvModalContent();
 
     const cached = getWatchModalState(releaseId);
     const target = takeWatchModalTarget();
@@ -1400,10 +1335,7 @@
         const pinned = new Map(dubbers.map((d) => [d.id, d.pinned]));
         dubbers = sortDubbersPinnedFirst(types.map((d) => pinned.has(d.id) ? { ...d, pinned: pinned.get(d.id) } : d));
         sourcesLoading = false;
-        if (firstPaint) {
-          await tick();
-          if (active && modalView === 'variants') focusTvModalContent();
-        }
+        if (firstPaint) await tick();
         if (!active || !restorePending || episodeRequest !== initialRequest || modalView !== 'variants') return;
         const targetDubber = target && types.find((d) => d.id === target.dubberId);
         if (targetDubber && target) {
@@ -2134,11 +2066,12 @@
       />
     {/if}
 
-    {#if showPlayerChoice && (desktopChooserEp !== null || desktopChooserSettings)}
+    {#if showPlayerChoice && (chooserEp !== null || chooserSettings)}
       <DesktopPlayerChooser
-        allowWeb={desktopChooserEp === null || supportsSourceWebPlayer(selectedSource?.id)}
-        onChoose={onDesktopChooserDone}
-        onClose={() => { desktopChooserEp = null; desktopChooserSettings = false; }}
+        allowWeb={chooserEp === null || supportsSourceWebPlayer(selectedSource?.id)}
+        {systemPicker}
+        onChoose={onChooserDone}
+        onClose={() => { chooserEp = null; chooserSettings = false; }}
       />
     {/if}
 
@@ -2153,7 +2086,7 @@
           const ep = externalRangeEp;
           externalRangeEp = null;
           // Назад к выбору плеера / источника
-          if (ep != null && !isMobile) desktopChooserEp = ep;
+          if (ep != null) chooserEp = ep;
         }}
       />
     {/if}

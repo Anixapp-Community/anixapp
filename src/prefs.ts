@@ -222,8 +222,6 @@ const CUSTOM_BG_OPACITY_KEY = 'anixapp.customBgOpacity';
 const CUSTOM_BG_OPACITY_END_KEY = 'anixapp.customBgOpacityEnd';
 const CUSTOM_BG_BLUR_KEY = 'anixapp.customBgBlur';
 const CUSTOM_BG_HIDE_ON_RELEASE_KEY = 'anixapp.customBgHideOnRelease';
-const CUSTOM_BG_AUTO_COLOR_KEY = 'anixapp.customBgAutoColor';
-const CUSTOM_BG_EXTRACTED_COLOR_KEY = 'anixapp.customBgExtractedColor';
 const CUSTOM_BG_PALETTE_COLORS_KEY = 'anixapp.customBgPaletteColors';
 const CUSTOM_BG_LAYOUT_KEY = 'anixapp.customBgLayout';
 const CUSTOM_BG_GRADIENT_KEY = 'anixapp.customBgGradient';
@@ -362,35 +360,6 @@ export function setCustomBgHideOnRelease(enabled: boolean): boolean {
     emitAppearanceShellChanged();
   }
   return next;
-}
-
-export function getCustomBgAutoColor(): boolean {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false;
-  return window.localStorage.getItem(CUSTOM_BG_AUTO_COLOR_KEY) === 'true';
-}
-
-export function setCustomBgAutoColor(enabled: boolean): boolean {
-  const next = Boolean(enabled);
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    window.localStorage.setItem(CUSTOM_BG_AUTO_COLOR_KEY, next ? 'true' : 'false');
-    emitAppearanceShellChanged();
-  }
-  return next;
-}
-
-export function getCustomBgExtractedColor(): string {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return '';
-  const raw = (window.localStorage.getItem(CUSTOM_BG_EXTRACTED_COLOR_KEY) || '').trim();
-  return /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '';
-}
-
-export function setCustomBgExtractedColor(hex: string): string {
-  const clean = /^#[0-9a-f]{6}$/i.test(hex.trim()) ? hex.trim().toLowerCase() : '';
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    if (clean) window.localStorage.setItem(CUSTOM_BG_EXTRACTED_COLOR_KEY, clean);
-    else window.localStorage.removeItem(CUSTOM_BG_EXTRACTED_COLOR_KEY);
-  }
-  return clean;
 }
 
 export function getCustomBgPaletteColors(): string[] {

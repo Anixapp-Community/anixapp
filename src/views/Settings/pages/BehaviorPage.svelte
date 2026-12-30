@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { isTvMode } from '../../../platform/tv';
   import { isMobileMode } from '../../../platform/mobile';
   import {
     getNativeAcceleration,
@@ -9,7 +8,6 @@
   } from '../../../native/anix-acceleration';
   import { isCapacitorNative } from '../../../native/anix-api-native';
   import { upscaleStatus } from '../../../upscale/status.svelte';
-  import { isDebugMetricsEnabled, setDebugMetricsEnabled } from '../../../services/debug-metrics';
   import {
     refreshDeviceDiagnostics,
     type DiagnosticLine,
@@ -35,11 +33,9 @@
   let minimizeToTray = $state(false);
   let adaptiveAcceleration = $state(true);
   let behaviorLoaded = $state(false);
-  let debugMetrics = $state(false);
   let diagnosticsLoading = $state(false);
   let diagnosticLines = $state<DiagnosticLine[]>([]);
   let diagnosticTips = $state<string[]>([]);
-  const showTvMetrics = isTvMode();
 
   async function loadDiagnostics() {
     if (!isCapacitorNative()) return;
@@ -61,7 +57,7 @@
       minimizeToTray = settings.minimizeToTray ?? false;
       adaptiveAcceleration = settings.adaptiveAcceleration !== false;
       behaviorLoaded = true;
-    } else if (showTvMetrics || isNativeApk || mobile) {
+    } else if (isNativeApk || mobile) {
       behaviorLoaded = true;
     }
 
@@ -79,7 +75,6 @@
       }
     }
 
-    debugMetrics = isDebugMetricsEnabled();
     if (isNativeApk) await loadDiagnostics();
   }
 
@@ -100,16 +95,11 @@
     window.electron?.saveSettings?.({ adaptiveAcceleration: checked });
   }
 
-  function saveDebugMetrics(checked: boolean) {
-    debugMetrics = checked;
-    setDebugMetricsEnabled(checked);
-  }
-
   onMount(() => void loadBehavior());
 </script>
 
 <div class="ui-settings">
-  {#if !hasElectron && !showTvMetrics && !isNativeApk && !mobile}
+  {#if !hasElectron && !isNativeApk && !mobile}
     {#if !embedded}<p class="ui-settings__status">Здесь нечего настраивать в этой сборке.</p>{/if}
   {:else if !behaviorLoaded}
     <p class="ui-settings__status">Загрузка…</p>
@@ -176,20 +166,6 @@
         </div>
       </section>
       {/if}
-    {/if}
-
-    {#if showTvMetrics}
-      <section class="ui-settings__block">
-        <h3 class="ui-settings__title">TV-интерфейс</h3>
-        <div class="ui-settings__group">
-          <UiSettingsToggle
-            label="Показывать Local metrics"
-            description="Панель с LCP, CLS, INP и сетевыми запросами внизу экрана. По умолчанию выключена."
-            checked={debugMetrics}
-            onChange={saveDebugMetrics}
-          />
-        </div>
-      </section>
     {/if}
 
     {#if hasElectron}

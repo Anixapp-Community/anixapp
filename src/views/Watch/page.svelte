@@ -3742,8 +3742,8 @@
     if (!skipMarks || !player.useVideo || player.loadState !== 'ready' || player.switching) return null;
     const t = player.currentTime;
     if (lobbyWaitOverlay || playerStarting) return null;
-    if (skipMarkActive(t, skipMarks.opening, 'opening')) return 'opening';
-    if (skipMarkActive(t, skipMarks.ending, 'ending')) return 'ending';
+    if (skipMarkActive(t, skipMarks.opening)) return 'opening';
+    if (skipMarkActive(t, skipMarks.ending)) return 'ending';
     return null;
   });
 

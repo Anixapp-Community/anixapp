@@ -84,101 +84,99 @@
   class="ep-info-modal"
   onClose={onClose}
 >
-  {#snippet children()}
-    <div class="ep-info">
-      {#if dateText || durText || meta?.mal_score || meta?.imdb_rating || filler || recap}
-        <div class="ep-info__chips">
-          {#if dateText}
-            <span class="ep-info__chip">{dateText}</span>
-          {/if}
-          {#if durText}
-            <span class="ep-info__chip">{durText}</span>
-          {/if}
-          {#if meta?.mal_score}
-            <span class="ep-info__chip">MAL {meta.mal_score.toFixed(1)}</span>
-          {/if}
-          {#if meta?.imdb_rating}
-            <span class="ep-info__chip">IMDb {meta.imdb_rating.toFixed(1)}</span>
-          {/if}
-          {#if filler}
-            <span class="ep-info__chip ep-info__chip--warn">Филлер</span>
-          {/if}
-          {#if recap}
-            <span class="ep-info__chip">Рекап</span>
-          {/if}
+  <div class="ep-info">
+    {#if dateText || durText || meta?.mal_score || meta?.imdb_rating || filler || recap}
+      <div class="ep-info__chips">
+        {#if dateText}
+          <span class="ep-info__chip">{dateText}</span>
+        {/if}
+        {#if durText}
+          <span class="ep-info__chip">{durText}</span>
+        {/if}
+        {#if meta?.mal_score}
+          <span class="ep-info__chip">MAL {meta.mal_score.toFixed(1)}</span>
+        {/if}
+        {#if meta?.imdb_rating}
+          <span class="ep-info__chip">IMDb {meta.imdb_rating.toFixed(1)}</span>
+        {/if}
+        {#if filler}
+          <span class="ep-info__chip ep-info__chip--warn">Филлер</span>
+        {/if}
+        {#if recap}
+          <span class="ep-info__chip">Рекап</span>
+        {/if}
+      </div>
+    {/if}
+
+    <div class="ep-info__titles">
+      {#if titleRu}
+        <div class="ep-info__title-row">
+          <div class="ep-info__title-copy">
+            <span class="ep-info__label">Название</span>
+            <span class="ep-info__value">{titleRu}</span>
+          </div>
+          <UiIconButton size="sm" label="Скопировать название" onclick={() => void copy(titleRu, 'Название')}>
+            <UiIcon name="copy" size={16} />
+          </UiIconButton>
         </div>
       {/if}
-
-      <div class="ep-info__titles">
-        {#if titleRu}
-          <div class="ep-info__title-row">
-            <div class="ep-info__title-copy">
-              <span class="ep-info__label">Название</span>
-              <span class="ep-info__value">{titleRu}</span>
-            </div>
-            <UiIconButton size="sm" label="Скопировать название" onclick={() => void copy(titleRu, 'Название')}>
-              <UiIcon name="copy" size={16} />
-            </UiIconButton>
+      {#if titleEn}
+        <div class="ep-info__title-row">
+          <div class="ep-info__title-copy">
+            <span class="ep-info__label">Английское название</span>
+            <span class="ep-info__value">{titleEn}</span>
           </div>
-        {/if}
-        {#if titleEn}
-          <div class="ep-info__title-row">
-            <div class="ep-info__title-copy">
-              <span class="ep-info__label">Английское название</span>
-              <span class="ep-info__value">{titleEn}</span>
-            </div>
-            <UiIconButton size="sm" label="Скопировать английское название" onclick={() => void copy(titleEn, 'Английское название')}>
-              <UiIcon name="copy" size={16} />
-            </UiIconButton>
-          </div>
-        {/if}
-        {#if titleOrig}
-          <div class="ep-info__title-row">
-            <div class="ep-info__title-copy">
-              <span class="ep-info__label">Оригинальное название</span>
-              <span class="ep-info__value">{titleOrig}</span>
-            </div>
-            <UiIconButton size="sm" label="Скопировать оригинальное название" onclick={() => void copy(titleOrig, 'Оригинальное название')}>
-              <UiIcon name="copy" size={16} />
-            </UiIconButton>
-          </div>
-        {/if}
-        {#if !titleRu && !titleEn && !titleOrig}
-          <div class="ep-info__empty-box">Название для этой серии пока не добавлено.</div>
-        {/if}
-      </div>
-
-      <div class="ep-info__plot-box">
-        <div class="ep-info__plot-head">
-          <span class="ep-info__label">
-            Описание
-            {#if showingEnPlot}
-              <span class="ep-info__lang-pill">EN</span>
-            {/if}
-          </span>
-          {#if hasRuPlot && hasEnPlot}
-            <div class="ep-info__lang-switch" role="group" aria-label="Язык описания">
-              <button
-                type="button"
-                class:active={plotLang === 'ru'}
-                onclick={() => { plotLang = 'ru'; }}
-              >RU</button>
-              <button
-                type="button"
-                class:active={plotLang === 'en'}
-                onclick={() => { plotLang = 'en'; }}
-              >EN</button>
-            </div>
-          {/if}
+          <UiIconButton size="sm" label="Скопировать английское название" onclick={() => void copy(titleEn, 'Английское название')}>
+            <UiIcon name="copy" size={16} />
+          </UiIconButton>
         </div>
-        {#if activePlot}
-          <p class="ep-info__plot">{activePlot}</p>
-        {:else}
-          <p class="ep-info__empty">Описание серии пока не добавлено.</p>
+      {/if}
+      {#if titleOrig}
+        <div class="ep-info__title-row">
+          <div class="ep-info__title-copy">
+            <span class="ep-info__label">Оригинальное название</span>
+            <span class="ep-info__value">{titleOrig}</span>
+          </div>
+          <UiIconButton size="sm" label="Скопировать оригинальное название" onclick={() => void copy(titleOrig, 'Оригинальное название')}>
+            <UiIcon name="copy" size={16} />
+          </UiIconButton>
+        </div>
+      {/if}
+      {#if !titleRu && !titleEn && !titleOrig}
+        <div class="ep-info__empty-box">Название для этой серии пока не добавлено.</div>
+      {/if}
+    </div>
+
+    <div class="ep-info__plot-box">
+      <div class="ep-info__plot-head">
+        <span class="ep-info__label">
+          Описание
+          {#if showingEnPlot}
+            <span class="ep-info__lang-pill">EN</span>
+          {/if}
+        </span>
+        {#if hasRuPlot && hasEnPlot}
+          <div class="ep-info__lang-switch" role="group" aria-label="Язык описания">
+            <button
+              type="button"
+              class:active={plotLang === 'ru'}
+              onclick={() => { plotLang = 'ru'; }}
+            >RU</button>
+            <button
+              type="button"
+              class:active={plotLang === 'en'}
+              onclick={() => { plotLang = 'en'; }}
+            >EN</button>
+          </div>
         {/if}
       </div>
+      {#if activePlot}
+        <p class="ep-info__plot">{activePlot}</p>
+      {:else}
+        <p class="ep-info__empty">Описание серии пока не добавлено.</p>
+      {/if}
     </div>
-  {/snippet}
+  </div>
   {#snippet actions()}
     {#if onPlay}
       <UiButton

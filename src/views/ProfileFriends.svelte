@@ -58,7 +58,6 @@
   let hasMore = $state(true);
   let loadState = $state<'loading' | 'error' | 'empty' | 'ready'>('loading');
   let errorMsg = $state('');
-  let showEnd = $state(false);
   let wrapEl: HTMLElement | undefined = $state();
   let showBannedOnly = $state(false);
   let banFieldsById = $state<Record<number, ProfileBanFields>>({});
@@ -162,7 +161,6 @@
       currentPage = 0;
       hasMore = true;
       friends = [];
-      showEnd = false;
     }
     const pageToLoad = currentPage;
     const seq = loadSeq;
@@ -181,7 +179,6 @@
       const content = (data?.content ?? []) as any[];
       if (!content.length) {
         if (!append) loadState = 'empty';
-        showEnd = true;
         hasMore = false;
         isLoading = false;
         return;

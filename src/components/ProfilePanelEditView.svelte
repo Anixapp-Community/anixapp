@@ -179,7 +179,6 @@
 
   let currentBadgeName = $state<string | null>(null);
   let currentBadgeUrl = $state<string | null>(null);
-  let currentBadgeId = $state<number | null>(null);
   let themes = $state<ThemeOption[]>([]);
   let selectedThemeId = $state<number>(1);
   let themeBusy = $state(false);
@@ -624,11 +623,9 @@
 
       const badge = settings.badge as ApiBadge | null | undefined;
       if (badge && typeof badge === 'object') {
-        currentBadgeId = Number(badge.id) || null;
         currentBadgeName = String(badge.name ?? currentBadgeName ?? '') || null;
         currentBadgeUrl = String(badge.image_url ?? currentBadgeUrl ?? '') || null;
       } else if (!badgeName && !badgeUrl) {
-        currentBadgeId = null;
         currentBadgeName = null;
         currentBadgeUrl = null;
       }
@@ -643,14 +640,12 @@
   /** Значок установлен / снят на экране значков (Anixart 10.5) */
   function handleBadgeChanged(badge: ApiBadge | null) {
     if (!badge) {
-      currentBadgeId = null;
       currentBadgeName = null;
       currentBadgeUrl = null;
       onProfilePatched?.({ badge: null });
       return;
     }
     const imageUrl = badgeImage(badge, 'anim') ?? badge.image_url ?? '';
-    currentBadgeId = badge.id;
     currentBadgeName = badge.name ?? null;
     currentBadgeUrl = imageUrl || null;
     onProfilePatched?.({

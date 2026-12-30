@@ -8,7 +8,6 @@
   import { CommentsSection } from '../components/comments';
   import UiButton from '../components/uikit-v3/UiButton.svelte';
   import UiIconButton from '../components/uikit-v3/UiIconButton.svelte';
-  import UiCard from '../components/uikit-v3/UiCard.svelte';
   import UiSkeleton from '../components/uikit-v3/UiSkeleton.svelte';
   import AnimeCardSkeleton from '../components/anime/AnimeCardSkeleton.svelte';
   import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
@@ -17,7 +16,6 @@
     iconBookmark,
     iconCopy,
     iconInfo,
-    iconImage,
     iconLock,
     iconMessageCircle,
     iconMoreHorizontal,
@@ -60,14 +58,6 @@
     return `${date.getDate()} ${MONTHS[date.getMonth()]}${year} в ${time}`;
   }
 
-  function pluralRu(n: number, one: string, few: string, many: string): string {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-  }
-
   // State
   let loadState = $state<'loading' | 'error' | 'ready'>('loading');
   let errorMsg = $state('');
@@ -76,12 +66,6 @@
   let collectionTitle = $state('');
   let collectionDesc = $state('');
   let collectionImage = $state('');
-  /** Обложка не загрузилась — вместо битой картинки показываем заглушку. */
-  let coverFailed = $state(false);
-  $effect(() => {
-    collectionImage;
-    coverFailed = false;
-  });
   /** Anixart 11+: анимированная обложка (видео) */
   let collectionCoverAnimation = $state('');
   let creationDate = $state(0);

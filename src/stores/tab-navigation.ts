@@ -1,6 +1,4 @@
-import { get, writable } from 'svelte/store';
 import { getPath, getSearchParams } from '../router';
-import { rendererLogger } from '../services/logger';
 
 export type SidebarTabId =
   | 'home'
@@ -12,8 +10,6 @@ export type SidebarTabId =
   | 'collections'
   | 'bookmarks'
   | 'downloads';
-export type IndependentTabId = 'favorites' | 'search';
-export type NavigationContextId = SidebarTabId | IndependentTabId;
 
 export const SIDEBAR_TAB_ROOTS: Record<SidebarTabId, string> = {
   home: '/',
@@ -27,24 +23,12 @@ export const SIDEBAR_TAB_ROOTS: Record<SidebarTabId, string> = {
   downloads: '/downloads',
 };
 
-const HREF_TO_TAB: Record<string, SidebarTabId> = {
-  '/': 'home',
-  '/overview': 'overview',
-  '/aniai': 'aniai',
-  '/fluo': 'fluo',
-  '/feed': 'feed',
-  '/overview/popular': 'popular',
-  '/collections': 'collections',
-  '/bookmarks': 'bookmarks',
-  '/downloads': 'downloads',
-};
+const HREF_TO_TAB = new Map(
+  Object.entries(SIDEBAR_TAB_ROOTS).map(([id, root]) => [root, id as SidebarTabId]),
+);
 
-/** Активный навигационный контекст, включая независимые Избранное и Поиск. */
-export const activeNavigationContext = writable<NavigationContextId>('home');
-/** Совместимость для существующего Layout. */
-export const activeSidebarTab = activeNavigationContext;
-
-const lastPaths = new Map<NavigationContextId, string>();
+let activeSidebarTab: SidebarTabId = 'home';
+const lastPaths = new Map<SidebarTabId, string>();
 
 function getCurrentRoute(): string {
   const path = getPath();
@@ -52,15 +36,8 @@ function getCurrentRoute(): string {
   return query ? `${path}?${query}` : path;
 }
 
-function initLastPaths(): void {
-  for (const [id, root] of Object.entries(SIDEBAR_TAB_ROOTS)) {
-    lastPaths.set(id as SidebarTabId, root);
-  }
-  lastPaths.set('favorites', '/bookmarks?tab=favorites');
-}
-
 /** Путь явно принадлежит корню секции сайдбара (не release/search и т.п.) */
-export function resolveTabFromPath(path: string): NavigationContextId | null {
+export function resolveTabFromPath(path: string): SidebarTabId | null {
   const pathname = path.split('?')[0] || '/';
   if (pathname === '/' || pathname === '') return 'home';
   if (pathname === '/overview') return 'overview';
@@ -77,59 +54,29 @@ export function resolveTabFromPath(path: string): NavigationContextId | null {
 }
 
 export function tabIdFromHref(href: string): SidebarTabId | null {
-  return HREF_TO_TAB[href] ?? null;
+  return HREF_TO_TAB.get(href) ?? null;
 }
 
-function findTabOwningPath(path: string): NavigationContextId | null {
-  const current = get(activeNavigationContext);
-  if (lastPaths.get(current) === path) return current;
+function findTabOwningPath(path: string): SidebarTabId | null {
+  if (lastPaths.get(activeSidebarTab) === path) return activeSidebarTab;
   for (const [id, saved] of lastPaths) {
-    if (saved === path && id !== current) return id;
+    if (saved === path) return id;
   }
   return null;
 }
 
 export function initTabNavigation(path: string = getPath()): void {
-  initLastPaths();
+  for (const [root, tab] of HREF_TO_TAB) lastPaths.set(tab, root);
   const initialPath = path.includes('?') || path !== getPath() ? path : getCurrentRoute();
-  const tab = resolveTabFromPath(initialPath);
-  if (tab) {
-    activeSidebarTab.set(tab);
-    lastPaths.set(tab, initialPath);
-  } else {
-    activeSidebarTab.set('home');
-    lastPaths.set('home', initialPath);
-  }
-  rendererLogger.debug('tab-nav', 'init', {
-    path: initialPath,
-    tab: get(activeSidebarTab),
-    lastPaths: Object.fromEntries(lastPaths),
-  });
+  activeSidebarTab = resolveTabFromPath(initialPath) ?? 'home';
+  lastPaths.set(activeSidebarTab, initialPath);
 }
 
 /** Вызывается после смены URL (navigate, popstate, hashchange). */
 export function recordTabNavigation(to: string): void {
   const effectiveTo = to.includes('?') || to !== getPath() ? to : getCurrentRoute();
-  const explicitTab = resolveTabFromPath(effectiveTo);
-  const prevTab = get(activeSidebarTab);
-
-  if (explicitTab !== null) {
-    activeSidebarTab.set(explicitTab);
-    lastPaths.set(explicitTab, effectiveTo);
-    rendererLogger.debug('tab-nav', 'record-explicit', { to: effectiveTo, tab: explicitTab, prevTab });
-    return;
-  }
-
-  const ownerTab = findTabOwningPath(effectiveTo);
-  if (ownerTab) {
-    activeSidebarTab.set(ownerTab);
-    lastPaths.set(ownerTab, effectiveTo);
-    rendererLogger.debug('tab-nav', 'record-owned', { to: effectiveTo, tab: ownerTab });
-    return;
-  }
-
-  lastPaths.set(prevTab, effectiveTo);
-  rendererLogger.debug('tab-nav', 'record-context', { to: effectiveTo, tab: prevTab });
+  activeSidebarTab = resolveTabFromPath(effectiveTo) ?? findTabOwningPath(effectiveTo) ?? activeSidebarTab;
+  lastPaths.set(activeSidebarTab, effectiveTo);
 }
 
 export function prepareSidebarTabSwitch(href: string): string | null {
@@ -137,62 +84,14 @@ export function prepareSidebarTabSwitch(href: string): string | null {
   if (!tabId) return null;
 
   const root = SIDEBAR_TAB_ROOTS[tabId];
-  const currentTab = get(activeSidebarTab);
-  const from = getCurrentRoute();
-
-  if (currentTab === tabId) {
-    lastPaths.set(tabId, root);
-    rendererLogger.info('tab-nav', 'reset-root', { tab: tabId, root, from });
-    return root;
-  }
-
-  lastPaths.set(currentTab, from);
-  activeSidebarTab.set(tabId);
-  const target = lastPaths.get(tabId) ?? root;
-  rendererLogger.info('tab-nav', 'switch-tab', { fromTab: currentTab, toTab: tabId, from, target });
-  return target;
-}
-
-/** Открывает конкретный путь в независимом контексте (например, пин Избранного). */
-export function prepareIndependentNavigation(tabId: IndependentTabId, target: string): string {
-  const currentTab = get(activeNavigationContext);
-  const from = getCurrentRoute();
-  if (currentTab !== tabId) lastPaths.set(currentTab, from);
-  activeNavigationContext.set(tabId);
-  lastPaths.set(tabId, target);
-  rendererLogger.info('tab-nav', 'open-independent', {
-    fromTab: currentTab,
-    toTab: tabId,
-    from,
-    target,
-  });
-  return target;
-}
-
-/** Переключает независимую вкладку, восстанавливая её последний путь. */
-export function prepareIndependentTabSwitch(tabId: IndependentTabId, root: string): string {
-  const currentTab = get(activeNavigationContext);
-  const from = getCurrentRoute();
-
-  if (currentTab === tabId) {
+  if (activeSidebarTab === tabId) {
     lastPaths.set(tabId, root);
     return root;
   }
 
-  lastPaths.set(currentTab, from);
-  activeNavigationContext.set(tabId);
-  const target = lastPaths.get(tabId) ?? root;
-  rendererLogger.info('tab-nav', 'switch-independent', {
-    fromTab: currentTab,
-    toTab: tabId,
-    from,
-    target,
-  });
-  return target;
-}
-
-export function isIndependentTabActive(tabId: IndependentTabId): boolean {
-  return get(activeNavigationContext) === tabId;
+  lastPaths.set(activeSidebarTab, getCurrentRoute());
+  activeSidebarTab = tabId;
+  return lastPaths.get(tabId) ?? root;
 }
 
 export function isSidebarTabActive(href: string, path: string = getPath()): boolean {
@@ -202,5 +101,5 @@ export function isSidebarTabActive(href: string, path: string = getPath()): bool
   const explicitTab = resolveTabFromPath(path);
   if (explicitTab !== null) return explicitTab === tabId;
 
-  return get(activeSidebarTab) === tabId;
+  return activeSidebarTab === tabId;
 }

@@ -139,49 +139,6 @@
   }
 }
 
-.ui-discuss-skeleton {
-  display: flex;
-  flex-direction: column;
-
-  &__row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.9rem;
-    padding: 0.65rem 0;
-  }
-
-  &__poster {
-    width: 6.5rem;
-    flex-shrink: 0;
-    aspect-ratio: 2 / 3;
-  }
-
-  &__body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.38rem;
-    padding-top: 0.1rem;
-  }
-
-  &__title {
-    width: 78%;
-    height: 0.9rem;
-  }
-
-  &__meta {
-    width: 56%;
-    height: 0.72rem;
-  }
-
-  &__comments {
-    width: 42%;
-    height: 0.68rem;
-    margin-top: 0.1rem;
-  }
-}
-
 .ui-collection-skeleton-wrap {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -330,10 +287,6 @@ html:not(.mobile-mode):not(.tv-mode) {
     backdrop-filter: var(--ui-backdrop);
     -webkit-backdrop-filter: var(--ui-backdrop);
   }
-}
-
-.ui-carousel-skeleton {
-  pointer-events: none;
 }
 
 .ui-comment-thread-skeleton {

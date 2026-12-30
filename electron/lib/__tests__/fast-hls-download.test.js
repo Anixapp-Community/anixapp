@@ -67,14 +67,12 @@ describe('runParallelSegmentWorkers', () => {
   it('aborts siblings after first fatal error', async () => {
     let active = 0;
     let peak = 0;
-    let startedAfterFail = 0;
     let failed = false;
 
     await assert.rejects(
       () => runParallelSegmentWorkers(6, null, async (signal, failJob) => {
         active += 1;
         peak = Math.max(peak, active);
-        if (failed) startedAfterFail += 1;
         try {
           await new Promise((resolve, reject) => {
             const t = setTimeout(resolve, 80);

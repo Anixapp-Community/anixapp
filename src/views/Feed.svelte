@@ -26,8 +26,6 @@
     getScrollContainer,
     getViewState,
     isScrollRestorePending,
-    logViewStateMiss,
-    logViewStateRestore,
     readScrollTop,
     registerActiveScrollKey,
     resetScrollTop,
@@ -803,10 +801,6 @@
     );
   });
 
-  function isLocalSubscription(channelId: number): boolean {
-    return subscriptions.some((c) => c.id === channelId);
-  }
-
   const browseHistory = $derived.by(() => {
     void historyTick;
     return getFeedBrowseHistory();
@@ -1457,12 +1451,6 @@
     } catch {
       subscriptions = [];
     }
-  }
-
-  function patchChannelSubscribe(list: FeedChannel[], channelId: number, next: boolean): FeedChannel[] {
-    return list.map((ch) => (
-      ch.id === channelId ? { ...ch, is_subscribed: next } : ch
-    ));
   }
 
   function patchChannelMuted(channelId: number, muted: boolean) {
@@ -2722,7 +2710,7 @@
     const inGroup = isGroupPage;
     const tri = isTriMode;
     const unifiedFeedTab = canTriMode;
-    const channelsRailOn = showChannelsRail;
+    void showChannelsRail;
     const density = postDensity;
     const isAuthed = authed;
     const isLocalFilter = (currentTab === 'history' || currentTab === 'drafts') && !inPost;
@@ -3170,7 +3158,6 @@
 
     if (canRestore && cached?.data) {
       applyFeedListSnapshot(cached.data);
-      logViewStateRestore(FEED_VIEW_KEY(), cached.scrollTop, cached.data);
       const needReload = applyHistorySelection();
       if (!historyView && cached.data.channelFilterId != null && !pendingChannel) {
         void loadSidebarChannel(cached.data.channelFilterId);
@@ -3187,7 +3174,6 @@
         restoreFeedScroll(scrollTo);
       }
     } else {
-      logViewStateMiss(FEED_VIEW_KEY(), 'empty-or-missing');
       applyHistorySelection();
       const openedPost = openPendingOrHistoryPost();
       if (openedPost) {

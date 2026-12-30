@@ -1,61 +1,13 @@
 'use strict';
 
 const path = require('path');
-const fs = require('fs');
-const { BrowserWindow, ipcMain, app } = require('electron');
+const { BrowserWindow, ipcMain } = require('electron');
 const state = require('../lib/app-state');
 const { getDevServerOrigin } = require('../lib/dev-server');
 const { macTitleBarOptions, setupMacWindow } = require('../lib/mac-window');
 
 function register(deps) {
   const { isDev, applyUiZoom, electronDir, getIconPath, config } = deps;
-
-// ——— Upscale Preview Tool ———
-
-function createUpscaleToolWindow() {
-  if (state.upscaleToolWindow && !state.upscaleToolWindow.isDestroyed()) {
-    state.upscaleToolWindow.focus();
-    return;
-  }
-  const _toolIcon = getIconPath();
-  state.upscaleToolWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
-    title: 'Предпросмотр моделей',
-    backgroundColor: '#0e0e0e',
-    frame: false,
-    ...macTitleBarOptions(),
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(electronDir, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-    ...(_toolIcon && { icon: _toolIcon }),
-  });
-  setupMacWindow(state.upscaleToolWindow);
-  state.upscaleToolWindow.on('closed', () => { state.upscaleToolWindow = null; });
-  state.upscaleToolWindow.once('ready-to-show', () => {
-    applyUiZoom(config.getUiZoom());
-    state.upscaleToolWindow.show();
-  });
-  state.upscaleToolWindow.on('maximize',   () => { if (state.upscaleToolWindow) state.upscaleToolWindow.webContents.send('tool:windowState', { isMaximized: true }); });
-  state.upscaleToolWindow.on('unmaximize', () => { if (state.upscaleToolWindow) state.upscaleToolWindow.webContents.send('tool:windowState', { isMaximized: false }); });
-
-  if (isDev) {
-    state.upscaleToolWindow.loadURL(`${getDevServerOrigin()}/upscale-tool.html`);
-  } else {
-    state.upscaleToolWindow.loadFile(path.join(electronDir, '../dist/upscale-tool.html'));
-  }
-}
-
-ipcMain.handle('tool:openUpscale', () => {
-  createUpscaleToolWindow();
-});
-
-// ——— Article composer window ———
 
 function composerWindowTitle(payload) {
   if (payload?.isSuggestion) return 'AnixApp — Предложение записи';
@@ -118,12 +70,6 @@ function createComposerWindow(payload) {
     applyUiZoom(config.getUiZoom());
     state.composerWindow.show();
   });
-  state.composerWindow.on('maximize', () => {
-    if (state.composerWindow) state.composerWindow.webContents.send('tool:windowState', { isMaximized: true });
-  });
-  state.composerWindow.on('unmaximize', () => {
-    if (state.composerWindow) state.composerWindow.webContents.send('tool:windowState', { isMaximized: false });
-  });
 
   if (isDev) {
     state.composerWindow.loadURL(`${getDevServerOrigin()}/#/feed/composer?standalone=1`);
@@ -163,7 +109,6 @@ ipcMain.on('composer:draftsChanged', () => {
   }
 });
 
-// Window controls for frameless tool window
 ipcMain.handle('tool:minimize', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) win.minimize();
@@ -173,24 +118,6 @@ ipcMain.handle('tool:toggleMaximize', (event) => {
   if (!win) return;
   if (win.isMaximized()) win.unmaximize();
   else win.maximize();
-});
-ipcMain.handle('tool:close', (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (win) win.close();
-});
-
-ipcMain.handle('tool:saveScreenshot', async (_, dataUrl, filename) => {
-  const screenshotsDir = path.join(app.getPath('desktop'), 'upscale-screenshots');
-  try {
-    if (!fs.existsSync(screenshotsDir)) fs.mkdirSync(screenshotsDir, { recursive: true });
-    const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-    const filePath = path.join(screenshotsDir, filename);
-    fs.writeFileSync(filePath, Buffer.from(base64, 'base64'));
-    return filePath;
-  } catch (err) {
-    console.error('[UpscaleTool] Failed to save screenshot:', err);
-    throw err;
-  }
 });
 }
 

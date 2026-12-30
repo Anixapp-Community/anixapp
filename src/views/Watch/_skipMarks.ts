@@ -42,7 +42,6 @@ export function clampSkipMarksToDuration(marks: SkipMarks | null | undefined, du
 export function skipMarkActive(
   t: number,
   range: SkipRange | null | undefined,
-  kind: SkipMarkKind = 'ending',
 ): boolean {
   if (!range || !Number.isFinite(t)) return false;
   return t >= range.start - 0.35 && t < range.end - 0.45;

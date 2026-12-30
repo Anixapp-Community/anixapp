@@ -1,6 +1,5 @@
 import { tick } from 'svelte';
 import { getPath, getSearchParams } from '../router';
-import { rendererLogger } from '../services/logger';
 
 /** Значимые query-параметры для ключа состояния экрана */
 const STATE_QUERY_KEYS = ['tab', 'q', 'by', 'week', 'sort'] as const;
@@ -20,26 +19,6 @@ let persistBlocked = false;
 /** Активный экран регистрирует свой ключ — captureActiveScroll() сохранит scroll по нему */
 let activeScrollKeyGetter: (() => string) | null = null;
 let scrollRestorePending = false;
-
-function summarizeViewData(data: unknown): Record<string, unknown> | undefined {
-  if (data == null || typeof data !== 'object') return undefined;
-  const d = data as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  if (d.activeTab != null) out.tab = d.activeTab;
-  if (d.currentTab != null) out.tab = d.currentTab;
-  if (d.currentQuery != null) out.query = d.currentQuery;
-  if (typeof d.page === 'number') out.page = d.page;
-  if (typeof d.nextPage === 'number') out.nextPage = d.nextPage;
-  if (typeof d.hasMore === 'boolean') out.hasMore = d.hasMore;
-  for (const [k, v] of Object.entries(d)) {
-    if (Array.isArray(v)) out[`${k}Len`] = v.length;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-
-function logViewState(action: string, key: string, extra?: Record<string, unknown>): void {
-  rendererLogger.info('view-state', action, { key, path: getPath(), ...extra });
-}
 
 function touchKey(key: string, entry: ViewStateEntry) {
   cache.delete(key);
@@ -69,10 +48,7 @@ export function buildViewStateKey(path?: string, extra?: Record<string, string |
 }
 
 export function saveViewState<T>(key: string, data: T, scrollTop = 0): void {
-  if (persistBlocked) {
-    logViewState('save-blocked', key, { scrollTop, ...summarizeViewData(data) });
-    return;
-  }
+  if (persistBlocked) return;
   touchKey(key, { data, scrollTop, savedAt: Date.now() });
 }
 
@@ -87,20 +63,6 @@ export function unblockViewStatePersist(): void {
 
 export function isViewStatePersistBlocked(): boolean {
   return persistBlocked;
-}
-
-/** Залогировать восстановление снимка (вызывать из экрана при cache hit) */
-export function logViewStateRestore(key: string, scrollTop: number, data: unknown): void {
-  logViewState('restore', key, {
-    scrollTop,
-    liveScroll: readScrollTop(),
-    ...summarizeViewData(data),
-  });
-}
-
-/** Залогировать промах кэша */
-export function logViewStateMiss(key: string, reason?: string): void {
-  logViewState('cache-miss', key, reason ? { reason } : undefined);
 }
 
 export function getViewState<T>(key: string): ViewStateEntry<T> | null {
@@ -132,12 +94,8 @@ export function readScrollTop(): number {
 /** Экран с кэшем вызывает в onMount; возвращает функцию отписки для onDestroy */
 export function registerActiveScrollKey(getter: () => string): () => void {
   activeScrollKeyGetter = getter;
-  logViewState('register-key', getter());
   return () => {
-    if (activeScrollKeyGetter === getter) {
-      logViewState('unregister-key', getter());
-      activeScrollKeyGetter = null;
-    }
+    if (activeScrollKeyGetter === getter) activeScrollKeyGetter = null;
   };
 }
 
@@ -149,24 +107,14 @@ export function hasActiveScrollKey(): boolean {
 /** Сохранить scroll уходящего экрана (до сброса DOM) */
 export function captureActiveScroll(): void {
   const key = activeScrollKeyGetter?.() ?? buildViewStateKey();
-  const scrollTop = readScrollTop();
   captureScrollForKey(key);
-  logViewState('capture-scroll', key, { scrollTop, hasActiveKey: !!activeScrollKeyGetter });
 }
 
 /** Сохранить полный снимок экрана перед навигацией (вызывать из anix:beforeNavigate) */
 export function flushActiveViewState<T>(data: T): void {
   const key = activeScrollKeyGetter?.();
-  if (!key) {
-    logViewState('flush-skip', buildViewStateKey(), { reason: 'no-active-key' });
-    return;
-  }
+  if (!key) return;
   saveViewStateWithScroll(key, data);
-  logViewState('flush', key, {
-    scrollTop: cache.get(key)?.scrollTop ?? 0,
-    liveScroll: readScrollTop(),
-    ...summarizeViewData(data),
-  });
 }
 
 /** Обновить scrollTop для существующего или пустого снимка */
@@ -203,10 +151,6 @@ export function beginScrollRestore(): void {
   scrollRestorePending = true;
 }
 
-export function endScrollRestore(): void {
-  scrollRestorePending = false;
-}
-
 function hasCachedScrollForPath(path: string): boolean {
   for (const [key, entry] of cache) {
     if (!entry.scrollTop || entry.scrollTop <= 0) continue;
@@ -226,15 +170,7 @@ export function resetScrollAfterRouteChange(): void {
     if (generation !== resetGeneration) return;
     await new Promise((r) => requestAnimationFrame(r));
     if (generation !== resetGeneration || destPath !== getPath()) return;
-    if (scrollRestorePending) {
-      logViewState('reset-skip', destPath, { reason: 'restore-pending' });
-      return;
-    }
-    if (hasCachedScrollForPath(destPath)) {
-      logViewState('reset-skip', destPath, { reason: 'cached-scroll' });
-      return;
-    }
-    logViewState('reset-top', destPath, { liveScroll: readScrollTop() });
+    if (scrollRestorePending || hasCachedScrollForPath(destPath)) return;
     resetScrollTop();
   })();
 }
@@ -251,15 +187,11 @@ export async function restoreScrollTop(
   scrollRestorePending = true;
   const gen = ++restoreGen;
   const maxWaitMs = options.maxWaitMs ?? 8000;
-  logViewState('restore-scroll-start', getPath(), { target: scrollTop, maxWaitMs });
 
   try {
     await tick();
     const el = getScrollContainer();
-    if (!el) {
-      logViewState('restore-scroll-abort', getPath(), { reason: 'no-scroll-container' });
-      return;
-    }
+    if (!el) return;
 
     await new Promise<void>((resolve) => {
       const deadline = Date.now() + maxWaitMs;
@@ -270,15 +202,6 @@ export async function restoreScrollTop(
         settled = true;
         ro.disconnect();
         clearTimeout(timeoutId);
-        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-        logViewState('restore-scroll-done', getPath(), {
-          target: scrollTop,
-          applied: el.scrollTop,
-          scrollHeight: el.scrollHeight,
-          clientHeight: el.clientHeight,
-          maxScroll,
-          reached: maxScroll >= scrollTop - 48,
-        });
         resolve();
       };
 
@@ -319,12 +242,6 @@ export function saveViewStateWithScroll<T>(key: string, data: T): void {
   const prevScroll = prev?.scrollTop ?? 0;
   const scrollTop = live > 0 ? live : prevScroll;
   saveViewState(key, data, scrollTop);
-  logViewState('save', key, {
-    scrollTop,
-    liveScroll: live,
-    fromPrev: live <= 0 && prevScroll > 0,
-    ...summarizeViewData(data),
-  });
 }
 
 /** Сохранить только данные; scroll берётся из кэша (flush/capture), не из DOM при onDestroy */
@@ -332,9 +249,4 @@ export function saveViewStateData<T>(key: string, data: T): void {
   const prev = cache.get(key);
   const scrollTop = prev?.scrollTop ?? readScrollTop();
   saveViewState(key, data, scrollTop);
-  logViewState('save-data', key, {
-    scrollTop,
-    keptScroll: !!prev?.scrollTop,
-    ...summarizeViewData(data),
-  });
 }

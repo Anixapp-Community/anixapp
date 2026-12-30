@@ -73,7 +73,6 @@
   let pingGen = 0;
   let hopsRootEl: HTMLElement | null = $state(null);
   let hopPathD = $state('');
-  let hopPathLen = $state(0);
   let hopActivePathD = $state('');
   let hopActivePathLen = $state(0);
 
@@ -90,7 +89,6 @@
   function updateHopPolyline() {
     if (!backupSelected) {
       hopPathD = '';
-      hopPathLen = 0;
       hopActivePathD = '';
       hopActivePathLen = 0;
       return;
@@ -98,7 +96,6 @@
     const root = hopsRootEl;
     if (!root) {
       hopPathD = '';
-      hopPathLen = 0;
       hopActivePathD = '';
       hopActivePathLen = 0;
       return;
@@ -106,7 +103,6 @@
     const dots = root.querySelectorAll<HTMLElement>('[data-hop-dot]');
     if (dots.length < 2) {
       hopPathD = '';
-      hopPathLen = 0;
       hopActivePathD = '';
       hopActivePathLen = 0;
       return;
@@ -120,7 +116,6 @@
       };
     });
     hopPathD = buildVerticalPath(pts);
-    hopPathLen = Math.max(40, Math.round(pts[pts.length - 1].y - pts[0].y));
 
     // Color only through contiguous OK hops; rest stays grey track.
     let lastOk = -1;
@@ -364,7 +359,6 @@
     if (!backupSelected || !el || typeof ResizeObserver === 'undefined') {
       if (!backupSelected) {
         hopPathD = '';
-        hopPathLen = 0;
         hopActivePathD = '';
         hopActivePathLen = 0;
       }
@@ -429,7 +423,6 @@
     backupActive = false;
     hopsPathLatched = false;
     hopPathD = '';
-    hopPathLen = 0;
     hopActivePathD = '';
     hopActivePathLen = 0;
   }

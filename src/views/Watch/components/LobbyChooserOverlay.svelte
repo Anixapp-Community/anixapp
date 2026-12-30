@@ -7,7 +7,7 @@
   import {
     createLobbyRoomAndOpenPlayer,
   } from '../../../utils/lobby-player';
-  import type { LobbyPlayback } from '../../../services/lobby-api';
+  import type { LobbyPlayback } from '../../../services/lobby-state';
 
   type Props = {
     onClose: () => void;

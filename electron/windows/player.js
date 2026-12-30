@@ -3,7 +3,7 @@
 const { getCustomSources } = require('../lib/custom-sources-node');
 
 const path = require('path');
-const { BrowserWindow, ipcMain, shell, app } = require('electron');
+const { BrowserWindow, ipcMain } = require('electron');
 const state = require('../lib/app-state');
 const { getDevServerOrigin } = require('../lib/dev-server');
 const { macTitleBarOptions, setupMacWindow } = require('../lib/mac-window');
@@ -101,10 +101,6 @@ function rememberKodikQuality(quality, ctx) {
   if (ctx) ctx.preferredQuality = q;
 }
 
-function rememberKodikQualityFromUrl(url, ctx) {
-  rememberKodikQuality(parseKodikQuality(url), ctx);
-}
-
 function normalizeSourceEmbedUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -166,11 +162,6 @@ async function resolveAnixartIframeEmbedPrefix(ses) {
   cachedIframeEmbedUrl = DEFAULT_IFRAME_EMBED_URL;
   cachedAnixartAppReferer = DEFAULT_ANIXART_APP_ORIGIN;
   return { iframeEmbedUrl: cachedIframeEmbedUrl, appReferer: cachedAnixartAppReferer };
-}
-
-function wrapEpisodeInAnixartIframe(episodeUrl, iframeEmbedUrl) {
-  const prefix = iframeEmbedUrl || DEFAULT_IFRAME_EMBED_URL;
-  return `${prefix}${encodeURIComponent(episodeUrl)}`;
 }
 
 let cachedSourceWebLogoDataUri = null;
@@ -755,7 +746,6 @@ async function nodeDirectEmbedHint(releaseId, sourceId, ep) {
     const client = createAnixClient({
       baseUrl: DEFAULT_BASE_URL,
       token: token || undefined,
-      backupFailover: false,
     });
     const data = await (await getCustomSources()).getEpisode(
       client.endpoints.release,
@@ -1186,17 +1176,6 @@ function syncDownloadHoldForPlayback(params) {
   } catch (e) {
     console.warn('syncDownloadHoldForPlayback:', e?.message || e);
   }
-}
-
-function waitPlayerClosed() {
-  return new Promise((resolve) => {
-    if (!state.playerWindowRef || state.playerWindowRef.isDestroyed()) {
-      resolve();
-      return;
-    }
-    state.playerWindowRef.once('closed', resolve);
-    state.playerWindowRef.close();
-  });
 }
 
 function focusPlayerWindow() {

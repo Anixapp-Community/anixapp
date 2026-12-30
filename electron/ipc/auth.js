@@ -2,7 +2,6 @@
 
 const { ipcMain } = require('electron');
 const { DefaultResult, OAuthAuthResult } = require('anixapi');
-const { ANIXART_UA } = require('../lib/constants');
 const config = require('../lib/config-store');
 const state = require('../lib/app-state');
 const {
@@ -43,7 +42,6 @@ function register(deps) {
     handleAnixError,
     getAnixart,
     createAnixClient,
-    resetAnixart,
     appendLog,
     logger,
   } = deps;
@@ -172,37 +170,8 @@ function register(deps) {
     return { success: false, code };
   }
 
-  /** Прямой POST /auth/vk — обходим возможные нюансы URLSearchParams. */
-  async function signInWithVkRaw(baseUrl, vkAccessToken, fieldName = 'vkAccessToken') {
-    const url = new URL('auth/vk', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
-    const body = `${fieldName}=${encodeURIComponent(vkAccessToken)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': ANIXART_UA,
-        Accept: 'application/json',
-      },
-      body,
-    });
-    const text = await res.text();
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { code: -1, raw: text.slice(0, 300) };
-    }
-    logger.info('auth', 'vk raw response', {
-      http: res.status,
-      code: data?.code,
-      fieldName,
-      bodyPreview: text.slice(0, 240),
-    });
-    return data;
-  }
-
   async function finishVkLogin(vkAccessToken) {
-    const { baseUrl } = config.loadConfig();
+    config.loadConfig();
     const token = String(vkAccessToken || '').trim();
     if (!token) return { success: false, error: 'vk_no_token' };
 
@@ -878,8 +847,7 @@ ipcMain.handle('anix:pingBaseUrl', async (_, baseUrl) => {
   if (require('../lib/constants').directApiBase(baseUrl) !== baseUrl) return { ok: false, latencyMs: null };
   try {
     const started = Date.now();
-    // Без failover — иначе мёртвый primary будет «зелёным» через прокси
-    const client = createAnixClient({ baseUrl, token: undefined, backupFailover: false });
+    const client = createAnixClient({ baseUrl });
     await client.endpoints.feed.latest(1);
     return { ok: true, latencyMs: Date.now() - started };
   } catch (err) {

@@ -6,7 +6,6 @@
   import type { AuthCodeResult, OAuthSignInResult } from '../types/api';
   import {
     iconArrowLeft,
-    iconExternalLink,
     iconMail,
     iconQrCode,
     iconRefreshCw,
@@ -23,8 +22,6 @@
   import { formatAnixError } from '../native/anix-errors';
   import {
     isNativeOAuthAvailable,
-    startWebOAuth,
-    cancelWebOAuth,
     type OAuthProvider,
   } from '../native/anix-oauth';
 
@@ -86,7 +83,6 @@
     | 'forgot'
     | 'forgotVerify'
     | 'oauthSignup'
-    | 'oauthWeb'
     | 'qr';
 
   const OAUTH_PROVIDERS: { id: OAuthProvider; label: string; short: string }[] = [
@@ -133,11 +129,6 @@
   let signupProvider = $state<OAuthProvider | null>(null);
   let signupLogin = $state('');
   let signupEmail = $state('');
-
-  // Веб-OAuth (браузер без Electron/Capacitor)
-  let webOAuthProvider = $state<OAuthProvider>('yandex');
-  let webOAuthUrlInput = $state('');
-  let webOAuthAuthUrl = $state('');
 
   // Таймер повторной отправки кода
   let resendCooldown = $state(0);
@@ -252,10 +243,6 @@
       }
     }
     if (panel === 'qr' && next !== 'qr') stopQrLogin();
-    if (panel === 'oauthWeb' && next !== 'oauthWeb') {
-      cancelWebOAuth();
-      webOAuthUrlInput = '';
-    }
     if (!opts?.keepQrNote && next !== 'qr') qrProviderNote = '';
     panel = next;
     panelKey += 1;
@@ -551,29 +538,6 @@
       errorText = formatAnixError(err);
     } finally {
       oauthBusy = null;
-    }
-  }
-
-  async function handleWebOAuthSubmit(e: SubmitEvent) {
-    e.preventDefault();
-    if (!window.anixApi || isSubmitting) return;
-    const raw = webOAuthUrlInput.trim();
-    if (!raw) {
-      errorText = 'Вставьте ссылку из адресной строки после входа.';
-      return;
-    }
-    errorText = '';
-    isSubmitting = true;
-    try {
-      const result = await window.anixApi.auth.submitOAuthUrl({
-        provider: webOAuthProvider,
-        url: raw,
-      });
-      handleOAuthResult(result, webOAuthProvider);
-    } catch (err) {
-      errorText = formatAnixError(err);
-    } finally {
-      isSubmitting = false;
     }
   }
 
@@ -887,7 +851,6 @@
     if (panel === 'forgot') return 'Восстановление пароля';
     if (panel === 'forgotVerify') return 'Код подтверждения';
     if (panel === 'oauthSignup') return 'Завершение регистрации';
-    if (panel === 'oauthWeb') return `Вход через ${providerLabel[webOAuthProvider]}`;
     if (panel === 'qr') return 'Вход по QR-коду';
     return 'Вход в аккаунт';
   });
@@ -895,9 +858,6 @@
   const panelSubtitle = $derived.by(() => {
     if (panel === 'oauthSignup' && signupProvider) {
       return `Выберите никнейм и почту для профиля Anixart (${providerLabel[signupProvider]}).`;
-    }
-    if (panel === 'oauthWeb') {
-      return `Войдите в открывшемся окне ${providerLabel[webOAuthProvider]}, затем скопируйте итоговую ссылку из адресной строки и вставьте ниже.`;
     }
     if (panel === 'register') return 'Создайте аккаунт Anixart по почте или через сервис.';
     if (panel === 'registerVerify') return 'Введите код из письма, чтобы активировать аккаунт.';
@@ -1408,51 +1368,6 @@
             >
               Отмена
             </button>
-          </form>
-
-        {:else if panel === 'oauthWeb'}
-          <form class="auth-form" onsubmit={handleWebOAuthSubmit}>
-            <div class="auth-web-oauth__steps">
-              <button
-                type="button"
-                class="auth-btn auth-btn--subtle auth-web-oauth__reopen"
-                onclick={() => {
-                  if (webOAuthAuthUrl) window.open(webOAuthAuthUrl, 'anixapp-oauth', 'width=520,height=680,noopener');
-                }}
-              >
-                {@html iconExternalLink(16)}
-                <span>Открыть окно {providerLabel[webOAuthProvider]} ещё раз</span>
-              </button>
-            </div>
-            <UiInput
-              label="Ссылка после авторизации"
-              type="url"
-              bind:value={webOAuthUrlInput}
-              required
-              disabled={busy}
-            />
-            {#if errorText}
-              <p class="auth-form__error" role="alert">{errorText}</p>
-            {/if}
-            <button type="submit" class="auth-btn auth-btn--primary" disabled={busy}>
-              {isSubmitting ? 'Проверка…' : 'Продолжить'}
-            </button>
-            {#if canQrLogin}
-              <button
-                type="button"
-                class="auth-btn auth-btn--subtle"
-                disabled={busy}
-                onclick={() => openQrLogin()}
-              >
-                {@html iconQrCode(18)}
-                <span>Или войти по QR-коду</span>
-              </button>
-            {/if}
-            <p class="auth-switch">
-              <button type="button" class="auth-link" disabled={busy} onclick={backToRoot}>
-                Вернуться ко входу
-              </button>
-            </p>
           </form>
 
         {:else if panel === 'qr'}
