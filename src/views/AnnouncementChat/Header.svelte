@@ -175,11 +175,6 @@
     color: $color-text-muted;
     flex-shrink: 0;
 
-    svg {
-      color: var(--hc);
-      opacity: 0.9;
-    }
-
     strong {
       color: var(--hc);
       font-weight: 600;

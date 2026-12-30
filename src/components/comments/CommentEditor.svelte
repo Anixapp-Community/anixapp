@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { iconArrowUp, iconClipboardList, iconEye, iconEyeOff } from '../uikit-v3/icons';
-  import { shellIconSpoiler, shellIconSpoilerOff, shellIconRules } from '../uikit-v3/icons';
+  import { iconArrowUp, shellIconSpoiler, shellIconSpoilerOff, shellIconRules } from '../uikit-v3/icons';
   import { requireAuth } from '../../stores/auth';
   import { COMMENT_RULES_FORBIDDEN, COMMENT_RULES_FOOTER_LINK_LABEL, COMMENT_RULES_FOOTER_PREFIX, COMMENT_RULES_URL } from '../../utils/commentRules';
   import { COMMENT_MIN_LENGTH, COMMENT_MAX_LENGTH } from '../../utils/comment';

@@ -91,14 +91,16 @@
 
 <div class={rootClass} use:segmentedGrid={effectiveLayout === 'mini'}>
   {#each uniqueItems as entry (entry.key)}
+    <!-- Отслеживаем сам item: при догрузке страницы все обёртки entry создаются заново. -->
+    {@const item = entry.item}
     <ReleaseCard
-      data={entry.item}
+      data={item}
       variant={effectiveLayout === 'mini' ? 'vertical' : 'horizontal'}
       cardVariant={variant}
       {onDeleteFromHistory}
       {onVote}
       {onDeleteVote}
-      voteBusy={!!entry.item.id && !!voteBusyIds?.has(entry.item.id)}
+      voteBusy={!!item.id && !!voteBusyIds?.has(item.id)}
     />
   {/each}
 </div>

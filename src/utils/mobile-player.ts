@@ -147,6 +147,10 @@ function nativePlugin(): NativePlugin | undefined {
   return (window as unknown as { Capacitor?: { Plugins?: { AnixPlayer?: NativePlugin } } }).Capacitor?.Plugins?.AnixPlayer;
 }
 
+export function hasNativePlayerPicker(): boolean {
+  return typeof window !== 'undefined' && typeof nativePlugin()?.openExternalPlayer === 'function';
+}
+
 const QUALITY_ORDER = ['1080', '720', '480', '360', '240'];
 
 interface ResolvedStream {

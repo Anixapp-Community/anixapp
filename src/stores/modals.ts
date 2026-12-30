@@ -1,5 +1,4 @@
 import { get, writable } from 'svelte/store';
-import { openProfilePanel, closeProfilePanel } from './profile-panel';
 import { requireAuth } from './auth';
 import { isWatchAuthRequired } from '../services/anixapp-proxy';
 
@@ -64,11 +63,6 @@ export function getWatchModalState(releaseId: number): WatchModalCachedState | n
   return watchModalStateCache.get(releaseId) ?? null;
 }
 
-export function clearWatchModalState(releaseId?: number): void {
-  if (releaseId != null) watchModalStateCache.delete(releaseId);
-  else watchModalStateCache.clear();
-}
-
 export function openNotificationsModal(): void {
   notificationsModalOpen.set(true);
 }
@@ -111,16 +105,4 @@ if (typeof window !== 'undefined') {
     const kind = (e as CustomEvent<{ kind?: string }>).detail?.kind;
     if (kind === 'push') closeWatchModal();
   });
-}
-
-export const profileModalOpen = writable(false);
-export const profileModalUserId = writable<number | null>(null);
-
-/** @deprecated Используйте openProfilePanel — профиль открывается справа */
-export function openProfileModal(userId?: number): void {
-  openProfilePanel(userId);
-}
-
-export function closeProfileModal(): void {
-  closeProfilePanel();
 }

@@ -30,10 +30,6 @@ function anixbackTargetOrigins() {
   return out;
 }
 
-function anixbackTargetOrigin() {
-  return anixbackTargetOrigins()[0] ?? ANIXBACK_PROD_ORIGIN;
-}
-
 function shouldTryNextOrigin(res, path, originIndex, total) {
   if (originIndex >= total - 1) return false;
   if (res.ok) return false;

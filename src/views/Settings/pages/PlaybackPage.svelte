@@ -54,7 +54,6 @@
   import { isMobileMode } from '../../../platform/mobile';
 
   const modKey = isMac ? '⌘' : 'Ctrl';
-  /** Телефон: клавиатурных биндов и окон-инструментов нет — остаются только интервалы перемотки. */
   const touchOnly = isMobileMode();
   const showPlayerChoice = canChoosePlayer();
 
@@ -418,24 +417,5 @@
         />
       </div>
     </section>
-
-    {#if !touchOnly && !isTvMode() && window.electron?.openUpscaleTool}
-    <section class="ui-settings__block">
-      <h3 class="ui-settings__title">Инструменты разработки</h3>
-      <div class="ui-settings__group">
-        <UiSettingsRow
-          title="Предпросмотр моделей"
-          desc="Сравните исходное видео и обработку Anime4K на одном экране. Перетаскивайте разделитель во время воспроизведения."
-        >
-          <UiButton
-            label="Открыть"
-            variant="primary"
-            size="sm"
-            onclick={() => window.electron?.openUpscaleTool?.()}
-          />
-        </UiSettingsRow>
-      </div>
-    </section>
-    {/if}
   {/if}
 </div>

@@ -92,9 +92,3 @@ export function isGrouped(comments: Comment[], i: number): boolean {
     !shouldShowDate(comments, i)
   );
 }
-
-/** True если это последнее сообщение в цепочке от одного пользователя */
-export function isLastInGroup(comments: Comment[], i: number): boolean {
-  if (i === comments.length - 1) return true;
-  return !isGrouped(comments, i + 1);
-}

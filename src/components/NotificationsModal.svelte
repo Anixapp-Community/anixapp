@@ -12,7 +12,6 @@
   } from '../stores/badge-events';
   import type { BadgeEvent } from '../services/badges-api';
   import { openSettingsModal } from '../stores/modals';
-  import { isTvMode } from '../platform/tv';
   import { isMobileMode } from '../platform/mobile';
   import { mobileViewport } from '../stores/mobile-viewport';
   import { swipeTabs, type TabSwipeState } from '../actions/swipeTabs';
@@ -186,9 +185,7 @@
   }
 
   function handleItemClick(n: ParsedNotification, event: MouseEvent) {
-    // На TV нет ленты: записи и каналы открыть негде, остаётся релиз или профиль, если они есть
-    const hasFeed = true;
-    if (n.articleId && hasFeed) {
+    if (n.articleId) {
       close();
       openFeedArticle(n.articleId);
       return;
@@ -198,7 +195,7 @@
       navigate(`/release/${n.releaseId}`);
       return;
     }
-    if (n.channelId && hasFeed) {
+    if (n.channelId) {
       close();
       openFeedChannel(n.channelId);
       return;

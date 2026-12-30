@@ -1,7 +1,6 @@
 <script lang="ts">
   import { uiScrollBehavior } from '../../platform/tv';
   import { onMount, onDestroy, tick } from 'svelte';
-  import { navigate } from '../../stores/navigation';
   import { handleUserProfileClick } from '../../stores/user-profile';
   import { fetchComments, sendComment, fetchAnnouncements, deleteComment, fetchUserPermissions, fetchUserRoles } from '../../services/announcements';
   import type { Announcement, Comment } from '../../services/announcements';

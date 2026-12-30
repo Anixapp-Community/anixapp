@@ -2,7 +2,6 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app } = require('electron');
 
 function getIconPath() {
   const base = path.join(__dirname, '..', '..', 'public', 'logo');

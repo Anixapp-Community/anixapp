@@ -29,8 +29,6 @@ import {
   getFluoMediaVersion,
   kickFluoParticipant,
   transferFluoHost,
-  getFluoRoomSettings,
-  isFluoChatEnabled,
   canLocalFluoCommand,
   type FluoProfilePayload,
 } from '../fluo/sync';
@@ -72,10 +70,6 @@ export function transferLobbyHost(targetPeerId: string): void {
 export function getLastPlayback(): LobbyPlayback | null {
   const p = getLastFluoPlayback();
   return p ? { ...p } : null;
-}
-
-export function setLobbyParticipants(list: LobbyParticipant[]): void {
-  window.dispatchEvent(new CustomEvent('lobby:participantsChanged', { detail: { participants: list } }));
 }
 
 export function setLobbyRoom(
@@ -179,10 +173,6 @@ export function isLobbyAwaitingPlayerSync(): boolean {
   return isFluoBarrier();
 }
 
-export function isLobbySyncBlocked(): boolean {
-  return isFluoBarrier();
-}
-
 export function pushLobbySyncStateToPlayer(): void {
   const state = { blocked: isFluoBarrier(), awaiting: isFluoBarrier() };
   window.dispatchEvent(new CustomEvent('lobby:syncState', { detail: state }));
@@ -205,24 +195,7 @@ export function catchUpLobbyPlayback(): void {
 }
 
 export { computeFluoPosition };
-
-export function getPendingProposalId(): string | null {
-  return null;
-}
-
-export function getLobbyLog(): unknown[] {
-  return [];
-}
-
 export type { FluoProfilePayload, FluoClockState, FluoRoomSettings };
-
-export function getLobbyRoomSettings(): FluoRoomSettings {
-  return getFluoRoomSettings();
-}
-
-export function isLobbyChatEnabled(): boolean {
-  return isFluoChatEnabled();
-}
 
 export function canLobbyLocalCommand(
   action: 'play' | 'pause' | 'seek' | 'changeEpisode',

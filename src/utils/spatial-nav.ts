@@ -11,7 +11,8 @@
  * - Обновление контекста фокуса (`focusContext`) для нижней полосы управления.
  */
 import { get } from 'svelte/store';
-import { isTvMode, uiScrollBehavior } from '../platform/tv';
+import { getCssZoom, isTvMode, uiScrollBehavior } from '../platform/tv';
+import { scaledRect } from './shell-viewport';
 import {
   activeOverlayInfo,
   focusContext,
@@ -169,31 +170,45 @@ function animateScrollAxis(
   state.rafId = requestAnimationFrame(step);
 }
 
-function findScrollParent(el: HTMLElement, axis: 'y' | 'x'): HTMLElement | null {
+const scrollableOverflow = new Set(['auto', 'scroll', 'overlay']);
+
+function findScrollParents(el: HTMLElement) {
+  let scrollY: HTMLElement | null = null;
+  let scrollX: HTMLElement | null = null;
   let cur = el.parentElement;
-  while (cur && cur !== document.body && cur !== document.documentElement) {
-    const style = window.getComputedStyle(cur);
-    if (axis === 'y') {
-      const oy = style.overflowY;
-      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 2) {
-        return cur;
-      }
-    } else {
-      const ox = style.overflowX;
-      if ((ox === 'auto' || ox === 'scroll' || ox === 'overlay') && cur.scrollWidth > cur.clientWidth + 2) {
-        return cur;
-      }
+  while (cur && cur !== document.body && cur !== document.documentElement && (!scrollY || !scrollX)) {
+    const { overflowY, overflowX } = window.getComputedStyle(cur);
+    if (!scrollY && scrollableOverflow.has(overflowY) && cur.scrollHeight > cur.clientHeight + 2) {
+      scrollY = cur;
+    }
+    if (!scrollX && scrollableOverflow.has(overflowX) && cur.scrollWidth > cur.clientWidth + 2) {
+      scrollX = cur;
     }
     cur = cur.parentElement;
   }
-  return null;
+  return { scrollY, scrollX };
 }
 
 function smoothScrollIntoView(el: HTMLElement, block: ScrollLogicalPosition): void {
-  const scrollY = findScrollParent(el, 'y');
+  const { scrollY, scrollX } = findScrollParents(el);
+  const viewport = scrollY ?? scrollX;
+  if (!viewport) {
+    try {
+      el.scrollIntoView({ behavior: uiScrollBehavior(), block, inline: 'nearest' });
+    } catch {
+      el.scrollIntoView();
+    }
+    return;
+  }
+
+  // Scroll offsets use layout pixels. Some TV engines already report unzoomed
+  // rectangles; compare the viewport, not the card with its focus transform.
+  let zoom = isTvMode() ? getCssZoom() : 1;
+  if (zoom !== 1 && Math.abs(viewport.getBoundingClientRect().width - viewport.offsetWidth) < 1) zoom = 1;
+  const elRect = scaledRect(el, zoom);
+  const xRect = scrollX && scaledRect(scrollX, zoom);
   if (scrollY) {
-    const elRect = el.getBoundingClientRect();
-    const pRect = scrollY.getBoundingClientRect();
+    const pRect = scaledRect(scrollY, zoom);
     const elTop = scrollY.scrollTop + (elRect.top - pRect.top);
     let targetY: number | null = null;
     if (block === 'center') {
@@ -215,24 +230,13 @@ function smoothScrollIntoView(el: HTMLElement, block: ScrollLogicalPosition): vo
     }
   }
 
-  const scrollX = findScrollParent(el, 'x');
-  if (scrollX) {
-    const elRect = el.getBoundingClientRect();
-    const pRect = scrollX.getBoundingClientRect();
-    const elLeft = scrollX.scrollLeft + (elRect.left - pRect.left);
+  if (scrollX && xRect) {
+    const elLeft = scrollX.scrollLeft + (elRect.left - xRect.left);
     const margin = 36;
-    if (elRect.left < pRect.left + margin) {
+    if (elRect.left < xRect.left + margin) {
       animateScrollAxis(scrollX, 'x', elLeft - margin);
-    } else if (elRect.right > pRect.right - margin) {
+    } else if (elRect.right > xRect.right - margin) {
       animateScrollAxis(scrollX, 'x', elLeft - scrollX.clientWidth + elRect.width + margin);
-    }
-  }
-
-  if (!scrollY && !scrollX) {
-    try {
-      el.scrollIntoView({ behavior: uiScrollBehavior(), block, inline: 'nearest' });
-    } catch {
-      el.scrollIntoView();
     }
   }
 }
@@ -441,15 +445,21 @@ function inspectOverlayInfo(overlay: HTMLElement | null): ActiveOverlayInfo | nu
   return { title, subtitle, hasTabs, isSheet, inSubmenu };
 }
 
+const tabListSelector = '.ui-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .ui-tabs';
+let pageTabLists: NodeListOf<HTMLElement> | null = null;
+
 function hasVisibleTabList(scope: ParentNode): boolean {
-  const lists = Array.from(scope.querySelectorAll<HTMLElement>(
-    '.ui-island-tabs__track, [role="tablist"]:not(.overview-spotlight__rail), .tabs, .bookmarks-tabs, .ui-tabs',
-  )).filter(el => isElementVisible(el));
+  const lists = isTvMode() && scope === document
+    ? (pageTabLists ??= document.querySelectorAll<HTMLElement>(tabListSelector))
+    : scope.querySelectorAll<HTMLElement>(tabListSelector);
   for (const list of lists) {
-    const tabs = Array.from(list.querySelectorAll<HTMLElement>(
-      '[role="tab"], button:not([disabled]), a[href]',
-    )).filter(t => isElementVisible(t));
-    if (tabs.length >= 2) return true;
+    if (!isElementVisible(list)) continue;
+    let visible = 0;
+    for (const tab of list.querySelectorAll<HTMLElement>('[role="tab"], button:not([disabled]), a[href]')) {
+      if (!isElementVisible(tab)) continue;
+      visible++;
+      if (visible === 2) return true;
+    }
   }
   return false;
 }
@@ -670,12 +680,7 @@ export function focusElement(
   }
   // При уходе фокуса с поля ввода на ТВ закрываем режим редактирования и прячем клавиатуру
   const prevActive = document.activeElement;
-  if (isTvMode() && prevActive instanceof HTMLElement && prevActive !== el && prevActive.dataset.tvEditing === 'true') {
-    (prevActive as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
-    delete prevActive.dataset.tvEditing;
-    prevActive.dataset.tvBrowse = 'true';
-    hideTvKeyboard();
-  }
+  if (isTvMode() && prevActive !== el) finishTvEditing(prevActive);
   // На ТВ не открываем клавиатуру при простом наведении на поле ввода — только после нажатия OK
   if (isTvMode() && isTypingElement(el) && el.dataset.tvEditing !== 'true') {
     (el as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
@@ -698,10 +703,15 @@ function showTvKeyboard(): void {
   } catch { /* ignore */ }
 }
 
-function hideTvKeyboard(): void {
+function finishTvEditing(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement) || el.dataset.tvEditing !== 'true') return false;
+  (el as HTMLInputElement | HTMLTextAreaElement).readOnly = true;
+  delete el.dataset.tvEditing;
+  el.dataset.tvBrowse = 'true';
   try {
     (window as unknown as { AnixDevice?: { hideKeyboard?: () => void } }).AnixDevice?.hideKeyboard?.();
   } catch { /* ignore */ }
+  return true;
 }
 
 function getCurrentFocused(): HTMLElement | null {
@@ -1031,44 +1041,40 @@ function redirectToStartIfEnteringRow(
   target: HTMLElement,
   dir: NavDirection,
 ): HTMLElement {
-  if (dir !== 'down' && dir !== 'up') return target;
+  if (dir !== 'down') return target;
   const container = target.closest<HTMLElement>(ROW_CONTAINER_SELECTOR);
   if (!container || container.contains(current)) return target;
 
-  const items = collectCandidates(container);
-  if (items.length === 0) return target;
-
-  // При входе в карусель или новую секцию сверху (вниз) — всегда начинаем с первого элемента ряда
-  if (dir === 'down') {
-    const first = items[0];
-    if (first) {
-      if (container.scrollLeft > 0) {
-        animateScrollAxis(container, 'x', 0);
-      }
-      return first;
-    }
-  }
-  return target;
+  const first = firstCandidate(container);
+  if (!first) return target;
+  if (container.scrollLeft > 0) animateScrollAxis(container, 'x', 0);
+  return first;
 }
 
-// Release grids have consecutive, equally aligned cards. Only use this shortcut
-// for a matching neighbour. Ragged rows and boundaries use normal spatial scoring.
-function gridNeighbour(current: HTMLElement, dir: NavDirection): HTMLElement | null {
+// Only skip spatial search for a visible, aligned neighbour. Boundaries, mixed
+// carousel items and incomplete rows still use normal spatial scoring.
+function cardNeighbour(current: HTMLElement, dir: NavDirection): HTMLElement | null {
   const card = '.ui-anime-card[role="button"], .ui-collection[role="button"]';
-  if (!current.parentElement?.matches('.release-cards-grid-root, .collections-hub__grid, .ui-anime-grid, .ui-collections-grid')
-      || !current.matches(card)) return null;
-  const from = current.getBoundingClientRect();
+  const parent = current.parentElement;
+  if (!parent || !current.matches(card)) return null;
   const vertical = dir === 'down' || dir === 'up';
   const forward = dir === 'down' || dir === 'right';
-  let el: Element | null = current;
+  const carousel = !vertical && parent.matches('.ui-carousel__scroll > .ui-carousel__item') && parent.childElementCount === 1;
+  if (!carousel && !parent.matches('.release-cards-grid-root, .collections-hub__grid, .ui-anime-grid, .ui-collections-grid')) return null;
+  const from = current.getBoundingClientRect();
+  let el: Element | null = carousel ? parent : current;
   for (let i = 0; i < (vertical ? 24 : 1); i++) {
     el = forward ? el.nextElementSibling : el.previousElementSibling;
+    if (carousel) {
+      if (!el?.matches('.ui-carousel__item') || el.childElementCount !== 1) break;
+      el = el.firstElementChild;
+    }
     if (!(el instanceof HTMLElement) || !el.matches(card)) break;
     // Layout offsets ignore the transform applied to the focused card.
     if (vertical && Math.abs(el.offsetLeft - current.offsetLeft) > 2) continue;
-    if (!vertical && Math.abs(el.offsetTop - current.offsetTop) > 2) break;
+    if (!vertical && !carousel && Math.abs(el.offsetTop - current.offsetTop) > 2) break;
     const rect = el.getBoundingClientRect();
-    if (scoreCandidate(from, rect, dir, true) == null || !isElementVisible(el, rect)) break;
+    if (scoreCandidate(from, rect, dir, true) == null || shouldSkipCandidate(el) || !isElementVisible(el, rect)) break;
     return el;
   }
   return null;
@@ -1207,7 +1213,11 @@ export function moveFocus(dir: NavDirection): boolean {
 
   // Delay expensive visibility checks until a target can actually win.
   const tv = isTvMode();
-  const neighbour = tv && !overlay ? gridNeighbour(current, dir) : null;
+  if (tv && dir === 'down' && current.matches('.watch-modal__episodes-search-input')) {
+    const result = overlay?.querySelector<HTMLElement>('.watch-modal__pager-pill--active, .watch-modal__episode-main:enabled');
+    if (result) return focusElement(result);
+  }
+  const neighbour = tv && !overlay ? cardNeighbour(current, dir) : null;
   const candidates = neighbour ? [neighbour] : tv ? effectiveScope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
     : collectCandidates(effectiveScope);
 
@@ -1287,8 +1297,11 @@ export function moveFocus(dir: NavDirection): boolean {
     }
   } else {
     const excludeSidebar = !overlay && !isInSidebar(current) && (dir === 'up' || dir === 'down');
+    // Episode tools sit above the card's centre. Reach them horizontally, not on every Up.
+    const episodeColumn = tv && (dir === 'up' || dir === 'down') && current.matches('.watch-modal__episode-main');
     for (const el of candidates) {
       if (el === current) continue;
+      if (episodeColumn && el.closest('.watch-modal__episode-tools')) continue;
       // Avoid forcing layout of nested buttons in content-visibility:auto cards.
       if (tv && el.parentElement?.closest('.ui-anime-card[role="button"], .ui-collection[role="button"], .collection-card[role="button"]')
         && !el.closest('.ui-popup-menu')) continue;
@@ -1501,13 +1514,7 @@ export function dispatchControllerAction(
 
 export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boolean {
   const active = document.activeElement;
-  if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.dataset.tvEditing === 'true') {
-    active.readOnly = true;
-    delete active.dataset.tvEditing;
-    active.dataset.tvBrowse = 'true';
-    hideTvKeyboard();
-    return true;
-  }
+  if (finishTvEditing(active)) return true;
   if (active?.closest('.watch-lobby-sidebar, .watch-lobby-log, .fc-overlay') && !document.querySelector('.ui-popup-menu, .ui-menu-sheet')) {
     window.dispatchEvent(new CustomEvent('fluo:chatBack'));
     return true;
@@ -1518,7 +1525,7 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
     if (dispatchControllerAction('back', source)) return true;
   }
 
-  if (active instanceof HTMLElement && isTypingElement(active)) {
+  if (active instanceof HTMLElement && isTypingElement(active) && !active.matches('.watch-modal__episodes-search-input[data-tv-browse="true"]')) {
     active.blur();
     focusMainContent();
     return true;
@@ -1539,7 +1546,9 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
     return true;
   }
   if (overlay) {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    // Let the episode picker handle Back before the outer drawer closes on window.
+    const target = overlay.closest('.watch-modal') ? overlay : window;
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     return true;
   }
 
@@ -1556,6 +1565,21 @@ export function handleBackAction(source: 'gamepad' | 'remote' = 'remote'): boole
   }
 
   goBack();
+  return true;
+}
+
+// Lazy posters replace their placeholder on every newly visible row. Neither
+// those leaf nodes nor the controller hints can contain a focusable overlay.
+function isPassiveTvMutation(record: MutationRecord): boolean {
+  if (record.target instanceof Element && record.target.closest('.controller-bar')) return true;
+  if (record.type === 'attributes') return record.target instanceof HTMLImageElement;
+  for (const nodes of [record.addedNodes, record.removedNodes]) {
+    for (const node of nodes) {
+      if (!(node instanceof Element) || node.childElementCount || !node.matches(
+        'img[data-anix-img-fallback="managed"], .poster-image__preloader, .poster-image__fallback',
+      )) return false;
+    }
+  }
   return true;
 }
 
@@ -1612,7 +1636,8 @@ export function initSpatialNavigation(): () => void {
     const isChannelUp = key === 'ChannelUp' || key === 'PageUp';
     const isChannelDown = key === 'ChannelDown' || key === 'PageDown';
 
-    if (isPlayerActive()) {
+    const playerActive = isPlayerActive();
+    if (playerActive) {
       if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
         e.preventDefault();
         setInputMode('remote');
@@ -1703,16 +1728,20 @@ export function initSpatialNavigation(): () => void {
       if (!isTvMode() && (key === 'ArrowUp' || key === 'ArrowDown') &&
           targetEl?.matches('.mobile-arc-sheet__grip')) return;
       if (typing) {
-        const targetEl = e.target as HTMLElement;
-        if (targetEl.tagName === 'INPUT' && dir === 'down' && (isTvMode() || get(navActive))) {
+        if (targetEl?.tagName === 'INPUT' && dir === 'down' && (isTvMode() || get(navActive))) {
           e.preventDefault();
-          targetEl.blur();
-          focusMainContent();
+          if (isTvMode()) {
+            finishTvEditing(targetEl);
+            moveFocus('down');
+          } else {
+            targetEl.blur();
+            focusMainContent();
+          }
         }
         return;
       }
 
-      if (isPlayerActive()) {
+      if (playerActive) {
         // На ПК (не ТВ) не трогаем стрелки клавиатуры в плеере — там работают собственные горячие клавиши (перемотка/громкость).
         if (!isTvMode()) return;
         if (!isPlayerOverlayVisible()) {
@@ -1747,7 +1776,7 @@ export function initSpatialNavigation(): () => void {
 
     if ((key === 'Select' || key === 'DPadCenter' || keyCode === 23 || code === 'NumpadEnter' || (key === 'Enter' && isTvMode())) && !typing) {
       setInputMode('remote');
-      if (isPlayerActive() && !isPlayerOverlayVisible()) {
+      if (playerActive && !isPlayerOverlayVisible()) {
         e.preventDefault();
         dispatchControllerAction('playPause', 'remote');
         return;
@@ -1913,11 +1942,9 @@ export function initSpatialNavigation(): () => void {
   let overlaySettleTimer: number | null = null;
   const observer = new MutationObserver(records => {
     if (!isTvMode() && !get(navActive)) return;
-    if (isTvMode() && records.every(record =>
-      record.type === 'attributes' && record.target instanceof HTMLImageElement)) return;
-    if (isTvMode() && records.every(record =>
-      record.target instanceof Element && record.target.closest('.controller-bar'))) return;
+    if (isTvMode() && records.every(isPassiveTvMutation)) return;
     overlayNodes = null;
+    pageTabLists = null;
     // Hidden player controls change as media progresses. They never need focus.
     if (isTvMode() && lastOverlayEl?.matches('.watch-page--chrome-hidden') &&
       records.every(record => record.target instanceof Element &&
@@ -1973,7 +2000,7 @@ export function initSpatialNavigation(): () => void {
     if (!dir) return;
     if (typing) {
       if (active?.tagName === 'INPUT' && dir === 'down') {
-        active.blur();
+        finishTvEditing(active);
         moveFocus('down');
       }
       return;
@@ -2012,6 +2039,7 @@ export function initSpatialNavigation(): () => void {
     if (overlayCheckRaf) cancelAnimationFrame(overlayCheckRaf);
     observer.disconnect();
     overlayNodes = null;
+    pageTabLists = null;
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('pointermove', onPointerMove);

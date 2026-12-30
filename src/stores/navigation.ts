@@ -4,9 +4,7 @@ import { captureActiveScroll, invalidateViewStatePrefix, resetScrollAfterRouteCh
 import {
   recordTabNavigation,
   prepareSidebarTabSwitch,
-  prepareIndependentNavigation,
   tabIdFromHref,
-  type IndependentTabId,
 } from './tab-navigation';
 import { openProfileFromPath } from './user-profile';
 import { closeNotificationsModal, notificationsModalOpen } from './modals';
@@ -281,8 +279,4 @@ export function navigateSidebarTab(href: string): void {
     return;
   }
   navigate(target);
-}
-
-export function navigateIndependentTab(tabId: IndependentTabId, path: string): void {
-  navigate(prepareIndependentNavigation(tabId, path));
 }

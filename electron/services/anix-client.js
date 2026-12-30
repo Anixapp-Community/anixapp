@@ -43,7 +43,7 @@ function installDesktopProxyHeaders() {
 
 function createAnixClient(options = {}) {
   installDesktopProxyHeaders();
-  const { backupFailover = true, ...anixOptions } = options;
+  const anixOptions = { ...options };
   if (!anixOptions.userAgent) anixOptions.userAgent = ANIXART_UA;
   const client = attachLegacyEndpoints(new Anixart(anixOptions));
   return attachAnixErrorMessages(client);

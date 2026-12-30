@@ -65,7 +65,7 @@
 
   function followPointerY(e: PointerEvent) {
     const el = e.currentTarget as HTMLElement;
-    const shell = el.closest('.schedule-panel-shell, .watch-modal__panel') as HTMLElement | null;
+    const shell = el.closest('.schedule-panel-shell');
     const bounds = (shell ?? el.parentElement)?.getBoundingClientRect();
     if (!bounds) return;
     const centerY = bounds.top + bounds.height / 2;

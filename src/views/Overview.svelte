@@ -31,13 +31,11 @@
   import {
     buildViewStateKey,
     getViewState,
-    saveViewStateWithScroll,
     restoreScrollTop,
     registerActiveScrollKey,
     flushActiveViewState,
     saveViewStateData,
     beginScrollRestore,
-    logViewStateRestore,
   } from '../stores/view-state';
 
   type LoadState = 'loading' | 'ready' | 'error';
@@ -160,7 +158,6 @@
       bannerActiveIndex = cached.data.bannerActiveIndex ?? 0;
       carouselScroll = { ...cached.data.carouselScroll };
       pendingScrollTop = cached.scrollTop;
-      logViewStateRestore(OVERVIEW_UI_KEY(), cached.scrollTop, cached.data);
       if (cached.scrollTop > 0) beginScrollRestore();
     }
     void loadOverview();

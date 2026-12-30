@@ -558,7 +558,7 @@
       >
         <span class="release-page__mobile-dock-top">
           <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            <UiIcon name="shell-bookmarks" active={isFavorite} size={16} />
+            <UiIcon name="bookmark" active={isFavorite} size={16} />
           </span>
           {#if favLabel}
             <span class="release-page__mobile-dock-label">{favLabel}</span>
@@ -575,7 +575,7 @@
       >
         <span class="release-page__mobile-dock-top">
           <span class="release-page__mobile-dock-icon" aria-hidden="true">
-            <UiIcon name="shell-comments" size={16} />
+            <UiIcon name="message-circle" size={16} />
           </span>
           {#if commentsLabel}
             <span class="release-page__mobile-dock-label">{commentsLabel}</span>
@@ -594,7 +594,7 @@
         >
           <span class="release-page__mobile-dock-top">
             <span class="release-page__mobile-dock-icon" aria-hidden="true">
-              <UiIcon name="shell-bell" active={notifyEnabled} size={16} />
+              <UiIcon name="bell" active={notifyEnabled} size={16} />
             </span>
           </span>
           <span class="release-page__mobile-dock-caption">Уведомления</span>

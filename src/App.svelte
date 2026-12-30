@@ -22,7 +22,7 @@
   } from './stores/connection';
   import { currentPath, navigate, replacePath, seedAnixHistory } from './stores/navigation';
   import { focusFeedArticle, focusFeedChannel, openFeedArticle, openFeedChannel } from './stores/feed-focus';
-  import { settingsModalOpen, notificationsModalOpen, watchModalOpen, watchModalReleaseId, watchModalReleaseTitle, lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from './stores/modals';
+  import { settingsModalOpen, watchModalOpen, lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from './stores/modals';
   import {
     getFluoBarrierPayload, getFluoChatHistory, getFluoMediaVersion,
     restoreFluoSession, sendFluoPresence, sendFluoTyping,
@@ -31,7 +31,7 @@
   import { captureActiveScroll, hasActiveScrollKey, resetScrollAfterRouteChange } from './stores/view-state';
   import { getSidebarDefaultNavHref } from './prefs';
   import { initTabNavigation, recordTabNavigation } from './stores/tab-navigation';
-  import { initTheme, applyThemeById } from './services/themes';
+  import { initTheme } from './services/themes';
   import { initAnixbackEndpoint } from './services/anixback-endpoint';
   import { reportFluoSource } from './fluo/sync/client';
   import { getCurrentRoomId, getCurrentRoomCode, getCurrentParticipants, getLastPlayback, pushCommand, voteOnProposal, notifyLobbyBufferingStart, notifyLobbyBufferingEnd, catchUpLobbyPlayback, sendLobbyChat, deleteLobbyChatMessage, reactLobbyChatMessage, setLobbyModerator, muteLobbyParticipant, updateLobbyRoomSettings, notifyFluoPlayerSynced, kickLobbyParticipant, transferLobbyHost, pushLobbyPreview } from './services/lobby-state';
@@ -69,7 +69,6 @@
   import CollectionEditor from './views/CollectionEditor.svelte';
   import Catalog from './views/Catalog.svelte';
   import ReleaseCommentReplies from './views/ReleaseCommentReplies.svelte';
-  import ReleaseCommentsPage from './views/ReleaseComments.svelte';
   import Release from './views/Release/page.svelte';
   import Related from './views/Related.svelte';
   import WatchingNow from './views/WatchingNow.svelte';
@@ -79,7 +78,6 @@
   import ProfileComments from './views/ProfileComments.svelte';
   import ProfileVideos from './views/ProfileVideos.svelte';
   import Collection from './views/Collection.svelte';
-  import CollectionCommentsPage from './views/CollectionComments.svelte';
   import Search from './views/Search.svelte';
   import { isSearchTab, type SearchTab } from './search-controller';
   import AnnouncementChat from './views/AnnouncementChat/page.svelte';
@@ -94,7 +92,6 @@
 
   import SettingsModal from './components/SettingsModal.svelte';
   import NotificationsModal from './components/NotificationsModal.svelte';
-  import WatchModal from './components/WatchModal.svelte';
   import BulletinWebModal from './components/BulletinWebModal.svelte';
   import { bulletinWebModal, closeBulletinWeb } from './stores/bulletins';
   import ExternalLinkConfirm from './components/dialogs/ExternalLinkConfirm.svelte';
@@ -1117,13 +1114,6 @@
     {/key}
   </Layout>
 
-  {#if $watchModalOpen && isTvMode()}
-    <WatchModal
-      releaseId={$watchModalReleaseId}
-      releaseTitle={$watchModalReleaseTitle}
-      onClose={() => watchModalOpen.set(false)}
-    />
-  {/if}
   <ExternalLinkConfirm />
   <BulletinWebModal
     open={$bulletinWebModal.open}

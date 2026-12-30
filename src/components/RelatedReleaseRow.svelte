@@ -6,7 +6,6 @@
 
   interface Props {
     data: ReleaseCardData;
-    order?: number;
     isFirst?: boolean;
     isLast?: boolean;
     fadeTail?: boolean;
@@ -19,7 +18,6 @@
 
   let {
     data,
-    order,
     isFirst = false,
     isLast = false,
     fadeTail = false,

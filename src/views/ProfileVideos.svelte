@@ -1,7 +1,7 @@
 <script lang="ts">
   import UiBackBar from '../components/uikit-v3/UiBackBar.svelte';
   import { onMount, onDestroy } from 'svelte';
-  import { navigate, goBack } from '../stores/navigation';
+  import { goBack } from '../stores/navigation';
   import { normalizeVideo, type ReleaseVideoItem } from './Release/_videoUtils';
   import VideoList from '../components/video/VideoList.svelte';
   import { resolveJacksonRefsByKey } from '../utils/jackson-refs';

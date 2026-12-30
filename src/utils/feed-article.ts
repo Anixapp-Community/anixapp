@@ -255,27 +255,6 @@ function isMediaBlockKind(kind: string): boolean {
   return PREVIEW_BOTTOM_BLOCKS.has(kind);
 }
 
-function collectBlockTexts(
-  blocks: FeedArticleBlock[],
-  headline: string,
-  stopAtMedia: boolean,
-): string {
-  const parts: string[] = [];
-  let skippedHeadline = !headline;
-  for (const block of blocks) {
-    const kind = blockKind(block);
-    if (stopAtMedia && isMediaBlockKind(kind)) break;
-    const t = blockText(block);
-    if (!t) continue;
-    if (!skippedHeadline && kind === 'header' && t === headline) {
-      skippedHeadline = true;
-      continue;
-    }
-    parts.push(t);
-  }
-  return parts.join('\n\n').trim();
-}
-
 export type FeedTextBlock = ArticleFormatBlock;
 
 function feedTextBlockPlain(block: FeedTextBlock): string {

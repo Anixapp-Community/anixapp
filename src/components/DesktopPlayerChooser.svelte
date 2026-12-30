@@ -1,5 +1,4 @@
 <script lang="ts">
-  /** Диалог «Выберите плеер» (ПК): веб / встроенный / сторонний → список установленных интеграций. */
   import { onMount } from 'svelte';
   import UiChoiceSheet, { type UiChoiceOption } from './uikit-v3/UiChoiceSheet.svelte';
   import UiToggle from './uikit-v3/UiToggle.svelte';
@@ -7,7 +6,6 @@
   import {
     getPreferredExternalPlayerId,
     listExternalPlayers,
-    setPreferredExternalPlayerId,
     type ExternalPlayerId,
     type ExternalPlayerOption,
   } from '../utils/player-integration';
@@ -18,10 +16,11 @@
 
   interface Props {
     allowWeb?: boolean;
+    systemPicker: boolean;
     onChoose: (kind: MobilePlayerKind, remember: boolean, playerId?: ExternalPlayerId) => void;
     onClose: () => void;
   }
-  let { onChoose, onClose, allowWeb = true }: Props = $props();
+  let { onChoose, onClose, allowWeb = true, systemPicker }: Props = $props();
 
   const initial = getMobilePlayerPrefs();
   // svelte-ignore state_referenced_locally
@@ -42,19 +41,21 @@
   let loadingPlayers = $state(true);
   let preferred = $state<ExternalPlayerId | null>(getPreferredExternalPlayerId());
 
+  const externalDescription = $derived.by(() => {
+    if (systemPicker) return 'Выбор в системном окне';
+    if (installed.length) return installed.map((p) => p.label).join(', ');
+    if (loadingPlayers) return 'Проверяем установленные плееры…';
+    if (supported.length) return `Не найден ${joinOr(supported.map((p) => p.label))}.`;
+    return 'Не найдено поддерживаемых плееров.';
+  });
+
   const MAIN_OPTIONS = $derived.by((): UiChoiceOption[] => [
     { value: 'web', label: 'Веб-плеер', description: 'Просмотр в плеере источника. Стандартный вариант.' },
     { value: 'builtin', label: 'Встроенный плеер', description: 'Прямой поток в приложении — быстрый и без лишних окон.' },
     {
       value: 'external',
       label: 'Сторонний плеер',
-      description: loadingPlayers && !installed.length
-        ? 'Проверяем установленные плееры…'
-        : installed.length
-          ? installed.map((p) => p.label).join(', ')
-          : supported.length
-            ? `Не найден ${joinOr(supported.map((p) => p.label))}.`
-            : 'Не найдено поддерживаемых плееров.',
+      description: externalDescription,
       warning: 'Не помечается просмотренным в приложении при выборе серий в плеере.',
     },
   ]);
@@ -87,6 +88,7 @@
   }
 
   onMount(() => {
+    if (systemPicker) return;
     void (async () => {
       await refreshInstalled(false);
       void refreshInstalled(true, { silent: true });
@@ -96,7 +98,7 @@
   async function pickMain(v: string | number) {
     const next = String(v) as MobilePlayerKind;
     kind = next;
-    if (next === 'external') {
+    if (next === 'external' && !systemPicker) {
       if (!installed.length) await refreshInstalled(true);
       // Всегда список (даже 1 плеер) — иначе не видно «Нет в списке!»
       step = 'external';
@@ -106,14 +108,8 @@
     onChoose(next, remember);
   }
 
-  function finishExternal(id: ExternalPlayerId) {
-    preferred = id;
-    if (remember) setPreferredExternalPlayerId(id);
-    onChoose('external', remember, id);
-  }
-
   function onExternalSelect(v: string | number) {
-    finishExternal(String(v) as ExternalPlayerId);
+    onChoose('external', remember, String(v) as ExternalPlayerId);
   }
 
   function closeExternalStep() {
@@ -141,7 +137,7 @@
     options={allowWeb ? MAIN_OPTIONS : MAIN_OPTIONS.filter((option) => option.value !== 'web')}
     value={kind}
     cancelLabel="Отмена"
-    disabled={loadingPlayers && kind === 'external'}
+    disabled={!systemPicker && loadingPlayers && kind === 'external'}
     onSelect={pickMain}
     {onClose}
   >

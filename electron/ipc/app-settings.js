@@ -1,8 +1,7 @@
 'use strict';
 
-const path = require('path');
 const fs = require('fs');
-const { ipcMain, app, BrowserWindow } = require('electron');
+const { ipcMain, BrowserWindow } = require('electron');
 const config = require('../lib/config-store');
 const state = require('../lib/app-state');
 

@@ -80,6 +80,7 @@
     setSchedulePanelWidthPx,
     setWatchPanelWidthPx,
     SIDEBAR_PANEL_WIDTH_MIN_PX,
+    DEFAULT_WATCH_PANEL_WIDTH_PX,
     WATCH_PANEL_WIDTH_MAX_PX,
     getTransparentSidebar,
     getCustomBgEnabled,
@@ -497,9 +498,8 @@
     else if (commentsVisible) closeComments();
   });
 
-  // Окно «Смотреть» на ПК/Веб/мобилке открывается той же правой панелью UiSidePanel.
   $effect(() => {
-    if ($watchModalOpen && $watchModalReleaseId > 0 && !isTvMode()) openWatchDrawer();
+    if ($watchModalOpen && $watchModalReleaseId > 0) openWatchDrawer();
     else if (watchVisible) closeWatchDrawer();
   });
 
@@ -987,7 +987,8 @@
       open={watchActive}
       wrapClass="schedule-panel-wrap--comments"
       shellClass="schedule-panel-shell--comments"
-      widthPx={watchPanelWidthPx}
+      widthPx={tvMode ? DEFAULT_WATCH_PANEL_WIDTH_PX : watchPanelWidthPx}
+      resizable={!tvMode}
       minWidthPx={SIDEBAR_PANEL_WIDTH_MIN_PX}
       maxWidthPx={WATCH_PANEL_WIDTH_MAX_PX}
       ariaLabel="Смотреть"
@@ -1001,7 +1002,6 @@
     >
       {#key $watchModalReleaseId}
         <WatchModal
-          drawer
           releaseId={$watchModalReleaseId}
           releaseTitle={$watchModalReleaseTitle}
           onClose={closeWatchModal}

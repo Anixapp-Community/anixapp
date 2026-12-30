@@ -4,10 +4,9 @@
   type Props = {
     count?: number;
     nested?: boolean;
-    class?: string;
   };
 
-  let { count = 4, nested = false, class: className = '' }: Props = $props();
+  let { count = 4, nested = false }: Props = $props();
 </script>
 
 <div data-ukv3="CommentThreadSkeleton"

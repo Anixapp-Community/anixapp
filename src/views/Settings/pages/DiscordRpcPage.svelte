@@ -2,7 +2,6 @@
   import { canDownloadTitles } from '../../../platform/downloads';
   import { onMount } from 'svelte';
   import UiSettingsToggle from '../../../components/uikit-v3/UiSettingsToggle.svelte';
-  import UiSettingsRow from '../../../components/uikit-v3/UiSettingsRow.svelte';
   import { iconCheck, iconPlus } from '../../../components/uikit-v3/icons';
   import {
     type DiscordRpcPageSettings,

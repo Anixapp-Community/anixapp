@@ -415,14 +415,8 @@ contextBridge.exposeInMainWorld('electron', {
   // Upscale settings sync to player window
   sendUpscaleSettings: (settings) => ipcRenderer.send('upscale:applySettings', settings),
   sendPlayerHotkeys: (hotkeys) => ipcRenderer.send('player:applyHotkeys', hotkeys),
-  // Upscale Preview Tool
-  openUpscaleTool: () => ipcRenderer.invoke('tool:openUpscale'),
-  saveToolScreenshot: (dataUrl, filename) => ipcRenderer.invoke('tool:saveScreenshot', dataUrl, filename),
-  // Window controls (frameless)
-  minimizeToolWindow:      () => ipcRenderer.invoke('tool:minimize'),
-  toggleMaximizeToolWindow:() => ipcRenderer.invoke('tool:toggleMaximize'),
-  closeToolWindow:         () => ipcRenderer.invoke('tool:close'),
-  onToolWindowState: (cb) => ipcRenderer.on('tool:windowState', (_, state) => cb(state)),
+  minimizeToolWindow: () => ipcRenderer.invoke('tool:minimize'),
+  toggleMaximizeToolWindow: () => ipcRenderer.invoke('tool:toggleMaximize'),
   openComposerWindow: (payload) => ipcRenderer.invoke('composer:open', payload ?? {}),
   getComposerPayload: () => ipcRenderer.invoke('composer:getPayload'),
   isComposerWindow: () => ipcRenderer.invoke('composer:isStandaloneWindow'),

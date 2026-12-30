@@ -10,7 +10,6 @@
   import { DEFAULT_API_ENDPOINT } from '../constants/apiEndpoints';
   import { copyTextToClipboard, releasePublicUrl } from '../utils/release-menu';
   import { portal } from '../actions/portal';
-  import { isMobileMode } from '../platform/mobile';
   import { isTvMode } from '../platform/tv';
   import UiPopupMenu, { type UiPopupMenuItem } from './uikit-v3/UiPopupMenu.svelte';
 

@@ -32,6 +32,7 @@ const bundle = (await build({
       export class SurroundController { setOutputLevel() {} dispose() {} }
       export const isGpuAvailable = () => false;
       export const detachHls = () => {};
+      export const getAttachedHls = () => undefined;
       export const startHlsFromTime = () => {};
       export const swapMediaSource = (_, url) => ({ isHls: url.includes('.m3u8'), isDash: url.includes('.mpd') });
       export const bufferAheadAtPlayhead = () => false;
@@ -459,4 +460,52 @@ test('progressive recovery: load() resets position and pauses; a hung reload kee
   core.hideMedia();
   t.mock.timers.tick(30000);
   assert.deepEqual(retries, [[53, false]], 'no stale retries after switching providers');
+});
+
+test('TV does not reload a playing 2160p stream on stalled with a short forward buffer', async t => {
+  const { mod } = await client(t, { electron: { isTv: true } });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const core = new mod.PlayerCore();
+  t.after(() => core.destroy());
+  let reloads = 0;
+  const v = core.video = Object.assign(new EventTarget(), {
+    currentTime: 50, videoHeight: 2160, readyState: 3, paused: false,
+    play: async () => {}, load() { reloads++; },
+  });
+  const url = 'https://video.test/uhd.mp4';
+  core.setOrigEpisodeUrl(url);
+  core.applySource({ url, useVideo: true, syncPlaybackRate() {},
+    onReresolve: () => assert.fail('unexpected retry'), onFallback: () => assert.fail('unexpected fallback') });
+  v.dispatchEvent(new Event('playing'));
+  v.dispatchEvent(new Event('stalled'));
+  v.currentTime = 59.5;
+  t.mock.timers.tick(10_000);
+  assert.equal(reloads, 0);
+  v.dispatchEvent(new Event('waiting'));
+  t.mock.timers.tick(10_000);
+  assert.equal(reloads, 1, 'a real stall still triggers recovery');
+});
+
+test('TV gives a progressing first load extra time, with a finite deadline', async t => {
+  const { mod } = await client(t, { electron: { isTv: true } });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const core = new mod.PlayerCore();
+  t.after(() => core.destroy());
+  const v = core.video = Object.assign(new EventTarget(), {
+    currentTime: 0, readyState: 1, paused: false, videoHeight: 2160,
+    play: async () => {}, load() { assert.fail('must not reset a pending first load'); },
+  });
+  const url = 'https://video.test/uhd.mp4';
+  core.setOrigEpisodeUrl(url);
+  const retries = [];
+  core.applySource({ url, useVideo: true, syncPlaybackRate() {},
+    onReresolve: at => retries.push(at), onFallback: () => assert.fail('unexpected fallback') });
+  v.dispatchEvent(new Event('waiting'));
+  v.dispatchEvent(new Event('progress'));
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(retries, []);
+  t.mock.timers.tick(14_999);
+  assert.deepEqual(retries, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(retries, [0]);
 });

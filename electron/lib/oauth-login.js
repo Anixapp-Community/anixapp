@@ -1,7 +1,6 @@
 'use strict';
 
 const crypto = require('crypto');
-const http = require('http');
 const path = require('path');
 const { app, BrowserWindow, shell } = require('electron');
 const state = require('./app-state');
@@ -152,7 +151,7 @@ function buildDeviceLabelScript() {
 let pendingCancel = null;
 
 /**
- * Ожидание внешнего OAuth (protocol / loopback).
+ * Ожидание внешнего OAuth через протокол приложения.
  * @type {{
  *   resolve: (v: { url: string, params: Record<string, string> }) => void,
  *   reject: (e: Error) => void,
@@ -578,7 +577,7 @@ async function exchangeVkIdCode({ code, codeVerifier, deviceId, state: oauthStat
 }
 
 /**
- * Ждём callback из системного браузера (protocol / loopback).
+ * Ждём callback из системного браузера через протокол приложения.
  * Показываем маленькое окно «дождитесь входа».
  * @param {string} authUrl
  * @param {{ title?: string, providerLabel?: string }} opts
@@ -659,184 +658,6 @@ function waitSystemBrowserAuth(authUrl, opts = {}) {
     win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
 
     shell.openExternal(authUrl).catch((err) => finish(err));
-  });
-}
-
-/**
- * OAuth в системном браузере с redirect на localhost (implicit token в hash → bridge HTML).
- * @param {{
- *   title: string,
- *   providerLabel: string,
- *   buildAuthUrl: (redirectUri: string) => string,
- *   timeoutMs?: number,
- * }} opts
- */
-function waitLoopbackSystemBrowserAuth(opts) {
-  return new Promise((resolve, reject) => {
-    cancelPending('cancelled');
-
-    /** @type {import('http').Server | null} */
-    let server = null;
-    let settled = false;
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let timer = null;
-    /** @type {BrowserWindow | null} */
-    let win = null;
-    const timeoutMs = opts.timeoutMs || OAUTH_TIMEOUT_MS;
-
-    const cleanupServer = () => {
-      if (!server) return;
-      try {
-        server.close();
-      } catch {
-        /* ignore */
-      }
-      server = null;
-    };
-
-    const finish = (err, value) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      pendingCancel = null;
-      if (pendingExternalOAuth) {
-        clearTimeout(pendingExternalOAuth.timer);
-        pendingExternalOAuth = null;
-      }
-      cleanupServer();
-      try {
-        if (win && !win.isDestroyed()) win.close();
-      } catch {
-        /* ignore */
-      }
-      if (err) reject(err);
-      else resolve(value);
-    };
-
-    const onCapture = (rawUrl, params) => {
-      finish(null, { url: rawUrl, params: normalizeOAuthParams(rawUrl, params) });
-    };
-
-    server = http.createServer((req, res) => {
-      try {
-        const host = `http://127.0.0.1`;
-        const reqUrl = new URL(req.url || '/', host);
-        if (reqUrl.pathname === '/callback') {
-          // Implicit flow кладёт токен в #hash — браузер не шлёт hash на сервер.
-          // Отдаём HTML, который пересылает hash на /done и дублирует в anixart://.
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>AnixApp</title>
-<style>body{font-family:Segoe UI,system-ui,sans-serif;background:#141414;color:#eee;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:24px}</style>
-</head><body><p>Вход выполнен. Возвращаем в AnixApp…</p>
-<script>
-(function () {
-  var data = (location.hash || '').replace(/^#/, '') || (location.search || '').replace(/^\\?/, '');
-  if (!data) {
-    document.body.innerHTML = '<p>Нет данных авторизации. Можно закрыть окно.</p>';
-    return;
-  }
-  function goApp() {
-    try { location.href = 'anixart://oauth/callback?' + data; } catch (e) {}
-  }
-  fetch('/done?' + data).then(function () {
-    document.body.innerHTML = '<p>Готово. Можно закрыть это окно и вернуться в AnixApp.</p>';
-    goApp();
-  }).catch(function () {
-    goApp();
-    document.body.innerHTML = '<p>Готово. Можно закрыть это окно и вернуться в AnixApp.</p>';
-  });
-})();
-</script></body></html>`);
-          return;
-        }
-        if (reqUrl.pathname === '/done') {
-          const params = {};
-          for (const [k, v] of reqUrl.searchParams) params[k] = v;
-          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('ok');
-          const full = `http://127.0.0.1/done?${reqUrl.searchParams.toString()}`;
-          onCapture(full, params);
-          return;
-        }
-        res.writeHead(404);
-        res.end('not found');
-      } catch (err) {
-        try {
-          res.writeHead(500);
-          res.end('error');
-        } catch {
-          /* ignore */
-        }
-        finish(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      const port = addr && typeof addr === 'object' ? addr.port : 0;
-      if (!port) {
-        finish(new Error('loopback_bind_failed'));
-        return;
-      }
-      const redirectUri = `http://127.0.0.1:${port}/callback`;
-      let authUrl;
-      try {
-        authUrl = opts.buildAuthUrl(redirectUri);
-      } catch (err) {
-        finish(err instanceof Error ? err : new Error(String(err)));
-        return;
-      }
-
-      timer = setTimeout(() => finish(new Error('timeout')), timeoutMs);
-      pendingCancel = {
-        reject: (e) => finish(e),
-        timer,
-      };
-      pendingExternalOAuth = {
-        resolve: (v) => finish(null, v),
-        reject: (e) => finish(e),
-        timer,
-      };
-
-      win = new BrowserWindow({
-        width: 420,
-        height: 220,
-        parent: state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined,
-        modal: !!(state.mainWindow && !state.mainWindow.isDestroyed()),
-        show: true,
-        autoHideMenuBar: true,
-        resizable: false,
-        title: opts.title || 'Авторизация',
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true,
-        },
-      });
-
-      win.on('closed', () => {
-        if (!settled) finish(new Error('cancelled'));
-      });
-
-      const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<style>
-  body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#141414;color:#eee;
-    display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;padding:24px;}
-  p{margin:0 0 8px;line-height:1.4;font-size:14px}
-  .m{opacity:.7;font-size:12px}
-</style></head><body>
-  <div>
-    <p>Завершите вход во внешнем браузере</p>
-    <p class="m">После разрешения ${opts.providerLabel} вернёт вас в AnixApp.<br>Закройте это окно, чтобы отменить.</p>
-  </div>
-</body></html>`;
-
-      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
-      logger.info('oauth', 'loopback system browser', { port, title: opts.title });
-      shell.openExternal(authUrl).catch((err) => finish(err));
-    });
-
-    server.on('error', (err) => finish(err));
   });
 }
 

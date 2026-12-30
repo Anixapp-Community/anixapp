@@ -18,8 +18,6 @@
   import { showToast } from '../../stores/toast';
   import { forceDarkSystemBars } from '../../native/anix-system-bars';
   import {
-    iconChevronLeft,
-    iconChevronRight,
     iconCopy,
     iconDownload,
     iconSparkles,

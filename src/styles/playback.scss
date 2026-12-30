@@ -908,8 +908,6 @@
 }
 @media (max-width: 670px) {
   .watch-modal.watch-modal--desktop {
-    padding: 0;
-    .watch-modal__panel { width: 100%; height: 100%; max-height: 100%; border-radius: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
     .watch-modal__head, .watch-modal__variant-list, .watch-modal__filters, .watch-modal__episodes-view { padding-inline: 12px; }
     .watch-modal__variants .watch-modal__variant-row { padding: 12px; gap: 10px; }
     .watch-modal__variants .watch-modal__variant-row:has(.watch-modal__variant-pin) { padding-right: 40px; }
@@ -928,7 +926,7 @@
 
 
 .watch-modal {
-  .watch-modal__m-actions, .watch-modal__tv-actions {
+  .watch-modal__m-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -939,7 +937,7 @@
     flex: 1 1 120px;
     input { min-width: 0; width: 100%; }
   }
-  .watch-modal__m-more, .watch-modal__tv-action {
+  .watch-modal__m-more {
     display: grid;
     place-items: center;
     min-width: 44px;
@@ -952,20 +950,6 @@
     cursor: pointer;
     &:focus-visible, &:hover { background: var(--wm-accent); color: var(--ui-on-accent); }
   }
-  .watch-modal__tv-action {
-    padding: 12px 18px;
-    font-weight: 650;
-    &--primary { background: var(--wm-accent); color: var(--ui-on-accent); }
-    &:disabled { opacity: 0.4; }
-  }
-  .watch-modal__tv-progress { margin-left: auto; display: grid; gap: 4px; }
-  .watch-modal__tv-hint { opacity: 0.75; font-size: 0.95rem; }
-  .watch-modal__tv-hint--end { margin-left: auto; }
-}
-.watch-modal.watch-modal--tv {
-  .watch-modal__episodes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .watch-modal__episode-name, .watch-modal__variant-name { font-size: 1.2rem; }
-  button:focus-visible { background: #fff; color: black; }
 }
 @media (max-width: 670px) {
   .watch-modal.watch-modal--desktop .watch-modal__episodes-bar { margin-inline: -12px; padding-inline: 12px; gap: 8px; }

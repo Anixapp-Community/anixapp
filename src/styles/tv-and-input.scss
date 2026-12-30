@@ -1057,7 +1057,7 @@ html.tv-app {
   .titlebar__search-btn,
   .titlebar__dynamic-island--hidden,
   .ui-scroll-jog,
-  .schedule-panel-shell button[aria-label="Закрыть"],
+  .schedule-panel-shell button[aria-label="Закрыть"]:not(.watch-modal__close),
   .profile-panel__close {
     display: none !important;
   }

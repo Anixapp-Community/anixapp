@@ -222,7 +222,6 @@
           <div class="related__row" use:relatedRowRef={isCurrent}>
             <RelatedReleaseRow
               data={item}
-              order={index + 1}
               isFirst={index === 0}
               isLast={index === items.length - 1 && !hasMore}
               isCurrent={isCurrent}

@@ -1,10 +1,11 @@
 import { mediaTicketUrl } from '../../../services/anixapp-proxy';
+import { isTvMode } from '../../../platform/tv';
 import { isCustomSourceId } from '../../../../electron/lib/custom-sources.mjs';
 import { notifyHistoryChanged } from '../../../utils/favorites-events';
 import { resolveOfficialHistorySourceId } from '../../../utils/official-history-source';
 import { isLocalMediaUrl } from '../../../utils/local-media-url';
 import { canRetryViaProxy, isHlsUrl } from '../_utils';
-import { bufferAheadAtPlayhead, detachHls, startHlsFromTime, swapMediaSource, type StreamQuality } from './hls-engine';
+import { bufferAheadAtPlayhead, detachHls, getAttachedHls, startHlsFromTime, swapMediaSource, type StreamQuality } from './hls-engine';
 import { prefetchEpisodeUrl, resolveEpisodeUrlCached, invalidateEpisodeUrlCache, type ResolvedEpisodeMedia } from './url-cache';
 import { UpscaleController } from './upscale';
 import { SurroundController } from './surround-audio';
@@ -33,6 +34,7 @@ export type PlayerCorePlayOpts = {
 };
 
 const WD_DELAY_MS = 5_000;
+const WD_LONG_DELAY_MS = 20_000;
 const STALL_TICK_MS = 6_000;
 /** Progressive: waiting/stalled longer than this → soft reconnect kick. */
 const PROGRESSIVE_WAIT_MS = 10_000;
@@ -232,17 +234,24 @@ export class PlayerCore {
     }, { signal });
 
     // ── Stall escalate (HLS + progressive) ─────────────────────────────────
+    const tv = isTvMode();
+    const fragmentBytes = () => tv && isHls ? getAttachedHls(video)?.inFlightFragments.main.frag?.stats.loaded ?? 0 : 0;
+    let lastFragmentBytes = 0;
     let lastStall = -1;
     let stallTicks = 0;
     let progressiveEscalated = false;
 
     this.stallCheckTimer = setInterval(() => {
       if (myGen !== this.wdGen) return;
-      if (video.paused || video.ended || video.hidden) {
+      // The startup watchdog owns recovery until the first frame on TV.
+      if (video.paused || video.ended || video.hidden || (tv && this.wdTimer !== null)) {
         lastStall = -1;
         stallTicks = 0;
         return;
       }
+      const bytes = fragmentBytes();
+      const downloading = bytes > lastFragmentBytes;
+      lastFragmentBytes = bytes;
       // Forward buffer at playhead (not last TimeRanges end — that ignores holes).
       if (bufferAheadAtPlayhead(video, 1.5)) {
         lastStall = video.currentTime;
@@ -255,7 +264,9 @@ export class PlayerCore {
       if (lastStall >= 0 && Math.abs(ct - lastStall) < 0.05) {
         stallTicks += 1;
         if (stallTicks <= STALL_SOFT_TICKS) {
-          // Quiet soft kick — keep last frame, no UI.
+          // startLoad aborts the current fragment. Don't discard a large UHD transfer
+          // that is still growing, but keep the hard stall deadline below.
+          if (downloading) return;
           if (isHls) startHlsFromTime(video, ct);
           // dash.js owns its MediaSource; assigning the MPD to src breaks that attachment.
           else if (!isDash) kickProgressiveReload(ct);
@@ -286,10 +297,9 @@ export class PlayerCore {
           this.progressiveWaitTimer = null;
           if (myGen !== this.wdGen || video.paused || video.ended) return;
           const ct = !isNaN(video.currentTime) ? video.currentTime : 0;
-          // `stalled`/`waiting` приходят и при простое сети с полным буфером (нативный HLS):
-          // если позиция идёт вперёд и впереди есть данные — это не зависание, источник не
-          // трогаем (иначе video.src пересоздаётся каждые ~20 с → чёрный кадр).
-          if (video.readyState >= 3 && ct - startedAt > 1 && bufferAheadAtPlayhead(video, 1.5)) return;
+          // A TV can keep playing native HLS/MP4 with very little forward buffer.
+          if (tv && this.wdTimer !== null) return;
+          if (ct - startedAt > 1 && (tv || (video.readyState >= 3 && bufferAheadAtPlayhead(video, 1.5)))) return;
           if (!progressiveEscalated) {
             progressiveEscalated = true;
             // Quiet soft reload — no overlay.
@@ -341,18 +351,26 @@ export class PlayerCore {
     }
 
     if (!opts.initialPaused && !isLocal) {
+      let receivedData = false;
+      if (tv && !isHls) video.addEventListener('progress', () => { receivedData = true; }, { once: true, signal });
       const scheduleWd = (delay: number) => {
         this.wdTimer = setTimeout(() => {
           this.wdTimer = null;
           if (myGen !== this.wdGen) return;
           if (!this.video || (this.video.currentTime > 0 && this.video.readyState >= 2)) return;
           if (!this.origEpUrl) return;
+          // Resolution is not known until decoding starts. Allow one bounded extension
+          // for a slow first segment; a silent URL still fails at the normal deadline.
+          if (tv && delay === WD_DELAY_MS && (receivedData || video.readyState > 0 || fragmentBytes() > 0)) {
+            scheduleWd(WD_LONG_DELAY_MS - delay);
+            return;
+          }
           // A hung first load may never produce a fatal hls.js event. Use the same episode-bound
           // failure handler as a hard error so the UI, seek position and issued ticket stay in sync.
           silentReresolve();
         }, delay);
       };
-      scheduleWd(canRetryViaProxy(opts.url) || mediaTicketUrl(opts.url) ? 20_000 : WD_DELAY_MS);
+      scheduleWd(canRetryViaProxy(opts.url) || mediaTicketUrl(opts.url) ? WD_LONG_DELAY_MS : WD_DELAY_MS);
     }
   }
 

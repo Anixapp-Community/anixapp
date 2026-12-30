@@ -11,7 +11,6 @@ const bundle = (await build({
     export * from './src/fluo/player/kernel.ts';
     export * from './src/fluo/rooms-api.ts';
     export * from './src/services/lobby-state.ts';
-    export * from './src/services/lobby-ws.ts';
   `, resolveDir: process.cwd() },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'import.meta.env': JSON.stringify({ DEV: false, VITE_ANIXBACK_ORIGIN: 'https://api.test' }) },
@@ -438,7 +437,7 @@ test('reconnect deadline, exponential backoff and fresh join: no old socket even
   assert.deepEqual(ws.sent.map(m => m.type), ['join', 'ping']);
   ws.message(joined);
   old.message({ type: 'kicked' });
-  assert.equal(api.isConnected(), true);
+  assert.equal(api.isFluoConnected(), true);
   assert.deepEqual(ws.sent.map(m => m.type), ['join', 'ping', 'chat']);
   ws.close();
   tick(500);
@@ -467,7 +466,7 @@ test('missing pong expires a half-open WS despite snapshots; terminal resume err
   next.message({ type: 'error', code: 'unknown_peer' });
   t.mock.timers.tick(20_000);
   assert.equal(sockets.length, 2);
-  assert.equal(api.isConnected(), false);
+  assert.equal(api.isFluoConnected(), false);
   assert.equal(JSON.stringify([...storage]).includes('test-secret'), false);
 });
 

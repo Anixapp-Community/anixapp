@@ -47,7 +47,6 @@
     iconTrash2,
     iconFilm,
     iconGripVertical,
-    iconSearch,
     iconMic,
     iconRotateCcw,
     iconRotateCw,
@@ -116,7 +115,6 @@
     };
   }
   import UiTabs, { type UiTabItem } from '../components/uikit-v3/UiTabs.svelte';
-  import UiCard from '../components/uikit-v3/UiCard.svelte';
   import UiChoiceSheet from '../components/uikit-v3/UiChoiceSheet.svelte';
   import { showToast } from '../stores/toast';
   import UiButton from '../components/uikit-v3/UiButton.svelte';
@@ -645,14 +643,6 @@
     }
     const pct = progressPercent(entry);
     return pct > 0 ? `${pct}%` : 'Загрузка…';
-  }
-
-  function jobLabel(entry: DownloadEntry): string {
-    const title = (entry.releaseTitle || '').trim();
-    const ep = entry.episodePosition;
-    if (title && ep != null && ep > 0) return `${title} · серия ${ep}`;
-    if (title) return title;
-    return entry.filename;
   }
 
   /** Живая очередь в порядке main: первая — текущая (как в Steam), дальше «Далее». */

@@ -7,11 +7,9 @@
     iconBellFilled,
     iconBellPlus,
     iconMoreHorizontal,
-    iconMessageCircle,
     iconMessageSquareX,
     iconBan,
     iconPlus,
-    iconChevronDown,
     iconUser,
     iconVerifiedSeal,
   } from './uikit-v3/icons';
@@ -220,7 +218,6 @@
     const ts = Number(profile.last_activity_time ?? 0);
     return ts ? fmtLastSeen(ts) : '';
   });
-  const metaLine = $derived(lastOnlineLabel || registerLabel);
   const incognitoHint = $derived(isMyProfile && !!profile?.is_incognito);
   const deletionLabel = $derived.by(() => {
     if (!isMyProfile || !profile?.is_deletion_requested) return '';
@@ -299,27 +296,7 @@
   const banNotice = $derived(
     (isMyProfile ? getSelfBanNotice(profile) : getProfileBanNotice(profile)) ?? serverBanNotice,
   );
-  const friendNamesPreview = $derived.by(() => {
-    const names = friends
-      .map((f) => String(f.login ?? '').trim())
-      .filter(Boolean)
-      .slice(0, 2);
-    if (!names.length) return '';
-    if (friendCount > names.length) return `${names.join(', ')} и другие`;
-    return names.join(', ');
-  });
   const friendsAvatars = $derived(friends.slice(0, 3));
-  const hasSocial = $derived.by(() => {
-    if (!profile || profile.is_social_hidden) return false;
-    if (profile.is_social === true) return true;
-    return !!(
-      profile.vk_page
-      || profile.tg_page
-      || profile.inst_page
-      || profile.tt_page
-      || profile.discord_page
-    );
-  });
   const profileSocialLinks = $derived.by(() => {
     if (!profile) return [];
     if (isMyProfile && profile.is_social_hidden) return [];

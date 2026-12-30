@@ -56,7 +56,6 @@
     looksLikeUrl,
     editorBlocksFromPayload,
     parseEditorPayloadJson,
-    sanitizeEditorHtml,
     stringifyEditorPayload,
     type ArticleEditorBlock,
     type ArticleEditorEmbedData,
@@ -139,9 +138,6 @@
   let publishBusy = $state(false);
   let mediaBusy = $state(false);
   let errorMsg = $state('');
-  let addOpen = $state(false);
-  let moreOpen = $state(false);
-  let channelOpen = $state(false);
   let linkOpen = $state(false);
   let linkMode = $state<'inline' | 'embed'>('inline');
   let linkValue = $state('');
@@ -152,7 +148,6 @@
   let mediaToken = $state('');
   let mediaTokenChannelId = $state<number | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
-  let mediaBusyId = $state<string | null>(null);
   let wasOpen = $state(false);
   let history = $state<ArticleEditorBlock[][]>([]);
   let historyIndex = $state(-1);
@@ -648,9 +643,6 @@
     codeText = '';
     codeError = '';
     errorMsg = '';
-    addOpen = false;
-    moreOpen = false;
-    channelOpen = false;
     menu = null;
     clearOpen = false;
     draftSavedAt = 0;
@@ -661,7 +653,6 @@
     linkRange = null;
     inlineOpen = false;
     mediaBusy = false;
-    mediaBusyId = null;
     publishBusy = false;
     focusedId = null;
     focusedItem = null;
@@ -774,9 +765,6 @@
   }
 
   function closeMenus() {
-    addOpen = false;
-    moreOpen = false;
-    channelOpen = false;
     menu = null;
   }
 
@@ -868,7 +856,6 @@
 
   function pickChannel(id: number) {
     channelId = id;
-    channelOpen = false;
     mediaToken = '';
     mediaTokenChannelId = null;
     const ch = channels.find((c) => c.id === id);
@@ -1221,7 +1208,6 @@
         items: pendingItems.map(({ item }) => item),
       };
       mediaBusy = true;
-      mediaBusyId = created.id;
       focusedId = created.id;
       const at = index >= 0 ? index + 1 : blocks.length;
       const next = [...blocks];
@@ -1233,7 +1219,6 @@
     }
     if (block?.type !== 'media' || index < 0) {
       mediaBusy = false;
-      mediaBusyId = null;
       return;
     }
 
@@ -1249,7 +1234,6 @@
     }
 
     mediaBusy = true;
-    mediaBusyId = targetId;
     errorMsg = '';
     for (const { item } of pendingItems) {
       liveUploads.set(item.id, {
@@ -1294,7 +1278,6 @@
       pushHistory();
     }
     mediaBusy = false;
-    mediaBusyId = null;
     if (blocks.some((item) => item.id === targetId)) focusedId = targetId;
   }
 
@@ -1445,8 +1428,6 @@
       linkValue = '';
     }
     linkOpen = true;
-    moreOpen = false;
-    addOpen = false;
     inlineOpen = false;
     void tick().then(() => {
       document.querySelector<HTMLInputElement>('.feed-composer__link-input')?.focus();
@@ -1892,7 +1873,7 @@
         clearOpen = false;
         return;
       }
-      if (addOpen || moreOpen || channelOpen || menu) {
+      if (menu) {
         closeMenus();
         return;
       }

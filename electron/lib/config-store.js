@@ -8,7 +8,6 @@ const { randomBytes } = require('crypto');
 const {
   AUTH_FILE,
   DEFAULT_BASE_URL,
-  DEV_DOWN_API_ENDPOINT,
   LOG_DIR,
   UI_ZOOM_LEVELS,
   DISCORD_RPC_PAGE_KEYS,

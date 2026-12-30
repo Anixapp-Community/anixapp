@@ -12,16 +12,13 @@
   import UiSectionHeader from '../components/uikit-v3/UiSectionHeader.svelte';
   import ReleaseCarousel from '../components/anime/ReleaseCarousel.svelte';
   import UiPopupMenu, { type UiPopupMenuItem } from '../components/uikit-v3/UiPopupMenu.svelte';
-  import UiSearchField from '../components/uikit-v3/UiSearchField.svelte';
   import UiRetryOverlay from '../components/uikit-v3/UiRetryOverlay.svelte';
   import {
     iconArrowUpDown,
     iconChevronDown,
     iconLayoutGrid,
     iconPlus,
-    iconSearch,
     iconSparkles,
-    iconX,
   } from '../components/uikit-v3/icons';
   import { shellIconSearch } from '../components/uikit-v3/icons';
   import { navigate } from '../stores/navigation';
@@ -844,29 +841,6 @@
     dockSearchOpen = false;
   }
 </script>
-
-{#snippet userSearch()}
-  <div class="bm-tools" role="search">
-    <div class="bm-tools__search">
-      <UiSearchField
-        size="md"
-        type="search"
-        label={ownerLogin ? `Поиск в коллекциях у ${ownerLogin}` : 'Поиск в коллекциях'}
-        value={deskQuery}
-        autocomplete="off"
-        spellcheck={false}
-        oninput={(e) => (deskQuery = (e.currentTarget as HTMLInputElement).value)}
-      >
-        {#snippet icon()}{@html iconSearch(16)}{/snippet}
-      </UiSearchField>
-      {#if deskQuery}
-        <button type="button" class="bm-tools__clear" aria-label="Очистить поиск" onclick={() => (deskQuery = '')}>
-          {@html iconX(14)}
-        </button>
-      {/if}
-    </div>
-  </div>
-{/snippet}
 
 {#snippet weekHeaderActions()}
   <UiButton

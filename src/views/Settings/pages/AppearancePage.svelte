@@ -29,10 +29,6 @@
     setCustomBgOpacityEnd,
     getCustomBgBlur,
     setCustomBgBlur,
-    getCustomBgAutoColor,
-    setCustomBgAutoColor,
-    getCustomBgExtractedColor,
-    setCustomBgExtractedColor,
     getCustomBgPaletteColors,
     setCustomBgPaletteColors,
     getCustomBgLayout,
@@ -112,7 +108,6 @@
   let customBgGradient = $state(getCustomBgGradient());
   let customBgGradientAngle = $state(getCustomBgGradientAngle());
   let customBgPosY = $state(getCustomBgPosY());
-  let customBgAutoColor = $state(getCustomBgAutoColor());
   let pageMaxWidthPx = $state(getPageMaxWidthPx());
 
   const CUSTOM_BG_LAYOUT_OPTIONS: UiSelectOption[] = [
@@ -120,7 +115,6 @@
     { value: 'top-fixed', label: 'Сверху (фиксированный)' },
     { value: 'top-scroll', label: 'Сверху (при прокрутке)' },
   ];
-  let customBgExtractedColor = $state(getCustomBgExtractedColor());
   let customBgPaletteColors = $state<string[]>(getCustomBgPaletteColors());
   let wallpaperPreviewUrl = $state<string | null>(null);
   let wallpaperBusy = $state(false);

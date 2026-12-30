@@ -39,7 +39,7 @@
   aria-labelledby={heading}
   class={className}
   closedby="any"
-  onclose={() => { if (open && !dialog.open) onClose(); }}
+  onclose={() => { if (open && dialog?.open === false) onClose(); }}
 >
   {#if open}
     <header use:swipeHeader>

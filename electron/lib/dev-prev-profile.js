@@ -25,7 +25,6 @@ function isDevPrev() {
  */
 function seedFromProd(prodUserData, devUserData) {
   const devAuth = path.join(devUserData, 'auth.json');
-  const prodAuth = path.join(prodUserData, 'auth.json');
   const firstSeed = !fs.existsSync(devAuth);
   fs.mkdirSync(devUserData, { recursive: true });
 
