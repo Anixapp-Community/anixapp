@@ -1118,7 +1118,7 @@
         startupTarget = null;
         seedPlayerTimeFromVideo();
         showOverlay();
-        if (!inLobbyRoom() && !isLocalPlaybackMode) void prefetchNearby();
+        if (!tvMode && !inLobbyRoom() && !isLocalPlaybackMode) void prefetchNearby();
         if (!tvMode && watchState.releaseId && posterReleaseId !== String(watchState.releaseId)) {
           void loadReleasePoster(String(watchState.releaseId));
         }
@@ -2212,9 +2212,9 @@
 
   $effect(() => {
     if (!tvMode) return;
-    // Каждые 90 сек во время долгого просмотра на ТВ мягко подчищаем кеши и RAM WebView без прерывания видео
+    // Native trim clears the WebView cache on its UI thread. Keep it off active playback.
     const timer = setInterval(() => {
-      releasePlayerMemory({ nativeTrim: true });
+      releasePlayerMemory({ nativeTrim: player.paused && !playerStarting });
     }, 90_000);
     return () => clearInterval(timer);
   });
@@ -2624,9 +2624,15 @@
     }));
     if (!isCurrent()) return;
     if (popoverType === 'source') popoverLoading = false;
+    applySourceNameFromList(sources);
+    // Keep source labels, but don't compete with the TV video for manifests and
+    // test segments from every provider until the viewer opens the source menu.
+    if (tvMode && popoverType !== 'source') {
+      sourceStatusScope = '';
+      return;
+    }
     sourceStatusScope = scope;
     sourceEpisodeQualities = {};
-    applySourceNameFromList(sources);
     sourceStatus = Object.fromEntries(sources.map(({ id }) => {
       const hit = sourceChecks.get(`${scope}:${id}`);
       if (hit && hit.expires > Date.now()) sourceEpisodeQualities[id] = hit.quality;
@@ -2648,7 +2654,7 @@
         sourceEpisodeQualities[source.id] = quality;
       }
     }));
-  }, () => dubberSources.length > 0);
+  }, () => dubberSources.length > 0 && sourceStatusScope === currentSourceScope);
 
   async function selectSource(src: SourceItem) {
     if (!canControlRoom()) return;

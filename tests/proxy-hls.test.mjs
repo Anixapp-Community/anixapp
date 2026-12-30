@@ -26,7 +26,7 @@ const fakeHls = `
   export const resolveEpisodeUrlCached = () => {};
   export const invalidateEpisodeUrlCache = () => {};
   export const buildHlsConfig = () => ({});
-  export const isTvMode = () => false;
+  export const isTvMode = () => globalThis.window?.electron?.isTv === true;
   export const isDashUrl = () => false;
   export const isHlsUrl = () => true;
   export const canRetryViaProxy = url => url.startsWith('https://cdn.test/');
@@ -95,4 +95,37 @@ test('stall checks and media events cannot restart a denied playlist during a sl
   play(ticket + '&new');
   t.mock.timers.tick(12_000);
   assert.equal(engine.getAttachedHls(el).started, 1, 'new generation must retain stall recovery');
+});
+
+test('TV lets a large HLS fragment finish but recovers if the transfer stops', t => {
+  globalThis.window = { electron: { isTv: true } };
+  t.after(() => { delete globalThis.window; });
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const core = new engine.PlayerCore();
+  t.after(() => core.destroy());
+  const el = core.video = Object.assign(new EventTarget(), video(), {
+    currentTime: 0, paused: false, readyState: 0,
+  });
+  const url = 'https://video.test/2160.m3u8';
+  core.setOrigEpisodeUrl(url);
+  const retries = [];
+  core.applySource({ url, useVideo: true, manualHeight: '2160', syncPlaybackRate() {},
+    onReresolve: at => retries.push(at), onFallback: () => assert.fail('unexpected fallback') });
+  const hls = engine.getAttachedHls(el);
+  const stats = { loaded: 16_000_000 };
+  hls.inFlightFragments = { main: { frag: { stats } } };
+  t.mock.timers.tick(6_500);
+  assert.deepEqual(retries, [], 'still receiving first fragment at the startup deadline');
+  el.videoHeight = 2160;
+  el.readyState = 4;
+  el.dispatchEvent(new Event('playing'));
+  el.currentTime = 4;
+  stats.loaded = 1_000_000;
+  t.mock.timers.tick(6_000);
+  stats.loaded += 8_000_000;
+  t.mock.timers.tick(6_000);
+  assert.equal(hls.started, 0, 'startLoad would abort the in-flight fragment');
+  t.mock.timers.tick(6_000);
+  assert.equal(hls.started, 1, 'no bytes or playback progress for a full tick');
+  assert.deepEqual(retries, []);
 });
