@@ -1,54 +1,5 @@
 @use 'variables' as *;
 
-@keyframes watch-modal-in {
-  from { opacity: 0; transform: translateY(0.75rem) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes watch-drawer-in {
-  from { opacity: 0; transform: translateX(2.25rem); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes watch-sheet-in {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-
-.watch-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-
-.watch-modal__backdrop {
-  position: absolute;
-  inset: 0;
-  border: 0;
-  background: var(--ui-overlay);
-  backdrop-filter: var(--ui-backdrop);
-  cursor: pointer;
-}
-
-.watch-modal__panel {
-  position: relative;
-  width: min(56rem, 100%);
-  height: min(90vh, 52rem);
-  max-height: min(90vh, 52rem);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--ui-panel-bg);
-  border: 0;
-  border-radius: var(--ui-radius-xl);
-  box-shadow: var(--ui-panel-shadow);
-  animation: watch-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 .watch-modal__surface {
   position: relative;
   display: flex;
@@ -63,22 +14,13 @@
 
 .watch-modal.watch-modal--drawer {
   position: relative;
-  inset: auto;
-  z-index: auto;
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  background: transparent;
   container-type: inline-size;
   container-name: watch-drawer;
-
-  .watch-modal__surface {
-    background: transparent;
-    border-radius: inherit;
-  }
 
   .watch-modal__episodes-bar {
     --wm-bar-bg: var(--drawer-bg, var(--ui-panel-bg));
@@ -1214,27 +1156,6 @@
 }
 
 @media (max-width: 720px) {
-  .watch-modal:not(.watch-modal--drawer),
-  .watch-modal--desktop:not(.watch-modal--tv):not(.watch-modal--drawer) {
-    justify-content: center;
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .watch-modal__panel,
-  .watch-modal--desktop:not(.watch-modal--tv) .watch-modal__panel {
-    width: 100% !important;
-    max-width: 100%;
-    height: 92dvh;
-    max-height: 92dvh;
-    border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
-    animation: watch-sheet-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .watch-modal .schedule-panel-resize {
-    display: none;
-  }
-
   .watch-modal__head {
     padding-top: 1.2rem;
 
@@ -1282,77 +1203,26 @@
   }
 }
 
-/* ——— ПК / браузер / планшет: правая выдвижная панель (как комментарии); ТВ — широкая модалка ——— */
 .watch-modal--desktop {
   --wm-card: color-mix(in srgb, var(--ui-text) 6%, transparent);
   --wm-card-hover: color-mix(in srgb, var(--ui-text) 10%, transparent);
 
-  &:not(.watch-modal--tv):not(.watch-modal--drawer) {
-    justify-content: flex-end;
-    align-items: stretch;
-    padding: 0.5rem 0.5rem 0.5rem 0;
-
-    .watch-modal__panel {
-      width: 38.75rem;
-      max-width: calc(100vw - 1rem);
-      height: 100%;
-      max-height: 100%;
-      overflow: visible;
-      border-radius: var(--ui-radius-xl);
-      animation: watch-drawer-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-      container-type: inline-size;
-      container-name: watch-drawer;
-    }
+  .watch-modal__head {
+    gap: 0.7rem;
+    padding: 1rem 1.15rem 0.7rem;
+    border-bottom: 0;
   }
 
-  &:not(.watch-modal--tv) {
-    .watch-modal__head {
-      gap: 0.7rem;
-      padding: 1rem 1.15rem 0.7rem;
-      border-bottom: 0;
-    }
-
-    .watch-modal__title {
-      font-size: 1.28rem;
-      font-weight: 800;
-      line-height: 1.2;
-    }
-
-    .watch-modal__subtitle {
-      margin-top: 0.22rem;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
+  .watch-modal__title {
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.2;
   }
 
-  &.watch-modal--tv {
-    justify-content: center;
-    align-items: center;
-    padding: 1rem;
-
-    .watch-modal__panel {
-      width: min(74rem, 100%);
-      height: min(90vh, 56rem);
-      max-height: min(90vh, 56rem);
-    }
-
-    .watch-modal__head {
-      gap: 0.85rem;
-      padding: 1.25rem 1.5rem 0.9rem;
-      border-bottom: 0;
-    }
-
-    .watch-modal__title {
-      font-size: 1.6rem;
-      font-weight: 800;
-      line-height: 1.2;
-    }
-
-    .watch-modal__subtitle {
-      margin-top: 0.3rem;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
+  .watch-modal__subtitle {
+    margin-top: 0.22rem;
+    font-size: 0.84rem;
+    font-weight: 600;
   }
 
   .watch-modal__head-back {
@@ -1754,25 +1624,6 @@
     white-space: nowrap;
   }
 
-  &.watch-modal--tv {
-    .watch-modal__pager-btn {
-      width: 2.65rem;
-      height: 2.65rem;
-    }
-
-    .watch-modal__pager-pill {
-      height: 2.65rem;
-      padding: 0 0.95rem;
-      font-size: 0.95rem;
-    }
-
-    .watch-modal__pager-foot-btn {
-      height: 2.85rem;
-      padding: 0 1.1rem;
-      font-size: 0.95rem;
-    }
-  }
-
   @container watch-drawer (max-width: 30rem) {
     .watch-modal__desk-hint {
       display: none;
@@ -1816,6 +1667,10 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
     gap: 0.55rem;
     padding: 0.15rem 0;
+
+    html.tv-app & {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .watch-modal__episode-card {

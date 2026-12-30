@@ -16,7 +16,7 @@
     fallbackTitle?: string | null;
     meta?: EpisodeMeta | null;
     isFiller?: boolean;
-    onPlay?: () => void;
+    onPlay?: (position: number) => void;
     onClose: () => void;
   }
 
@@ -184,8 +184,8 @@
         size="md"
         label="Смотреть серию"
         onclick={() => {
+          onPlay(episodePosition);
           onClose();
-          onPlay();
         }}
       >
         {#snippet icon()}<UiIcon name="play" size={16} />{/snippet}

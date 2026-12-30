@@ -163,11 +163,7 @@
     fallbackTitle={infoEpisode.name}
     meta={metaByNum.get(infoEpisode.position)}
     isFiller={isFillerEpisode(title, infoEpisode)}
-    onPlay={() => {
-      const pos = infoEpisode?.position;
-      infoEpisode = null;
-      if (pos != null) onselect(pos);
-    }}
+    onPlay={onselect}
     onClose={() => { infoEpisode = null; }}
   />
 {/if}

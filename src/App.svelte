@@ -22,7 +22,7 @@
   } from './stores/connection';
   import { currentPath, navigate, replacePath, seedAnixHistory } from './stores/navigation';
   import { focusFeedArticle, focusFeedChannel, openFeedArticle, openFeedChannel } from './stores/feed-focus';
-  import { settingsModalOpen, watchModalOpen, watchModalReleaseId, watchModalReleaseTitle, lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from './stores/modals';
+  import { settingsModalOpen, watchModalOpen, lobbyCurrentPlayback, isPlayerWindowOpen, lobbyWatchingPeerIds } from './stores/modals';
   import {
     getFluoBarrierPayload, getFluoChatHistory, getFluoMediaVersion,
     restoreFluoSession, sendFluoPresence, sendFluoTyping,
@@ -92,7 +92,6 @@
 
   import SettingsModal from './components/SettingsModal.svelte';
   import NotificationsModal from './components/NotificationsModal.svelte';
-  import WatchModal from './components/WatchModal.svelte';
   import BulletinWebModal from './components/BulletinWebModal.svelte';
   import { bulletinWebModal, closeBulletinWeb } from './stores/bulletins';
   import ExternalLinkConfirm from './components/dialogs/ExternalLinkConfirm.svelte';
@@ -1115,13 +1114,6 @@
     {/key}
   </Layout>
 
-  {#if $watchModalOpen && isTvMode()}
-    <WatchModal
-      releaseId={$watchModalReleaseId}
-      releaseTitle={$watchModalReleaseTitle}
-      onClose={() => watchModalOpen.set(false)}
-    />
-  {/if}
   <ExternalLinkConfirm />
   <BulletinWebModal
     open={$bulletinWebModal.open}

@@ -13,6 +13,7 @@
   import { portal } from '../actions/portal';
   import { isTvMode } from '../platform/tv';
   import { isAuthenticated } from '../stores/auth';
+  import { watchModalOpen } from '../stores/modals';
   import {
     SUPPORT_PAGE_URL,
     isSupportPromoSeen,
@@ -135,6 +136,7 @@
   {#if tv}
     <aside
       class="support-promo support-promo--tv"
+      class:support-promo--beside-watch={$watchModalOpen}
       aria-label="Поддержать AnixApp"
       use:portal={{ lock: false }}
       transition:fade={{ duration: uiDuration(220) }}
@@ -321,6 +323,11 @@
     padding: 0.95rem 1rem 1.05rem;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .support-promo--beside-watch {
+    right: auto;
+    left: calc(var(--sidebar-width, 3.5rem) + 1.5rem);
   }
 
   .support-promo__tv-content {

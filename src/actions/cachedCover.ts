@@ -56,7 +56,7 @@ export function cachedCover(img: HTMLImageElement, url: string) {
 
   function schedule() {
     clearTimeout(timer);
-    const active = !alternate || card?.matches(':hover, :focus-within, :has([data-tv-focus="true"])');
+    const active = !alternate || card?.matches(':hover, :focus-within');
     img.fetchPriority = !alternate ? 'high' : 'low';
     if (!active || !visible) {
       if (!img.classList.contains(on) && !(img.complete && img.naturalWidth > 0)) clearRequest();
@@ -128,10 +128,6 @@ export function cachedCover(img: HTMLImageElement, url: string) {
   }) : undefined;
   const interactionEvents = ['pointerenter', 'pointerleave', 'focusin', 'focusout'];
   if (alternate) for (const event of interactionEvents) card?.addEventListener(event, schedule);
-  // TV focus is represented by an attribute and may not move DOM focus.
-  const tvFocus = alternate && card?.closest('.watch-modal--tv') && typeof MutationObserver !== 'undefined'
-    ? new MutationObserver(schedule) : undefined;
-  if (tvFocus && card) tvFocus.observe(card, { subtree: true, attributes: true, attributeFilter: ['data-tv-focus'] });
   schedule();
 
   return {
@@ -147,7 +143,6 @@ export function cachedCover(img: HTMLImageElement, url: string) {
       clearTimeout(timer);
       clearRequest();
       unobserve?.();
-      tvFocus?.disconnect();
       if (alternate) for (const event of interactionEvents) card?.removeEventListener(event, schedule);
       img.removeEventListener('load', show);
       img.removeEventListener('error', onError);
